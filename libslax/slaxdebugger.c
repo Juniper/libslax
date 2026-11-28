@@ -1364,54 +1364,14 @@ slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg)
 	if (cmdp->dc_help == NULL && cmdp->dc_helpfunc == NULL)
 	    continue;
 
-	if (strncmp(cmdp->dc_command, word, wordlen) == 0)
-	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
-    }
-}
-
-/*
- * Report whether "line" names an abbreviation that slaxDebugFindCommand()
- * would accept more than one way, emitting every command that ties for
- * it.  Unlike slaxDebugComplete(), which shows every command the typed
- * text is a prefix of (useful for TAB, where a short word is still being
- * extended), this honors each command's dc_min: "c" alone is a valid
- * abbreviation only for commands whose dc_min is 1, so it names just
- * "continue" even though "callflow"/"clear"/"condition" also start with
- * "c".  Called before dispatch to decide whether an abbreviation is
- * genuinely ambiguous, as opposed to one dc_min already resolves.
- */
-static void
-slaxDebugCompleteAbbrev (const char *line, slaxDebugCompleteFunc_t emit,
-	void *arg)
-{
-    const char *argv[MAXARGS];
-    int argc = 0;
-    size_t len = strlen(line);
-    size_t wordlen = 0;
-
-    while (wordlen < len && !isspace((int) line[len - 1 - wordlen]))
-	wordlen += 1;
-
-    const char *word = line + (len - wordlen);
-
-    if (wordlen != len) {
-	char *copy = ALLOCADUP(line);
-	copy[len - wordlen] = '\0';
-	argc = slaxDebugSplitArgs(copy, argv, MAXARGS);
-    }
-
-    slaxDebugCommand_t *table = slaxDebugCompleteTable(argc, argv);
-    slaxDebugCommand_t *cmdp;
-
-    if (table == NULL)
-	return;
-
-    for (cmdp = table; cmdp->dc_command; cmdp++) {
-	if (cmdp->dc_help == NULL && cmdp->dc_helpfunc == NULL)
-	    continue;
-
-	if (slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min,
-				   word, wordlen))
+	/*
+	 * An empty word (nothing typed since the last space) isn't an
+	 * abbreviation attempt, just a request to list this table's
+	 * commands, so dc_min doesn't apply: every command qualifies.
+	 */
+	if (wordlen == 0
+		|| slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min,
+					  word, wordlen))
 	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
     }
 }
@@ -3943,17 +3903,25 @@ slaxDebugRunCommand (slaxDebugState_t *statep, char *input)
     int count = 0;
 
     /*
-     * Ask slaxDebugCompleteAbbrev() whether the line is an abbreviation
+     * Ask slaxDebugComplete() whether the line is an abbreviation
      * dc_min lets more than one command claim, on the untouched line,
      * before slaxDebugSplitArgs() below tokenizes "input" in place.
+     * A trailing space leaves the final word empty, which isn't an
+     * abbreviation attempt at all (just a prompt to pick a
+     * subcommand), so it's skipped rather than treated as ambiguous
+     * among every entry in that table.
      */
-    slaxDebugCompleteAbbrev(input_copy, slaxDebugCountAmbig, &count);
-    if (count > 1) {
-	slaxOutput("ambiguous command");
-	slaxOutput("%s", "");
-	slaxOutput("List of commands:");
-	slaxDebugCompleteAbbrev(input_copy, slaxDebugListAmbig, NULL);
-	return;
+    size_t input_len = strlen(input_copy);
+
+    if (input_len > 0 && !isspace((int) input_copy[input_len - 1])) {
+	slaxDebugComplete(input_copy, slaxDebugCountAmbig, &count);
+	if (count > 1) {
+	    slaxOutput("ambiguous command");
+	    slaxOutput("%s", "");
+	    slaxOutput("List of commands:");
+	    slaxDebugComplete(input_copy, slaxDebugListAmbig, NULL);
+	    return;
+	}
     }
 
     int argc = slaxDebugSplitArgs(input, argv, MAXARGS);
