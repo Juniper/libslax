@@ -188,8 +188,12 @@ typedef void (*slaxDebugCompleteFunc_t)(const char *name, const char *help,
  * Find completions for sdb commands, given the input text up to the
  * cursor ("line").  Walks the same dc_nested command tables that
  * command dispatch descends through, then calls "emit" once per
- * command name in the resulting table that the in-progress (final)
- * word in "line" is a prefix of.
+ * command in the resulting table that the in-progress (final) word
+ * in "line" is a valid abbreviation of (honoring each command's
+ * dc_min), the same way dispatch itself would resolve that word.
+ * "c" alone, for example, names only "continue" even though
+ * "callflow"/"clear"/"condition" also start with "c", since their
+ * higher dc_min makes "c" too short to abbreviate them.
  */
 void
 slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg);
