@@ -2,7 +2,6 @@ Type 'help' for help
 (sdb) complete br
 break
 (sdb) complete b
-backtrace
 break
 (sdb) complete clear 
 watch
