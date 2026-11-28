@@ -59,17 +59,13 @@ slaxIoCompleteEmit (const char *name, const char *help, size_t wordlen,
 /*
  * isocline completer for sdb commands: "prefix" is the input text up
  * to the cursor, from which slaxDebugComplete() resolves both which
- * command table applies and the in-progress word to complete.  When
- * "prefix" is already a complete, executable command on its own, a
- * leading informational row offers to run it, since there may be no
- * further completions to suggest.
+ * command table applies and the in-progress word to complete.
+ * Display/help text passed here is raw text, not bbcode markup;
+ * isocline escapes it before rendering.
  */
 static void
 slaxIoCompleter (ic_completion_env_t *cenv, const char *prefix)
 {
-    if (slaxDebugCompleteIsCommand(prefix))
-	ic_add_completion_info(cenv, "<\\[Enter]>", "Execute this command");
-
     slaxDebugComplete(prefix, slaxIoCompleteEmit, cenv);
 }
 
@@ -232,6 +228,12 @@ slaxIoBindKeys (void)
     ic_bind_key(IC_KEY_MOD_ALT | '/', &slaxIoKeyDabbrevExpand, NULL);
     ic_bind_key(IC_KEY_MOD_ALT | '.', &slaxIoKeyLastArg, NULL);
     ic_bind_key(7, &slaxIoKeyDismiss, NULL);
+
+    /* The sdb prompt is complete on its own; drop isocline's "> " marker. */
+    ic_set_prompt_marker("", "");
+
+    /* No filename: history is kept in memory only, for this session. */
+    ic_set_history(NULL, -1);
 
     ic_enable_completion_live_list(true);
     ic_enable_completion_accept_on_space(true);

@@ -906,6 +906,17 @@ slaxDebugSplitArgs (char *buf, const char **args, int maxargs)
     int i;
     char *s;
 
+    /* Wipe args, so caller doesn't have to */
+    bzero(args, maxargs * sizeof(args[0]));
+
+    /*
+     * Return 0 if no args, so callers can tell a blank line from one
+     * with real (if empty) arguments.
+     */
+    buf += strspn(buf, wsp);
+    if (*buf == '\0')
+	return 0;
+
     for (i = 0; (s = strsep(&buf, wsp)) && i < maxargs - 1; i++) {
 	args[i] = s;
 
@@ -915,8 +926,6 @@ slaxDebugSplitArgs (char *buf, const char **args, int maxargs)
 		buf = NULL;
 	}
     }
-
-    args[i] = NULL;
 
     return i;
 }
@@ -1163,10 +1172,19 @@ slaxDebugAddBreakpoint (DC_ARGS, int temporary)
     char *condition = NULL;
     char *condition_user = NULL;
 
-    node = slaxDebugGetNode(statep, argv[1]);
-    if (node == NULL) {
-	slaxOutput("Target \"%s\" is not defined", argv[1]);
-	return;
+    if (argv[1] == NULL) {
+	if (statep->ds_inst)
+	    node = statep->ds_inst;
+	else {
+	    slaxOutput("No current instruction; use 'break <loc>'");
+	    return;
+	}
+    } else {
+	node = slaxDebugGetNode(statep, argv[1]);
+	if (node == NULL) {
+	    slaxOutput("Target \"%s\" is not defined", argv[1]);
+	    return;
+	}
     }
 
     if (slaxDebugCheckBreakpoint(statep, node)) {
@@ -1342,35 +1360,60 @@ slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg)
 	return;
 
     for (cmdp = table; cmdp->dc_command; cmdp++) {
+	/* Hidden commands (no help) are never offered as completions. */
+	if (cmdp->dc_help == NULL && cmdp->dc_helpfunc == NULL)
+	    continue;
+
 	if (strncmp(cmdp->dc_command, word, wordlen) == 0)
 	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
     }
 }
 
 /*
- * Report whether "line" already resolves to a complete, directly
- * executable command, the same way slaxDebugRunCommand() resolves a
- * line before running it (including abbreviation matching): any
- * trailing words beyond the match are left for that command's own
- * dc_func to interpret as arguments (a breakpoint number, an XPath
- * expression, ...), exactly as real dispatch does, so they don't
- * disqualify the line.  Used to offer an "Execute this command" row
- * in the completion list once nothing more needs to be typed.
+ * Report whether "line" names an abbreviation that slaxDebugFindCommand()
+ * would accept more than one way, emitting every command that ties for
+ * it.  Unlike slaxDebugComplete(), which shows every command the typed
+ * text is a prefix of (useful for TAB, where a short word is still being
+ * extended), this honors each command's dc_min: "c" alone is a valid
+ * abbreviation only for commands whose dc_min is 1, so it names just
+ * "continue" even though "callflow"/"clear"/"condition" also start with
+ * "c".  Called before dispatch to decide whether an abbreviation is
+ * genuinely ambiguous, as opposed to one dc_min already resolves.
  */
-int
-slaxDebugCompleteIsCommand (const char *line)
+static void
+slaxDebugCompleteAbbrev (const char *line, slaxDebugCompleteFunc_t emit,
+	void *arg)
 {
     const char *argv[MAXARGS];
-    char *copy = ALLOCADUP(line);
-    int argc = slaxDebugSplitArgs(copy, argv, MAXARGS);
+    int argc = 0;
+    size_t len = strlen(line);
+    size_t wordlen = 0;
+
+    while (wordlen < len && !isspace((int) line[len - 1 - wordlen]))
+	wordlen += 1;
+
+    const char *word = line + (len - wordlen);
+
+    if (wordlen != len) {
+	char *copy = ALLOCADUP(line);
+	copy[len - wordlen] = '\0';
+	argc = slaxDebugSplitArgs(copy, argv, MAXARGS);
+    }
+
+    slaxDebugCommand_t *table = slaxDebugCompleteTable(argc, argv);
     slaxDebugCommand_t *cmdp;
 
-    if (argc <= 0)
-	return FALSE;
+    if (table == NULL)
+	return;
 
-    cmdp = slaxDebugFindCommand(NULL, NULL, argv);
+    for (cmdp = table; cmdp->dc_command; cmdp++) {
+	if (cmdp->dc_help == NULL && cmdp->dc_helpfunc == NULL)
+	    continue;
 
-    return (cmdp != NULL && cmdp->dc_func != NULL);
+	if (slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min,
+				   word, wordlen))
+	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
+    }
 }
 
 int
@@ -1683,24 +1726,6 @@ slaxDebugCmdLastArg (DC_ARGS)
 	slaxOutput("none");
     else
 	slaxOutput("%.*s", (int) len, token);
-}
-
-/*
- * Hidden 'iscommand' command, exposing slaxDebugCompleteIsCommand()
- * for testing without a tty: reports whether the text following
- * "iscommand " is already a complete, directly executable command.
- */
-static void
-slaxDebugCmdIsCommand (DC_ARGS)
-{
-    const char *line = commandline;
-
-    while (*line && !isspace((int) *line))
-	line += 1;
-    while (*line && isspace((int) *line))
-	line += 1;
-
-    slaxOutput("%s", slaxDebugCompleteIsCommand(line) ? "true" : "false");
 }
 
 static int
@@ -3564,13 +3589,13 @@ static slaxDebugCommand_t slaxDebugWatchCmdTable[] = {
  * Subcommands nested under 'dump'
  */
 static slaxDebugCommand_t slaxDebugDumpCmdTable[] = {
-    { "var",	       1, slaxDebugCmdDumpVar,
-      "Dump information on a variable $var",
+    { "expr",	       1, slaxDebugCmdDumpExpr,
+      "Dump an expression (nodeset) $expr",
       NULL, NULL,
     },
 
-    { "expr",	       1, slaxDebugCmdDumpExpr,
-      "Dump an expression (nodeset) $expr",
+    { "var",	       1, slaxDebugCmdDumpVar,
+      "Dump information on a variable $var",
       NULL, NULL,
     },
 
@@ -3610,25 +3635,25 @@ static slaxDebugCommand_t slaxDebugInfoCmdTable[] = {
       NULL, NULL,
     },
 
-    { "insert",	       1, slaxDebugCmdInfoInsert,
-      "Display current insertion point",
-      NULL, NULL,
-    },
-
-    { "nodes",	       1, slaxDebugCmdInfoNodes, NULL, NULL, NULL }, /* Hidden */
-
     { "files",	       1, slaxDebugCmdInfoFiles,
       "Display open files (imports, includes)",
       NULL, NULL,
     },
 
-    { "output",	       1, slaxDebugCmdInfoOutput,
-      "Display output document",
+    { "insert",	       1, slaxDebugCmdInfoInsert,
+      "Display current insertion point",
       NULL, NULL,
     },
 
     { "locals",	       1, slaxDebugCmdInfoLocals,
       "Display local variables",
+      NULL, NULL,
+    },
+
+    { "nodes",	       1, slaxDebugCmdInfoNodes, NULL, NULL, NULL }, /* Hidden */
+
+    { "output",	       1, slaxDebugCmdInfoOutput,
+      "Display output document",
       NULL, NULL,
     },
 
@@ -3649,6 +3674,11 @@ static slaxDebugCommand_t slaxDebugInfoCmdTable[] = {
  * Subcommands nested under 'profile report'
  */
 static slaxDebugCommand_t slaxDebugProfileReportCmdTable[] = {
+    { "brief",	       1, slaxDebugCmdProfileReportBrief,
+      "Report profiling information, briefly",
+      NULL, NULL,
+    },
+
     { "callgraph",     1, slaxDebugCmdProfileReportCallgraph,
       "Report callgraph profiling information: profile report callgraph [<file>]",
       NULL, NULL,
@@ -3656,11 +3686,6 @@ static slaxDebugCommand_t slaxDebugProfileReportCmdTable[] = {
 
     { "flamegraph",    1, slaxDebugCmdProfileReportFlamegraph,
       "Report flame-graph profiling information: profile report flamegraph [<file>]",
-      NULL, NULL,
-    },
-
-    { "brief",	       1, slaxDebugCmdProfileReportBrief,
-      "Report profiling information, briefly",
       NULL, NULL,
     },
 
@@ -3676,18 +3701,8 @@ static slaxDebugCommand_t slaxDebugProfileReportCmdTable[] = {
  * Subcommands nested under 'profile'
  */
 static slaxDebugCommand_t slaxDebugProfileCmdTable[] = {
-    { "on",	       2, slaxDebugCmdProfileOn,
-      "Enable profiling",
-      NULL, NULL,
-    },
-
-    { "off",	       3, slaxDebugCmdProfileOff,
-      "Disable profiling",
-      NULL, NULL,
-    },
-
-    { "clear",	       1, slaxDebugCmdProfileClear,
-      "Clear profiling information",
+    { "brief",	       1, slaxDebugCmdProfileReportBrief,
+      "Report profiling information, briefly",
       NULL, NULL,
     },
 
@@ -3697,19 +3712,24 @@ static slaxDebugCommand_t slaxDebugProfileCmdTable[] = {
       NULL, NULL,
     },
 
+    { "clear",	       1, slaxDebugCmdProfileClear,
+      "Clear profiling information",
+      NULL, NULL,
+    },
+
     { "flamegraph",    1, slaxDebugCmdProfileFlamegraph,
       "Enable flame-graph profiling, writing output "
       "to <file>",
       NULL, NULL,
     },
 
-    { "brief",	       1, slaxDebugCmdProfileReportBrief,
-      "Report profiling information, briefly",
+    { "off",	       3, slaxDebugCmdProfileOff,
+      "Disable profiling",
       NULL, NULL,
     },
 
-    { "wall",	       1, slaxDebugCmdProfileReportWall,
-      "Report profiling information, wall-clock",
+    { "on",	       2, slaxDebugCmdProfileOn,
+      "Enable profiling",
       NULL, NULL,
     },
 
@@ -3717,6 +3737,11 @@ static slaxDebugCommand_t slaxDebugProfileCmdTable[] = {
       "Report profiling information "
       "[brief | wall | callgraph | flamegraph] [<file>]",
       NULL, slaxDebugProfileReportCmdTable,
+    },
+
+    { "wall",	       1, slaxDebugCmdProfileReportWall,
+      "Report profiling information, wall-clock",
+      NULL, NULL,
     },
 
     { NULL, 0, NULL, NULL, NULL, NULL }
@@ -3824,6 +3849,11 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
       NULL, slaxDebugProfileCmdTable,
     },
 
+    { "quit",	       1, slaxDebugCmdQuit,
+      "Quit debugger",
+      NULL, NULL,
+    },
+
     { "reload",	       3, slaxDebugCmdReload,
       "Reload the script contents",
       NULL, NULL,
@@ -3869,11 +3899,6 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
       NULL, NULL,
     },
 
-    { "quit",	       1, slaxDebugCmdQuit,
-      "Quit debugger",
-      NULL, NULL,
-    },
-
     /*
      * These hidden commands are here to allow the test jig
      * (tests/sdb/XXX.cmd) a means of triggering them to test their
@@ -3882,7 +3907,6 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
     { "?",	       1, slaxDebugCmdHelp, NULL, NULL, NULL }, /* Hidden */
     { "dabbrev",       7, slaxDebugCmdDabbrev, NULL, NULL, NULL }, /* Hidden */
     { "inquote",       7, slaxDebugCmdInQuote, NULL, NULL, NULL }, /* Hidden */
-    { "iscommand",     9, slaxDebugCmdIsCommand, NULL, NULL, NULL }, /* Hidden */
     { "lastarg",       7, slaxDebugCmdLastArg, NULL, NULL, NULL }, /* Hidden */
 
     { NULL, 0, NULL, NULL, NULL, NULL }
@@ -3893,6 +3917,22 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
  * @input the command to be run
  */
 static void
+slaxDebugCountAmbig (const char *name UNUSED, const char *help UNUSED,
+	size_t wordlen UNUSED, void *arg)
+{
+    int *countp = arg;
+
+    *countp += 1;
+}
+
+static void
+slaxDebugListAmbig (const char *name, const char *help,
+	size_t wordlen UNUSED, void *arg UNUSED)
+{
+    slaxOutput("  %-15s %s", name, help ?: "");
+}
+
+static void
 slaxDebugRunCommand (slaxDebugState_t *statep, char *input)
 {
     const char *argv[MAXARGS];
@@ -3900,6 +3940,21 @@ slaxDebugRunCommand (slaxDebugState_t *statep, char *input)
     slaxDebugCommand_t *cmdp;
     char *input_copy = ALLOCADUP(input);
     int help = FALSE;
+    int count = 0;
+
+    /*
+     * Ask slaxDebugCompleteAbbrev() whether the line is an abbreviation
+     * dc_min lets more than one command claim, on the untouched line,
+     * before slaxDebugSplitArgs() below tokenizes "input" in place.
+     */
+    slaxDebugCompleteAbbrev(input_copy, slaxDebugCountAmbig, &count);
+    if (count > 1) {
+	slaxOutput("ambiguous command");
+	slaxOutput("%s", "");
+	slaxOutput("List of commands:");
+	slaxDebugCompleteAbbrev(input_copy, slaxDebugListAmbig, NULL);
+	return;
+    }
 
     int argc = slaxDebugSplitArgs(input, argv, MAXARGS);
     if (argc <= 0)
