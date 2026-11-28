@@ -4,7 +4,6 @@ break
 (sdb) complete b
 backtrace
 break
-bt
 (sdb) complete clear 
 watch
 (sdb) complete clear wa

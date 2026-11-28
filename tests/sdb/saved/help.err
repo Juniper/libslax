@@ -20,6 +20,7 @@ List of commands:
   over            Execute the current instruction hierarchy
   print           Print the value of an XPath expression: print <xpath>
   profile         Profiler subcommand: profile [<options>]
+  quit            Quit debugger
   reload          Reload the script contents
   run             Restart the script
   set             Set a variable to a new value: set $<var> = <value>
@@ -29,26 +30,25 @@ List of commands:
   verbose         Turn on verbose (-v) output logging
   watch           Set a watchpoint on a variable: watch variable $var
   where           Show the backtrace of template calls (alias: bt)
-  quit            Quit debugger
 
 Command name abbreviations are allowed
 (sdb) help profile
 List of command under 'profile':
-    on              Enable profiling
-    off             Disable profiling
-    clear           Clear profiling information
-    callgraph       Enable callgraph profiling, writing output to <file>
-    flamegraph      Enable flame-graph profiling, writing output to <file>
     brief           Report profiling information, briefly
-    wall            Report profiling information, wall-clock
+    callgraph       Enable callgraph profiling, writing output to <file>
+    clear           Clear profiling information
+    flamegraph      Enable flame-graph profiling, writing output to <file>
+    off             Disable profiling
+    on              Enable profiling
     report          Report profiling information [brief | wall | callgraph | flamegraph] [<file>]
+    wall            Report profiling information, wall-clock
 (sdb) help info
 List of command under 'info':
     breakpoints     Display current breakpoints
-    insert          Display current insertion point
     files           Display open files (imports, includes)
-    output          Display output document
+    insert          Display current insertion point
     locals          Display local variables
+    output          Display output document
     profile         Report profiling information: info profile [brief | wall]
     watch           Display current watchpoints
 (sdb) ?
@@ -72,6 +72,7 @@ List of commands:
   over            Execute the current instruction hierarchy
   print           Print the value of an XPath expression: print <xpath>
   profile         Profiler subcommand: profile [<options>]
+  quit            Quit debugger
   reload          Reload the script contents
   run             Restart the script
   set             Set a variable to a new value: set $<var> = <value>
@@ -81,7 +82,6 @@ List of commands:
   verbose         Turn on verbose (-v) output logging
   watch           Set a watchpoint on a variable: watch variable $var
   where           Show the backtrace of template calls (alias: bt)
-  quit            Quit debugger
 
 Command name abbreviations are allowed
 (sdb) quit
