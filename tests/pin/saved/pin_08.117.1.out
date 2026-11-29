@@ -1,0 +1,21 @@
+compiled 2 patterns
+<out>
+   <r>
+      <e>|0</e>
+      <s>abc</s>
+      <x>def</x>
+      <b>
+         <i>one</i>
+      </b>
+      <d>dd</d>
+   </r>
+   <r>
+      <e>|0</e>
+      <s>abc</s>
+      <x>def</x>
+      <b>
+         <i>two</i>
+      </b>
+      <d>dd</d>
+   </r>
+</out>

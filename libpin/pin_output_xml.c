@@ -31,6 +31,8 @@ typedef struct pin_output_xml_s {
     unsigned pox_debug;		/* Write debug comments */
     unsigned pox_empty;		/* Open element has had no end_attribs */
     unsigned pox_last;		/* Last event, as a PIN_TYPE_* */
+    unsigned pox_depth;		/* Depth of the innermost open element */
+    unsigned pox_mixed;		/* Depth of the outermost element with text */
 } pin_output_xml_t;
 
 static void
@@ -74,13 +76,22 @@ pin_output_xml_open (PIN_OUTPUT_OPEN_ARGS)
 
     pin_output_xml_debug(xp, PIN_TYPE_OPEN, name);
 
-    if (xp->pox_last != PIN_TYPE_ROOT && xp->pox_last != PIN_TYPE_CLOSE
-	    && xp->pox_last != PIN_TYPE_EMPTY)
-	fprintf(xp->pox_out, "\n");
+    /*
+     * Indenting inside mixed content would add text, so an element
+     * with text has its children written inline.
+     */
+    if (xp->pox_mixed) {
+	fprintf(xp->pox_out, "<%s%s%s", prefix ?: "", prefix ? ":" : "", name);
+    } else {
+	if (xp->pox_last != PIN_TYPE_ROOT && xp->pox_last != PIN_TYPE_CLOSE
+		&& xp->pox_last != PIN_TYPE_EMPTY)
+	    fprintf(xp->pox_out, "\n");
 
-    fprintf(xp->pox_out, "%*s<%s%s%s", xp->pox_indent, "",
-	    prefix ?: "", prefix ? ":" : "", name);
+	fprintf(xp->pox_out, "%*s<%s%s%s", xp->pox_indent, "",
+		prefix ?: "", prefix ? ":" : "", name);
+    }
     xp->pox_indent += xp->pox_incr;
+    xp->pox_depth += 1;
     xp->pox_empty = 1;
     xp->pox_last = PIN_TYPE_OPEN;
     return 0;
@@ -104,8 +115,19 @@ pin_output_xml_attrib (PIN_OUTPUT_ATTRIB_ARGS)
     pin_output_xml_t *xp = opaque;
 
     pin_output_xml_debug(xp, PIN_TYPE_ATTRIB, value);
-    fprintf(xp->pox_out, " %s%s%s=\"%s\"", prefix ?: "", prefix ? ":" : "",
-	    name, value ?: "");
+    fprintf(xp->pox_out, " %s%s%s=\"", prefix ?: "", prefix ? ":" : "", name);
+
+    /* A value from a single-quoted input attribute can hold a '"' */
+    for (const char *cp = value ?: ""; *cp; ) {
+	const char *qp = strchr(cp, '"');
+	if (qp == NULL) {
+	    fputs(cp, xp->pox_out);
+	    break;
+	}
+	fprintf(xp->pox_out, "%.*s&quot;", (int) (qp - cp), cp);
+	cp = qp + 1;
+    }
+    fputc('"', xp->pox_out);
     xp->pox_last = PIN_TYPE_ATTRIB;
     return 0;
 }
@@ -143,6 +165,9 @@ pin_output_xml_text (PIN_OUTPUT_TEXT_ARGS)
 	data = "";
 
     pin_output_xml_debug(xp, unesc ? PIN_TYPE_UNESC : PIN_TYPE_TEXT, data);
+
+    if (xp->pox_mixed == 0 && !pin_output_xml_is_ws(data, len))
+	xp->pox_mixed = xp->pox_depth;
 
     if (unesc) {
 	/* Whitespace-only unescaped text is dropped, and isn't "last" */
@@ -196,10 +221,13 @@ pin_output_xml_close (PIN_OUTPUT_CLOSE_ARGS)
 {
     pin_output_xml_t *xp = opaque;
 
+    /* A child inside mixed content ends inline, with no newline */
+    int in_mixed = xp->pox_mixed && xp->pox_depth > xp->pox_mixed;
+
     if (xp->pox_empty) {
 	/* No children: write it as an empty element */
 	pin_output_xml_debug(xp, PIN_TYPE_EOL_EMPTY, NULL);
-	fprintf(xp->pox_out, "/>\n");
+	fprintf(xp->pox_out, in_mixed ? "/>" : "/>\n");
 	xp->pox_empty = 0;
 	pin_output_xml_debug(xp, PIN_TYPE_CLOSE, name);
 	xp->pox_indent -= xp->pox_incr;
@@ -208,7 +236,11 @@ pin_output_xml_close (PIN_OUTPUT_CLOSE_ARGS)
 	pin_output_xml_debug(xp, PIN_TYPE_CLOSE, name);
 	xp->pox_indent -= xp->pox_incr;
 
-	if (xp->pox_last == PIN_TYPE_UNESC || xp->pox_last == PIN_TYPE_TEXT)
+	if (in_mixed)
+	    fprintf(xp->pox_out, "</%s%s%s>",
+		    prefix ?: "", prefix ? ":" : "", name);
+	else if (xp->pox_last == PIN_TYPE_UNESC || xp->pox_last == PIN_TYPE_TEXT
+		|| xp->pox_depth == xp->pox_mixed)
 	    fprintf(xp->pox_out, "</%s%s%s>\n",
 		    prefix ?: "", prefix ? ":" : "", name);
 	else
@@ -216,6 +248,10 @@ pin_output_xml_close (PIN_OUTPUT_CLOSE_ARGS)
 		    prefix ?: "", prefix ? ":" : "", name);
     }
 
+    if (xp->pox_depth == xp->pox_mixed)
+	xp->pox_mixed = 0;
+    if (xp->pox_depth > 0)
+	xp->pox_depth -= 1;
     xp->pox_last = PIN_TYPE_CLOSE;
     return 0;
 }

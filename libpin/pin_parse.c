@@ -558,21 +558,31 @@ pin_insert_ns_node (pin_insert_t *pip, const char *msg,
     psu_log("%s: [%.*s] %u / %u (depth %u)", msg, (int) len, data,
 	    pin_name_id_atom_of(name_id), contents, pip->pin_depth + 1);
 
-    /* New NS node's pn_next always points to parent (last-sibling sentinel) */
     nodep->pn_flags = 0;
-    nodep->pn_next = parent_atom;
     nodep->pn_parent = parent_atom;
 
-    /* Wire into the chain */
+    /*
+     * Namespace nodes come before the attributes, which may already be
+     * there when an "xmlns" follows an attribute.  So the new node goes
+     * after the previous NS node, or first, and is the last child only
+     * when nothing follows it.
+     */
     pin_istack_t *psp = &pip->pin_stack[pip->pin_depth];
-    if (prev_ns_nodep == NULL)
-	pin_node_set_child(psp->ps_node, node_atom); /* first NS: set parent's child */
-    else
-	prev_ns_nodep->pn_next = node_atom;          /* subsequent: chain from prev */
+    if (prev_ns_nodep) {
+	nodep->pn_next = prev_ns_nodep->pn_next;
+	prev_ns_nodep->pn_next = node_atom;
+    } else if (psp->ps_node->pn_contents != PA_NULL_ATOM) {
+	nodep->pn_next = pin_node_child(psp->ps_node);
+	pin_node_set_child(psp->ps_node, node_atom);
+    } else {
+	nodep->pn_next = parent_atom;
+	pin_node_set_child(psp->ps_node, node_atom);
+    }
 
-    /* Mark the "last" as us */
-    psp->ps_last_atom = node_atom;
-    psp->ps_last_node = nodep;
+    if (pin_node_id_equal(nodep->pn_next, parent_atom)) {
+	psp->ps_last_atom = node_atom;
+	psp->ps_last_node = nodep;
+    }
 
     /* Set our depth */
     nodep->pn_depth = psp->ps_node->pn_depth + 1;
@@ -684,6 +694,44 @@ pin_insert_attribs (pin_parse_t *parsep, pin_node_t *nodep, const char *data)
     nodep->pn_flags |= PNF_ATTRIBS_PRESENT;
 }
 
+size_t
+pin_parse_format_attrib (char *buf, size_t size, size_t pos,
+			 const char *name, const char *value)
+{
+    size_t start = pos;
+
+    if (pos > 0 && pos < size)
+	buf[pos++] = ' ';
+
+    for (const char *cp = name; *cp && pos < size; cp++)
+	buf[pos++] = *cp;
+    if (pos < size)
+	buf[pos++] = '=';
+    if (pos < size)
+	buf[pos++] = '"';
+
+    for (const char *cp = value; *cp && pos < size; cp++) {
+	if (*cp != '"') {
+	    buf[pos++] = *cp;
+	} else if (pos + 6 <= size) {
+	    memcpy(buf + pos, "&quot;", 6);
+	    pos += 6;
+	} else {
+	    pos = size;
+	}
+    }
+
+    if (pos + 2 > size) {
+	if (start < size)
+	    buf[start] = '\0';
+	return start;
+    }
+
+    buf[pos++] = '"';
+    buf[pos] = '\0';
+    return pos;
+}
+
 /*
  * Returns NULL for success, or static error message text
  */
@@ -716,12 +764,12 @@ pin_parse_next_attrib (char **content, char *endp,
 
     cp += 1;			/* Move over '=' */
 
-    char *value = pin_skipws(cp, cp - endp, 1);
+    char *value = pin_skipws(cp, endp - cp, 1);
     if (value == NULL || value[1] == '\0')
 	return "invalid attribute; missing value";
 
     char quote = *value++; /* Record and skip leading quote character */
-    cp = memchr(value, quote, value - endp);
+    cp = memchr(value, quote, endp - value);
     if (cp == NULL)
 	return "invalid attribute; missing trailing quote";
 
@@ -911,50 +959,49 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_node_id_t node_atom,
     }
 
     /*
-     * We've parse namespaces as part of the attribute handling, so
-     * now we have to use them.  When we find an PIN_TYPE_NSPREF
-     * attribute, the pn_contents are the atom of a prefix string.  We
-     * finish that off, finding the real mapping and recording it,
-     * discarding the NSPREF node.
+     * Now that all the namespaces are known, give each prefixed
+     * attribute its mapping.  The PIN_TYPE_NSPREF node that follows
+     * the attribute holds the prefix atom; it is unlinked and freed.
      */
-    pin_node_t *childp, *prev = NULL;
+    pin_istack_t *psp = &pip->pin_stack[pip->pin_depth];
+    pin_node_id_t child_id = pin_node_child(nodep);
+    pin_node_id_t prev_id = pin_node_id_null_atom();
+    pin_node_t *prev = NULL;
 
-    for (childp = pin_node_addr(pwp, pin_node_child(nodep)); childp;
-	 childp = pin_node_addr(pwp, childp->pn_next)) {
-	if (nodep->pn_type == PIN_TYPE_NS) {
-	    /* Skip namespace defs */
+    while (!pin_node_id_is_null(child_id)) {
+	pin_node_t *childp = pin_node_addr(pwp, child_id);
+	if (childp == NULL)
+	    break;
 
-	} else if (!pin_parse_is_attrib(nodep->pn_type)) {
-	    break;		/* End of attributes == done */
-
-	} else if (prev == NULL) {
-	    /* Can't handle not having a previous node */
-
-	} else if (childp->pn_type == PIN_TYPE_NSPREF) {
-	    /*
-	     * An PIN_TYPE_NSPREF node means the previous node needs an
-	     * accurate name mapping.  We'll find one and discard the
-	     * current node.
-	     */
+	if (childp->pn_type == PIN_TYPE_NSPREF && prev != NULL) {
 	    pin_name_id_t stashed_pref = pin_name_id(childp->pn_contents);
 	    pin_ns_map_id_t ns_id = pin_parse_find_ns_atom(parsep, nodep,
-						stashed_pref);
+							   stashed_pref);
 	    if (pin_ns_map_id_is_null(ns_id)) {
 		const char *prefix = pin_namepool_string(pwp, stashed_pref);
+		const char *local = pin_namepool_string(pwp, prev->pn_name);
 		pin_source_failure(parsep->pp_srcp, 0,
 				  "namespace mapping not found for %s:%s",
-				  prefix ?: "", name);
+				  prefix ?: "", local ?: "");
 	    }
+	    pin_node_set_ns_map(prev, ns_id);
 
-	    /* Set the namespace mapping */
-	    pin_node_set_ns_map(prev, ns_id);        /* Assign mapping */
-	    prev->pn_next = childp->pn_next;        /* Remove node from list */
-
-	    pin_insert_node_free(parsep->pp_insert, prev->pn_next); /* Free node */
-	    childp = prev;			    /* childp is dead; resume logic */
+	    prev->pn_next = childp->pn_next;
+	    if (psp->ps_last_node == childp) {
+		psp->ps_last_atom = prev_id;
+		psp->ps_last_node = prev;
+	    }
+	    pin_insert_node_free(pip, child_id);
+	    child_id = prev->pn_next;
+	    continue;
 	}
 
+	if (!pin_parse_is_attrib(childp->pn_type))
+	    break;
+
 	prev = childp;
+	prev_id = child_id;
+	child_id = childp->pn_next;
     }
 
     /* Mark the attributes as present and extracted */
@@ -1562,6 +1609,8 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
 
     pin_op_id_t close_ops = psp->ps_close_ops;
     pin_node_id_t context_node = psp->ps_atom;
+    if (psp->ps_doc_context && psp->ps_node != NULL)
+	context_node = psp->ps_node->pn_parent;
     pin_action_type_t popped_action = psp->ps_action;
     unsigned popped_emit = psp->ps_emit;
     pin_istack_t closed = *psp;
@@ -2159,14 +2208,9 @@ pin_body_eval_if_ctx (pin_parse_t *parsep, pin_body_instr_t *instr,
 	    const char *aname = pin_namepool_string(pwp, ap->pn_name);
 	    const char *aval = pin_textpool_string(pwp,
 					pa_arb_atom_of(pin_node_text(ap)));
-	    if (aname && aval) {
-		if (apos > 0 && apos < sizeof(abuf) - 1)
-		    abuf[apos++] = ' ';
-		int n = snprintf(abuf + apos, sizeof(abuf) - apos,
-				 "%s=\"%s\"", aname, aval);
-		if (n > 0)
-		    apos += (size_t) n;
-	    }
+	    if (aname && aval)
+		apos = pin_parse_format_attrib(abuf, sizeof(abuf), apos,
+					       aname, aval);
 	}
 	aid = ap->pn_next;
     }
@@ -2536,9 +2580,14 @@ pin_body_foreach_body (pin_parse_t *parsep, pin_body_instr_id_t head,
 	    if (!pin_name_id_is_null(instr->bi_select)
 		    && !pin_node_id_is_null(bfp->pbf_ctx_node)) {
 		pin_op_id_t callee_ops = pin_rulebook_named_find(rb, instr->bi_select);
+		pin_exec_state_t *esp = &parsep->pp_exec;
 		if (!pin_op_id_is_null(callee_ops))
-		    pin_exec_run_call(&parsep->pp_exec, parsep, callee_ops,
+		    pin_exec_run_call(esp, parsep, callee_ops,
 				      bfp->pbf_ctx_node, instr->bi_filter_idx);
+		else if (esp->pes_pending_count >= instr->bi_filter_idx)
+		    esp->pes_pending_count -= instr->bi_filter_idx;
+		else
+		    esp->pes_pending_count = 0;
 	    }
 	    break;
 	}
@@ -3143,6 +3192,16 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
 	pin_istack_t *new_frame = &pip->pin_stack[pip->pin_depth];
 	new_frame->ps_close_ops = prp->pr_close_ops;
 	new_frame->ps_context_retain = 1;
+
+	/*
+	 * match="/" fires at the root element's open, but its context is
+	 * the document node above it.
+	 */
+	pin_rulebook_t *rb = parsep->pp_rulebook;
+	new_frame->ps_doc_context = (rb != NULL
+		&& !pin_rule_id_is_null(rb->prb_root_rule)
+		&& pin_name_id_is_null(rb->prb_root_name)
+		&& prp == pin_rulebook_rule(rb, rb->prb_root_rule));
 	return;
     }
 
@@ -4294,8 +4353,8 @@ pin_parse_emit_sink_cb (pin_parse_t *parsep UNUSED, pin_node_type_t type,
 	return pin_output_attrib_raw(wrp, data);
 
     case PIN_TYPE_ATTRIB:
-	/* The old writer never wrote an attribute's prefix; nor do we (yet) */
-	return pin_output_attrib(wrp, NULL, NULL,
+	pin_parse_emit_ns_names(pwp, nodep, &prefix, &uri);
+	return pin_output_attrib(wrp, prefix, uri,
 				 pin_namepool_string(pwp, nodep->pn_name),
 				 data);
 
@@ -4893,6 +4952,6 @@ pin_parse_set_param (pin_parse_t *parsep, const char *name, const char *value)
     }
 
     pin_name_id_t value_id = pin_namepool_atom(pwp, value, TRUE);
-    pin_rulebook_global_add(rb, name_id, value_id);
+    pin_rulebook_global_add(rb, name_id, value_id, TRUE);
     return 0;
 }

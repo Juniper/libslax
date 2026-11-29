@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+# quiet dump clean script script-ns.xml
+-->
+<!--
+  A prefixed attribute gets its namespace even when the xmlns comes
+  after it, is on the parent, or comes after every attribute; the
+  namespace nodes are kept ahead of the attributes.  The dump should
+  match xsltproc's copy of this file.
+-->
+<top>
+  <a b:foo="x" c="1" xmlns:b="urn:b"/>
+  <a xmlns:b="urn:b" b:foo="y" b:bar="z" c="2"/>
+  <a b:foo="w" xmlns:b="urn:other" c="3"/>
+  <a c="4" xmlns:b="urn:b" b:foo="v"><a c="5" b:foo="u"><n>text</n></a><n>more</n></a>
+  <a b:foo="t" b:bar="s" xmlns:b="urn:b" xmlns:d="urn:d" d:baz="r"/>
+</top>

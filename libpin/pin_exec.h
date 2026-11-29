@@ -118,7 +118,8 @@ typedef uint16_t pin_op_type_t;
 #define PIN_OP_APPEND_CLOSE  (PIN_OP_MAX_COMPLEX + 40) /* End the append */
 #define PIN_OP_SET_VAR       (PIN_OP_MAX_COMPLEX + 41) /* Pop top; assign to the visible variable po_name */
 #define PIN_OP_EVAL_VALUE    (PIN_OP_MAX_COMPLEX + 42) /* PIN_OP_EVAL, but a node-set result is pushed as PVT_NODESET */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 43) /* Sentinel: number of defined op codes */
+#define PIN_OP_PUSH_NUMBER   (PIN_OP_MAX_COMPLEX + 43) /* Push number literal (po_name = its string) -> PVT_NUMBER */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 44) /* Sentinel: number of defined op codes */
 
 /*
  * Compiled op node (stored in prb_ops pa_fixed pool)

@@ -1,4 +1,4 @@
-compiled 5 patterns (mode: html)
+compiled 6 patterns (mode: html)
 <top>
    <keep>keep me</keep>
    <skip>skip me (default mode)</skip>

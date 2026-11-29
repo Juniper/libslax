@@ -8,8 +8,8 @@
     xsl:with-param value-kind coverage inside a BIA_-forced xsl:for-each.
 
     Covers every select= shape pin_body_eval_foreach_value() supports in
-    this position: the implicit "." default (no select= attribute at
-    all), an "@attr" lookup, a relative child-element path, a quoted
+    this position: an empty with-param (no select= attribute and no
+    content, which is the empty string, XSLT 1.0 11.2), an "@attr" lookup, a relative child-element path, a quoted
     string literal, and a $variable reference (bound per-iteration via
     xsl:variable, itself a BIA_VARIABLE instruction).
   -->

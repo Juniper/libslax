@@ -32,7 +32,7 @@ typedef uint16_t pin_value_type_t;
 #define PVT_NULL     0   /* No value / sentinel */
 #define PVT_BOOLEAN  1   /* pv_flags has PVF_TRUE or PVF_FALSE; pv_atom unused */
 #define PVT_STRING   2   /* pv_atom is a namepool (pin_name_id_t) atom */
-#define PVT_NUMBER   3   /* pv_atom holds integer value or floatpool index */
+#define PVT_NUMBER   3   /* pv_atom is a namepool atom of its XPath string */
 #define PVT_NODE     4   /* pv_atom is a pin_node_id_t atom (live parrotdb node) */
 #define PVT_NODESET  5   /* pv_atom is index into pes_nodesets[] in exec state */
 
@@ -77,9 +77,9 @@ pin_value_string (uint32_t atom)
 }
 
 static inline pin_value_t
-pin_value_number (uint32_t n)
+pin_value_number (uint32_t atom)
 {
-    return (pin_value_t){ PVT_NUMBER, PVF_NONE, n };
+    return (pin_value_t){ PVT_NUMBER, PVF_NONE, atom };
 }
 
 static inline pin_value_t
@@ -100,8 +100,6 @@ pin_value_is_true (pin_value_t v)
     if (v.pv_type == PVT_BOOLEAN)
 	return (v.pv_flags & PVF_TRUE) != 0;
     if (v.pv_type == PVT_STRING || v.pv_type == PVT_NODESET)
-	return v.pv_atom != 0;
-    if (v.pv_type == PVT_NUMBER)
 	return v.pv_atom != 0;
     if (v.pv_type == PVT_NODE)
 	return 1;

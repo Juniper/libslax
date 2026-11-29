@@ -17,9 +17,7 @@ compiled 2 patterns
       <c>
          <g id="G2">
             <t n="5">b1</t>
-            <m>x
-               <b>y</b>
-z</m>
+            <m>x<b>y</b>z</m>
          </g>
       </c>
    </g>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.122.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                xmlns:slax="http://xml.libslax.org/slax"
+                version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    slax:trace writes only to a trace file, which pin doesn't have, so
+    it produces nothing: not in a global's body, not in a template,
+    not in a for-each, and not with a body of its own.  (Expected line
+    from slaxproc.)
+    Expected (one line):
+      <out><v>10</v><n>x</n><n>y</n></out>
+  -->
+
+  <xsl:variable name="g">
+    <slax:trace select="concat(&quot;g: &quot;, 1)"/>
+    <xsl:value-of select="10"/>
+  </xsl:variable>
+
+  <xsl:template match="top">
+    <out>
+      <slax:trace select="&quot;in template&quot;"/>
+      <slax:trace>
+        <x>body</x>
+      </slax:trace>
+      <v><xsl:value-of select="$g"/></v>
+      <xsl:for-each select="a">
+        <slax:trace select="concat(&quot;item: &quot;, @n)"/>
+        <n><xsl:value-of select="@n"/></n>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

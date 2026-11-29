@@ -104,7 +104,9 @@ LDADD = \
 EXTRA_DIST = \
     ${TEST_CASES} \
     script.xml \
+    script-ns.xml \
     pin_03.01.in \
+    pin_03.02.in \
     pin_04.01.in \
     pin_04.02.in \
     pin_05.01.in \
@@ -335,6 +337,22 @@ EXTRA_DIST = \
     pin_08.113.xml \
     pin_08.114.in \
     pin_08.114.xml \
+    pin_08.115.in \
+    pin_08.115.xml \
+    pin_08.116.in \
+    pin_08.116.xml \
+    pin_08.117.in \
+    pin_08.117.xml \
+    pin_08.118.in \
+    pin_08.118.xml \
+    pin_08.119.in \
+    pin_08.119.xml \
+    pin_08.120.in \
+    pin_08.120.xml \
+    pin_08.121.in \
+    pin_08.121.xml \
+    pin_08.122.in \
+    pin_08.122.xml \
     pin_09.01.in \
     pin_09.01.xml \
     pin_09.02.in \

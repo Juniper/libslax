@@ -1,0 +1,5 @@
+<script>
+  <state id="1" action="save">
+    <rule tag="a" action="save-with-attributes"/>
+  </state>
+</script>

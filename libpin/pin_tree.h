@@ -58,6 +58,7 @@ typedef struct pin_istack_s {
     pin_name_id_t ps_old_name;	/* Old (original) name atom; for use-tag="x" */
     pin_op_id_t ps_close_ops;	/* Op sequence to run when this element closes */
     int ps_context_retain;	/* Non-zero: children are kept as op context */
+    pin_boolean_t ps_doc_context; /* Close ops see the document node (match="/") */
     unsigned ps_emit;		/* Output state of this frame (PSE_*) */
     pin_depth_t ps_idepth;	/* Output frame: input depth when opened */
     pin_node_id_t ps_prev_atom;	/* Parent's last child before us (atom) */

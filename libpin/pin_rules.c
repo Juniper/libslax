@@ -908,70 +908,49 @@ pin_rulebook_pending_call_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
 }
 
 int
-pin_rulebook_global_add (pin_rulebook_t *prbp,
-                         pin_name_id_t name_id, pin_name_id_t value_id)
+pin_rulebook_global_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
+                         pin_name_id_t value_id, pin_boolean_t override)
 {
-    /* Update in place if already registered; clear any deferred expression */
-    for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
-	if (pin_name_id_equal(prbp->prb_globals[i].pgv_name, name_id)) {
-	    prbp->prb_globals[i].pgv_value = value_id;
-	    prbp->prb_globals[i].pgv_expr  = pin_name_id_null_atom();
-	    return 0;
-	}
-    }
-    if (prbp->prb_global_count >= prbp->prb_global_size) {
-	uint32_t newsize = prbp->prb_global_size ? prbp->prb_global_size * 2 : 8;
-	pin_global_var_t *np = realloc(prbp->prb_globals,
-	                               newsize * sizeof(*np));
-	if (np == NULL)
-	    return -1;
-	prbp->prb_globals = np;
-	prbp->prb_global_size = newsize;
-    }
-    prbp->prb_globals[prbp->prb_global_count].pgv_name  = name_id;
-    prbp->prb_globals[prbp->prb_global_count].pgv_value = value_id;
-    prbp->prb_globals[prbp->prb_global_count].pgv_expr  = pin_name_id_null_atom();
-    prbp->prb_global_count += 1;
-    return 0;
-}
+    pin_global_var_t *gvp = NULL;
 
-int
-pin_rulebook_global_set_expr (pin_rulebook_t *prbp,
-                               pin_name_id_t name_id, pin_name_id_t expr_id)
-{
     for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
 	if (pin_name_id_equal(prbp->prb_globals[i].pgv_name, name_id)) {
-	    /* Only set the expression if no explicit value has been stored */
-	    if (pin_name_id_is_null(prbp->prb_globals[i].pgv_value))
-		prbp->prb_globals[i].pgv_expr = expr_id;
-	    return 0;
+	    gvp = &prbp->prb_globals[i];
+	    break;
 	}
     }
-    /* Not yet registered: allocate a new entry with null value + expression */
-    if (prbp->prb_global_count >= prbp->prb_global_size) {
-	uint32_t newsize = prbp->prb_global_size ? prbp->prb_global_size * 2 : 8;
-	pin_global_var_t *np = realloc(prbp->prb_globals,
-	                               newsize * sizeof(*np));
-	if (np == NULL)
-	    return -1;
-	prbp->prb_globals = np;
-	prbp->prb_global_size = newsize;
+
+    if (gvp == NULL) {
+	if (prbp->prb_global_count >= prbp->prb_global_size) {
+	    uint32_t newsize = prbp->prb_global_size
+		? prbp->prb_global_size * 2 : 8;
+	    pin_global_var_t *np = realloc(prbp->prb_globals,
+					   newsize * sizeof(*np));
+	    if (np == NULL)
+		return -1;
+	    prbp->prb_globals = np;
+	    prbp->prb_global_size = newsize;
+	}
+	gvp = &prbp->prb_globals[prbp->prb_global_count];
+	gvp->pgv_name = name_id;
+	prbp->prb_global_count += 1;
     }
-    prbp->prb_globals[prbp->prb_global_count].pgv_name  = name_id;
-    prbp->prb_globals[prbp->prb_global_count].pgv_value = pin_name_id_null_atom();
-    prbp->prb_globals[prbp->prb_global_count].pgv_expr  = expr_id;
-    prbp->prb_global_count += 1;
+
+    gvp->pgv_value = value_id;
+    gvp->pgv_override = override;
     return 0;
 }
 
 pin_name_id_t
-pin_rulebook_global_expr_find (pin_rulebook_t *prbp, pin_name_id_t name_id)
+pin_rulebook_global_override_find (pin_rulebook_t *prbp,
+                                   pin_name_id_t name_id)
 {
     if (prbp == NULL)
 	return pin_name_id_null_atom();
     for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
-	if (pin_name_id_equal(prbp->prb_globals[i].pgv_name, name_id))
-	    return prbp->prb_globals[i].pgv_expr;
+	pin_global_var_t *gvp = &prbp->prb_globals[i];
+	if (pin_name_id_equal(gvp->pgv_name, name_id))
+	    return gvp->pgv_override ? gvp->pgv_value : pin_name_id_null_atom();
     }
     return pin_name_id_null_atom();
 }

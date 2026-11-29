@@ -227,6 +227,16 @@ void
 pin_node_dump (pin_workspace_t *pwp, pin_node_type_t op,
 	      pin_node_t *nodep, pin_node_id_t atom);
 
+/*
+ * Append name="value" to the attribute string in "buf" (of "size"
+ * bytes) at "pos", with a separating space after the first.  A '"' in
+ * the value is written as "&quot;".  Returns the new end, with buf
+ * NUL-terminated there; an attribute that doesn't fit is left out.
+ */
+size_t
+pin_parse_format_attrib (char *buf, size_t size, size_t pos,
+			 const char *name, const char *value);
+
 /* Low-level tree insertion (used by the op-dispatch engine) */
 void
 pin_insert_open (pin_parse_t *parsep, pin_name_id_t name_id,

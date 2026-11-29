@@ -473,6 +473,33 @@ pin_compile_select_pred (pin_rulebook_t *rb, char *sel)
 }
 
 /*
+ * Append name="value" to the attribute string in xbp, as
+ * pin_insert_open() parses it.  A '"' in the value is "&quot;".
+ */
+static void
+pin_compile_append_attrib (xo_buffer_t *xbp, const char *name,
+			   const char *value)
+{
+    if (!xo_buf_is_empty(xbp))
+	xo_buf_append(xbp, " ", 1);
+    xo_buf_append_str(xbp, name);
+    xo_buf_append(xbp, "=\"", 2);
+
+    for (const char *cp = value; *cp; ) {
+	const char *qp = strchr(cp, '"');
+	if (qp == NULL) {
+	    xo_buf_append_str(xbp, cp);
+	    break;
+	}
+	xo_buf_append(xbp, cp, qp - cp);
+	xo_buf_append(xbp, "&quot;", 6);
+	cp = qp + 1;
+    }
+
+    xo_buf_append(xbp, "\"", 1);
+}
+
+/*
  * Compile the children of body_node into a linked list of body instructions.
  * *nextp is a pointer-to-pointer cursor that always points at the id field
  * where the next instruction's id should be written; recursive calls share
@@ -496,6 +523,10 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    continue;
 	}
 	if (child->type != XML_ELEMENT_NODE)
+	    continue;
+
+	/* pin has no trace file, so slax:trace does nothing */
+	if (pin_is_slax(child, "trace"))
 	    continue;
 
 	/* xsl:copy-of -> BIA_COPY (streaming copy of matched input element) */
@@ -1143,7 +1174,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		wbip->bi_type = BIA_WITH_PARAM;
 		wbip->bi_tag = pin_namepool_atom(rb->prb_workspace,
 						 (const char *) wpname, TRUE);
-		const char *s = wpsel ? (const char *) wpsel : ".";
+		const char *s = wpsel ? (const char *) wpsel : "''";
 		wbip->bi_select = pin_namepool_atom(rb->prb_workspace, s, TRUE);
 		nparam += 1;
 
@@ -1211,22 +1242,11 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 			has_avt = true;
 
 		    /* Always add to AVT buffer */
-		    if (!xo_buf_is_empty(&avtbuf))
-			xo_buf_append(&avtbuf, " ", 1);
-		    xo_buf_append_str(&avtbuf, aname);
-		    xo_buf_append(&avtbuf, "=\"", 2);
-		    xo_buf_append_str(&avtbuf, aval);
-		    xo_buf_append(&avtbuf, "\"", 1);
+		    pin_compile_append_attrib(&avtbuf, aname, aval);
 
 		    /* Only add pure-static attributes to static buffer */
-		    if (!strchr(aval, '{')) {
-			if (!xo_buf_is_empty(&abuf))
-			    xo_buf_append(&abuf, " ", 1);
-			xo_buf_append_str(&abuf, aname);
-			xo_buf_append(&abuf, "=\"", 2);
-			xo_buf_append_str(&abuf, aval);
-			xo_buf_append(&abuf, "\"", 1);
-		    }
+		    if (!strchr(aval, '{'))
+			pin_compile_append_attrib(&abuf, aname, aval);
 		}
 
 		if (has_avt && !xo_buf_is_empty(&avtbuf)) {
@@ -1857,7 +1877,7 @@ typedef struct pin_op_cursor_s {
     xo_eval_reach_t poc_reach;    /* XO_REACH_* mask of the expressions compiled */
     xmlNodePtr      poc_node;     /* current source node (for error messages) */
     int             poc_named;    /* compiling a named template's body */
-    int             poc_multi_step; /* for-each may walk a multi-step path */
+    int             poc_global;   /* compiling a global's value */
 
     /*
      * Compile-time namespace-binding stack, mirroring the real PIN_OP_NS_PUSH
@@ -2351,9 +2371,13 @@ pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
      * ancestors' names and attributes, so anything past that can't be
      * answered.
      */
+    /*
+     * A global is built before any input is read, so nothing limits
+     * what it may read, and it finds no input.
+     */
     const char *why = NULL;
     xo_eval_reach_t reach = xo_eval_reach(xdp, root, TRUE, &why, NULL, NULL);
-    if (reach & XO_REACH_OTHER) {
+    if ((reach & XO_REACH_OTHER) && !cur->poc_global) {
 	pin_error(cur->poc_rb, cur->poc_node,
 		  "XPath expression reaches outside the context node's "
 		  "subtree and ancestors (%s): %s",
@@ -2476,6 +2500,33 @@ pin_avt_to_xpath (const char *avt, xo_buffer_t *out)
 }
 
 /*
+ * Make "push" push the number literal "s".  The atom is its XPath
+ * string value ("-2.50" is "-2.5").  A value that C would write with
+ * an exponent is left to the evaluator, which writes it out in full.
+ * Returns 0 or -1.
+ */
+static int
+pin_op_set_number (pin_op_cursor_t *cur, pin_op_t *push, const char *s)
+{
+    double num = strtod(s, NULL);
+    char buf[32];
+
+    for (int prec = 1; prec <= 17; prec++) {
+	snprintf(buf, sizeof(buf), "%.*g", prec, num);
+	if (strtod(buf, NULL) == num)
+	    break;
+    }
+
+    if (strchr(buf, 'e'))
+	return pin_op_push_eval(cur, push, s);
+
+    push->po_type = PIN_OP_PUSH_NUMBER;
+    push->po_name = pin_namepool_atom(cur->poc_rb->prb_workspace,
+				      num == 0 ? "0" : buf, TRUE);
+    return 0;
+}
+
+/*
  * Emit the op that best represents an xsl:if / xsl:when test expression,
  * leaving the result on the value stack for a following PUSH_BOOL + IF
  * to consume.
@@ -2512,8 +2563,8 @@ pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
 	push->po_name = pin_namepool_atom(pwp, test, TRUE);
 	break;
     case SELK_NUMBER:
-	push->po_type = PIN_OP_PUSH_STRING;
-	push->po_name = pin_namepool_atom(pwp, test, TRUE);
+	if (pin_op_set_number(cur, push, test) < 0)
+	    return NULL;
 	break;
     default:
 	if (pin_op_push_eval(cur, push, test) < 0)
@@ -2625,6 +2676,27 @@ pin_compile_mvar_init_arg (const char *sel)
     return (ep > arg) ? strndup(arg, ep - arg) : NULL;
 }
 
+/*
+ * The initial value of the mvar "child", whose select is the
+ * slax:mvar-init() call "sel", as an expression (to be freed), or NULL
+ * if it starts empty.  A body-built value is in the variable named by
+ * "ivarname".
+ */
+static char *
+pin_compile_mvar_init (xmlNodePtr child, const char *sel)
+{
+    xmlChar *ivar = xmlGetProp(child, (const xmlChar *) "ivarname");
+    if (ivar == NULL)
+	return pin_compile_mvar_init_arg(sel);
+
+    size_t len = strlen((const char *) ivar) + 2;
+    char *init = malloc(len);
+    if (init)
+	snprintf(init, len, "$%s", (const char *) ivar);
+    xmlFree(ivar);
+    return init;
+}
+
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur);
 
@@ -2648,6 +2720,33 @@ pin_compile_build (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	return -1;
     close->po_type = PIN_OP_BUILD_CLOSE;
 
+    return 0;
+}
+
+/*
+ * Push the string value of a body with no element children: its first
+ * non-blank text, or the empty string when it has none.  Returns 0 or
+ * -1.
+ */
+static int
+pin_compile_push_text (xmlNodePtr body_node, pin_op_cursor_t *cur)
+{
+    const char *text = NULL;
+
+    for (xmlNodePtr cp = body_node->children; cp; cp = cp->next) {
+	if (cp->type == XML_TEXT_NODE && cp->content && !xmlIsBlankNode(cp)) {
+	    text = (const char *) cp->content;
+	    break;
+	}
+    }
+
+    pin_op_t *push = pin_op_new(cur, NULL);
+    if (push == NULL)
+	return -1;
+
+    push->po_type = PIN_OP_PUSH_STRING;
+    push->po_name = pin_namepool_atom(cur->poc_rb->prb_workspace,
+				      text ? text : "", TRUE);
     return 0;
 }
 
@@ -2794,6 +2893,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	if (child->type != XML_ELEMENT_NODE)
 	    continue;
 
+	/* pin has no trace file, so slax:trace does nothing */
+	if (pin_is_slax(child, "trace"))
+	    continue;
+
 	/*
          * xsl:sort is processed by the enclosing xsl:for-each compiler;
 	 * silently skip it here when encountered during body compilation.
@@ -2824,13 +2927,14 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    xmlFree(sel);
 		    return;
 		}
-		push->po_type = PIN_OP_PUSH_STRING;
 		if (kind == SELK_LITERAL) {
 		    /* Strip the enclosing quotes in-place; sel is freed below */
 		    sel[strlen(s) - 1] = '\0';
+		    push->po_type = PIN_OP_PUSH_STRING;
 		    push->po_name = pin_namepool_atom(pwp, s + 1, TRUE);
-		} else {
-		    push->po_name = pin_namepool_atom(pwp, s, TRUE);
+		} else if (pin_op_set_number(cur, push, s) < 0) {
+		    xmlFree(sel);
+		    return;
 		}
 		xmlFree(sel);
 
@@ -2936,8 +3040,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		break;
 	    }
 	    case SELK_NUMBER:
-		push->po_type = PIN_OP_PUSH_STRING;
-		push->po_name = pin_namepool_atom(pwp, s, TRUE);
+		if (pin_op_set_number(cur, push, s) < 0) {
+		    xmlFree(sel);
+		    return;
+		}
 		break;
 	    default:  /* SELK_COMPLEX */
 		if (pin_op_push_eval(cur, push, s) < 0) {
@@ -3156,22 +3262,14 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	    /*
 	     * A downward element path ("a", "a/b/c") is walked by
-	     * pin_op_for_each itself.  A multi-step one is only taken when
-	     * poc_multi_step is set: in a named template's body, or in a
-	     * match template that buffers anyway (see pin_count_readers()).
-	     * Otherwise a match template falls back to BIA_ for it, whose
-	     * BIA_FOR_EACH streams the path when it can (see
-	     * pin_template_stream_foreach()).  Any other select is an XPath
-	     * expression, run by PIN_OP_EVAL_VALUE, whose node-set the
+	     * pin_op_for_each itself, over the retained subtree.  A loop
+	     * that can stream never gets here: the template is taken by
+	     * pin_template_stream_foreach() first.  Any other select is an
+	     * XPath expression, run by PIN_OP_EVAL_VALUE, whose node-set the
 	     * for-each takes from the value stack.
 	     */
 	    bool walk = (pin_classify_select(s) == SELK_DOWN
 			 && strpbrk(s, ".:") == NULL);
-	    if (walk && !cur->poc_multi_step && strchr(s, '/') != NULL) {
-		cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
-		xmlFree(sel);
-		continue;
-	    }
 
 	    /* Collect xsl:sort children into a newline-separated spec string */
 	    xo_buffer_t spec;
@@ -3222,7 +3320,6 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_src_line = cur->poc_src_line,
 		.poc_complexity = 0,
 		.poc_named    = cur->poc_named,
-		.poc_multi_step = cur->poc_multi_step,
 	    };
 	    pin_compile_ns_clone(&sub, cur);
 	    pin_compile_ops_r(child, &sub);
@@ -3276,23 +3373,11 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    if (mvar)
 		xmlFree(mvar);
 
-	    /*
-	     * An mvar starts with its initial value, or else empty.  A
-	     * body-built value is in the variable named by "ivarname".
-	     */
+	    /* An mvar starts with its initial value, or else empty */
 	    const char *expr = (const char *) sel;
 	    char *init = NULL;
 	    if (sel && strncmp(expr, "slax:mvar-init(", 15) == 0) {
-		xmlChar *ivar = xmlGetProp(child, (const xmlChar *) "ivarname");
-		if (ivar) {
-		    size_t len = strlen((const char *) ivar) + 2;
-		    init = malloc(len);
-		    if (init)
-			snprintf(init, len, "$%s", (const char *) ivar);
-		    xmlFree(ivar);
-		} else {
-		    init = pin_compile_mvar_init_arg(expr);
-		}
+		init = pin_compile_mvar_init(child, expr);
 		expr = init;
 	    }
 
@@ -3311,26 +3396,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		rc = pin_compile_build(child, cur);
 	    } else {
 		/*
-		 * A text-only body is a string.  So is an mvar with no
-		 * initial value, which libslax makes an empty string.
+		 * An mvar with no initial value is an empty string, as
+		 * libslax makes it.
 		 */
-		const char *text = NULL;
-		for (xmlNodePtr gc = child->children; gc; gc = gc->next) {
-		    if (gc->type == XML_TEXT_NODE && gc->content
-			    && !xmlIsBlankNode(gc)) {
-			text = (const char *) gc->content;
-			break;
-		    }
-		}
-
-		pin_op_t *push = pin_op_new(cur, NULL);
-		if (push == NULL) {
-		    rc = -1;
-		} else {
-		    push->po_type = PIN_OP_PUSH_STRING;
-		    push->po_name = pin_namepool_atom(pwp, text ? text : "",
-						      TRUE);
-		}
+		rc = pin_compile_push_text(child, cur);
 	    }
 
 	    if (rc == 0)
@@ -3470,8 +3539,11 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    push_def->po_name = pin_namepool_atom(pwp, s, TRUE);
 		    break;
 		case SELK_NUMBER:
-		    push_def->po_type = PIN_OP_PUSH_STRING;
-		    push_def->po_name = pin_namepool_atom(pwp, s, TRUE);
+		    if (pin_op_set_number(cur, push_def, s) < 0) {
+			xmlFree(pname);
+			xmlFree(psel);
+			return;
+		    }
 		    break;
 		default:
 		    if (pin_op_push_eval(cur, push_def, s) < 0) {
@@ -3569,13 +3641,19 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    continue;
 		}
 
-		/* Compile value expression, or build the body's content */
+		/*
+		 * The value is the select, or else the body: built as
+		 * content, or a string when it has only text.  An empty
+		 * with-param is the empty string (XSLT 1.0 11.2).
+		 */
 		int rc;
-		if (wpsel == NULL && pin_has_element_child(wpc))
+		if (wpsel)
+		    rc = pin_op_push_for_select(cur, (const char *) wpsel)
+			    ? 0 : -1;
+		else if (pin_has_element_child(wpc))
 		    rc = pin_compile_build(wpc, cur);
 		else
-		    rc = pin_op_push_for_select(cur,
-				wpsel ? (const char *) wpsel : ".") ? 0 : -1;
+		    rc = pin_compile_push_text(wpc, cur);
 		if (rc < 0) {
 		    xmlFree(wpname);
 		    if (wpsel)
@@ -3675,35 +3753,18 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		pin_warn(child, "xsl:attribute: missing name attribute");
 		continue;
 	    }
-	    /* Collect value from children: build PUSH ops then EMIT_ATTRIB */
-	    for (xmlNodePtr vc = child->children; vc; vc = vc->next) {
-		if (vc->type == XML_TEXT_NODE && vc->content && vc->content[0]) {
-		    pin_op_t *ps_op = pin_op_new(cur, NULL);
-		    if (ps_op == NULL) {
+	    /*
+	     * The value is the string value of the body: text alone is
+	     * pushed as it is, anything else is built as a fragment.
+	     */
+	    int rc = pin_has_element_child(child)
+		    ? pin_compile_build(child, cur)
+		    : pin_compile_push_text(child, cur);
+	    if (rc < 0) {
 		xmlFree(aname);
 		return;
 	    }
-		    ps_op->po_type = PIN_OP_PUSH_STRING;
-		    ps_op->po_name = pin_namepool_atom(pwp,
-						       (const char *) vc->content, TRUE);
-		} else if (pin_is_xsl(vc, "value-of")) {
-		    xmlChar *sel = xmlGetProp(vc, (const xmlChar *) "select");
-		    if (sel) {
-			const char *sstr = (const char *) sel;
-			pin_op_t *lv_op = pin_op_new(cur, NULL);
-			if (lv_op != NULL) {
-			    if (sstr[0] == '$') {
-				lv_op->po_type = PIN_OP_LOAD_VAR;
-				lv_op->po_name = pin_namepool_atom(pwp, sstr + 1, TRUE);
-			    } else {
-				lv_op->po_type = PIN_OP_PUSH_TEXT;
-				lv_op->po_name = pin_namepool_atom(pwp, sstr, TRUE);
-			    }
-			}
-			xmlFree(sel);
-		    }
-		}
-	    }
+
 	    pin_op_t *ea_op = pin_op_new(cur, NULL);
 	    if (ea_op == NULL) {
 		xmlFree(aname);
@@ -3847,29 +3908,28 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    open_op->po_name = tag_id;
 
 	    /*
-	     * Capture attributes.  Static attrs go in open_op->po_name2.
-	     * AVT attrs become PUSH_AVT + EMIT_ATTRIB op pairs after EMIT_OPEN.
-	     * po_count is set to 1 on EMIT_OPEN when any AVT attrs follow so
-	     * that pin_op_emit_open forces PIA_SAVE_ATTRIB mode.
+	     * Capture attributes, keeping their order.  Static attrs before
+	     * the first AVT go in open_op->po_name2.  From the first AVT on,
+	     * each attr is a push (PUSH_STRING, or the AVT's value) and an
+	     * EMIT_ATTRIB after EMIT_OPEN.  po_count is set to 1 on EMIT_OPEN
+	     * when those follow, so that pin_op_emit_open forces
+	     * PIA_SAVE_ATTRIB mode.
 	     */
 	    if (child->properties) {
 		xo_buffer_t abuf;
 		xo_buf_init(&abuf);
 		bool has_avt = false;
+		xmlAttrPtr first_avt = NULL;
 		for (xmlAttrPtr ap = child->properties; ap; ap = ap->next) {
 		    const char *aval = (ap->children && ap->children->content)
 			? (const char *) ap->children->content : "";
 		    if (strchr(aval, '{')) {
 			has_avt = true;
-			continue;
+			first_avt = ap;
+			break;
 		    }
-		    const char *aname = (const char *) ap->name;
-		    if (!xo_buf_is_empty(&abuf))
-			xo_buf_append(&abuf, " ", 1);
-		    xo_buf_append_str(&abuf, aname);
-		    xo_buf_append(&abuf, "=\"", 2);
-		    xo_buf_append_str(&abuf, aval);
-		    xo_buf_append(&abuf, "\"", 1);
+		    pin_compile_append_attrib(&abuf, (const char *) ap->name,
+					      aval);
 		}
 		if (!xo_buf_is_empty(&abuf)) {
 		    xo_buf_force_nul(&abuf);
@@ -3880,13 +3940,11 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    open_op->po_count = 1;
 		xo_buf_cleanup(&abuf);
 
-		/* Emit PUSH_AVT + EMIT_ATTRIB for each AVT attribute */
+		/* Emit a push and EMIT_ATTRIB for each attr from the first AVT */
 		if (has_avt) {
-		    for (xmlAttrPtr ap = child->properties; ap; ap = ap->next) {
+		    for (xmlAttrPtr ap = first_avt; ap; ap = ap->next) {
 			const char *aval = (ap->children && ap->children->content)
 			    ? (const char *) ap->children->content : "";
-			if (!strchr(aval, '{'))
-			    continue;
 			pin_name_id_t avt_id = pin_namepool_atom(pwp, aval, TRUE);
 			pin_name_id_t aname_id = pin_namepool_atom(pwp,
 							(const char *) ap->name, TRUE);
@@ -3897,7 +3955,11 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 			xo_buffer_t xbuf;
 			xo_buf_init(&xbuf);
-			if (pin_avt_to_xpath(aval, &xbuf)) {
+			if (!strchr(aval, '{')) {
+			    xo_buf_cleanup(&xbuf);
+			    push_op->po_type = PIN_OP_PUSH_STRING;
+			    push_op->po_name = avt_id;
+			} else if (pin_avt_to_xpath(aval, &xbuf)) {
 			    int rc = pin_op_push_eval(cur, push_op,
 						      xo_buf_data(&xbuf, 0));
 			    xo_buf_cleanup(&xbuf);
@@ -3935,15 +3997,13 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 /*
  * Compile the template body rooted at body_node into a PIN_OP_* sequence
  * in the rulebook's prb_ops pool.  'named' is non-zero for a named
- * template's body, which has no BIA_ fallback.  'multi_step' is non-zero
- * when a for-each may walk a multi-step path (a named template, or a
- * match template that buffers); otherwise that form is left to BIA_.
+ * template's body, which has no BIA_ fallback.
  * Returns the id of the first op, or the null id for an empty body.
  */
 static pin_op_id_t
 pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 		      pin_name_id_t src_file_id, uint64_t *complexity_out,
-		      xo_eval_reach_t *reach_out, int named, int multi_step)
+		      xo_eval_reach_t *reach_out, int named)
 {
     pin_op_id_t head = pin_op_id_null_atom();
 
@@ -3969,7 +4029,6 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 	.poc_src_line = 0,
 	.poc_complexity = 0,
 	.poc_named = named,
-	.poc_multi_step = multi_step,
     };
 
     uint32_t seeded = pin_compile_ns_seed(body_node, &cur);
@@ -4081,30 +4140,35 @@ pin_compile_apply_add_split (pin_rulebook_t *rb, const char *match_str,
 }
 
 /*
- * Compile a top-level xsl:variable or xsl:param node into a global binding
- * in the rulebook.  Supported value forms: string literal ('x' or "x"),
- * bare integer, or text body content.  Complex expressions store an empty
- * value and evaluate to "" at runtime.
- * Returns 0 (no count contribution, never a fatal error).
- */
-/*
- * Add ops that build the content of global variable "name" and bind
- * it, to the end of prb_global_ops.
+ * Add ops that build the value of global "name" (from "sel", or else
+ * from the content of "child") and bind it, to the end of
+ * prb_global_ops.  A parameter's binding takes any value given at run
+ * time instead.
  */
 static void
 pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
-			  const char *name)
+			  const char *name, const char *sel)
 {
     pin_op_id_t head = pin_op_id_null_atom();
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
 	.poc_src_file = pin_name_id_null_atom(),
+	.poc_node = child,
+	.poc_global = 1,
     };
 
     uint32_t seeded = pin_compile_ns_seed(child, &cur);
-    if (pin_compile_build(child, &cur) == 0)
-	pin_compile_store_var(&cur, name, PIN_OP_STORE_VAR);
+    int rc = sel ? (pin_op_push_for_select(&cur, sel) ? 0 : -1)
+	: pin_compile_build(child, &cur);
+    if (rc == 0) {
+	pin_op_t *store = pin_op_new(&cur, NULL);
+	if (store) {
+	    store->po_type = PIN_OP_STORE_VAR;
+	    store->po_name = pin_namepool_atom(rb->prb_workspace, name, TRUE);
+	    store->po_count = pin_is_xsl(child, "param") ? 1 : 0;
+	}
+    }
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
     free(cur.poc_ns_stack);
@@ -4124,9 +4188,16 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	opp->po_next = head;
 }
 
+/*
+ * Compile a top-level xsl:variable or xsl:param.  A string literal or
+ * text body is a string known now; any other select, or a body with
+ * elements, is built at run time by prb_global_ops, which keeps its
+ * type.  Returns 0 (never a fatal error).
+ */
 static int
 pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
 {
+    pin_workspace_t *pwp = rb->prb_workspace;
     xmlChar *vname = xmlGetProp(child, (const xmlChar *) "name");
     if (vname == NULL || vname[0] == '\0') {
 	if (vname)
@@ -4134,75 +4205,48 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
 	return 0;
     }
 
-    pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
-					  (const char *) vname, TRUE);
-    pin_name_id_t vid = pin_name_id_null_atom();
+    /*
+     * The empty string stands in for a value built at run time, so
+     * the name is known (pin_rulebook_global_defined) from the start.
+     */
+    pin_name_id_t vid = pin_namepool_atom(pwp, "", TRUE);
     xmlChar *vsel = xmlGetProp(child, (const xmlChar *) "select");
-    if ((vsel == NULL || vsel[0] == '\0') && pin_has_element_child(child)) {
-	/*
-	 * Content needs ops to build it, so the binding is made at run
-	 * time, by prb_global_ops.  The empty string registered below
-	 * only stands in if that build fails.
-	 */
-	pin_compile_global_build(child, rb, (const char *) vname);
-	vid = pin_namepool_atom(rb->prb_workspace, "", TRUE);
-    } else if (vsel && vsel[0]) {
-	const char *s = (const char *) vsel;
-	size_t slen = strlen(s);
-	/* String literal: 'value' or "value" */
-	if (slen >= 2
-		&& ((s[0] == '\'' && s[slen - 1] == '\'')
-		    || (s[0] == '"' && s[slen - 1] == '"'))) {
-	    char *inner = strndup(s + 1, slen - 2);
-	    if (inner) {
-		vid = pin_namepool_atom(rb->prb_workspace, inner, TRUE);
-		free(inner);
-	    }
-	} else {
-	    /* Numeric literal (optional leading '-') */
-	    const char *p = s;
-	    if (*p == '-')
-		p += 1;
-	    int is_num = (*p != '\0');
-	    for (; *p; p++) {
-		if (*p < '0' || *p > '9') {
-		    is_num = 0;
-		    break;
-		}
-	    }
-	    if (is_num) {
-		vid = pin_namepool_atom(rb->prb_workspace, s, TRUE);
-	    } else {
-		/* Expression (e.g. "$varname"): register name now, set expr below */
-		vid = pin_name_id_null_atom();
-	    }
+    const char *sel = (const char *) vsel;
+    char *init = NULL;
+    if (sel && strncmp(sel, "slax:mvar-init(", 15) == 0) {
+	init = pin_compile_mvar_init(child, sel);
+	sel = init;
+    }
+    size_t slen = sel ? strlen(sel) : 0;
+
+    if (slen >= 2 && (sel[0] == '\'' || sel[0] == '"')
+	    && sel[slen - 1] == sel[0]
+	    && pin_classify_select(sel) == SELK_LITERAL) {
+	char *inner = strndup(sel + 1, slen - 2);
+	if (inner) {
+	    vid = pin_namepool_atom(pwp, inner, TRUE);
+	    free(inner);
 	}
+
+    } else if (slen > 0) {
+	pin_compile_global_build(child, rb, (const char *) vname, sel);
+
+    } else if (pin_has_element_child(child)) {
+	pin_compile_global_build(child, rb, (const char *) vname, NULL);
+
     } else {
-	/*
-	 * No select= (or select=""):
-	 * The value is the text content of the element, which may be empty.
-	 * Empty string is a valid distinct value; we always intern it so
-	 * pin_rulebook_global_find can return a non-null atom even for
-	 * parameters whose value is "".
-	 *
-	 * Text body: <xsl:variable name="x">value</xsl:variable>
-	 * Empty:     <xsl:param name="p"/>  or  <xsl:param name="p"></xsl:param>
-	 */
 	xmlChar *content = xmlNodeGetContent(child);
-	const char *cstr = (content && content[0]) ? (const char *) content : "";
-	vid = pin_namepool_atom(rb->prb_workspace, cstr, TRUE);
+	vid = pin_namepool_atom(pwp, content ? (const char *) content : "",
+				TRUE);
 	if (content)
 	    xmlFree(content);
     }
-    if (!pin_name_id_is_null(nid)) {
-	pin_rulebook_global_add(rb, nid, vid);
-	/* If the select= was an unresolvable expression, store it for runtime */
-	if (vsel && vsel[0] && pin_name_id_is_null(vid)) {
-	    pin_name_id_t eid = pin_namepool_atom(rb->prb_workspace,
-						  (const char *) vsel, TRUE);
-	    pin_rulebook_global_set_expr(rb, nid, eid);
-	}
-    }
+
+    pin_name_id_t nid = pin_namepool_atom(pwp, (const char *) vname, TRUE);
+    if (!pin_name_id_is_null(nid))
+	pin_rulebook_global_add(rb, nid, vid, FALSE);
+
+    free(init);
     if (vsel)
 	xmlFree(vsel);
     xmlFree(vname);
@@ -4235,7 +4279,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	}
 	uint64_t complexity = 0;
 	pin_op_id_t ops = pin_compile_ops(child, rb, src_file_id, &complexity,
-					  NULL, 1, 1);
+					  NULL, 1);
 	int count = 0;
 
 	/*
@@ -4250,7 +4294,8 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	    pin_error(rb, child,
 		      "xsl:template name=\"%s\": unsupported xsl:sort key",
 		      (const char *) tname);
-	} else if (!pin_op_id_is_null(ops)) {
+	} else {
+	    /* An empty body has null ops, and is still a template */
 	    pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
 		    (const char *) tname, TRUE);
 	    pin_rulebook_named_add(rb, nid, ops);
@@ -4293,7 +4338,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
      * more readers of its children (for-each, apply-templates): the
      * first would consume what the second needs.  Such a template
      * buffers: op dispatch runs at the element's close with the
-     * subtree retained, and may then walk a multi-step for-each.
+     * subtree retained.
      *
      * pin_op_apply handles apply-templates for a top-level call, which
      * BIA_ can't run at all.  For readers alone, op dispatch is used
@@ -4311,7 +4356,6 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
      * runs once per item as each one closes.
      */
     bool call = pin_has_toplevel_call(child);
-    bool readers = pin_count_readers(child) >= 2;
     bool stream = false;
 
     xmlNodePtr stream_fe = pin_template_stream_foreach(child);
@@ -4319,7 +4363,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	uint64_t fe_complexity = 0;
 	pin_op_id_t fe_ops = pin_compile_ops(stream_fe, rb, src_file_id,
 					     &fe_complexity, &prp->pr_reach,
-					     0, 0);
+					     0);
 	if (fe_complexity == 0 && !pin_op_id_is_null(fe_ops)) {
 	    rb->prb_stream_fe = stream_fe;
 	    rb->prb_stream_ops = fe_ops;
@@ -4331,7 +4375,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     if (!stream)
 	prp->pr_close_ops = pin_compile_ops(child, rb, src_file_id,
 					     &complexity, &prp->pr_reach,
-					     0, call || readers);
+					     0);
 
     if (complexity == (1ULL << PIN_OP_APPLY) && call)
 	complexity = 0;

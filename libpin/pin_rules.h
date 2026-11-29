@@ -123,15 +123,15 @@ typedef struct pin_pending_call_s {
 } pin_pending_call_t;
 
 /*
- * One global variable or parameter binding.
- * Registered at compile time from top-level xsl:variable / xsl:param.
- * The value is a namepool atom for the string value; null atom = empty string.
- * For xsl:param the same slot is used; runtime override is not yet supported.
+ * One global variable or parameter, registered at compile time from a
+ * top-level xsl:variable or xsl:param.  pgv_value is a string value
+ * known at compile time, or one given at run time for a parameter
+ * (pgv_override).  Any other value is built by prb_global_ops.
  */
 typedef struct pin_global_var_s {
-    pin_name_id_t pgv_name;   /* variable name atom */
-    pin_name_id_t pgv_value;  /* string value atom (null = use pgv_expr) */
-    pin_name_id_t pgv_expr;   /* raw select= expression (null = no expression) */
+    pin_name_id_t pgv_name;	/* variable name atom */
+    pin_name_id_t pgv_value;	/* string value atom */
+    pin_boolean_t pgv_override;	/* pgv_value came from pin_parse_set_param */
 } pin_global_var_t;
 
 /*
@@ -543,13 +543,12 @@ pin_rulebook_pending_call_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
  * Returns 0 on success, -1 on allocation failure.
  */
 int
-pin_rulebook_global_add (pin_rulebook_t *prbp,
-                         pin_name_id_t name_id, pin_name_id_t value_id);
+pin_rulebook_global_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
+                         pin_name_id_t value_id, pin_boolean_t override);
 
 /*
  * Look up a global variable by name atom.
- * Returns the value namepool atom, or the null atom if not found or
- * if the variable has only a deferred expression (pgv_expr is set).
+ * Returns the value namepool atom, or the null atom if not found.
  * Note: the null atom is also a valid value (empty string), so use
  * pin_rulebook_global_defined() when you need to distinguish the two.
  */
@@ -557,21 +556,12 @@ pin_name_id_t
 pin_rulebook_global_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
 
 /*
- * Register an expression-valued global: the select= text is stored in
- * pgv_expr and evaluated lazily at load time.  Used when the expression
- * cannot be resolved to a static string at compile time (e.g. "$other").
- * If the entry already has an explicit pgv_value (set by pin_rulebook_global_add)
- * the expression is ignored -- the explicit value takes priority.
- */
-int
-pin_rulebook_global_set_expr (pin_rulebook_t *prbp,
-                               pin_name_id_t name_id, pin_name_id_t expr_id);
-
-/*
- * Return the pgv_expr atom for name_id, or the null atom if none.
+ * Return the run-time value given for parameter name_id, or the null
+ * atom if none was given.
  */
 pin_name_id_t
-pin_rulebook_global_expr_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
+pin_rulebook_global_override_find (pin_rulebook_t *prbp,
+                                   pin_name_id_t name_id);
 
 /*
  * Return non-zero if a global variable or parameter with name_id is

@@ -217,6 +217,44 @@ pin_op_emit_close (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * The string value of any value: a node set's is its first node's, as
+ * XPath's string() gives.  The result is interned, or a constant.
+ */
+static const char *
+pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
+                       pin_value_t v)
+{
+    pin_node_id_t nid = pin_node_id_null_atom();
+
+    switch (v.pv_type) {
+    case PVT_STRING:
+    case PVT_NUMBER:
+        return pin_namepool_string(pwp, pin_name_id(v.pv_atom)) ?: "";
+
+    case PVT_BOOLEAN:
+        return (v.pv_flags & PVF_TRUE) ? "true" : "false";
+
+    case PVT_NODE:
+        nid = pin_node_id(v.pv_atom);
+        break;
+
+    case PVT_NODESET:
+        if (v.pv_atom < (uint32_t) esp->pes_nodeset_count
+                && esp->pes_nodesets[v.pv_atom].pne_count > 0)
+            nid = pin_node_id(esp->pes_nodesets[v.pv_atom].pne_nodes[0]);
+        break;
+
+    default:
+        break;
+    }
+
+    if (pin_node_id_is_null(nid))
+        return "";
+
+    return pin_namepool_string(pwp, pin_exec_text_of(pwp, nid)) ?: "";
+}
+
 static pin_value_t
 pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 {
@@ -224,15 +262,9 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
     const char *aname = pin_namepool_string(pwp, opp->po_name);
     if (!aname)
         return pin_value_null();
+
     pin_value_t v = pin_exec_pop(esp);
-    char valbuf[512];
-    valbuf[0] = '\0';
-    if (v.pv_type == PVT_STRING) {
-        const char *str = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
-        if (str)
-            snprintf(valbuf, sizeof(valbuf), "%s", str);
-    }
-    pin_insert_attrib_pair(parsep, aname, valbuf);
+    pin_insert_attrib_pair(parsep, aname, pin_exec_value_string(esp, pwp, v));
     return pin_value_null();
 }
 
@@ -399,7 +431,7 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
                     pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
             }
         }
-    } else if (v.pv_type == PVT_STRING) {
+    } else if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER) {
         const char *str = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
         if (str && *str)
             pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
@@ -426,6 +458,13 @@ static pin_value_t
 pin_op_push_string (PIN_OP_FUNC_ARGS)
 {
     pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(opp->po_name)));
+    return pin_value_null();
+}
+
+static pin_value_t
+pin_op_push_number (PIN_OP_FUNC_ARGS)
+{
+    pin_exec_push(esp, pin_value_number(pin_name_id_atom_of(opp->po_name)));
     return pin_value_null();
 }
 
@@ -621,6 +660,12 @@ pin_exec_value_is_true (pin_exec_state_t *esp, pin_value_t v,
 	const char *s = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
 	return s != NULL && s[0] != '\0';
     }
+    if (v.pv_type == PVT_NUMBER) {
+	/* Zero and NaN are false */
+	const char *s = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
+	double num = s ? strtod(s, NULL) : 0;
+	return num == num && num != 0;
+    }
     return pin_value_is_true(v);
 }
 
@@ -687,6 +732,15 @@ static pin_value_t
 pin_op_store_var (PIN_OP_FUNC_ARGS)
 {
     pin_value_t v = pin_exec_pop(esp);
+
+    /* A global parameter given a value at run time takes that value */
+    if (opp->po_count) {
+        pin_name_id_t ov = pin_rulebook_global_override_find(
+                parsep->pp_rulebook, opp->po_name);
+        if (!pin_name_id_is_null(ov))
+            v = pin_value_string(pin_name_id_atom_of(ov));
+    }
+
     pin_var_binding_t *vp = pin_exec_var_bind(esp,
             pin_name_id_atom_of(opp->po_name));
     if (vp)
@@ -714,29 +768,12 @@ pin_op_load_var (PIN_OP_FUNC_ARGS)
         pin_exec_push(esp, vp->pvb_value);
     } else {
         /* Fall back to global variables registered in the rulebook */
-        pin_workspace_t *pwp = pin_parse_workspace(parsep);
         pin_rulebook_t *rb = parsep->pp_rulebook;
         pin_name_id_t gval = pin_rulebook_global_find(rb, opp->po_name);
-        if (!pin_name_id_is_null(gval)) {
+        if (!pin_name_id_is_null(gval))
             pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(gval)));
-        } else {
-            /*
-             * No static value: check for a deferred expression (e.g. "$other").
-             * Only $varname references are resolved; other expressions stay null.
-             */
-            pin_name_id_t expr = pin_rulebook_global_expr_find(rb, opp->po_name);
-            pin_value_t result = pin_value_null();
-            if (!pin_name_id_is_null(expr)) {
-                const char *estr = pin_namepool_string(pwp, expr);
-                if (estr && estr[0] == '$') {
-                    pin_name_id_t ref = pin_namepool_atom(pwp, estr + 1, FALSE);
-                    pin_name_id_t rval = pin_rulebook_global_find(rb, ref);
-                    if (!pin_name_id_is_null(rval))
-                        result = pin_value_string(pin_name_id_atom_of(rval));
-                }
-            }
-            pin_exec_push(esp, result);
-        }
+        else
+            pin_exec_push(esp, pin_value_null());
     }
     return pin_value_null();
 }
@@ -787,10 +824,9 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
                     pin_var_binding_t *vp = pin_exec_var_find(esp,
                             pin_name_id_atom_of(nid));
                     if (vp) {
-                        const char *vs = pin_namepool_string(pwp,
-                                pin_name_id(vp->pvb_value.pv_atom));
-                        if (vs)
-                            snprintf(vbuf, sizeof(vbuf), "%s", vs);
+                        snprintf(vbuf, sizeof(vbuf), "%s",
+                                 pin_exec_value_string(esp, pwp,
+                                                       vp->pvb_value));
                     } else {
                         pin_rulebook_t *rb = parsep->pp_rulebook;
                         pin_name_id_t gval = pin_rulebook_global_find(rb, nid);
@@ -1602,14 +1638,9 @@ pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
                 const char *aname = pin_namepool_string(pwp, ap->pn_name);
                 const char *aval = pin_textpool_string(pwp,
                         pa_arb_atom_of(pin_node_text(ap)));
-                if (aname && aval) {
-                    if (apos > 0 && apos < sizeof(abuf) - 1)
-                        abuf[apos++] = ' ';
-                    int n = snprintf(abuf + apos, sizeof(abuf) - apos,
-                            "%s=\"%s\"", aname, aval);
-                    if (n > 0)
-                        apos += (size_t) n;
-                }
+                if (aname && aval)
+                    apos = pin_parse_format_attrib(abuf, sizeof(abuf), apos,
+                                                   aname, aval);
             }
             aid = ap->pn_next;
         }
@@ -1720,6 +1751,7 @@ pin_exec_copy_value (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         break;
 
     case PVT_STRING:
+    case PVT_NUMBER:
         str = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
         break;
 
@@ -1857,15 +1889,18 @@ pin_op_call (PIN_OP_FUNC_ARGS)
 {
     pin_rulebook_t *prbp = parsep->pp_rulebook;
     pin_op_id_t callee_ops = pin_rulebook_named_find(prbp, opp->po_name);
-    if (pin_op_id_is_null(callee_ops))
-        return pin_value_null();
-
-    if (pin_exec_seq_grow(esp) < 0)
-        return pin_value_null();
-
     uint32_t nparams = opp->po_count;
     uint32_t param_base = (esp->pes_pending_count >= nparams)
         ? esp->pes_pending_count - nparams : 0;
+
+    /* An empty template does nothing, but its params are still dropped */
+    if (pin_op_id_is_null(callee_ops)) {
+        esp->pes_pending_count = param_base;
+        return pin_value_null();
+    }
+
+    if (pin_exec_seq_grow(esp) < 0)
+        return pin_value_null();
 
     int top = esp->pes_seq_top;
     pin_node_id_t ctx = esp->pes_seq[top > 0 ? top - 1 : 0].psf_context;
@@ -2001,6 +2036,11 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
 	result = pin_value_string(pin_name_id_atom_of(atom));
 	break;
 
+    case XO_EVAL_EXT_NUMBER:;
+	pin_name_id_t natom = pin_namepool_atom(pwp, str ?: "NaN", TRUE);
+	result = pin_value_number(pin_name_id_atom_of(natom));
+	break;
+
     default:
 	break;
     }
@@ -2118,13 +2158,13 @@ pin_exec_frag_value (pin_exec_state_t *esp, pin_node_id_t root)
 }
 
 /*
- * The string value of a scalar (a string or boolean), or NULL for
- * anything else.
+ * The string value of a scalar (a string, number or boolean), or NULL
+ * for anything else.
  */
 static const char *
 pin_exec_scalar_string (pin_workspace_t *pwp, pin_value_t v)
 {
-    if (v.pv_type == PVT_STRING)
+    if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER)
         return pin_namepool_string(pwp, pin_name_id(v.pv_atom)) ?: "";
 
     if (v.pv_type == PVT_BOOLEAN)
@@ -2349,6 +2389,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_APPEND_CLOSE]  = { "append-close",  pin_op_append_close,  0 },
     [PIN_OP_SET_VAR]       = { "set-var",       pin_op_set_var,       0 },
     [PIN_OP_EVAL_VALUE]    = { "eval-value",    pin_op_eval_value,    0 },
+    [PIN_OP_PUSH_NUMBER]   = { "push-number",   pin_op_push_number,   0 },
 };
 
 /*

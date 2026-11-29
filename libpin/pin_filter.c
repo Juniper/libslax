@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <math.h>
 #include <sys/types.h>
 
 #include "slaxconfig.h"
@@ -463,14 +464,9 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
 	result = (v.pv_flags & PVF_TRUE) ? "true" : "false";
 	break;
 
-    case PVT_NUMBER: {
-	char numbuf[32];
-	snprintf(numbuf, sizeof(numbuf), "%u", v.pv_atom);
-	pin_name_id_t id = pin_namepool_atom(pwp, numbuf, TRUE);
-	if (!pin_name_id_is_null(id))
-	    result = pin_namepool_string(pwp, id);
+    case PVT_NUMBER:
+	result = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
 	break;
-    }
 
     case PVT_NODE: {
 	pin_name_id_t text_id = pin_exec_text_of(pwp, pin_node_id(v.pv_atom));
@@ -1005,16 +1001,6 @@ pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 	return NULL;
 
     pin_name_id_t gval = pin_rulebook_global_find(prbp, nid);
-    if (!pin_name_id_is_null(gval))
-	return pin_namepool_string(pwp, gval);
-
-    pin_name_id_t expr = pin_rulebook_global_expr_find(prbp, nid);
-    const char *estr = pin_namepool_string(pwp, expr);
-    if (estr == NULL || estr[0] != '$')
-	return NULL;
-
-    nid = pin_namepool_atom(pwp, estr + 1, FALSE);
-    gval = pin_rulebook_global_find(prbp, nid);
 
     return pin_name_id_is_null(gval) ? NULL : pin_namepool_string(pwp, gval);
 }
@@ -1022,7 +1008,8 @@ pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 /*
  * A variable for the eval filter: a node or node-set variable gives
  * libxo a node-set, so paths can start from it ("$dot/@location").
- * Other values go through pin_filter_data_variable_of as strings.
+ * Booleans and numbers keep their types; other values go through
+ * pin_filter_data_variable_of as strings.
  */
 static xo_eval_ext_value_t
 pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
@@ -1056,6 +1043,20 @@ pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
 
 	rv.xee_type = XO_EVAL_EXT_NODESET;
 	rv.xee_ns = ns;
+	return rv;
+    }
+
+    if (v.pv_type == PVT_BOOLEAN) {
+	rv.xee_type = XO_EVAL_EXT_BOOLEAN;
+	rv.xee_bool = (v.pv_flags & PVF_TRUE) != 0;
+	return rv;
+    }
+
+    if (v.pv_type == PVT_NUMBER) {
+	const char *num = pin_namepool_string(dp->xfd_workspace,
+					      pin_name_id(v.pv_atom));
+	rv.xee_type = XO_EVAL_EXT_NUMBER;
+	rv.xee_num = num ? strtod(num, NULL) : NAN;
 	return rv;
     }
 
