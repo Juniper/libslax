@@ -187,23 +187,19 @@ typedef struct pin_exec_rb_frame_s {
  */
 typedef struct pin_exec_iter_s {
     uint8_t pei_kind;		/* Where the items come from (PEIK_*) */
-    pin_boolean_t pei_desc;	/* PEIK_SORTED: walk the tree backwards */
     pin_op_id_t pei_body;	/* Body ops (for-each) */
     pin_name_id_t pei_name;	/* Child name (PEIK_CHILD) or mode (PEIK_APPLY) */
     pin_depth_t pei_depth;	/* Parent's depth; ends the child walk */
     pin_node_id_t pei_next;	/* Next child to look at */
     uint32_t pei_ns;		/* PEIK_NODESET: nodeset holding the items */
     uint32_t pei_pos;		/* PEIK_NODESET: next index in pei_ns */
-    struct pin_stree_s *pei_tree; /* PEIK_SORTED: the items, by key */
-    struct pin_stree_entry_s *pei_entry; /* PEIK_SORTED: next entry */
     uint32_t pei_count;		/* Items given so far: the current position() */
     uint32_t pei_size;		/* Number of items: last() (0 = not counted yet) */
 } pin_exec_iter_t;
 
 /* Values for pei_kind */
 #define PEIK_CHILD	1	/* Children of the context with a given name */
-#define PEIK_NODESET	2	/* Nodes collected for a multi-step path */
-#define PEIK_SORTED	3	/* Nodes sorted by key */
+#define PEIK_NODESET	2	/* Nodes from a node-set: a path, a select, a sort */
 #define PEIK_APPLY	4	/* Element children with a rule in the mode */
 
 /*
@@ -342,9 +338,8 @@ pin_node_id_t pin_exec_node_at_path (pin_workspace_t *pwp, pin_node_id_t start,
                                      const char *path, size_t plen);
 void pin_exec_emit_node (struct pin_parse_s *parsep, pin_workspace_t *pwp,
                          pin_node_id_t nid);
-uint16_t pin_for_each_build_key (pin_workspace_t *pwp, pin_node_id_t child_id,
-                                 const char *spec, uint32_t seq,
-                                 char *keybuf, size_t keycap);
+void pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
+                     const char *spec, pin_node_id_t *nodes, uint32_t count);
 void pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
                                 const char *expr, size_t elen,
                                 char *buf, size_t bufsz);

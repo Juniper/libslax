@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.125.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Sort keys longer than 256 bytes: each key is 300 "a"s plus a
+    suffix, so they differ only past byte 300.  Keys are compared whole,
+    with no length limit.
+    Expected (one line):
+      <out><a>sqtrp</a><d>prtqs</d><l>sprqt</l></out>
+  -->
+
+<xsl:template match="top"><out>
+<a><xsl:for-each select="i"><xsl:sort select="k"/><xsl:value-of select="@id"/></xsl:for-each></a>
+<d><xsl:for-each select="i"><xsl:sort select="k" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></d>
+<l><xsl:for-each select="i"><xsl:sort select="string-length(k)" data-type="number"/><xsl:sort select="k" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></l>
+</out></xsl:template>
+</xsl:stylesheet>

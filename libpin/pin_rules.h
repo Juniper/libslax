@@ -281,6 +281,8 @@ typedef struct pin_rulebook_s {
 					     not a borrowed pointer into it */
     uint32_t prb_eval_prog_count;  /* Number of entries in prb_eval_progs */
     uint32_t prb_eval_prog_size;   /* Allocated capacity of prb_eval_progs */
+    bool prb_sort_lang_warned;	  /* Compile-time only: the "xsl:sort lang
+				     is ignored" warning has been given */
     pin_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
 				     single-step path like match="/foo" (null
 				     if none) */

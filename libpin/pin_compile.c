@@ -225,128 +225,108 @@ pin_parse_position_test (const char *test, uint32_t *op_out, uint32_t *n_out)
 }
 
 /*
- * Is s[0..len) a step path the sort key evaluator can walk: ".", a
- * child path ("a", "a/b", "./a"), or (when allow_attr) "@name"?  An
- * attribute followed by steps ("@name/last") is accepted: it is empty
- * for every item, in XPath and in pin_for_each_eval_expr() alike.
+ * Compile one xsl:sort key as "string(expr)", so the program gives the
+ * key's string value: the first node of a node-set, "true" or "false"
+ * for a boolean.  A number key is number() of that string, done when
+ * the key is used.  The key runs with each item as its context node,
+ * so its reach is measured from the item.  Returns the program's index
+ * + 1, or 0 (after reporting, when report is set) if it can't be used.
  */
-static bool
-pin_sort_path_ok (const char *s, size_t len, bool allow_attr)
+static uint32_t
+pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
+		      const pin_ns_map_t *ns, uint32_t ns_count,
+		      xo_eval_reach_t *reachp, bool report)
 {
-    if (len == 0 || s[0] == '/')
-	return false;
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    if (xfp == NULL)
+	return 0;
 
-    size_t i = 0;
-    if (s[0] == '@') {
-	if (!allow_attr || len == 1)
-	    return false;
-	i = 1;
+    size_t len = strlen(expr) + sizeof("string()");
+    char wrapped[len];
+    snprintf(wrapped, len, "string(%s)", expr);
+
+    ssize_t root = xo_filter_parse_expr(NULL, xfp, wrapped);
+    if (root < 0) {
+	if (report)
+	    pin_error(rb, sp, "xsl:sort: unable to parse select \"%s\"",
+		      expr);
+	return 0;
     }
 
-    for (size_t step = i; i < len; i++) {
-	unsigned char c = (unsigned char) s[i];
-	/* A step starts like an XML name, or is "." */
-	if (i == step && !isalpha(c) && c != '_' && c != '.')
-	    return false;
-	if (c == '/')
-	    step = i + 1;
-	if (!isalnum(c) && c != '_' && c != '-' && c != '.' && c != '/'
-	        && c != ':')
-	    return false;
-	if (i + 1 < len && ((c == '/' && s[i + 1] == '/')
-			    || (c == '.' && s[i + 1] == '.')
-			    || (c == ':' && s[i + 1] == ':')
-			    || (c == '/' && s[i + 1] == '@')))
-	    return false;
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    const char *why = NULL;
+    xo_eval_reach_t reach = xo_eval_reach(xdp, root, TRUE, &why, NULL, NULL);
+    if (reach & XO_REACH_OTHER) {
+	if (report)
+	    pin_error(rb, sp, "xsl:sort: select \"%s\" reaches outside "
+		      "the item's subtree and ancestors (%s)", expr,
+		      why ? why : "unknown");
+	return 0;
+    }
+    if (reachp)
+	*reachp |= reach;
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+    pin_filter_set_compile_ns(xfp, ns, ns_count);
+    pin_filter_clear_compile_error();
+    xo_eval_prog_t *prog = xo_eval_compile(xdp, root, dp, ops);
+    if (prog == NULL) {
+	if (report)
+	    pin_error(rb, sp, "xsl:sort: unable to compile select \"%s\"",
+		      expr);
+	return 0;
     }
 
-    return true;
-}
-
-/*
- * Can pin_for_each_eval_expr() evaluate this sort key?  It handles
- * ".", "@attr", a child path, and "path OP path" arithmetic (OP one of
- * + - * / with single spaces).  A string or number literal is a
- * constant key, which ties every item and so keeps document order,
- * as XSLT does.  Anything else (predicates, function calls, "..",
- * "//", axes, unions, variables, other operators) would silently
- * evaluate to an empty key for every item.
- */
-static bool
-pin_sort_key_supported (const char *k)
-{
-    size_t len = strlen(k);
-
-    if (len >= 2 && (k[0] == '\'' || k[0] == '"')
-	    && k[len - 1] == k[0] && memchr(k + 1, k[0], len - 2) == NULL)
-	return true;
-
-    if (len > 0 && strspn(k, "0123456789.") == len)
-	return true;
-
-    if (strpbrk(k, " \t\r\n") == NULL)
-	return pin_sort_path_ok(k, len, true);
-
-    /* Arithmetic: split on " OP "; every operand must be a child path */
-    const char *start = k;
-    for (const char *p = k; *p; p++) {
-	if (p[0] == ' ' && p[1] && strchr("+-*/", p[1]) && p[2] == ' ') {
-	    if (!pin_sort_path_ok(start, (size_t) (p - start), false))
-		return false;
-	    start = p + 3;
-	    p += 2;
-	}
+    uint32_t idx = pin_rulebook_eval_prog_add(rb, prog, ns, ns_count);
+    if (idx == UINT32_MAX) {
+	xo_eval_prog_destroy(prog);
+	return 0;
     }
 
-    return start != k && pin_sort_path_ok(start, strlen(start), false);
+    return idx + 1;
 }
 
 /*
  * Build the multi-key sort spec for an xsl:for-each from its xsl:sort
  * children, for both the BIA_ and op-dispatch compilers.  Keys are
- * newline-separated; each starts with optional flags, in this order:
- * '-' (order="descending"), '^' (case-order="upper-first") and '#'
- * (data-type="number"), followed by the key expression ("." when
- * select is absent).  An unknown data-type is a compile error when
- * report is set; otherwise it just makes the spec non-simple, so a
- * match template falls back to BIA_, which reports it once.  A key
- * that pin_sort_key_supported() rejects is reported the same way.
- * Returns false if any key expression has a predicate, function call
- * or wildcard, which op dispatch can't evaluate; the spec is still
- * built in full.
+ * newline-separated; each is optional flags, '-' (order="descending")
+ * then '#' (data-type="number"), followed by the decimal index of the
+ * key's program (see pin_compile_sort_key()).  case-order is accepted
+ * and ignored: libxslt compares text keys as bytes whatever it says,
+ * and so does pin.  A key or data-type that can't be used is a compile
+ * error when report is set.  Returns false if any key can't be used.
  */
 static bool
 pin_compile_sort_spec (pin_rulebook_t *rb, xmlNodePtr for_each,
-                       xo_buffer_t *specp, bool report)
+		       xo_buffer_t *specp, bool report,
+		       const pin_ns_map_t *ns, uint32_t ns_count,
+		       xo_eval_reach_t *reachp)
 {
-    bool simple = true;
+    bool ok = true;
 
     for (xmlNodePtr sp = for_each->children; sp; sp = sp->next) {
 	if (!pin_is_xsl(sp, "sort"))
 	    continue;
 
-	xmlChar *order  = xmlGetProp(sp, (const xmlChar *) "order");
-	xmlChar *corder = xmlGetProp(sp, (const xmlChar *) "case-order");
-	xmlChar *dtype  = xmlGetProp(sp, (const xmlChar *) "data-type");
-	xmlChar *kexpr  = xmlGetProp(sp, (const xmlChar *) "select");
+	xmlChar *order = xmlGetProp(sp, (const xmlChar *) "order");
+	xmlChar *dtype = xmlGetProp(sp, (const xmlChar *) "data-type");
+	xmlChar *kexpr = xmlGetProp(sp, (const xmlChar *) "select");
+
+	/* Text keys compare as bytes, so there's nothing for lang to do */
+	if (!rb->prb_sort_lang_warned
+		&& xmlHasProp(sp, (const xmlChar *) "lang")) {
+	    pin_warn(sp, "xsl:sort: lang is ignored; text keys sort as bytes");
+	    rb->prb_sort_lang_warned = true;
+	}
 
 	const char *kstr = kexpr ? (const char *) kexpr : ".";
-	bool supported = pin_sort_key_supported(kstr);
-	if (!supported || strpbrk(kstr, "[()*") != NULL)
-	    simple = false;
+	uint32_t prog = pin_compile_sort_key(rb, sp, kstr, ns, ns_count,
+					     reachp, report);
+	if (prog == 0)
+	    ok = false;
 
-	/*
-	 * Both engines share one key evaluator (pin_for_each_eval_expr);
-	 * a form it doesn't handle would come out empty for every item
-	 * and the sort would silently be document order.
-	 */
-	if (report && !supported)
-	    pin_error(rb, sp, "xsl:sort: select \"%s\": this sort key form "
-		      "is not supported yet (only '.', '@attr', a child path, "
-		      "or arithmetic on child paths)", kstr);
-
-	bool desc   = order  && strcmp((char *) order,  "descending") == 0;
-	bool upper  = corder && strcmp((char *) corder, "upper-first") == 0;
+	bool desc = order && strcmp((char *) order, "descending") == 0;
 	bool number = false;
 	if (dtype) {
 	    if (strcmp((char *) dtype, "number") == 0)
@@ -355,32 +335,26 @@ pin_compile_sort_spec (pin_rulebook_t *rb, xmlNodePtr for_each,
 		if (report)
 		    pin_error(rb, sp, "xsl:sort: unsupported data-type '%s'",
 			      (char *) dtype);
-		else
-		    simple = false;
+		ok = false;
 	    }
 	}
 
+	char line[16];
+	snprintf(line, sizeof(line), "%s%s%u", desc ? "-" : "",
+		 number ? "#" : "", prog ? prog - 1 : 0);
 	if (!xo_buf_is_empty(specp))
 	    xo_buf_append(specp, "\n", 1);
-	if (desc)
-	    xo_buf_append(specp, "-", 1);
-	if (upper)
-	    xo_buf_append(specp, "^", 1);
-	if (number)
-	    xo_buf_append(specp, "#", 1);
-	xo_buf_append_str(specp, kstr);
+	xo_buf_append_str(specp, line);
 
 	if (order)
 	    xmlFree(order);
-	if (corder)
-	    xmlFree(corder);
 	if (dtype)
 	    xmlFree(dtype);
 	if (kexpr)
 	    xmlFree(kexpr);
     }
 
-    return simple;
+    return ok;
 }
 
 /*
@@ -886,7 +860,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    /* Build multi-key sort spec from xsl:sort children */
 	    xo_buffer_t sortbuf;
 	    xo_buf_init(&sortbuf);
-	    pin_compile_sort_spec(rb, child, &sortbuf, true);
+	    pin_compile_sort_spec(rb, child, &sortbuf, true, NULL, 0, NULL);
 
 	    pin_body_instr_id_t bid_fe;
 	    pin_body_instr_t *bip_fe = pin_body_instr_new(rb, nextp, &bid_fe);
@@ -3275,7 +3249,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    xo_buffer_t spec;
 	    xo_buf_init(&spec);
 	    bool sort_ok = pin_compile_sort_spec(cur->poc_rb, child, &spec,
-						 cur->poc_named);
+						 cur->poc_named,
+						 cur->poc_ns_stack,
+						 cur->poc_ns_cur,
+						 &cur->poc_reach);
 
 	    if (!sort_ok) {
 		cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
@@ -4280,29 +4257,17 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	uint64_t complexity = 0;
 	pin_op_id_t ops = pin_compile_ops(child, rb, src_file_id, &complexity,
 					  NULL, 1);
-	int count = 0;
 
 	/*
-	 * Named templates have no BIA_ fallback: only match-based templates
-	 * get one (see below).  apply-templates runs here as pin_op_apply,
-	 * and select expressions run as PIN_OP_EVAL_VALUE, so what's left
-	 * is a sort key pin_compile_sort_spec() can't handle.  Reject it,
-	 * rather than registering nothing and leaving every call to the
-	 * template a silent no-op.
+	 * Named templates have no BIA_ fallback, so a sort key that can't
+	 * be compiled was reported by pin_compile_sort_spec() as an error.
+	 * An empty body has null ops, and is still a template.
 	 */
-	if (complexity & ~(1ULL << PIN_OP_APPLY)) {
-	    pin_error(rb, child,
-		      "xsl:template name=\"%s\": unsupported xsl:sort key",
-		      (const char *) tname);
-	} else {
-	    /* An empty body has null ops, and is still a template */
-	    pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
-		    (const char *) tname, TRUE);
-	    pin_rulebook_named_add(rb, nid, ops);
-	    count = 1;
-	}
+	pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
+		(const char *) tname, TRUE);
+	pin_rulebook_named_add(rb, nid, ops);
 	xmlFree(tname);
-	return count;
+	return 1;
     }
 
     /* Intern the mode string as a namepool atom (null = default mode) */

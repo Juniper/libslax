@@ -34,7 +34,6 @@
 #include <libpin/pin_tree.h>
 #include <libpin/pin_workspace.h>
 #include <libpin/pin_parse.h>
-#include <libpin/pin_sort.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_output.h>
 #include <libpin/pin_output_store.h>
@@ -972,58 +971,6 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
 }
 
 /*
- * Evaluate a single sort-key expression against child_id, writing the
- * raw value into valbuf[vcap].  Supported forms:
- *   @attr            -- attribute value
- *   .                -- text content of context node itself
- *   a/b/c/...        -- text content of node reached by walking the path steps
- *   path1 OP path2   -- arithmetic on text values (OP = + - * /)
- * Arithmetic results are zero-padded to 6 digits for lexicographic sort.
- * Unknown forms write an empty string.
- */
-static void
-pin_for_each_eval_expr (pin_workspace_t *pwp, pin_node_id_t cid,
-                        const char *expr, size_t elen,
-                        char *valbuf, size_t vcap)
-{
-    valbuf[0] = '\0';
-    if (elen == 0 || vcap == 0)
-        return;
-
-    /* Arithmetic expression: format with leading zeros for sort correctness */
-    long arith_result;
-    if (pin_eval_arith(pwp, cid, expr, elen, &arith_result)) {
-        snprintf(valbuf, vcap, "%06ld", arith_result);
-        return;
-    }
-
-    if (expr[0] == '@') {
-        size_t n = elen - 1;
-        char attrname[elen];
-        memcpy(attrname, expr + 1, n);
-        attrname[n] = '\0';
-
-        pin_name_id_t aid = pin_namepool_atom(pwp, attrname, FALSE);
-        pin_node_t *nodep = pin_node_addr(pwp, cid);
-        if (nodep && !pin_name_id_is_null(aid)) {
-            const char *val = pin_get_attrib_string(pwp, nodep, aid);
-            if (val)
-                snprintf(valbuf, vcap, "%s", val);
-        }
-        return;
-    }
-
-    pin_node_id_t target = pin_exec_node_at_path(pwp, cid, expr, elen);
-    if (pin_node_id_is_null(target))
-        return;
-
-    pin_name_id_t text_id = pin_exec_text_of(pwp, target);
-    const char *text = pin_namepool_string(pwp, text_id);
-    if (text)
-        snprintf(valbuf, vcap, "%s", text);
-}
-
-/*
  * Evaluate a general expression (path or arithmetic) against ctx_node.
  * Writes the result as a natural string (no zero-padding) into buf[bufsz].
  * Used for xsl:variable and attribute-value expressions.
@@ -1154,38 +1101,6 @@ pin_sort_parse_number (const char *val, double *dp)
 }
 
 /*
- * Encode a numeric sort field so that byte order equals numeric order:
- * map the IEEE double to a uint64 (flip all bits if negative, else
- * flip the sign bit) and write it as 16 uppercase hex digits.  A
- * non-number (NaN) is written as an empty field, so it sorts before
- * every number, as XSLT 1.0 requires for ascending order.
- */
-static size_t
-pin_sort_encode_number (char *keybuf, size_t keycap, size_t pos,
-                        const char *val)
-{
-    double d;
-    if (!pin_sort_parse_number(val, &d))
-        return pos;
-
-    if (d == 0)
-        d = 0;                  /* Fold -0 into +0 */
-
-    uint64_t bits;
-    memcpy(&bits, &d, sizeof(bits));
-    if (bits & (1ULL << 63))
-        bits = ~bits;
-    else
-        bits ^= (1ULL << 63);
-
-    static const char hex[] = "0123456789ABCDEF";
-    for (int shift = 60; shift >= 0 && pos < keycap; shift -= 4)
-        keybuf[pos++] = hex[(bits >> shift) & 0xf];
-
-    return pos;
-}
-
-/*
  * The ops apply-templates runs for "child" in "mode", or the null atom
  * if it has none.  A child with no matching rule is discarded, like the
  * live PBMODE_APPLY dispatch does.
@@ -1258,16 +1173,6 @@ pin_exec_iter_next_item (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         uint32_t pos = iterp->pei_pos;
         iterp->pei_pos += 1;
         return pin_node_id(nsp->pne_nodes[pos]);
-
-    case PEIK_SORTED:;
-        pin_stree_entry_t *ep = iterp->pei_entry;
-        if (ep == NULL)
-            break;
-
-        iterp->pei_entry = iterp->pei_desc
-            ? pin_stree_prev(iterp->pei_tree, ep)
-            : pin_stree_next(iterp->pei_tree, ep);
-        return ep->pse_node;
 
     case PEIK_CHILD:
     case PEIK_APPLY:
@@ -1380,8 +1285,6 @@ pin_exec_iter_free (pin_exec_state_t *esp, pin_exec_iter_t *iterp)
 {
     if (iterp->pei_kind == PEIK_NODESET)
         pin_exec_nodeset_free(esp, iterp->pei_ns);
-    else if (iterp->pei_kind == PEIK_SORTED)
-        pin_stree_free(iterp->pei_tree);
 
     free(iterp);
 }
@@ -1408,59 +1311,183 @@ pin_exec_push_iter (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 }
 
 /*
- * Build the sort key for child element child_id using the sort-key spec
- * string spec.  Each newline-separated key may carry leading flags:
- * '-' (descending), '^' (upper-first) and '#' (data-type="number").
- * Writes the encoded, NUL-separated key into keybuf[keycap], followed
- * by the four-byte big-endian ordinal seq, so nodes with equal keys
- * stay distinct in the tree and keep document order.  When the
- * primary key is descending the tree is walked backwards, so seq is
- * inverted to keep ties in document order.  Returns the total key
- * length in bytes.
+ * One xsl:sort key, from a spec line built by pin_compile_sort_spec().
  */
-uint16_t
-pin_for_each_build_key (pin_workspace_t *pwp, pin_node_id_t child_id,
-                        const char *spec, uint32_t seq,
-                        char *keybuf, size_t keycap)
-{
-    size_t pos = 0;
-    const char *p = spec;
-    bool primary_desc = (spec && *spec == '-');
+typedef struct pin_sort_key_s {
+    uint32_t psk_prog;          /* Index of the key's program */
+    bool psk_desc;              /* order="descending" */
+    bool psk_number;            /* data-type="number" */
+} pin_sort_key_t;
 
-    while (p && *p) {
-        bool upper = false;
-        bool number = false;
-        while (*p == '-' || *p == '^' || *p == '#') {
-            if (*p == '^')
-                upper = true;
-            else if (*p == '#')
-                number = true;
-            p += 1;
+/*
+ * What the comparison function needs.  qsort() has no portable way to
+ * pass it, and a sort never runs inside another one's comparisons (the
+ * keys are all evaluated first), so a file-scope pointer serves.
+ */
+typedef struct pin_sort_ctx_s {
+    pin_sort_key_t *psc_keys;   /* The keys, primary first */
+    uint32_t psc_nkeys;         /* Number of keys */
+    char **psc_text;            /* Item i, key k: psc_text[i * nkeys + k] */
+    double *psc_num;            /* Same layout; NAN for not a number */
+} pin_sort_ctx_t;
+
+static pin_sort_ctx_t *pin_sort_ctx;
+
+/*
+ * Compare two items by their keys, then by their place in the input,
+ * so ties keep document order in both directions.  A text key compares
+ * bytes, as libxslt does.  A number key puts NaN before every number,
+ * and descending reverses that along with the rest.
+ */
+static int
+pin_sort_compare (const void *ap, const void *bp)
+{
+    uint32_t a = *(const uint32_t *) ap;
+    uint32_t b = *(const uint32_t *) bp;
+    pin_sort_ctx_t *ctxp = pin_sort_ctx;
+
+    for (uint32_t k = 0; k < ctxp->psc_nkeys; k++) {
+        size_t ia = (size_t) a * ctxp->psc_nkeys + k;
+        size_t ib = (size_t) b * ctxp->psc_nkeys + k;
+        int rc;
+
+        if (ctxp->psc_keys[k].psk_number) {
+            double da = ctxp->psc_num[ia];
+            double db = ctxp->psc_num[ib];
+            if (isnan(da) || isnan(db))
+                rc = isnan(da) ? (isnan(db) ? 0 : -1) : 1;
+            else
+                rc = (da < db) ? -1 : (da > db) ? 1 : 0;
+        } else {
+            rc = strcmp(ctxp->psc_text[ia], ctxp->psc_text[ib]);
         }
 
-        const char *end = strchr(p, '\n');
-        size_t elen = end ? (size_t)(end - p) : strlen(p);
-
-        char valbuf[256];
-        pin_for_each_eval_expr(pwp, child_id, p, elen, valbuf, sizeof(valbuf));
-
-        if (number)
-            pos = pin_sort_encode_number(keybuf, keycap, pos, valbuf);
-        else
-            pos = pin_stree_encode_key(keybuf, keycap, pos, valbuf, upper);
-
-        if (pos < keycap)
-            keybuf[pos++] = '\0';
-
-        p = end ? end + 1 : NULL;
+        if (rc != 0)
+            return ctxp->psc_keys[k].psk_desc ? -rc : rc;
     }
 
-    if (primary_desc)
-        seq = ~seq;
-    for (int shift = 24; shift >= 0 && pos < keycap; shift -= 8)
-        keybuf[pos++] = (char) ((seq >> shift) & 0xff);
+    return (a < b) ? -1 : (a > b) ? 1 : 0;
+}
 
-    return (uint16_t) pos;
+/*
+ * Evaluate sort key program idx with node as the context node.  esp
+ * holds the variables in scope.  Returns a malloc'd string, never NULL.
+ */
+static char *
+pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
+                   pin_node_id_t node, uint32_t position, uint32_t size)
+{
+    char *str = NULL;
+
+    if (idx < rb->prb_eval_prog_count && rb->prb_eval_xfp != NULL) {
+        xo_filter_t *xfp = rb->prb_eval_xfp;
+        pin_filter_set_esp(xfp, esp);
+
+        uint32_t ns_count = 0;
+        const pin_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
+                                                                    &ns_count);
+        pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
+
+        xo_eval_ctx_t ctx = {
+            .xec_node = pin_filter_eval_node(node),
+            .xec_position = position,
+            .xec_size = size,
+        };
+        struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+        int is_boolean = 0, bool_value = 0, is_missing = 0;
+        str = xo_eval_prog_run_ctx(NULL, xfp, xdp, rb->prb_eval_progs[idx],
+                                   &ctx, &is_boolean, &bool_value,
+                                   &is_missing);
+        if (is_boolean && str == NULL)
+            str = strdup(bool_value ? "true" : "false");
+    }
+
+    return str ?: strdup("");
+}
+
+/*
+ * Sort nodes[count] in place by the keys in spec (see
+ * pin_compile_sort_spec()), for both engines.  Each key is evaluated
+ * once per item, with the item as the context node and its place in
+ * the unsorted list as position(), as XSLT says.  esp gives the
+ * variables the keys can see.
+ */
+void
+pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
+                const char *spec, pin_node_id_t *nodes, uint32_t count)
+{
+    if (spec == NULL || *spec == '\0' || count < 2)
+        return;
+
+    uint32_t nkeys = 1;
+    for (const char *cp = spec; *cp; cp++)
+        if (*cp == '\n')
+            nkeys += 1;
+
+    pin_sort_key_t keys[nkeys];
+    const char *cp = spec;
+    for (uint32_t k = 0; k < nkeys; k++) {
+        keys[k].psk_desc = false;
+        keys[k].psk_number = false;
+        while (*cp == '-' || *cp == '#') {
+            if (*cp == '-')
+                keys[k].psk_desc = true;
+            else
+                keys[k].psk_number = true;
+            cp += 1;
+        }
+
+        char *ep;
+        keys[k].psk_prog = (uint32_t) strtoul(cp, &ep, 10);
+        cp = (*ep == '\n') ? ep + 1 : ep;
+    }
+
+    size_t nvals = (size_t) count * nkeys;
+    char **text = calloc(nvals, sizeof(*text));
+    double *num = calloc(nvals, sizeof(*num));
+    uint32_t *order = calloc(count, sizeof(*order));
+    pin_node_id_t *sorted = calloc(count, sizeof(*sorted));
+    if (text == NULL || num == NULL || order == NULL || sorted == NULL)
+        goto done;
+
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    for (uint32_t i = 0; i < count; i++) {
+        order[i] = i;
+        for (uint32_t k = 0; k < nkeys; k++) {
+            size_t vi = (size_t) i * nkeys + k;
+            text[vi] = pin_sort_eval_key(rb, esp, keys[k].psk_prog,
+                                         nodes[i], i + 1, count);
+            if (keys[k].psk_number) {
+                double d;
+                num[vi] = (text[vi] && pin_sort_parse_number(text[vi], &d))
+                    ? d : NAN;
+            }
+        }
+    }
+
+    pin_sort_ctx_t ctx = {
+        .psc_keys = keys,
+        .psc_nkeys = nkeys,
+        .psc_text = text,
+        .psc_num = num,
+    };
+    pin_sort_ctx = &ctx;
+    qsort(order, count, sizeof(*order), pin_sort_compare);
+    pin_sort_ctx = NULL;
+
+    for (uint32_t i = 0; i < count; i++)
+        sorted[i] = nodes[order[i]];
+    memcpy(nodes, sorted, count * sizeof(*nodes));
+
+ done:
+    if (text) {
+        for (size_t i = 0; i < nvals; i++)
+            free(text[i]);
+    }
+    free(text);
+    free(num);
+    free(order);
+    free(sorted);
 }
 
 static pin_value_t
@@ -1493,15 +1520,6 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
     const char *spec = pin_namepool_string(pwp, opp->po_name2);
     bool has_sort = (spec && *spec);
 
-    bool primary_desc = false;
-    if (has_sort) {
-        const char *sp = spec;
-        while (*sp == '-' || *sp == '^' || *sp == '#') {
-            if (*sp == '-') primary_desc = true;
-            sp += 1;
-        }
-    }
-
     pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
     if (iterp == NULL)
         return pin_value_null();
@@ -1512,8 +1530,7 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
     /*
      * A single step is matched against the context node's children as
      * the loop goes.  A multi-step path ("a/b/c") is collected in
-     * document order by pin_exec_collect_path(), and a sorted loop
-     * needs all its items before the first one runs.
+     * document order by pin_exec_collect_path().
      */
     const char *path = pin_namepool_string(pwp, opp->po_name);
     if (sel_ns != UINT32_MAX) {
@@ -1534,43 +1551,52 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
         iterp->pei_next = pin_node_child(parent);
     }
 
+    /*
+     * A sorted loop needs all its items before the first one runs:
+     * they're collected, sorted, and given out as a node-set.
+     */
     if (has_sort) {
-        pin_stree_t *tree = pin_stree_create();
-        if (tree == NULL) {
-            pin_exec_iter_free(esp, iterp);
-            return pin_value_null();
-        }
-
-        uint32_t key_seq = 0;
+        uint32_t count = 0, size = 0;
+        pin_node_id_t *items = NULL;
         for (;;) {
             pin_op_id_t pc;
-            pin_node_id_t match_id = pin_exec_iter_next(esp, parsep, iterp,
-                                                        &pc);
-            if (pin_node_id_is_null(match_id))
+            pin_node_id_t item = pin_exec_iter_next_item(esp, parsep, iterp,
+                                                         &pc);
+            if (pin_node_id_is_null(item))
                 break;
 
-            char keybuf[512];
-            uint16_t klen = pin_for_each_build_key(pwp, match_id, spec,
-                                                   key_seq, keybuf,
-                                                   sizeof(keybuf));
-            if (pin_stree_insert(tree, keybuf, klen, match_id) < 0) {
-                psu_log("pin_exec: for-each: can't sort more than %u items",
-                        key_seq);
-                break;
+            if (count >= size) {
+                uint32_t newsize = size ? size * 2 : 16;
+                pin_node_id_t *np = realloc(items, newsize * sizeof(*np));
+                if (np == NULL)
+                    break;
+                items = np;
+                size = newsize;
             }
-            key_seq += 1;
+            items[count] = item;
+            count += 1;
         }
+
+        pin_sort_nodes(parsep, esp, spec, items, count);
 
         if (iterp->pei_kind == PEIK_NODESET)
             pin_exec_nodeset_free(esp, iterp->pei_ns);
 
+        iterp->pei_ns = pin_exec_nodeset_alloc(esp);
+        if (iterp->pei_ns == UINT32_MAX) {
+            free(items);
+            free(iterp);
+            return pin_value_null();
+        }
+        for (uint32_t i = 0; i < count; i++)
+            pin_exec_nodeset_append(esp, iterp->pei_ns,
+                    pa_fixed_atom_of(pin_node_id_atom_of(items[i])));
+        free(items);
+
+        iterp->pei_kind = PEIK_NODESET;
+        iterp->pei_pos = 0;
         iterp->pei_count = 0;
-        iterp->pei_size = key_seq;
-        iterp->pei_kind = PEIK_SORTED;
-        iterp->pei_tree = tree;
-        iterp->pei_desc = primary_desc;
-        iterp->pei_entry = primary_desc ? pin_stree_last(tree)
-            : pin_stree_first(tree);
+        iterp->pei_size = count;
     }
 
     pin_exec_push_iter(esp, parsep, iterp);

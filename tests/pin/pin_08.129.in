@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.129.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Function-call sort keys in a named template.  Named templates have
+    no body-engine fallback, so these run in the op engine.
+    Expected (one line):
+      <out><l>adcbe</l><n>bacde</n></out>
+  -->
+
+<xsl:template match="top"><out>
+<xsl:call-template name="list"/>
+</out></xsl:template>
+
+<xsl:template name="list">
+<l><xsl:for-each select="i"><xsl:sort select="normalize-space(f)"/><xsl:sort select="string-length(@n)" data-type="number" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></l>
+<n><xsl:for-each select="i"><xsl:sort select="concat(t[1], '-', @id)"/><xsl:value-of select="@id"/></xsl:for-each></n>
+</xsl:template>
+</xsl:stylesheet>

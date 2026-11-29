@@ -48,7 +48,6 @@
 #include <libpin/pin_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_exec.h>
-#include <libpin/pin_sort.h>
 #include <libpin/pin_output.h>
 #include <libpin/pin_output_store.h>
 #include <libpin/pin_filter.h>
@@ -3034,30 +3033,24 @@ pin_body_exec_advance (pin_parse_t *parsep)
 				    ? pin_parse_namepool_string(parsep, instr->bi_text) : NULL;
 
 	    if (sort_spec && *sort_spec && node_count > 1) {
-		bool primary_desc = (*sort_spec == '-');
-		pin_stree_t *tree = pin_stree_create();
-		if (tree) {
-		    for (int i = 0; i < node_count; i++) {
-			char keybuf[512];
-			uint16_t klen = pin_for_each_build_key(pwp, nodes[i],
-							       sort_spec,
-							       (uint32_t) i,
-							       keybuf, sizeof(keybuf));
-			pin_stree_insert(tree, keybuf, klen, nodes[i]);
-		    }
-		    int k = 0;
-		    pin_stree_entry_t *e;
-		    if (primary_desc) {
-			for (e = pin_stree_last(tree); e && k < node_count;
-				e = pin_stree_prev(tree, e))
-			    nodes[k++] = e->pse_node;
-		    } else {
-			for (e = pin_stree_first(tree); e && k < node_count;
-				e = pin_stree_next(tree, e))
-			    nodes[k++] = e->pse_node;
-		    }
-		    pin_stree_free(tree);
+		/* The keys see this body's variables, as a test does */
+		int nvars = bfp->pbf_var_count;
+		pin_var_binding_t vars[nvars > 0 ? nvars : 1];
+		for (int i = 0; i < nvars; i++) {
+		    vars[i].pvb_name = pin_name_id_atom_of(bfp->pbf_var_names[i]);
+		    vars[i].pvb_value = pin_value_string(
+			pin_name_id_atom_of(bfp->pbf_var_values[i]));
 		}
+
+		pin_exec_state_t vstate;
+		memset(&vstate, 0, sizeof(vstate));
+		vstate.pes_vars = vars;
+		vstate.pes_var_count = (uint32_t) nvars;
+
+		pin_sort_nodes(parsep, &vstate, sort_spec, nodes,
+			       (uint32_t) node_count);
+		if (parsep->pp_rulebook->prb_eval_xfp)
+		    pin_filter_set_esp(parsep->pp_rulebook->prb_eval_xfp, NULL);
 	    }
 
 	    /* Execute body for each node with updated context */
