@@ -9,4 +9,16 @@ watch
 watch
 (sdb) complete badword
 (sdb) complete break 5 ex
+(sdb) complete c
+continue
+(sdb) complete s
+step
+(sdb) completeall c
+callflow
+clear
+condition
+continue
+(sdb) completeall s
+set
+step
 (sdb) quit
