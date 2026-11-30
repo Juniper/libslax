@@ -588,9 +588,9 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
  * dispatch performs for the live-streaming case; this is the retained-tree
  * counterpart used by PIN_OP_APPLY (pin_exec.c).
  */
-pin_rule_t *
-pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			 pin_name_id_t name_id)
+pin_apply_entry_t *
+pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+			       pin_name_id_t name_id)
 {
     if (prbp == NULL || prbp->prb_apply_pat == NULL)
 	return NULL;
@@ -607,12 +607,46 @@ pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
     if (pa_pat_data_is_null(datom))
 	return NULL;
 
-    pin_apply_id_t aid = pin_apply_id(pa_pat_data_atom_of(datom));
-    pin_apply_entry_t *ep = pin_apply_addr(prbp, aid);
+    return pin_apply_addr(prbp, pin_apply_id(pa_pat_data_atom_of(datom)));
+}
+
+pin_rule_t *
+pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+			 pin_name_id_t name_id)
+{
+    pin_apply_entry_t *ep = pin_rulebook_apply_find_entry(prbp, mode_id,
+							  name_id);
     if (ep == NULL)
 	return NULL;
 
     return pin_rulebook_rule(prbp, ep->pae_rule);
+}
+
+int
+pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+			    pin_rule_id_t rid, float priority,
+			    int16_t import_prec, uint32_t prog)
+{
+    if (prbp->prb_match_pat_count >= prbp->prb_match_pat_size) {
+	uint32_t size = prbp->prb_match_pat_size
+	    ? prbp->prb_match_pat_size * 2 : 16;
+	pin_match_pat_t *pats = realloc(prbp->prb_match_pats,
+					size * sizeof(*pats));
+	if (pats == NULL)
+	    return -1;
+	prbp->prb_match_pats = pats;
+	prbp->prb_match_pat_size = size;
+    }
+
+    pin_match_pat_t *pmp = &prbp->prb_match_pats[prbp->prb_match_pat_count];
+    prbp->prb_match_pat_count += 1;
+
+    pmp->pmp_mode = mode_id;
+    pmp->pmp_rule = rid;
+    pmp->pmp_priority = priority;
+    pmp->pmp_import_prec = import_prec;
+    pmp->pmp_prog = prog;
+    return 0;
 }
 
 int
@@ -762,6 +796,12 @@ pin_rulebook_close (pin_rulebook_t *rules)
     if (rules->prb_eval_xfp) {
 	xo_filter_destroy_standalone(rules->prb_eval_xfp);
 	rules->prb_eval_xfp = NULL;
+    }
+    if (rules->prb_match_pats) {
+	free(rules->prb_match_pats);
+	rules->prb_match_pats = NULL;
+	rules->prb_match_pat_count = 0;
+	rules->prb_match_pat_size = 0;
     }
     if (rules->prb_named) {
 	free(rules->prb_named);

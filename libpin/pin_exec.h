@@ -53,28 +53,26 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 /*
  * Operation types
  *
- * Complex ops (types 1 .. PIN_OP_MAX_COMPLEX-1) require BIA_ fallback when
- * present in a compiled sequence.  Their type numbers are also bit indices in
- * pin_op_cursor_t.poc_complexity: bit N set means op-type N is present.
- *
- * Non-complex ops start at PIN_OP_MAX_COMPLEX.  They never set bits in
- * poc_complexity, so the full 64-bit mask can encode up to 63 distinct
- * complex-op types (bit 0 is PIN_OP_NONE, which is never emitted).
+ * Types below PIN_OP_MAX_COMPLEX are also bit indices in
+ * pin_op_cursor_t.poc_complexity.  The only bit set there is
+ * PIN_OP_COMPLEX_EXPR, for a sort key that won't compile: a compile
+ * that reports errors gives one, and the streaming trial compile
+ * gives up on streaming.
  */
 
 typedef uint16_t pin_op_type_t;
 
 #define PIN_OP_NONE         0   /* Sentinel / null op -- never emitted */
 
-/* --- complex ops: bit (1 << type) set in poc_complexity when present --- */
-#define PIN_OP_APPLY        1   /* Apply-templates to retained children (po_name = mode) */
+/* Ops numbered below PIN_OP_MAX_COMPLEX */
+#define PIN_OP_APPLY        1   /* Apply-templates (po_name = mode, po_name2 = sort-spec, po_count = PIN_APPLY_*) */
 #define PIN_OP_PUSH_NODE    2   /* Push context node itself -> PVT_NODE */
 #define PIN_OP_COMPLEX_EXPR 3   /* Stub: unsupported test expression, always false */
 /* 4-7: reserved for future complex ops */
 
 #define PIN_OP_MAX_COMPLEX  8   /* First non-complex op number */
 
-/* --- non-complex ops: numbered from PIN_OP_MAX_COMPLEX --- */
+/* Ops numbered from PIN_OP_MAX_COMPLEX */
 #define PIN_OP_EMIT_OPEN   (PIN_OP_MAX_COMPLEX +  0) /* Emit static open tag to output */
 #define PIN_OP_EMIT_CLOSE  (PIN_OP_MAX_COMPLEX +  1) /* Emit static close tag to output */
 #define PIN_OP_EMIT_ATTRIB (PIN_OP_MAX_COMPLEX +  2) /* Push name/value pair for next EMIT_OPEN */
@@ -121,6 +119,11 @@ typedef uint16_t pin_op_type_t;
 #define PIN_OP_PUSH_NUMBER   (PIN_OP_MAX_COMPLEX + 43) /* Push number literal (po_name = its string) -> PVT_NUMBER */
 #define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 44) /* Sentinel: number of defined op codes */
 
+/* Values for PIN_OP_APPLY's po_count: where the nodes come from */
+#define PIN_APPLY_CHILDREN  0   /* The context node's children */
+#define PIN_APPLY_POP       1   /* A node-set popped from the value stack */
+#define PIN_APPLY_BUILTIN   2   /* Children, in the mode of the enclosing loop */
+
 /*
  * Compiled op node (stored in prb_ops pa_fixed pool)
  */
@@ -130,7 +133,8 @@ typedef struct pin_op_s {
     pin_op_id_t    po_alt;       /* Branch target: IF false / GOTO / join */
     pin_op_type_t  po_type;      /* Opcode -- index into pin_op_table[] */
     uint16_t       po_count;     /* CALL: number of preceding WITH_PARAM ops;
-				    FOR_EACH, COPY_OF: 1 = pop the selection */
+				    FOR_EACH, COPY_OF: 1 = pop the selection;
+				    APPLY: PIN_APPLY_* */
     pin_name_id_t  po_name;      /* Primary operand: tag / attr / string atom */
     pin_name_id_t  po_name2;     /* Secondary operand (e.g. attribute value) */
     pin_name_id_t  po_src_file;  /* Namepool atom: source XSLT filename */
@@ -191,8 +195,8 @@ typedef struct pin_exec_iter_s {
     pin_name_id_t pei_name;	/* Child name (PEIK_CHILD) or mode (PEIK_APPLY) */
     pin_depth_t pei_depth;	/* Parent's depth; ends the child walk */
     pin_node_id_t pei_next;	/* Next child to look at */
-    uint32_t pei_ns;		/* PEIK_NODESET: nodeset holding the items */
-    uint32_t pei_pos;		/* PEIK_NODESET: next index in pei_ns */
+    uint32_t pei_ns;		/* PEIK_NODESET, PEIK_APPLY: nodeset holding the items */
+    uint32_t pei_pos;		/* PEIK_NODESET, PEIK_APPLY: next index in pei_ns */
     uint32_t pei_count;		/* Items given so far: the current position() */
     uint32_t pei_size;		/* Number of items: last() (0 = not counted yet) */
 } pin_exec_iter_t;
@@ -200,7 +204,7 @@ typedef struct pin_exec_iter_s {
 /* Values for pei_kind */
 #define PEIK_CHILD	1	/* Children of the context with a given name */
 #define PEIK_NODESET	2	/* Nodes from a node-set: a path, a select, a sort */
-#define PEIK_APPLY	4	/* Element children with a rule in the mode */
+#define PEIK_APPLY	4	/* A node-set, each node run by its rule in the mode */
 
 /*
  * One frame on the op-sequence stack.

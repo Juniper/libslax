@@ -1101,59 +1101,162 @@ pin_sort_parse_number (const char *val, double *dp)
 }
 
 /*
- * The ops apply-templates runs for "child" in "mode", or the null atom
- * if it has none.  A child with no matching rule is discarded, like the
- * live PBMODE_APPLY dispatch does.
- *
- * pr_close_ops alone isn't enough: a rule that fell back to BIA_
- * (pr_body) or a for-each state (pr_new_state) can still have a stale
- * pr_close_ops from an abandoned op compile, so this makes the same
- * three-way check as pin_parse_handle_rule.  The op engine runs against
- * an already-retained subtree and has no live event stream to feed a
- * BIA_ body, so such a child gets a warning and is skipped.
+ * Does match pattern "pmp" match "node"?
  */
-static pin_op_id_t
-pin_exec_apply_ops (pin_workspace_t *pwp, pin_rulebook_t *rb,
-                    pin_name_id_t mode, pin_node_t *child)
+static pin_boolean_t
+pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
+                    pin_match_pat_t *pmp, pin_node_id_t node)
 {
-    pin_rule_t *rule = pin_rulebook_apply_find(rb, mode, child->pn_name);
-    if (rule == NULL)
-        return pin_op_id_null_atom();
+    xo_filter_t *xfp = rb->prb_eval_xfp;
+    if (xfp == NULL || pmp->pmp_prog >= rb->prb_eval_prog_count)
+        return FALSE;
 
-    if (!pin_op_id_is_null(rule->pr_close_ops)
-            && pin_body_instr_id_is_null(rule->pr_body)
-            && pin_rstate_id_is_null(rule->pr_new_state))
-        return rule->pr_close_ops;
+    pin_filter_set_esp(xfp, esp);
 
-    psu_log("pin_exec: apply-templates: matched template for \"%s\" "
-            "needs apply-templates/copy-of/for-each, which the "
-            "retained-subtree op engine does not support yet; skipping",
-            pin_namepool_string(pwp, child->pn_name));
-    return pin_op_id_null_atom();
+    uint32_t ns_count = 0;
+    const pin_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb,
+            pmp->pmp_prog, &ns_count);
+    pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
+
+    xo_eval_ctx_t ctx = {
+        .xec_node = pin_filter_eval_node(node),
+        .xec_position = 1,
+        .xec_size = 1,
+    };
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    int is_boolean = 0, bool_value = 0, is_missing = 0;
+    char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp,
+                                     rb->prb_eval_progs[pmp->pmp_prog],
+                                     &ctx, &is_boolean, &bool_value,
+                                     &is_missing);
+    pin_boolean_t matched = is_boolean ? (bool_value != 0)
+        : (str != NULL && strcmp(str, "true") == 0);
+    free(str);
+
+    return matched;
 }
 
 /*
- * The next item of a loop, or the null atom when there are no more.
- * *pcp is set to the ops to run for it.
+ * The rule apply-templates runs for "child" in "mode", or NULL if none
+ * matches, as XSLT picks it: higher import precedence, then higher
+ * priority, then later in the document.  The name table gives the
+ * starting best; a pattern is run only when it could beat that.  Rule
+ * ids are allocated in document order, so they give the order.
+ *
+ * *pcp gets the rule's pr_tree_ops.  A rule whose body the op engine
+ * can't run gets a warning, and the child is skipped.
  */
+static pin_rule_t *
+pin_exec_apply_rule (pin_workspace_t *pwp, pin_rulebook_t *rb,
+                     pin_exec_state_t *esp, pin_name_id_t mode,
+                     pin_node_id_t nid, pin_node_t *child, pin_op_id_t *pcp)
+{
+    *pcp = pin_op_id_null_atom();
+
+    pin_rule_id_t best = pin_rule_id_null_atom();
+    float best_pri = 0;
+    int16_t best_prec = 0;
+
+    pin_apply_entry_t *ep = pin_rulebook_apply_find_entry(rb, mode,
+                                                          child->pn_name);
+    if (ep != NULL) {
+        best = ep->pae_rule;
+        best_pri = ep->pae_priority;
+        best_prec = ep->pae_import_prec;
+    }
+
+    for (uint32_t i = 0; i < rb->prb_match_pat_count; i++) {
+        pin_match_pat_t *pmp = &rb->prb_match_pats[i];
+        if (!pin_name_id_equal(pmp->pmp_mode, mode))
+            continue;
+
+        if (!pin_rule_id_is_null(best)) {
+            if (pmp->pmp_import_prec != best_prec) {
+                if (pmp->pmp_import_prec < best_prec)
+                    continue;
+            } else if (pmp->pmp_priority != best_pri) {
+                if (pmp->pmp_priority < best_pri)
+                    continue;
+            } else if (pa_fixed_atom_of(pin_rule_id_atom_of(pmp->pmp_rule))
+                       < pa_fixed_atom_of(pin_rule_id_atom_of(best))) {
+                continue;
+            }
+        }
+
+        if (!pin_exec_match_pat(rb, esp, pmp, nid))
+            continue;
+
+        best = pmp->pmp_rule;
+        best_pri = pmp->pmp_priority;
+        best_prec = pmp->pmp_import_prec;
+    }
+
+    if (pin_rule_id_is_null(best))
+        return NULL;
+
+    pin_rule_t *rule = pin_rulebook_rule(rb, best);
+    if (rule == NULL)
+        return NULL;
+
+    *pcp = rule->pr_tree_ops;
+    if (pin_op_id_is_null(*pcp))
+        psu_log("pin_exec: apply-templates: the template for \"%s\" "
+                "can't run in a retained subtree; skipping",
+                pin_namepool_string(pwp, child->pn_name));
+
+    return rule;
+}
+
 /*
- * Does a child belong to a PEIK_CHILD or PEIK_APPLY loop?  An apply
- * loop takes the children that have a template, and *pcp gets its ops.
+ * Does a child belong to a PEIK_CHILD loop?
  */
 static pin_boolean_t
-pin_exec_iter_wants (pin_workspace_t *pwp, struct pin_parse_s *parsep,
-                     pin_exec_iter_t *iterp, pin_node_t *child,
-                     pin_op_id_t *pcp)
+pin_exec_iter_wants (pin_exec_iter_t *iterp, pin_node_t *child)
 {
-    if (child->pn_type != PIN_TYPE_ELT)
-        return FALSE;
+    return child->pn_type == PIN_TYPE_ELT
+        && pin_name_id_equal(child->pn_name, iterp->pei_name);
+}
 
-    if (iterp->pei_kind == PEIK_CHILD)
-        return pin_name_id_equal(child->pn_name, iterp->pei_name);
+/*
+ * The next node of an apply-templates loop that has something to run,
+ * with *pcp set to its ops.  Each node in the list counts for
+ * position(), whatever runs for it.  The built-in templates are
+ * XSLT's: an element with no rule applies templates to its children,
+ * text is copied, and anything else gives nothing.
+ */
+static pin_node_id_t
+pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                          pin_exec_iter_t *iterp, pin_op_id_t *pcp)
+{
+    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    pin_rulebook_t *rb = parsep->pp_rulebook;
 
-    *pcp = pin_exec_apply_ops(pwp, parsep->pp_rulebook, iterp->pei_name,
-                              child);
-    return !pin_op_id_is_null(*pcp);
+    while (iterp->pei_pos < esp->pes_nodesets[iterp->pei_ns].pne_count) {
+        pin_ns_entry_t *nsp = &esp->pes_nodesets[iterp->pei_ns];
+        pin_node_id_t nid = pin_node_id(nsp->pne_nodes[iterp->pei_pos]);
+        iterp->pei_pos += 1;
+
+        pin_node_t *nodep = pin_node_addr(pwp, nid);
+        if (nodep == NULL)
+            continue;
+
+        if (nodep->pn_type == PIN_TYPE_ELT) {
+            if (pin_exec_apply_rule(pwp, rb, esp, iterp->pei_name, nid,
+                                    nodep, pcp) == NULL)
+                *pcp = rb->prb_apply_builtin;
+            if (!pin_op_id_is_null(*pcp))
+                return nid;
+
+        } else if (nodep->pn_type == PIN_TYPE_TEXT
+                   || nodep->pn_type == PIN_TYPE_UNESC) {
+            const char *text = pin_textpool_string(pwp,
+                    pa_arb_atom_of(pin_node_text(nodep)));
+            if (text && *text)
+                pin_insert_text(parsep, text, strlen(text), nodep->pn_type);
+        }
+    }
+
+    return pin_node_id_null_atom();
 }
 
 static pin_node_id_t
@@ -1174,8 +1277,10 @@ pin_exec_iter_next_item (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         iterp->pei_pos += 1;
         return pin_node_id(nsp->pne_nodes[pos]);
 
-    case PEIK_CHILD:
     case PEIK_APPLY:
+        return pin_exec_iter_next_apply(esp, parsep, iterp, pcp);
+
+    case PEIK_CHILD:
         /*
          * The last child's pn_next points back at the parent, so the
          * walk ends on depth, not on a null link.
@@ -1187,7 +1292,7 @@ pin_exec_iter_next_item (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                 break;
 
             iterp->pei_next = child->pn_next;
-            if (pin_exec_iter_wants(pwp, parsep, iterp, child, pcp))
+            if (pin_exec_iter_wants(iterp, child))
                 return cid;
         }
         iterp->pei_next = pin_node_id_null_atom();
@@ -1202,15 +1307,21 @@ pin_exec_iter_next (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                     pin_exec_iter_t *iterp, pin_op_id_t *pcp)
 {
     pin_node_id_t item = pin_exec_iter_next_item(esp, parsep, iterp, pcp);
-    if (!pin_node_id_is_null(item))
+    if (pin_node_id_is_null(item))
+        return item;
+
+    /* An apply loop's position counts the nodes it ran nothing for */
+    if (iterp->pei_kind == PEIK_APPLY)
+        iterp->pei_count = iterp->pei_pos;
+    else
         iterp->pei_count += 1;
 
     return item;
 }
 
 /*
- * The loop's size, for last().  A child or apply loop counts what's
- * left of its walk the first time it's asked.
+ * The loop's size, for last().  A child loop counts what's left of its
+ * walk the first time it's asked.
  */
 static uint32_t
 pin_exec_iter_size (pin_exec_state_t *esp, struct pin_parse_s *parsep,
@@ -1224,18 +1335,17 @@ pin_exec_iter_size (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
     switch (iterp->pei_kind) {
     case PEIK_NODESET:
+    case PEIK_APPLY:
         size = esp->pes_nodesets[iterp->pei_ns].pne_count;
         break;
 
     case PEIK_CHILD:
-    case PEIK_APPLY:
         for (pin_node_id_t cid = iterp->pei_next; !pin_node_id_is_null(cid); ) {
             pin_node_t *child = pin_node_addr(pwp, cid);
             if (child == NULL || child->pn_depth <= iterp->pei_depth)
                 break;
 
-            pin_op_id_t pc;
-            if (pin_exec_iter_wants(pwp, parsep, iterp, child, &pc))
+            if (pin_exec_iter_wants(iterp, child))
                 size += 1;
             cid = child->pn_next;
         }
@@ -1283,7 +1393,7 @@ pin_exec_eval_ctx (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 static void
 pin_exec_iter_free (pin_exec_state_t *esp, pin_exec_iter_t *iterp)
 {
-    if (iterp->pei_kind == PEIK_NODESET)
+    if (iterp->pei_kind == PEIK_NODESET || iterp->pei_kind == PEIK_APPLY)
         pin_exec_nodeset_free(esp, iterp->pei_ns);
 
     free(iterp);
@@ -1604,32 +1714,100 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * Apply templates to every element child of the context node, in
- * document order.  Each child runs its own rule's ops, found by
- * pin_exec_apply_ops.
- *
- * Not yet handled: select= on the apply-templates itself, xsl:sort,
- * and the XSLT built-in template fallback (recursing into an unmatched
- * element's own children), so an unmatched element's descendants are
- * never visited.
+ * Sort node-set "idx" in place by "spec".
+ */
+static void
+pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                       uint32_t idx, const char *spec)
+{
+    uint32_t count = esp->pes_nodesets[idx].pne_count;
+    if (count < 2)
+        return;
+
+    pin_node_id_t *items = calloc(count, sizeof(*items));
+    if (items == NULL)
+        return;
+
+    for (uint32_t i = 0; i < count; i++)
+        items[i] = pin_node_id(esp->pes_nodesets[idx].pne_nodes[i]);
+
+    pin_sort_nodes(parsep, esp, spec, items, count);
+
+    /* The keys can make node-sets, so the array may have moved */
+    uint32_t *nodes = esp->pes_nodesets[idx].pne_nodes;
+    for (uint32_t i = 0; i < count; i++)
+        nodes[i] = pa_fixed_atom_of(pin_node_id_atom_of(items[i]));
+
+    free(items);
+}
+
+/*
+ * xsl:apply-templates: run each selected node's rule, in order, with
+ * the selected list as the context for position() and last().  The
+ * nodes are the context node's children, or a node-set the select
+ * pushed.  The built-in template for an element (prb_apply_builtin)
+ * comes here too, and takes the mode of the loop that reached it.
  */
 static pin_value_t
 pin_op_apply (PIN_OP_FUNC_ARGS)
 {
     pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_id_t parent_id = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
-    pin_node_t *parent = pin_node_addr(pwp, parent_id);
-    if (parent == NULL)
-        return pin_value_null();
+    pin_exec_seq_frame_t *frame = &esp->pes_seq[esp->pes_seq_top - 1];
+    pin_node_id_t parent_id = frame->psf_context;
+    pin_name_id_t mode = opp->po_name;
+    uint32_t ns = UINT32_MAX;
+
+    if (opp->po_count == PIN_APPLY_POP) {
+        pin_value_t v = pin_exec_pop(esp);
+        if (v.pv_type == PVT_NODESET)
+            ns = v.pv_atom;
+        else if (v.pv_type != PVT_NULL)
+            psu_log("pin_exec: apply-templates: select is not a node-set");
+        if (ns == UINT32_MAX)
+            return pin_value_null();
+
+    } else {
+        if (opp->po_count == PIN_APPLY_BUILTIN && frame->psf_iter != NULL)
+            mode = frame->psf_iter->pei_name;
+
+        pin_node_t *parent = pin_node_addr(pwp, parent_id);
+        if (parent == NULL)
+            return pin_value_null();
+
+        ns = pin_exec_nodeset_alloc(esp);
+        if (ns == UINT32_MAX)
+            return pin_value_null();
+
+        /* The last child's pn_next is the parent, so stop on depth */
+        for (pin_node_id_t cid = pin_node_child(parent);
+                !pin_node_id_is_null(cid); ) {
+            pin_node_t *child = pin_node_addr(pwp, cid);
+            if (child == NULL || child->pn_depth <= parent->pn_depth)
+                break;
+
+            pin_node_type_t type = child->pn_type;
+            if (type != PIN_TYPE_ATTRIB && type != PIN_TYPE_ATSTR
+                    && type != PIN_TYPE_NS && type != PIN_TYPE_NSPREF)
+                pin_exec_nodeset_append(esp, ns,
+                        pa_fixed_atom_of(pin_node_id_atom_of(cid)));
+            cid = child->pn_next;
+        }
+    }
+
+    const char *spec = pin_namepool_string(pwp, opp->po_name2);
+    if (spec && *spec)
+        pin_exec_nodeset_sort(esp, parsep, ns, spec);
 
     pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
-    if (iterp == NULL)
+    if (iterp == NULL) {
+        pin_exec_nodeset_free(esp, ns);
         return pin_value_null();
+    }
 
     iterp->pei_kind = PEIK_APPLY;
-    iterp->pei_name = opp->po_name;
-    iterp->pei_depth = parent->pn_depth;
-    iterp->pei_next = pin_node_child(parent);
+    iterp->pei_name = mode;
+    iterp->pei_ns = ns;
+    iterp->pei_size = esp->pes_nodesets[ns].pne_count;
 
     pin_exec_push_iter(esp, parsep, iterp);
     return pin_value_null();

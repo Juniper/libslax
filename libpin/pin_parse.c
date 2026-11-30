@@ -3270,6 +3270,15 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
 	}
 	break;
 
+    case PIA_BUILTIN:
+	/*
+	 * XSLT's built-in template applies templates to the children:
+	 * the element isn't output, its text is, and each child element
+	 * is dispatched as it opens.
+	 */
+	pin_insert_open_pass(parsep, name_id, prefix, name, attribs);
+	break;
+
     case PIA_DISCARD:;
 	pin_rstate_t *statep = pip->pin_stack[pip->pin_depth].ps_statep;
 	if (!pin_rstate_id_is_null(prp->pr_new_state) && parsep->pp_rulebook)
@@ -3889,9 +3898,15 @@ pin_parse (pin_parse_t *parsep)
 					     name_id, data, localp, rest);
 		}
 		if (rulep == NULL) {
+		    /*
+		     * Under a stylesheet, the built-in template still
+		     * copies the subtree's text.
+		     */
 		    pin_rule_t dead_rule;
 		    bzero(&dead_rule, sizeof(dead_rule));
-		    dead_rule.pr_action = PIA_DISCARD;
+		    dead_rule.pr_action =
+			(parsep->pp_default_rule.pr_action == PIA_BUILTIN)
+			? PIA_BUILTIN : PIA_DISCARD;
 		    pin_parse_handle_rule(parsep, name_id, data, localp,
 					 rest, &dead_rule);
 		} else {
@@ -4899,6 +4914,9 @@ pin_parse_set_rulebook (pin_parse_t *parsep, pin_rulebook_t *rulebook)
     pin_insert_t *pip = parsep->pp_insert;
     pip->pin_stack[pip->pin_depth].ps_statep = rulebook
 	? pin_rulebook_state(rulebook, pin_rstate_id(PIN_STATE_INITIAL)) : NULL;
+
+    if (rulebook && rulebook->prb_builtin)
+	pin_parse_set_default_rule(parsep, PIA_BUILTIN);
 }
 
 void

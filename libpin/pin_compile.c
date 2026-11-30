@@ -1771,73 +1771,6 @@ pin_template_stream_foreach (xmlNodePtr tmpl)
 }
 
 /*
- * Scan a template body for the first simple xsl:for-each select="name".
- * Compiles the for-each body into a body instruction list and returns a
- * new rulebook state (select_name->body, default->DISCARD), or the null id
- * if none was found or the select is too complex.
- */
-static pin_rstate_id_t
-pin_compile_foreach (xmlNodePtr template_node, pin_rulebook_t *rb)
-{
-    for (xmlNodePtr child = template_node->children; child; child = child->next) {
-	if (!pin_is_xsl(child, "for-each"))
-	    continue;
-
-	xmlChar *select = xmlGetProp(child, (const xmlChar *) "select");
-	if (select == NULL) {
-	    pin_error(rb, child, "xsl:for-each: missing select attribute");
-	    continue;
-	}
-
-	const char *sel = (const char *) select;
-
-	/* Only handle simple element-name selects (no path, no predicates) */
-	int simple = (strpbrk(sel, "/@[]*.:") == NULL && sel[0] != '\0');
-	if (!simple) {
-	    pin_warn(child, "xsl:for-each: complex select not supported: %s",
-			  sel);
-	    xmlFree(select);
-	    continue;
-	}
-
-	/*
-	 * A sorted for-each can't stream: the sort needs the whole set,
-	 * so leave it to BIA_, which buffers until the element closes.
-	 * Streaming here would silently drop the sort.
-	 */
-	bool sorted = false;
-	for (xmlNodePtr sp = child->children; sp; sp = sp->next) {
-	    if (pin_is_xsl(sp, "sort")) {
-		sorted = true;
-		break;
-	    }
-	}
-	if (sorted) {
-	    xmlFree(select);
-	    continue;
-	}
-
-	pin_body_instr_id_t body_head = pin_compile_body(child, rb, 1);
-	pin_rstate_id_t sid;
-
-	if (pin_body_instr_id_is_null(body_head)) {
-	    /* Empty body: stream selected elements through (copy them) */
-	    sid = pin_rulebook_add_foreach_state(rb, sel, PIA_SAVE, PIA_DISCARD);
-	} else {
-	    pin_body_retain_t retain = pin_body_retain(body_head, rb);
-	    sid = pin_rulebook_add_foreach_body_state(rb, sel, body_head,
-						      retain, PIA_DISCARD);
-	}
-
-	xmlFree(select);
-
-	if (!pin_rstate_id_is_null(sid))
-	    return sid;
-    }
-    return pin_rstate_id_null_atom();
-}
-
-/*
  * Walking cursor for the op-sequence compiler.  poc_nextp always points to
  * the pin_op_id_t field where the next allocated op's id should be written;
  * recursive calls share the same cursor so ops are chained in source order.
@@ -1850,7 +1783,7 @@ typedef struct pin_op_cursor_s {
     uint64_t        poc_complexity;  /* bitmask: bit (1<<type) set for each complex op present */
     xo_eval_reach_t poc_reach;    /* XO_REACH_* mask of the expressions compiled */
     xmlNodePtr      poc_node;     /* current source node (for error messages) */
-    int             poc_named;    /* compiling a named template's body */
+    int             poc_report;   /* report a sort key that won't compile */
     int             poc_global;   /* compiling a global's value */
 
     /*
@@ -1887,6 +1820,28 @@ pin_op_new (pin_op_cursor_t *cur, pin_op_id_t *oidp)
     opp->po_src_file = cur->poc_src_file;
     opp->po_src_line = cur->poc_src_line;
     return opp;
+}
+
+/*
+ * Make the rulebook's built-in template for elements, once: a single
+ * PIN_OP_APPLY over the context node's children, in the mode of the
+ * apply-templates loop that reached the element.
+ */
+static void
+pin_compile_apply_builtin (pin_rulebook_t *rb)
+{
+    if (!pin_op_id_is_null(rb->prb_apply_builtin))
+	return;
+
+    pin_op_id_t oid;
+    pin_op_t *opp = pin_op_alloc(rb, &oid);
+    if (opp == NULL)
+	return;
+
+    bzero(opp, sizeof(*opp));
+    opp->po_type = PIN_OP_APPLY;
+    opp->po_count = PIN_APPLY_BUILTIN;
+    rb->prb_apply_builtin = oid;
 }
 
 /*
@@ -3037,17 +2992,74 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
+	/*
+	 * xsl:apply-templates: a select= is pushed as a node-set, as
+	 * for-each does, and PIN_OP_APPLY pops it; without one, the
+	 * op takes the context node's children.  xsl:sort children
+	 * become the spec in po_name2.
+	 */
 	if (pin_is_xsl(child, "apply-templates")) {
-	    cur->poc_complexity |= (1ULL << PIN_OP_APPLY);
+	    xo_buffer_t spec;
+	    xo_buf_init(&spec);
+	    bool sort_ok = pin_compile_sort_spec(cur->poc_rb, child, &spec,
+						 cur->poc_report,
+						 cur->poc_ns_stack,
+						 cur->poc_ns_cur,
+						 &cur->poc_reach);
+	    if (!sort_ok) {
+		cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
+		xo_buf_cleanup(&spec);
+		continue;
+	    }
+
+	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    if (sel) {
+		const char *s = (const char *) sel;
+		pin_op_t *push = pin_op_new(cur, NULL);
+		if (push == NULL) {
+		    xo_buf_cleanup(&spec);
+		    xmlFree(sel);
+		    return;
+		}
+
+		if (pin_classify_select(s) == SELK_DOWN
+			&& strpbrk(s, ".:") == NULL) {
+		    push->po_type = PIN_OP_PUSH_NODES;
+		    push->po_name = pin_namepool_atom(pwp, s, TRUE);
+		} else if (pin_op_push_eval(cur, push, s) < 0) {
+		    xo_buf_cleanup(&spec);
+		    xmlFree(sel);
+		    return;
+		} else {
+		    push->po_type = PIN_OP_EVAL_VALUE;
+		}
+	    }
+
 	    pin_op_t *apply = pin_op_new(cur, NULL);
-	    if (apply == NULL)
+	    if (apply == NULL) {
+		xo_buf_cleanup(&spec);
+		if (sel)
+		    xmlFree(sel);
 		return;
+	    }
 	    apply->po_type = PIN_OP_APPLY;
+	    apply->po_count = sel ? PIN_APPLY_POP : PIN_APPLY_CHILDREN;
+	    if (sel)
+		xmlFree(sel);
+
 	    xmlChar *mode = xmlGetProp(child, (const xmlChar *) "mode");
 	    if (mode) {
 		apply->po_name = pin_namepool_atom(pwp, (const char *) mode, TRUE);
 		xmlFree(mode);
 	    }
+	    if (!xo_buf_is_empty(&spec)) {
+		xo_buf_force_nul(&spec);
+		apply->po_name2 = pin_namepool_atom(pwp, xo_buf_data(&spec, 0),
+						    TRUE);
+	    }
+	    xo_buf_cleanup(&spec);
+
+	    pin_compile_apply_builtin(cur->poc_rb);
 	    continue;
 	}
 
@@ -3249,7 +3261,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    xo_buffer_t spec;
 	    xo_buf_init(&spec);
 	    bool sort_ok = pin_compile_sort_spec(cur->poc_rb, child, &spec,
-						 cur->poc_named,
+						 cur->poc_report,
 						 cur->poc_ns_stack,
 						 cur->poc_ns_cur,
 						 &cur->poc_reach);
@@ -3296,7 +3308,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_src_file = cur->poc_src_file,
 		.poc_src_line = cur->poc_src_line,
 		.poc_complexity = 0,
-		.poc_named    = cur->poc_named,
+		.poc_report   = cur->poc_report,
 	    };
 	    pin_compile_ns_clone(&sub, cur);
 	    pin_compile_ops_r(child, &sub);
@@ -3305,17 +3317,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    cur->poc_reach |= sub.poc_reach;
 	    if (sub.poc_complexity) {
 		cur->poc_complexity |= sub.poc_complexity;
-
-		/*
-		 * PIN_OP_APPLY alone is not a reason to neutralise: it now
-		 * has a real op-engine implementation (pin_op_apply), and
-		 * runs the same way whether reached directly or, as here,
-		 * from inside a for-each's sub-sequence.  Any OTHER complex
-		 * bit (PUSH_NODE's copy-of stub, COMPLEX_EXPR) still means
-		 * "body too complex for op-dispatch", so fall back for those.
-		 */
-		if (sub.poc_complexity & ~(1ULL << PIN_OP_APPLY))
-		    fe->po_type = PIN_OP_NONE;
+		fe->po_type = PIN_OP_NONE;
 	    }
 	    continue;
 	}
@@ -3973,14 +3975,15 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 /*
  * Compile the template body rooted at body_node into a PIN_OP_* sequence
- * in the rulebook's prb_ops pool.  'named' is non-zero for a named
- * template's body, which has no BIA_ fallback.
+ * in the rulebook's prb_ops pool.  'report' is non-zero to report a sort
+ * key that won't compile as an error; without it, the key just sets a
+ * complexity bit, for a caller trying a compile it can do without.
  * Returns the id of the first op, or the null id for an empty body.
  */
 static pin_op_id_t
 pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 		      pin_name_id_t src_file_id, uint64_t *complexity_out,
-		      xo_eval_reach_t *reach_out, int named)
+		      xo_eval_reach_t *reach_out, int report)
 {
     pin_op_id_t head = pin_op_id_null_atom();
 
@@ -4005,7 +4008,7 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 	.poc_src_file = src_file_id,
 	.poc_src_line = 0,
 	.poc_complexity = 0,
-	.poc_named = named,
+	.poc_report = report,
     };
 
     uint32_t seeded = pin_compile_ns_seed(body_node, &cur);
@@ -4060,13 +4063,279 @@ pin_default_priority (const char *match_str)
 }
 
 /*
- * Register one (already-split, trimmed) match token with the apply-templates
- * dispatch list.  Only tokens that are bare element names (no path, predicate,
- * wildcard, or function syntax) are registered; everything else is silently
- * skipped (the filter handles it for streaming dispatch).
+ * Does a pattern predicate's text need the element's place among its
+ * siblings?  A number, position() or last() does.
+ */
+static bool
+pin_match_pred_positional (const char *pred, size_t len)
+{
+    while (len > 0 && isspace((unsigned char) *pred)) {
+	pred += 1;
+	len -= 1;
+    }
+    while (len > 0 && isspace((unsigned char) pred[len - 1]))
+	len -= 1;
+
+    bool number = (len > 0);
+    for (size_t i = 0; i < len; i++)
+	if (!isdigit((unsigned char) pred[i]) && pred[i] != '.')
+	    number = false;
+    if (number)
+	return true;
+
+    char buf[len + 1];
+    memcpy(buf, pred, len);
+    buf[len] = '\0';
+    return strstr(buf, "position()") != NULL || strstr(buf, "last()") != NULL;
+}
+
+/*
+ * Check one pattern step (a name test and its predicates) and append it
+ * to xbp after "axis".  Returns NULL, or why the step can't be used.
+ */
+static const char *
+pin_match_step (xo_buffer_t *xbp, const char *axis, const char *step,
+		size_t len)
+{
+    if (strncmp(step, "child::", 7) == 0) {
+	step += 7;
+	len -= 7;
+    }
+
+    size_t name_len = 0;
+    while (name_len < len && step[name_len] != '[')
+	name_len += 1;
+
+    if (name_len == 0)
+	return "an empty step";
+    if (step[0] == '@' || memmem(step, name_len, "::", 2) != NULL)
+	return "an axis other than child";
+    if (memchr(step, '(', name_len) != NULL)
+	return "a node-type test or function";
+
+    /* Each predicate: find its close, minding quotes and nesting */
+    for (size_t i = name_len; i < len; ) {
+	if (step[i] != '[')
+	    return "text after a predicate";
+
+	size_t start = i + 1;
+	int depth = 1;
+	char quote = 0;
+	for (i = start; i < len && depth > 0; i++) {
+	    char ch = step[i];
+	    if (quote) {
+		if (ch == quote)
+		    quote = 0;
+	    } else if (ch == '\'' || ch == '"')
+		quote = ch;
+	    else if (ch == '[')
+		depth += 1;
+	    else if (ch == ']')
+		depth -= 1;
+	}
+	if (depth != 0)
+	    return "an unclosed predicate";
+	if (pin_match_pred_positional(step + start, i - 1 - start))
+	    return "a positional predicate (it needs the element's "
+		"siblings)";
+    }
+
+    xo_buf_append(xbp, axis, strlen(axis));
+    xo_buf_append(xbp, step, len);
+    return NULL;
+}
+
+/*
+ * Rewrite a match pattern as a boolean expression that runs with the
+ * candidate element as its context: the last step is tested on self,
+ * and each step to its left on the parent ("/") or an ancestor ("//").
+ * An absolute pattern's topmost step must be the document element.
+ * Returns NULL, or why the pattern can't be used.
+ */
+static const char *
+pin_match_xpath (xo_buffer_t *xbp, const char *pattern)
+{
+    enum { PIN_MATCH_MAX_STEPS = 64 };
+    const char *steps[PIN_MATCH_MAX_STEPS];
+    size_t lens[PIN_MATCH_MAX_STEPS];
+    bool descend[PIN_MATCH_MAX_STEPS]; /* "//" before step i */
+    uint32_t count = 0;
+
+    const char *cp = pattern;
+    bool absolute = false;
+    bool lead_descend = false;
+    if (cp[0] == '/') {
+	absolute = true;
+	cp += 1;
+	if (cp[0] == '/') {
+	    lead_descend = true;
+	    cp += 1;
+	}
+    }
+
+    bool sep_descend = false;
+    while (*cp) {
+	if (count >= PIN_MATCH_MAX_STEPS)
+	    return "too many steps";
+
+	const char *start = cp;
+	int depth = 0;
+	char quote = 0;
+	for (; *cp; cp++) {
+	    if (quote) {
+		if (*cp == quote)
+		    quote = 0;
+	    } else if (*cp == '\'' || *cp == '"')
+		quote = *cp;
+	    else if (*cp == '[')
+		depth += 1;
+	    else if (*cp == ']')
+		depth -= 1;
+	    else if (*cp == '/' && depth == 0)
+		break;
+	}
+
+	steps[count] = start;
+	lens[count] = (size_t) (cp - start);
+	descend[count] = sep_descend;
+	count += 1;
+
+	sep_descend = false;
+	if (*cp == '/') {
+	    cp += 1;
+	    if (*cp == '/') {
+		sep_descend = true;
+		cp += 1;
+	    }
+	    if (*cp == '\0')
+		return "a trailing \"/\"";
+	}
+    }
+
+    if (count == 0)
+	return "no steps";
+
+    xo_buf_append_str(xbp, "boolean(");
+    for (uint32_t i = count; i > 0; i--) {
+	const char *axis = "self::";
+	if (i != count)
+	    axis = descend[i] ? "/ancestor::" : "/parent::";
+
+	const char *why = pin_match_step(xbp, axis, steps[i - 1],
+					 lens[i - 1]);
+	if (why)
+	    return why;
+    }
+
+    if (absolute && !lead_descend)
+	xo_buf_append_str(xbp, "[not(parent::*)]");
+    xo_buf_append_str(xbp, ")");
+    xo_buf_append(xbp, "", 1);
+    return NULL;
+}
+
+/*
+ * Compile a match pattern that isn't a bare name into the rulebook's
+ * pattern list, so op dispatch's apply-templates can find it.  One that
+ * can't be used gets a warning; the filter still streams it.
  */
 static void
-pin_compile_apply_add_split (pin_rulebook_t *rb, const char *match_str,
+pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
+		       const char *pattern, pin_name_id_t mode_id,
+		       pin_rule_id_t rid, float priority, int16_t import_prec)
+{
+    xo_buffer_t xb;
+    xo_buf_init(&xb);
+
+    const char *why = pin_match_xpath(&xb, pattern);
+    if (why) {
+	pin_warn(tmpl, "xsl:template match \"%s\": %s isn't supported "
+		 "for apply-templates in a retained subtree", pattern, why);
+	xo_buf_cleanup(&xb);
+	return;
+    }
+
+    /* The bindings in scope at the template, inner ones last */
+    uint32_t ns_count = 0;
+    for (xmlNodePtr np = tmpl; np; np = np->parent)
+	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
+	    ns_count += 1;
+
+    pin_ns_map_t ns_map[ns_count ?: 1];
+    uint32_t ns_cur = ns_count;
+    for (xmlNodePtr np = tmpl; np; np = np->parent) {
+	uint32_t first = ns_cur;
+	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
+	    first -= 1;
+
+	uint32_t slot = first;
+	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next) {
+	    ns_map[slot].pnm_prefix = ns->prefix
+		? pin_namepool_atom(rb->prb_workspace,
+				    (const char *) ns->prefix, TRUE)
+		: pin_name_id_null_atom();
+	    ns_map[slot].pnm_uri = ns->href
+		? pin_namepool_atom(rb->prb_workspace,
+				    (const char *) ns->href, TRUE)
+		: pin_name_id_null_atom();
+	    slot += 1;
+	}
+	ns_cur = first;
+    }
+
+    uint32_t prog = 0;
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    ssize_t root = xfp ? xo_filter_parse_expr(NULL, xfp, xb.xb_bufp) : -1;
+    if (root < 0) {
+	why = "an expression that doesn't parse";
+
+    } else {
+	struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+	const char *reach_why = NULL;
+	xo_eval_reach_t reach = xo_eval_reach(xdp, root, TRUE, &reach_why,
+					      NULL, NULL);
+	if (reach & XO_REACH_OTHER) {
+	    why = "a predicate reaching outside the element's subtree "
+		"and ancestors";
+
+	} else {
+	    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+	    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+	    pin_filter_set_compile_ns(xfp, ns_map, ns_count);
+	    pin_filter_clear_compile_error();
+	    xo_eval_prog_t *progp = xo_eval_compile(xdp, root, dp, ops);
+	    if (progp == NULL) {
+		why = "an expression that doesn't compile";
+
+	    } else {
+		uint32_t idx = pin_rulebook_eval_prog_add(rb, progp,
+							  ns_map, ns_count);
+		if (idx == UINT32_MAX)
+		    xo_eval_prog_destroy(progp);
+		else
+		    prog = idx + 1;
+	    }
+	}
+    }
+
+    if (why)
+	pin_warn(tmpl, "xsl:template match \"%s\": %s; apply-templates in "
+		 "a retained subtree won't find it", pattern, why);
+    else if (prog != 0)
+	pin_rulebook_match_pat_add(rb, mode_id, rid, priority, import_prec,
+				   prog - 1);
+
+    xo_buf_cleanup(&xb);
+}
+
+/*
+ * Register each | alternative of a template's match with the
+ * apply-templates dispatch: a bare element name goes in the name
+ * table, anything else in the pattern list.
+ */
+static void
+pin_compile_apply_add_split (pin_rulebook_t *rb, xmlNodePtr tmpl,
+			     const char *match_str,
 			     pin_name_id_t mode_id, pin_rule_id_t rid,
 			     float base_priority, int16_t import_prec)
 {
@@ -4096,15 +4365,22 @@ pin_compile_apply_add_split (pin_rulebook_t *rb, const char *match_str,
 	    while (end > start && (*end == ' ' || *end == '\t'))
 		*end-- = '\0';
 
-	    if (*start != '\0' && strpbrk(start, "/@[]*.:|(") == NULL) {
-		float pri = base_priority;
-		if (isnan((double) pri))
-		    pri = pin_default_priority(start);
+	    float pri = base_priority;
+	    if (isnan((double) pri))
+		pri = pin_default_priority(start);
+
+	    if (*start == '\0') {
+		/* An empty alternative: the filter reports it */
+
+	    } else if (strpbrk(start, "/@[]*.:|(") == NULL) {
 		pin_name_id_t match_id = pin_namepool_atom(rb->prb_workspace,
 							   start, TRUE);
 		if (!pin_name_id_is_null(match_id))
 		    pin_rulebook_apply_add(rb, match_id, mode_id, rid,
 					  pri, import_prec);
+	    } else {
+		pin_compile_match_pat(rb, tmpl, start, mode_id, rid, pri,
+				      import_prec);
 	    }
 
 	    if (saved == '\0')
@@ -4254,15 +4530,10 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 		xmlFree(tname);
 	    return 0;
 	}
-	uint64_t complexity = 0;
-	pin_op_id_t ops = pin_compile_ops(child, rb, src_file_id, &complexity,
+	pin_op_id_t ops = pin_compile_ops(child, rb, src_file_id, NULL,
 					  NULL, 1);
 
-	/*
-	 * Named templates have no BIA_ fallback, so a sort key that can't
-	 * be compiled was reported by pin_compile_sort_spec() as an error.
-	 * An empty body has null ops, and is still a template.
-	 */
+	/* An empty body has null ops, and is still a template */
 	pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
 		(const char *) tname, TRUE);
 	pin_rulebook_named_add(rb, nid, ops);
@@ -4293,34 +4564,21 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     prp->pr_src_line = (uint32_t) xmlGetLineNo(child);
 
     /*
-     * Compile to PIN_OP_* sequences first.  If all ops are simple (no
-     * apply-templates, no copy-of), op-dispatch executes the full body
-     * without BIA_.  Complex ops set bits in complexity, triggering BIA_.
-     */
-    /*
-     * Stream where we can, buffer when we must.  A top-level
-     * call-template needs the whole context element, and so do two or
-     * more readers of its children (for-each, apply-templates): the
-     * first would consume what the second needs.  Such a template
-     * buffers: op dispatch runs at the element's close with the
-     * subtree retained.
+     * Stream where we can, buffer when we must.  Op dispatch runs the
+     * body at the element's close with the subtree retained.  A body
+     * whose one reader is a for-each that qualifies (see
+     * pin_template_stream_foreach()) skips op dispatch, which would
+     * buffer, and goes to BIA_, whose BIA_FOR_EACH streams it; the
+     * loop body is compiled to ops and runs once per item as each one
+     * closes.  That is BIA_'s only use: it keeps memory to one item.
+     * The streaming compile doesn't report errors, since a loop that
+     * can't stream is compiled again, and reported, as ops.
      *
-     * pin_op_apply handles apply-templates for a top-level call, which
-     * BIA_ can't run at all.  For readers alone, op dispatch is used
-     * only when it can run the whole body (complexity 0): pin_op_apply
-     * ignores select= and finds only rules matching a bare name, so a
-     * body with apply-templates keeps its BIA_ fallback.
+     * However the live stream dispatches the element, an
+     * apply-templates running in a retained subtree can reach it too,
+     * and there it runs pr_tree_ops.  That compile uses its own reach,
+     * since pr_reach decides what the live dispatch buffers.
      */
-    /*
-     * And stream when we can: a body whose one reader is a for-each
-     * that qualifies (see pin_template_stream_foreach()) skips op
-     * dispatch, which would buffer, and goes to BIA_, whose
-     * BIA_FOR_EACH streams it.  It also skips pin_compile_foreach(),
-     * which streams too but drops the rest of the body.  The loop
-     * body itself is compiled to ops (it must need nothing more), and
-     * runs once per item as each one closes.
-     */
-    bool call = pin_has_toplevel_call(child);
     bool stream = false;
 
     xmlNodePtr stream_fe = pin_template_stream_foreach(child);
@@ -4336,32 +4594,20 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	}
     }
 
-    uint64_t complexity = 0;
-    if (!stream)
-	prp->pr_close_ops = pin_compile_ops(child, rb, src_file_id,
-					     &complexity, &prp->pr_reach,
-					     0);
+    if (stream) {
+	xo_eval_reach_t tree_reach;
+	prp->pr_tree_ops = pin_compile_ops(child, rb, src_file_id, NULL,
+					   &tree_reach, 1);
+	prp->pr_body = pin_compile_body(child, rb, 0);
+	prp->pr_body_retain = pin_body_retain(prp->pr_body, rb);
+	rb->prb_stream_fe = NULL;
 
-    if (complexity == (1ULL << PIN_OP_APPLY) && call)
-	complexity = 0;
-
-    if (complexity != 0 || pin_op_id_is_null(prp->pr_close_ops)) {
-	pin_rstate_id_t foreach_sid = stream ? pin_rstate_id_null_atom()
-	    : pin_compile_foreach(child, rb);
-	if (!pin_rstate_id_is_null(foreach_sid)) {
-	    prp->pr_action = PIA_SAVE;
-	    prp->pr_new_state = foreach_sid;
-	    prp->pr_close_ops = pin_op_id_null_atom();
-	} else {
-	    pin_body_instr_id_t body_head = pin_compile_body(child, rb, 0);
-	    rb->prb_stream_fe = NULL;
-	    if (!pin_body_instr_id_is_null(body_head)) {
-		prp->pr_body = body_head;
-		prp->pr_body_retain = pin_body_retain(body_head, rb);
-	    } else {
-		prp->pr_action = action;
-	    }
-	}
+    } else {
+	prp->pr_close_ops = pin_compile_ops(child, rb, src_file_id, NULL,
+					     &prp->pr_reach, 1);
+	prp->pr_tree_ops = prp->pr_close_ops;
+	if (pin_op_id_is_null(prp->pr_close_ops))
+	    prp->pr_action = action;
     }
 
     /*
@@ -4446,7 +4692,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
      * Register in the apply-templates dispatch list, splitting | alternatives.
      * Each simple name token is registered separately with its priority.
      */
-    pin_compile_apply_add_split(rb, match_str, mode_id, rid,
+    pin_compile_apply_add_split(rb, child, match_str, mode_id, rid,
 				priority, import_prec);
 
     xmlFree(match);
@@ -4794,6 +5040,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	return -1;
 
     pin_compile_validate_calls(rb);
+    rb->prb_builtin = true;
 
     if (rb->prb_workspace->pw_errors)
 	return -1;

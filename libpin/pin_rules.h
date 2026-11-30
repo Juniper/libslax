@@ -46,6 +46,7 @@ typedef uint8_t pin_action_type_t;
 #define PIA_LITERAL	7	/* Emit a static literal node, discard matched element */
 #define PIA_WRAP	8	/* Wrap matched element in a synthetic outer tag */
 #define PIA_SAVE_ALL	9	/* Save node and entire subtree unconditionally */
+#define PIA_BUILTIN	10	/* XSLT built-in template: pass the content through */
 
 /* Generated typed atoms for rule, state, and apply-entry ids */
 #include "gen/pin_rule_id_gen.h"
@@ -65,6 +66,10 @@ typedef struct pin_rule_s {
 
     pin_rstate_id_t pr_child_state; /* Rulebook state for children */
     pin_op_id_t pr_close_ops;	/* Op sequence to run on CLOSE; null = use pr_action */
+    pin_op_id_t pr_tree_ops;	/* The whole body as ops, run when an
+				   apply-templates in a retained subtree
+				   reaches the element; null if the body
+				   needs more than the op engine has */
     pin_name_id_t pr_src_file;	/* Namepool atom: source XSLT filename (for debugging) */
     uint32_t pr_src_line;	/* Source line number (for debugging) */
 
@@ -183,6 +188,20 @@ typedef struct pin_apply_entry_s {
     int16_t        pae_import_prec;  /* 0 = main; -1,-2,... = imported depth */
 } pin_apply_entry_t;
 
+/*
+ * A match pattern that isn't a bare name, for op dispatch's
+ * apply-templates.  pmp_prog is the PIN_OP_EVAL program (see
+ * pin_rulebook_eval_prog_add()) of a boolean run with the candidate
+ * element as its context.
+ */
+typedef struct pin_match_pat_s {
+    pin_name_id_t pmp_mode;	/* Mode atom (null = default mode) */
+    pin_rule_id_t pmp_rule;	/* Rule it dispatches to */
+    float pmp_priority;		/* Explicit or default priority */
+    int16_t pmp_import_prec;	/* As pae_import_prec */
+    uint32_t pmp_prog;		/* Index into prb_eval_progs */
+} pin_match_pat_t;
+
 /* Fixed-point scale/clamp for folding a float priority into pmk_priority_inv_be */
 #define PIN_PRI_SCALE	100.0	/* two decimal digits of precision */
 #define PIN_PRI_MAX	300.0	/* clamp range: [-PIN_PRI_MAX, PIN_PRI_MAX] */
@@ -281,6 +300,8 @@ typedef struct pin_rulebook_s {
 					     not a borrowed pointer into it */
     uint32_t prb_eval_prog_count;  /* Number of entries in prb_eval_progs */
     uint32_t prb_eval_prog_size;   /* Allocated capacity of prb_eval_progs */
+    bool prb_builtin;		  /* From a stylesheet: an element no rule
+				     matches gets XSLT's built-in template */
     bool prb_sort_lang_warned;	  /* Compile-time only: the "xsl:sort lang
 				     is ignored" warning has been given */
     pin_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
@@ -295,6 +316,13 @@ typedef struct pin_rulebook_s {
 				     template being compiled, or NULL */
     pin_op_id_t prb_stream_ops;	  /* Compile-time only: its per-item body, as
 				     ops (see PBMODE_FOR_EACH_STREAM) */
+    pin_op_id_t prb_apply_builtin; /* The built-in template for an element:
+				     apply templates to its children, in
+				     the mode of the loop that reached it */
+    pin_match_pat_t *prb_match_pats; /* Non-name match patterns, in
+				     document order */
+    uint32_t prb_match_pat_count;
+    uint32_t prb_match_pat_size;
     pin_named_template_t *prb_named;      /* Array of named templates */
     uint32_t              prb_named_count;
     uint32_t              prb_named_size;
@@ -417,6 +445,23 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
 pin_rule_t *
 pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 			 pin_name_id_t name_id);
+
+/*
+ * The apply-templates entry for (mode_id, name_id), for callers that
+ * need its priority and import precedence, or NULL.
+ */
+pin_apply_entry_t *
+pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+			       pin_name_id_t name_id);
+
+/*
+ * Add a match pattern (see pin_match_pat_t).  Returns 0, or -1 if
+ * memory runs out.
+ */
+int
+pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+			    pin_rule_id_t rid, float priority,
+			    int16_t import_prec, uint32_t prog);
 
 /*
  * Register one xsl:template match pattern for later batch-compilation into
