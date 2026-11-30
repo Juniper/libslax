@@ -1335,7 +1335,8 @@ slaxDebugCompleteTable (int argc, const char **argv)
 }
 
 void
-slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg)
+slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg,
+	int honor_min)
 {
     const char *argv[MAXARGS];
     int argc = 0;
@@ -1368,9 +1369,12 @@ slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg)
 	 * An empty word (nothing typed since the last space) isn't an
 	 * abbreviation attempt, just a request to list this table's
 	 * commands, so dc_min doesn't apply: every command qualifies.
+	 * Otherwise, honor_min picks whether a command's own dc_min is
+	 * enforced (resolution) or every name-prefix match counts (display).
 	 */
 	if (wordlen == 0
-		|| slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min,
+		|| slaxDebugCheckAbbrev(cmdp->dc_command,
+					  honor_min ? cmdp->dc_min : 1,
 					  word, wordlen))
 	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
     }
@@ -1598,7 +1602,7 @@ slaxDebugCompleteEmitOutput (const char *name, const char *help UNUSED,
 /*
  * Hidden 'complete' command, exposing slaxDebugComplete() for testing
  * without a tty: completes the text following "complete ", one match
- * per output line.
+ * per output line, honoring dc_min the way command dispatch would.
  */
 static void
 slaxDebugCmdComplete (DC_ARGS)
@@ -1610,7 +1614,25 @@ slaxDebugCmdComplete (DC_ARGS)
     while (*line && isspace((int) *line))
 	line += 1;
 
-    slaxDebugComplete(line, slaxDebugCompleteEmitOutput, NULL);
+    slaxDebugComplete(line, slaxDebugCompleteEmitOutput, NULL, 1);
+}
+
+/*
+ * Hidden 'completeall' command, exposing slaxDebugComplete() for testing
+ * without a tty: like 'complete', but lists every name-prefix match
+ * regardless of dc_min, the way a live completion list would.
+ */
+static void
+slaxDebugCmdCompleteAll (DC_ARGS)
+{
+    const char *line = commandline;
+
+    while (*line && !isspace((int) *line))
+	line += 1;
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    slaxDebugComplete(line, slaxDebugCompleteEmitOutput, NULL, 0);
 }
 
 /*
@@ -3736,6 +3758,7 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
     },
 
     { "complete",      8, slaxDebugCmdComplete, NULL, NULL, NULL }, /* Hidden */
+    { "completeall",  11, slaxDebugCmdCompleteAll, NULL, NULL, NULL }, /* Hidden */
 
     { "condition",     4, slaxDebugCmdCondition,
       "Set, change, or clear a breakpoint's condition: condition <num> [expr]",
@@ -3914,12 +3937,12 @@ slaxDebugRunCommand (slaxDebugState_t *statep, char *input)
     size_t input_len = strlen(input_copy);
 
     if (input_len > 0 && !isspace((int) input_copy[input_len - 1])) {
-	slaxDebugComplete(input_copy, slaxDebugCountAmbig, &count);
+	slaxDebugComplete(input_copy, slaxDebugCountAmbig, &count, 1);
 	if (count > 1) {
 	    slaxOutput("ambiguous command");
 	    slaxOutput("%s", "");
 	    slaxOutput("List of commands:");
-	    slaxDebugComplete(input_copy, slaxDebugListAmbig, NULL);
+	    slaxDebugComplete(input_copy, slaxDebugListAmbig, NULL, 1);
 	    return;
 	}
     }

@@ -188,15 +188,26 @@ typedef void (*slaxDebugCompleteFunc_t)(const char *name, const char *help,
  * Find completions for sdb commands, given the input text up to the
  * cursor ("line").  Walks the same dc_nested command tables that
  * command dispatch descends through, then calls "emit" once per
- * command in the resulting table that the in-progress (final) word
- * in "line" is a valid abbreviation of (honoring each command's
- * dc_min), the same way dispatch itself would resolve that word.
- * "c" alone, for example, names only "continue" even though
- * "callflow"/"clear"/"condition" also start with "c", since their
- * higher dc_min makes "c" too short to abbreviate them.
+ * command in the resulting table whose name the in-progress (final)
+ * word in "line" is a prefix of.
+ *
+ * "honor_min" picks which prefix test is used: with it set, a word
+ * must also meet each command's dc_min to match (the same way command
+ * dispatch itself resolves an abbreviation), so "c" alone names only
+ * "continue" even though "callflow"/"clear"/"condition" also start
+ * with "c" -- their higher dc_min makes "c" too short to abbreviate
+ * them.  This is the resolution question ("what would TAB/SPACE/ENTER
+ * accept this as?") and is what ambiguity detection in
+ * slaxDebugRunCommand() needs.
+ *
+ * Without "honor_min", every name-prefix match is emitted regardless
+ * of dc_min -- the display question ("what could this still turn
+ * into?"), used to show or narrow a completion list as the user
+ * types, before enough has been typed to resolve anything.
  */
 void
-slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg);
+slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg,
+	int honor_min);
 
 /*
  * Report whether "cursor" bytes into "input" falls inside an open

@@ -58,15 +58,18 @@ slaxIoCompleteEmit (const char *name, const char *help, size_t wordlen,
 
 /*
  * isocline completer for sdb commands: "prefix" is the input text up
- * to the cursor, from which slaxDebugComplete() resolves both which
- * command table applies and the in-progress word to complete.
+ * to the cursor, from which slaxDebugComplete() resolves which command
+ * table applies and the in-progress word to complete.  Every command
+ * whose name the word is a prefix of is listed, regardless of its
+ * dc_min: this is the display question ("what could this still turn
+ * into?"), not the resolution question dc_min answers at accept time.
  * Display/help text passed here is raw text, not bbcode markup;
  * isocline escapes it before rendering.
  */
 static void
 slaxIoCompleter (ic_completion_env_t *cenv, const char *prefix)
 {
-    slaxDebugComplete(prefix, slaxIoCompleteEmit, cenv);
+    slaxDebugComplete(prefix, slaxIoCompleteEmit, cenv, 0);
 }
 
 /*
@@ -231,6 +234,17 @@ slaxIoBindKeys (void)
 
     /* The sdb prompt is complete on its own; drop isocline's "> " marker. */
     ic_set_prompt_marker("", "");
+
+    /*
+     * With an empty continuation marker, disabling multiline indent
+     * gives wrapped lines a zero-width indent instead of lining up
+     * under the prompt.
+     */
+    ic_enable_multiline_indent(false);
+
+    /* Wrap at word boundaries, with no mid-word wrap glyph. */
+    ic_enable_wrap_marker(false);
+    ic_enable_wrap_word_boundary(true);
 
     /* No filename: history is kept in memory only, for this session. */
     ic_set_history(NULL, -1);
