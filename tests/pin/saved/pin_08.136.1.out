@@ -1,0 +1,8 @@
+compiled 4 patterns
+<out>
+   <gt>a1</gt>
+   <any>u</any>
+   <gt>a2</gt>
+   <big>a3</big>
+   <big>b1</big>
+</out>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.135.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    match="*" in two modes, selected through apply-templates
+    select= with a mode.
+    Expected (one line):
+      <out><one>7.1R1.4</one><two>7</two></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates select="version" mode="one"/><xsl:apply-templates select="version" mode="two"/></out></xsl:template>
+
+<xsl:template match="*" mode="one"><one><xsl:value-of select="."/></one></xsl:template>
+
+<xsl:template match="*" mode="two"><two><xsl:value-of select="substring-before(., '.')"/></two></xsl:template>
+</xsl:stylesheet>

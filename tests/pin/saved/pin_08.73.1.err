@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.73.in:24: warning: xsl:template match "p1/foo[2]": a positional predicate (it needs the element's siblings) isn't supported for apply-templates in a retained subtree

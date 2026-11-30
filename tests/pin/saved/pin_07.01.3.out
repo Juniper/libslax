@@ -1,8 +1,2 @@
 compiled 6 patterns (mode: html)
-<top>
-   <keep>keep me</keep>
-   <skip>skip me (default mode)</skip>
-   <ignore>ignore me (default mode)</ignore>
-   <binary>binary data (text mode)</binary>
-   <encoded>encoded data (text mode)</encoded>
-</top>
+keep meskip me (default mode)ignore me (default mode)binary data (text mode)encoded data (text mode)

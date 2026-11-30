@@ -1,2 +1,7 @@
 compiled 3 patterns
-<out/>
+<out>
+   <members>
+      <member>a</member>
+      <member>b</member>
+   </members>
+</out>

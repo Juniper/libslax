@@ -23,7 +23,7 @@ config: looking for 'pin08.nodeset-info.shift' (default 12)
 config: looking for 'pin08.nodeset-info.atom-size' (default 12)
 config: looking for 'pin08.nodeset-info.max-atoms' (default 67108864)
 config: looking for 'pin08.rules.set.shift' (default 12)
-config: looking for 'pin08.rules.set.atom-size' (default 60)
+config: looking for 'pin08.rules.set.atom-size' (default 64)
 config: looking for 'pin08.rules.set.max-atoms' (default 67108864)
 config: looking for 'pin08.rulebook.states.shift' (default 12)
 config: looking for 'pin08.rulebook.states.atom-size' (default 12)
@@ -107,7 +107,12 @@ pin_insert_text: [
 close tag [root] []
 pin_insert_close: [root] 262 (depth 1)
 pin_insert_open: [out] 261 / 0 (depth 1)
-pin_exec: apply-templates: matched template for "section" needs apply-templates/copy-of/for-each, which the retained-subtree op engine does not support yet; skipping
+pin_insert_open: [members] 265 / 0 (depth 1)
+pin_insert_open: [member] 263 / 0 (depth 1)
+pin_insert_close: [member] 263 (depth 0)
+pin_insert_open: [member] 263 / 0 (depth 1)
+pin_insert_close: [member] 263 (depth 0)
+pin_insert_close: [members] 265 (depth 0)
 pin_insert_close: [out] 261 (depth 0)
 pin_insert_release: 2 (depth 1)
 text [

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.133.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A bare apply-templates in op dispatch reaches the built-in
+    templates for the children with no rule (x, g, ...), which apply
+    templates to their own children.
+    Expected (one line):
+      <out>x7.1R1.4y<m>a1</m>u1<m>a2</m><m>a3</m><m>b1</m></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+
+<xsl:template match="t"><m><xsl:value-of select="."/></m></xsl:template>
+</xsl:stylesheet>

@@ -1,7 +1,5 @@
 compiled 2 patterns
-<top>
-   <item>alpha</item>
-   <item>beta</item>
-   <item>gamma</item>
-   <extra>extra-element</extra>
-</top>
+alpha
+<item>beta</item>
+gamma
+<extra>extra-element</extra>

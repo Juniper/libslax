@@ -1,7 +1,2 @@
 compiled 6 patterns (mode: text)
-<top>
-   <keep>keep me</keep>
-   <skip>skip me (default mode)</skip>
-   <ignore>ignore me (default mode)</ignore>
-   <raw>raw content (html mode)</raw>
-</top>
+keep meskip me (default mode)ignore me (default mode)raw content (html mode)
