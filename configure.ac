@@ -2,7 +2,7 @@
 # $Id$
 #
 # See ./INSTALL for more info
-##
+#
 
 #
 # Release numbering: even numbered dot releases are official ones, and
