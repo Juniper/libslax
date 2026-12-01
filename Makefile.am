@@ -112,3 +112,19 @@ packages:
 			&& git commit -m 'new packaging data' \
                                ${GH_PACKAGING_DIR} \
 			&& git push origin gh-pages ) ; true
+
+ENT_PLIST = ${top_srcdir}/packaging/macos.entitlement.plist
+
+LEAK_ENV = DYLD_LIBRARY_PATH=${top_builddir}/libpsu/.libs:${top_builddir}/libpin/.libs:${top_builddir}/parrotdb/.libs
+
+LEAK_TARGET = ${top_builddir}/tests/pin/.libs/pin_08.test
+LEAK_ARGS = \
+quiet dump clean xml \
+${top_srcdir}/tests/pin/pin_08.150.xml \
+input ${top_srcdir}/tests/pin/pin_08.150.in
+
+codesign:
+	codesign -s - -f --entitlements ${ENT_PLIST} ${LEAK_TARGET}
+
+leak-test:
+	${LEAK_ENV} leaks --atExit -- ${LEAK_TARGET} ${LEAK_ARGS}
