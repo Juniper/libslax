@@ -215,6 +215,7 @@ pa_istr_setup (pa_mmap_t *pmp, pa_istr_info_t *piip, const char *name,
 	    pfp = pa_fixed_setup(pmp, &piip->pii_intern_nodes, namebuf,
 				 shift, sizeof(pa_pat_node_t), max_atoms);
 	    if (pfp == NULL) {
+		pa_fixed_close(pip->pi_index);
 		psu_free(pip);
 		return NULL;
 	    }
@@ -224,6 +225,7 @@ pa_istr_setup (pa_mmap_t *pmp, pa_istr_info_t *piip, const char *name,
 					      PA_PAT_MAXKEY);
 	    if (pip->pi_intern == NULL) {
 		pa_fixed_close(pfp);
+		pa_fixed_close(pip->pi_index);
 		psu_free(pip);
 		return NULL;
 	    }
@@ -258,6 +260,7 @@ pa_istr_close (pa_istr_t *pip)
 	pa_pat_close(pip->pi_intern);
 	pa_fixed_close(nodes);
     }
+    pa_fixed_close(pip->pi_index);
     psu_free(pip);
 }
 
