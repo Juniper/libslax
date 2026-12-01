@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet fraghigh dump clean xml pin_08.149.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A set in a loop of 2000 items replaces the mvar's fragment each
+    time; the one it replaces is freed at the next item's end, so the
+    fragment high-water mark stays at 3, not one per item.  Matches
+    slaxproc.
+    Expected (one line):
+      <out><b>1999</b></out>
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="slax-m" mvarname="m"/>
+    <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-m" mvarname="m">
+      <a>start</a>
+    </xsl:variable>
+    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="m" mutable="yes" select="slax:mvar-init(&quot;m&quot;, &quot;slax-m&quot;, $slax-init-m)" svarname="slax-m" ivarname="slax-init-m"/>
+    <xsl:for-each select="item">
+      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="m" svarname="slax-m">
+        <b>
+          <xsl:value-of select="."/>
+        </b>
+      </slax:set-variable>
+    </xsl:for-each>
+    <out>
+      <xsl:copy-of select="$m"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A step or predicate below a plain variable body (a result tree
+    fragment), local or global, is refused at compile time, once per
+    expression.  libxslt fails at run time with "Invalid type".
+    Expected: three "holds a result tree fragment" errors, for $v/a/b,
+    $g//b and count($v[1]), and no output.
+  -->
+
+  <xsl:variable name="g">
+    <a>
+      <b>gb</b>
+    </a>
+  </xsl:variable>
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a>
+        <b>vb</b>
+      </a>
+    </xsl:variable>
+    <out>
+      <v>
+        <xsl:value-of select="$v/a/b"/>
+      </v>
+      <g>
+        <xsl:value-of select="$g//b"/>
+      </g>
+      <p>
+        <xsl:value-of select="count($v[1])"/>
+      </p>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

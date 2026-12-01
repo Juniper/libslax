@@ -91,6 +91,7 @@ main (int argc, char **argv)
     int opt_modes = 0;
     int opt_passthru = 1;
     int opt_highwater = 0;
+    int opt_fraghigh = 0;
 
     /* Collected param name=value overrides */
     const char *opt_param_names[64];
@@ -123,6 +124,8 @@ main (int argc, char **argv)
 	    opt_debug = 1;
 	} else if (strcmp(cp, "highwater") == 0) {
 	    opt_highwater = 1;
+	} else if (strcmp(cp, "fraghigh") == 0) {
+	    opt_fraghigh = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -228,6 +231,9 @@ main (int argc, char **argv)
     if (opt_highwater)
 	fprintf(stderr, "store high-water mark: %u nodes\n",
 		pin_parse_store_high_water(parsep));
+    if (opt_fraghigh)
+	fprintf(stderr, "fragment high-water mark: %u\n",
+		pin_parse_frag_high_water(parsep));
 
     pin_workspace_close(workp);
     pa_mmap_close(pmp);
