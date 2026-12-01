@@ -7,6 +7,6 @@ includedir=@includedir@
 Name: libslax
 Version: @VERSION@
 Description: The SLAX language (XSLT alternative)
-Requires: libxml-2.0 libxslt
+Requires: libbxml libbxslt
 Libs: @SLAX_LIBDIR@ @SLAX_LIBS@
 Cflags: @SLAX_INCLUDEDIR@

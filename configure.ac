@@ -1864,11 +1864,11 @@ AC_SUBST(LIBXML_LIBS)
 dnl Same story for bxslt: always our own captive source tree (bxslt/),
 dnl so link/include paths point straight into the build tree instead of
 dnl being discovered via an installed xslt-config. LIBXSLT_LIBS carries
-dnl both libbxslt.la and libexslt.la, so callers should not also add a
-dnl bare -lexslt.
+dnl both libbxslt.la and libbexslt.la, so callers should not also add a
+dnl bare -lbexslt.
 AC_SUBST(LIBXSLT_REQUIRED_VERSION)
 LIBXSLT_CFLAGS="$LIBXSLT_CFLAGS "'-I$(top_builddir)/libbxslt -I$(top_srcdir)/libbxslt -I$(top_builddir)/libbxml/include -I$(top_srcdir)/libbxml/include'
-LIBXSLT_LIBS='$(top_builddir)/libbxslt/libxslt/libbxslt.la $(top_builddir)/libbxslt/libexslt/libexslt.la $(top_builddir)/libbxml/libbxml.la'
+LIBXSLT_LIBS='$(top_builddir)/libbxslt/libxslt/libbxslt.la $(top_builddir)/libbxslt/libexslt/libbexslt.la $(top_builddir)/libbxml/libbxml.la'
 AC_SUBST(LIBXSLT_CFLAGS)
 AC_SUBST(LIBXSLT_LIBS)
 
@@ -2199,15 +2199,15 @@ AC_CONFIG_FILES([
     libbxml/python/Makefile
     libbxml/python/tests/Makefile
     libbxml/include/libxml/xmlversion.h
-    libbxml/libxml-2.0.pc
+    libbxml/libbxml.pc
 ])
 AC_CONFIG_FILES([libbxml/python/setup.py], [chmod +x libbxml/python/setup.py])
 AC_CONFIG_FILES([libbxml/bxml-config], [chmod +x libbxml/bxml-config])
 
 AC_CONFIG_FILES([
     libbxslt/Makefile
-    libbxslt/libxslt.pc
-    libbxslt/libexslt.pc
+    libbxslt/libbxslt.pc
+    libbxslt/libbexslt.pc
     libbxslt/libxslt/Makefile
     libbxslt/libxslt/xsltconfig.h
     libbxslt/libexslt/Makefile

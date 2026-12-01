@@ -42,5 +42,5 @@ cleanup:
 	-@(find . -name .\#\* -exec rm {} \;)
 
 pkgconfigdir=$(libdir)/pkgconfig
-pkgconfig_DATA = libxslt.pc libexslt.pc
+pkgconfig_DATA = libbxslt.pc libbexslt.pc
 

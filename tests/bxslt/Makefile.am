@@ -33,7 +33,7 @@ LINKDIRS = \
 	xmlspec
 
 DEPS = $(top_builddir)/libbxslt/libxslt/libbxslt.la \
-       $(top_builddir)/libbxslt/libexslt/libexslt.la \
+       $(top_builddir)/libbxslt/libexslt/libbexslt.la \
        $(top_builddir)/libbxml/libbxml.la
 
 DEPENDENCIES = $(DEPS)

@@ -10,7 +10,7 @@ AM_CPPFLAGS = \
     -I$(top_builddir)/libbxml/include \
     -I$(top_srcdir)/libbxml/include
 
-lib_LTLIBRARIES = libexslt.la
+lib_LTLIBRARIES = libbexslt.la
 
 exsltincdir = $(includedir)/libexslt
 
@@ -20,7 +20,7 @@ exsltinc_HEADERS =                      \
 nodist_exsltinc_HEADERS =               \
 	exsltconfig.h
 
-libexslt_la_SOURCES =                   \
+libbexslt_la_SOURCES =                  \
 	exslt.c				\
 	common.c			\
 	crypto.c			\
@@ -33,14 +33,14 @@ libexslt_la_SOURCES =                   \
 	libexslt.h			\
 	dynamic.c
 
-libexslt_la_CFLAGS = $(AM_CFLAGS) $(LIBGCRYPT_CFLAGS)
+libbexslt_la_CFLAGS = $(AM_CFLAGS) $(LIBGCRYPT_CFLAGS)
 
-libexslt_la_LIBADD = \
+libbexslt_la_LIBADD = \
     $(top_builddir)/libbxslt/libxslt/libbxslt.la \
     $(top_builddir)/libbxml/libbxml.la \
     $(EXTRA_LIBS) $(LIBGCRYPT_LIBS) $(LIBM)
 
-libexslt_la_LDFLAGS = $(AM_LDFLAGS) -no-undefined \
+libbexslt_la_LDFLAGS = $(AM_LDFLAGS) -no-undefined \
 		      -version-info $(LIBEXSLT_VERSION_INFO)
 
 man_MANS = libexslt.3

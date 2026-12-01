@@ -4,10 +4,10 @@ libdir=@libdir@
 includedir=@includedir@
 
 
-Name: libexslt
+Name: libbexslt
 Version: @LIBEXSLT_VERSION@
-Description: EXSLT Extension library
-Requires: libxml-2.0, libxslt
+Description: libbexslt EXSLT Extension library
+Requires: libbxml, libbxslt
 Cflags: @EXSLT_INCLUDEDIR@ @LIBEXSLT_CFLAGS@
-Libs: @EXSLT_LIBDIR@ -lexslt
+Libs: @EXSLT_LIBDIR@ -lbexslt
 Libs.private: @EXSLT_PRIVATE_LIBS@

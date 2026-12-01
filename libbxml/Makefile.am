@@ -206,4 +206,4 @@ EXTRA_DIST = \
     README.md
 
 pkgconfigdir = $(libdir)/pkgconfig
-pkgconfig_DATA = libxml-2.0.pc
+pkgconfig_DATA = libbxml.pc
