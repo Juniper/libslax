@@ -19,6 +19,8 @@
 #define LIBSLAX_PIN_DYN_H
 
 #include <libxo/xo_filter.h>
+#include <libxml/tree.h>
+#include <libxml/xpath.h>
 
 typedef struct pin_dyn_ops_s {
     unsigned pdo_version;
@@ -46,9 +48,20 @@ typedef struct pin_dyn_ops_s {
                                            int *nargsp, int *min_argsp,
                                            const char **descp,
                                            const char **arghelpp);
+
+    /*
+     * pdo_find_function2: pdo_find_function for a typed function
+     * (xo_eval_ext_fn2_t), tried first.  Read only when pdo_version is
+     * 3 or more.
+     */
+    xo_eval_ext_fn2_t (*pdo_find_function2)(const char *local,
+					    const char *uri,
+					    int *nargsp, int *min_argsp,
+					    const char **descp,
+					    const char **arghelpp);
 } pin_dyn_ops_t;
 
-#define PIN_DYN_OPS_VERSION 2
+#define PIN_DYN_OPS_VERSION 3
 
 /*
  * Register the dynamic-loading provider's callbacks. Call once, at
@@ -60,5 +73,28 @@ typedef struct pin_dyn_ops_s {
  */
 void
 pin_set_dyn_ops (const pin_dyn_ops_t *ops);
+
+/*
+ * The string value of a typed argument, as XPath's string() makes it,
+ * for a typed function that wants strings.  'dp' is the one the
+ * function was called with.  Free the result with pin_dyn_free().
+ */
+char *
+pin_dyn_string (xo_filter_data_t *dp, const xo_eval_ext_value_t *xeep);
+
+void
+pin_dyn_free (char *str);
+
+/*
+ * Copy a node-set argument's nodes into a new libxml2 doc, adding the
+ * copies to 'setp' in order.  A root node becomes the doc itself, and
+ * an attribute sits on a holder element.  Copies have no identity in
+ * common with the store or with other calls.  Returns the doc, which
+ * the caller frees with xmlFreeDoc() once nothing points into it, or
+ * NULL if the argument isn't a node-set or memory runs out.
+ */
+xmlDocPtr
+pin_dyn_copy_nodes (xo_filter_data_t *dp, const xo_eval_ext_value_t *xeep,
+		    xmlNodeSetPtr setp);
 
 #endif /* LIBSLAX_PIN_DYN_H */

@@ -166,9 +166,11 @@ main (int argc, char **argv)
 
     pin_parse(parsep);
 
+    pin_parse_destroy(parsep);
+    pin_filter_destroy(xfp);
+    pin_rulebook_close(rb);
     pin_workspace_close(workp);
     pa_mmap_close(pmp);
-    pin_parse_destroy(parsep);
 
     slaxEnable(SLAX_CLEANUP);
 

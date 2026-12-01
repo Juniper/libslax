@@ -44,6 +44,8 @@
 #include <libpin/pin_filter.h>
 #include <libpin/pin_dyn.h>
 
+#include <libxml/xpathInternals.h>
+
 /*
  * Real definition of xo_filter_data_t for the pin backend.
  * Only this translation unit sees the layout; the filter core in
@@ -1085,6 +1087,195 @@ pin_set_dyn_ops (const pin_dyn_ops_t *ops)
 }
 
 /*
+ * Only the eval filter makes node-sets, so its ops serve every typed
+ * argument.
+ */
+static xo_filter_data_ops_t pin_filter_eval_ops;
+
+char *
+pin_dyn_string (xo_filter_data_t *dp, const xo_eval_ext_value_t *xeep)
+{
+    return xo_eval_ext_string(dp, &pin_filter_eval_ops, xeep);
+}
+
+void
+pin_dyn_free (char *str)
+{
+    xo_free(str);
+}
+
+/*
+ * Link a node as the last child of 'parent'.  xmlAddChild() would
+ * merge adjacent text nodes, freeing one that a node-set may hold.
+ */
+static void
+pin_filter_xml_link (xmlNodePtr parent, xmlNodePtr nodep)
+{
+    nodep->parent = parent;
+    nodep->doc = parent->doc;
+
+    if (parent->last == NULL) {
+	parent->children = nodep;
+    } else {
+	parent->last->next = nodep;
+	nodep->prev = parent->last;
+    }
+
+    parent->last = nodep;
+}
+
+static xmlNodePtr
+pin_filter_xml_copy (pin_workspace_t *pwp, pin_node_t *np, xmlNodePtr parent);
+
+/*
+ * Copy the children of an element or root.  Namespace nodes aren't
+ * copied; an element keeps its name, prefix and all, as one string.
+ */
+static void
+pin_filter_xml_copy_children (pin_workspace_t *pwp, pin_node_t *np,
+			      xmlNodePtr parent)
+{
+    pin_node_id_t cid = pin_node_child(np);
+
+    while (!pin_node_id_is_null(cid)) {
+	pin_node_t *child = pin_node_addr(pwp, cid);
+	if (child == NULL || child->pn_depth <= np->pn_depth)
+	    break;
+
+	pin_filter_xml_copy(pwp, child, parent);
+	cid = child->pn_next;
+    }
+}
+
+/*
+ * The store holds a PI as "target\ncontent"
+ */
+static xmlNodePtr
+pin_filter_xml_pi (pin_workspace_t *pwp, pin_node_t *np, xmlDocPtr docp)
+{
+    const char *text = pin_textpool_string(pwp, np->pn_contents) ?: "";
+    const char *nl = strchr(text, '\n');
+    size_t tlen = nl ? (size_t) (nl - text) : strlen(text);
+    char target[tlen + 1];
+
+    memcpy(target, text, tlen);
+    target[tlen] = '\0';
+
+    return xmlNewDocPI(docp, (const xmlChar *) target,
+		       (const xmlChar *) (nl ? nl + 1 : NULL));
+}
+
+static xmlNodePtr
+pin_filter_xml_copy (pin_workspace_t *pwp, pin_node_t *np, xmlNodePtr parent)
+{
+    xmlDocPtr docp = parent->doc;
+    xmlNodePtr nodep = NULL;
+    const char *name;
+    const char *text;
+
+    switch (np->pn_type) {
+    case PIN_TYPE_ELT:
+	name = pin_namepool_string(pwp, np->pn_name);
+	nodep = xmlNewDocNode(docp, NULL, (const xmlChar *) (name ?: ""),
+			      NULL);
+	if (nodep == NULL)
+	    return NULL;
+
+	pin_filter_xml_link(parent, nodep);
+	pin_filter_xml_copy_children(pwp, np, nodep);
+	return nodep;
+
+    case PIN_TYPE_ATTRIB:
+	name = pin_namepool_string(pwp, np->pn_name);
+	text = pin_textpool_string(pwp, pa_arb_atom_of(pin_node_text(np)));
+	return (xmlNodePtr) xmlNewProp(parent, (const xmlChar *) (name ?: ""),
+				       (const xmlChar *) (text ?: ""));
+
+    case PIN_TYPE_TEXT:
+    case PIN_TYPE_UNESC:
+	text = pin_textpool_string(pwp, pa_arb_atom_of(pin_node_text(np)));
+	nodep = xmlNewDocText(docp, (const xmlChar *) (text ?: ""));
+	break;
+
+    case PIN_TYPE_COMMENT:
+	text = pin_textpool_string(pwp, np->pn_contents);
+	nodep = xmlNewDocComment(docp, (const xmlChar *) (text ?: ""));
+	break;
+
+    case PIN_TYPE_PI:
+	nodep = pin_filter_xml_pi(pwp, np, docp);
+	break;
+
+    default:
+	return NULL;
+    }
+
+    if (nodep != NULL)
+	pin_filter_xml_link(parent, nodep);
+
+    return nodep;
+}
+
+xmlDocPtr
+pin_dyn_copy_nodes (xo_filter_data_t *dp, const xo_eval_ext_value_t *xeep,
+		    xmlNodeSetPtr setp)
+{
+    if (xeep->xee_type != XO_EVAL_EXT_NODESET)
+	return NULL;
+
+    pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, xeep->xee_ns);
+    xmlDocPtr docp = xmlNewDoc((const xmlChar *) "1.0");
+    if (docp == NULL)
+	return NULL;
+
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    int root_used = FALSE;
+
+    for (uint32_t i = 0; nsp != NULL && i < nsp->pfn_count; i++) {
+	pin_node_t *np = pin_node_addr(pwp, nsp->pfn_nodes[i]);
+	xmlNodePtr nodep;
+
+	if (np == NULL)
+	    continue;
+
+	switch (np->pn_type) {
+	case PIN_TYPE_ROOT:
+	    /* A doc has one root; a second one shares it */
+	    if (!root_used)
+		pin_filter_xml_copy_children(pwp, np, (xmlNodePtr) docp);
+	    root_used = TRUE;
+	    nodep = (xmlNodePtr) docp;
+	    break;
+
+	case PIN_TYPE_ATTRIB:;
+	    xmlNodePtr holder = xmlNewDocNode(docp, NULL,
+					      (const xmlChar *) "attribute",
+					      NULL);
+	    if (holder == NULL)
+		goto fail;
+
+	    pin_filter_xml_link((xmlNodePtr) docp, holder);
+	    nodep = pin_filter_xml_copy(pwp, np, holder);
+	    break;
+
+	default:
+	    nodep = pin_filter_xml_copy(pwp, np, (xmlNodePtr) docp);
+	    break;
+	}
+
+	/* A node that has no libxml2 form (a namespace) is left out */
+	if (nodep != NULL && xmlXPathNodeSetAdd(setp, nodep) < 0)
+	    goto fail;
+    }
+
+    return docp;
+
+ fail:
+    xmlFreeDoc(docp);
+    return NULL;
+}
+
+/*
  * Split a possibly-prefixed XPath function name ("slax:printf") into
  * its prefix and local parts. Pure string work -- no namespace lookup.
  * Returns FALSE if 'name' has no ':', meaning it isn't a namespace-
@@ -1184,14 +1375,19 @@ pin_filter_last_function_help (const char **namep, const char **descp,
 	*arghelpp = pin_filter_last_func_arghelp;
 }
 
-static xo_eval_ext_fn_t
-pin_filter_find_function (xo_filter_data_t *dp, const char *name,
-			   int *nargsp, int *min_argsp)
+/*
+ * Split 'name' and find the URI for its prefix, as described above.
+ * Returns FALSE when the name isn't ours or the prefix is unknown.
+ */
+static int
+pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
+			 char *local, size_t local_max,
+			 char *uri, size_t uri_max)
 {
-    char prefix[64], local[64], uri[256];
+    char prefix[64];
 
-    if (!pin_split_qname(name, prefix, sizeof(prefix), local, sizeof(local)))
-	return NULL;			/* no colon; not ours */
+    if (!pin_split_qname(name, prefix, sizeof(prefix), local, local_max))
+	return FALSE;			/* no colon; not ours */
 
     const char *found = NULL;
 
@@ -1209,17 +1405,47 @@ pin_filter_find_function (xo_filter_data_t *dp, const char *name,
 
     if (found == NULL) {
 	if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_resolve_prefix == NULL)
-	    return NULL;		/* no provider registered */
+	    return FALSE;		/* no provider registered */
 
 	found = pin_dyn_ops->pdo_resolve_prefix(prefix);
 	if (found == NULL)
-	    return NULL;		/* unknown prefix */
+	    return FALSE;		/* unknown prefix */
     }
 
     size_t ulen = strlen(found);
-    if (ulen >= sizeof(uri))
-	return NULL;
+    if (ulen >= uri_max)
+	return FALSE;
+
     memcpy(uri, found, ulen + 1);
+    return TRUE;
+}
+
+/* Record the outcome of a lookup for pin_filter_last_function_help() */
+static void
+pin_filter_note_function (const char *name, int found, const char *desc,
+			  const char *arghelp)
+{
+    if (!found) {
+	pin_filter_last_func_set = 0;
+	return;
+    }
+
+    snprintf(pin_filter_last_func_name, sizeof(pin_filter_last_func_name),
+	     "%s", name);
+    pin_filter_last_func_desc = desc;
+    pin_filter_last_func_arghelp = arghelp;
+    pin_filter_last_func_set = 1;
+}
+
+static xo_eval_ext_fn_t
+pin_filter_find_function (xo_filter_data_t *dp, const char *name,
+			   int *nargsp, int *min_argsp)
+{
+    char local[64], uri[256];
+
+    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
+				 uri, sizeof(uri)))
+	return NULL;
 
     if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_find_function == NULL)
 	return NULL;
@@ -1228,16 +1454,33 @@ pin_filter_find_function (xo_filter_data_t *dp, const char *name,
     xo_eval_ext_fn_t fn = pin_dyn_ops->pdo_find_function(local, uri, nargsp,
 							  min_argsp, &desc,
 							  &arghelp);
-    if (fn != NULL) {
-	snprintf(pin_filter_last_func_name, sizeof(pin_filter_last_func_name),
-		 "%s", name);
-	pin_filter_last_func_desc = desc;
-	pin_filter_last_func_arghelp = arghelp;
-	pin_filter_last_func_set = 1;
-    } else {
-	pin_filter_last_func_set = 0;
-    }
+    pin_filter_note_function(name, fn != NULL, desc, arghelp);
+    return fn;
+}
 
+/*
+ * xfdo_find_function2 hook: the same lookup, for a provider's typed
+ * functions.  libxo tries this one first.
+ */
+static xo_eval_ext_fn2_t
+pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
+			   int *nargsp, int *min_argsp)
+{
+    char local[64], uri[256];
+
+    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
+				 uri, sizeof(uri)))
+	return NULL;
+
+    if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_version < 3
+	    || pin_dyn_ops->pdo_find_function2 == NULL)
+	return NULL;
+
+    const char *desc = NULL, *arghelp = NULL;
+    xo_eval_ext_fn2_t fn = pin_dyn_ops->pdo_find_function2(local, uri,
+							    nargsp, min_argsp,
+							    &desc, &arghelp);
+    pin_filter_note_function(name, fn != NULL, desc, arghelp);
     return fn;
 }
 
@@ -1287,6 +1530,7 @@ static xo_filter_data_ops_t pin_filter_data_ops = {
     .xfdo_destroy      = pin_filter_data_destroy,
     .xfdo_find_function = pin_filter_find_function,
     .xfdo_error        = pin_filter_data_error,
+    .xfdo_find_function2 = pin_filter_find_function2,
 };
 
 /*
@@ -1307,6 +1551,7 @@ static xo_filter_data_ops_t pin_filter_eval_ops = {
     .xfdo_destroy      = pin_filter_data_destroy,
     .xfdo_find_function = pin_filter_find_function,
     .xfdo_error        = pin_filter_data_error,
+    .xfdo_find_function2 = pin_filter_find_function2,
     .xfdo_ns_alloc     = pin_filter_ns_alloc,
     .xfdo_ns_free      = pin_filter_ns_free,
     .xfdo_ns_append    = pin_filter_ns_append,
@@ -1375,6 +1620,12 @@ xo_filter_t *
 pin_filter_create_eval (xo_handle_t *xop, pin_workspace_t *pwp)
 {
     return pin_filter_create_ops(xop, pwp, &pin_filter_eval_ops);
+}
+
+void
+pin_filter_destroy (xo_filter_t *xfp)
+{
+    xo_filter_destroy_standalone(xfp);
 }
 
 /*

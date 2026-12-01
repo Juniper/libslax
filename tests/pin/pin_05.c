@@ -185,9 +185,11 @@ main (int argc, char **argv)
     if (opt_dump)
 	pin_parse_emit_xml(parsep, stdout);
 
+    pin_parse_destroy(parsep);
+    pin_filter_destroy(xfp);
+    pin_rulebook_close(rb);
     pin_workspace_close(workp);
     pa_mmap_close(pmp);
-    pin_parse_destroy(parsep);
 
     return 0;
 }

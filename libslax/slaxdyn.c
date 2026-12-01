@@ -381,12 +381,17 @@ slaxPinScalarSaveString (const char *str)
     return slaxPinScalarBuf;
 }
 
+/*
+ * Call slaxPinScalarFunc with 'objs' as its arguments, taking them
+ * over.  'docp', if set, is the doc the node-set arguments point
+ * into, for functions that look at the context's doc.
+ */
 static xo_eval_ext_value_t
-slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
+slaxPinCallObjects (int argc, xmlXPathObjectPtr *objs, xmlDocPtr docp)
 {
     xo_eval_ext_value_t rv;
-    xmlXPathContext *ctxt;
-    xmlXPathParserContext *pctxt;
+    xmlXPathContext *ctxt = NULL;
+    xmlXPathParserContext *pctxt = NULL;
     xmlXPathObject *obj;
     int i;
 
@@ -394,17 +399,15 @@ slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
     rv.xee_type = XO_EVAL_EXT_MISSING;
 
     if (slaxPinScalarFunc == NULL)
-	return rv;
+	goto done;
 
-    ctxt = xmlXPathNewContext(NULL);
+    ctxt = xmlXPathNewContext(docp);
     if (ctxt == NULL)
-	return rv;
+	goto done;
 
     pctxt = xmlXPathNewParserContext(NULL, ctxt);
-    if (pctxt == NULL) {
-	xmlXPathFreeContext(ctxt);
-	return rv;
-    }
+    if (pctxt == NULL)
+	goto done;
 
     /*
      * xmlXPathNewParserContext() leaves valueTab/valueMax at zero,
@@ -421,15 +424,14 @@ slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
      */
     pctxt->valueTab = (xmlXPathObject **)
 	xmlMalloc(sizeof(xmlXPathObject *) * (argc + 4));
-    if (pctxt->valueTab == NULL) {
-	xmlXPathFreeParserContext(pctxt);
-	xmlXPathFreeContext(ctxt);
-	return rv;
-    }
+    if (pctxt->valueTab == NULL)
+	goto done;
     pctxt->valueMax = argc + 4;
 
-    for (i = 0; i < argc; i++)
-	valuePush(pctxt, xmlXPathNewCString(argv[i]));
+    for (i = 0; i < argc; i++) {
+	valuePush(pctxt, objs[i]);
+	objs[i] = NULL;
+    }
 
     (*slaxPinScalarFunc)(pctxt, argc);
 
@@ -447,7 +449,7 @@ slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
 		rv.xee_bool = obj->boolval;
 		break;
 
-	    default: {
+	    default:;
 		xmlChar *str = xmlXPathCastToString(obj);
 		if (str) {
 		    rv.xee_type = XO_EVAL_EXT_STRING;
@@ -457,14 +459,93 @@ slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
 		}
 		break;
 	    }
-	    }
 
 	    xmlXPathFreeObject(obj);
 	}
     }
 
-    xmlXPathFreeParserContext(pctxt);
-    xmlXPathFreeContext(ctxt);
+    /* A function that fails can leave its arguments on the stack */
+    while (pctxt->valueNr > 0)
+	xmlXPathFreeObject(valuePop(pctxt));
+
+ done:
+    for (i = 0; i < argc; i++) {
+	if (objs[i])
+	    xmlXPathFreeObject(objs[i]);
+    }
+
+    if (pctxt)
+	xmlXPathFreeParserContext(pctxt);
+    if (ctxt)
+	xmlXPathFreeContext(ctxt);
+
+    return rv;
+}
+
+static xo_eval_ext_value_t
+slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
+{
+    xmlXPathObjectPtr *objs = alloca(argc * sizeof(*objs));
+
+    for (int i = 0; i < argc; i++)
+	objs[i] = xmlXPathNewCString(argv[i]);
+
+    return slaxPinCallObjects(argc, objs, NULL);
+}
+
+/*
+ * The typed adapter.  Each argument becomes the XPath object of its
+ * type; a node-set's nodes are copied into a doc of their own, freed
+ * once the result is made.
+ */
+static xo_eval_ext_value_t
+slaxPinTypedCall (xo_filter_data_t *dp, int argc,
+		  const xo_eval_ext_value_t *argv)
+{
+    xmlXPathObjectPtr *objs = alloca(argc * sizeof(*objs));
+    xmlDocPtr *docs = alloca(argc * sizeof(*docs));
+    xmlDocPtr ctxdoc = NULL;
+    xo_eval_ext_value_t rv;
+    int i;
+
+    for (i = 0; i < argc; i++) {
+	docs[i] = NULL;
+
+	switch (argv[i].xee_type) {
+	case XO_EVAL_EXT_STRING:
+	    objs[i] = xmlXPathNewCString(argv[i].xee_str ?: "");
+	    break;
+
+	case XO_EVAL_EXT_NUMBER:
+	    objs[i] = xmlXPathNewFloat(argv[i].xee_num);
+	    break;
+
+	case XO_EVAL_EXT_BOOLEAN:
+	    objs[i] = xmlXPathNewBoolean(argv[i].xee_bool);
+	    break;
+
+	case XO_EVAL_EXT_NODESET:
+	    objs[i] = xmlXPathNewNodeSet(NULL);
+	    if (objs[i] == NULL)
+		break;
+
+	    docs[i] = pin_dyn_copy_nodes(dp, &argv[i], objs[i]->nodesetval);
+	    if (ctxdoc == NULL)
+		ctxdoc = docs[i];
+	    break;
+
+	default:
+	    objs[i] = xmlXPathNewCString("");
+	    break;
+	}
+    }
+
+    rv = slaxPinCallObjects(argc, objs, ctxdoc);
+
+    for (i = 0; i < argc; i++) {
+	if (docs[i])
+	    xmlFreeDoc(docs[i]);
+    }
 
     return rv;
 }
@@ -564,6 +645,19 @@ slaxPinFindFunction (const char *local, const char *uri,
     return slaxPinScalarCall;
 }
 
+/* pdo_find_function2: the same lookup, handing back the typed adapter */
+static xo_eval_ext_fn2_t
+slaxPinFindFunction2 (const char *local, const char *uri,
+		       int *nargsp, int *min_argsp,
+		       const char **descp, const char **arghelpp)
+{
+    if (slaxPinFindFunction(local, uri, nargsp, min_argsp,
+			     descp, arghelpp) == NULL)
+	return NULL;
+
+    return slaxPinTypedCall;
+}
+
 /*
  * pdo_resolve_prefix: resolve a "well-known" prefix (one of the
  * extension directory's ".prefix" symlinks) to its URI.
@@ -583,6 +677,7 @@ static const pin_dyn_ops_t slaxPinDynOps = {
     .pdo_version = PIN_DYN_OPS_VERSION,
     .pdo_resolve_prefix = slaxPinResolvePrefix,
     .pdo_find_function = slaxPinFindFunction,
+    .pdo_find_function2 = slaxPinFindFunction2,
 };
 
 /*

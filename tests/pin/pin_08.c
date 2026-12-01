@@ -235,9 +235,11 @@ main (int argc, char **argv)
 	fprintf(stderr, "fragment high-water mark: %u\n",
 		pin_parse_frag_high_water(parsep));
 
+    pin_parse_destroy(parsep);
+    pin_filter_destroy(xfp);
+    pin_rulebook_close(rb);
     pin_workspace_close(workp);
     pa_mmap_close(pmp);
-    pin_parse_destroy(parsep);
 
     return 0;
 }

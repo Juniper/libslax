@@ -833,6 +833,24 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_shallow_name_count = 0;
 	rules->prb_shallow_name_size = 0;
     }
+
+    /*
+     * The tables live in the mmap; these calls free only the
+     * handles.  The patricia roots refer to the entry tables, so
+     * close them first.
+     */
+    pa_pat_close(rules->prb_apply_pat);
+    pa_pat_close(rules->prb_mode_pat);
+    pa_fixed_close(rules->prb_apply_entries);
+    pa_fixed_close(rules->prb_mode_entries);
+    pa_fixed_close(rules->prb_rules);
+    pa_fixed_close(rules->prb_states);
+    pa_fixed_close(rules->prb_body_instrs);
+    pa_fixed_close(rules->prb_ops);
+    if (rules->prb_bitmaps)
+	pa_bitmap_close(rules->prb_bitmaps);
+
+    free(rules);
 }
 
 int

@@ -811,9 +811,11 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     if (outfile != stdout)
         fclose(outfile);
 
+    pin_parse_destroy(parsep);
+    pin_filter_destroy(xfp);
+    pin_rulebook_close(rb);
     pin_workspace_close(workp);
     pa_mmap_close(pmp);
-    pin_parse_destroy(parsep);
 
     if (db != NULL)
         unlink(db);

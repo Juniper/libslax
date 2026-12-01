@@ -42,6 +42,14 @@ xo_filter_t *
 pin_filter_create (xo_handle_t *xop, pin_workspace_t *pwp);
 
 /*
+ * Free a filter from pin_filter_create or pin_filter_create_eval.
+ * pin_parse_set_filter only borrows the filter, so the caller frees
+ * it after pin_parse_destroy.  NULL is ignored.
+ */
+void
+pin_filter_destroy (xo_filter_t *xfp);
+
+/*
  * Create the filter for compiled XPath expressions.  Its ops give
  * libxo node-sets over the retained tree, so the context node
  * (xo_eval_prog_run_ctx's xec_node, from pin_filter_eval_node) is

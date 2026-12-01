@@ -310,9 +310,20 @@ pin_parse_building (pin_parse_t *parsep)
     return (parsep->pp_builds && parsep->pp_builds->pos_depth > 0);
 }
 
+static void
+pin_body_frame_cleanup (pin_body_frame_t *bfp);
+
+/*
+ * Free the parse handle and everything it owns.  The workspace and the
+ * rulebook belong to the caller and must still be open, since cleanup
+ * releases store nodes and output state that live in the workspace.
+ */
 void
 pin_parse_destroy (pin_parse_t *parsep)
 {
+    if (parsep == NULL)
+	return;
+
     pin_parse_output_finish(parsep);
     if (parsep->pp_builds) {
 	while (parsep->pp_builds->pos_depth > 0)
@@ -342,6 +353,22 @@ pin_parse_destroy (pin_parse_t *parsep)
 	free(parsep->pp_strip_stack);
 	parsep->pp_strip_stack = NULL;
     }
+
+    free(parsep->pp_cap_data);
+    parsep->pp_cap_data = NULL;
+
+    pin_insert_t *pip = parsep->pp_insert;
+    if (pip) {
+	/* A parse that stops early can leave body frames on the stack */
+	pin_body_exec_t *body = &pip->pin_body;
+	for (int i = 0; i < body->pbe_depth; i++)
+	    pin_body_frame_cleanup(&body->pbe_stack[i]);
+	xo_free(body->pbe_stack);
+
+	free(pip->pin_tree);
+	free(pip);
+    }
+    free(parsep);
 }
 
 pin_name_id_t
