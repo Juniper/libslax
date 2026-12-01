@@ -130,6 +130,12 @@ pin_parse_dump (pin_parse_t *parsep);
 uint32_t
 pin_parse_store_high_water (pin_parse_t *parsep);
 
+/*
+ * The most fragments (values built from content) live at once.
+ */
+uint32_t
+pin_parse_frag_high_water (pin_parse_t *parsep);
+
 void
 pin_parse_emit (pin_parse_t *parsep, pin_parse_emit_fn func, void *opaque);
 

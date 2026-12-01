@@ -115,14 +115,39 @@ pin_exec_nodeset_is_true (pin_exec_state_t *esp, pin_value_t v)
  * its scope began, and the count goes back there when the scope ends
  * (a call returns, or a loop moves to its next item).  A lookup finds
  * the newest binding, so an inner declaration hides an outer one.
+ *
+ * A template sees only its own bindings and the globals, which are
+ * the first pes_global_var_count bindings.  A call frame, or the loop
+ * frame of an apply-templates, starts a template, so a lookup stops
+ * at the newest one and skips to the globals.
  */
 pin_var_binding_t *
 pin_exec_var_find (pin_exec_state_t *esp, uint32_t name_atom)
 {
-    for (uint32_t i = esp->pes_var_count; i > 0; i--) {
+    uint32_t base = 0;
+    for (int top = esp->pes_seq_top; top > 0; top--) {
+        pin_exec_seq_frame_t *sfp = &esp->pes_seq[top - 1];
+        if (sfp->psf_is_call
+                || (sfp->psf_iter && sfp->psf_iter->pei_kind == PEIK_APPLY)) {
+            base = sfp->psf_saved_var_count;
+            break;
+        }
+    }
+
+    for (uint32_t i = esp->pes_var_count; i > base; i--) {
         if (esp->pes_vars[i - 1].pvb_name == name_atom)
             return &esp->pes_vars[i - 1];
     }
+
+    uint32_t globals = esp->pes_global_var_count;
+    if (globals > base)
+        globals = base;
+
+    for (uint32_t i = globals; i > 0; i--) {
+        if (esp->pes_vars[i - 1].pvb_name == name_atom)
+            return &esp->pes_vars[i - 1];
+    }
+
     return NULL;
 }
 
@@ -2310,6 +2335,8 @@ pin_exec_frag_add (pin_exec_state_t *esp, pin_node_id_t root)
 
     esp->pes_frags[esp->pes_frag_count] = root;
     esp->pes_frag_count += 1;
+    if (esp->pes_frag_count > esp->pes_frag_max)
+        esp->pes_frag_max = esp->pes_frag_count;
 }
 
 static void
@@ -2632,33 +2659,94 @@ pin_exec_seq_grow (pin_exec_state_t *esp)
 }
 
 /*
+ * The root of the tree holding node "nid"
+ */
+static pin_node_id_t
+pin_exec_node_top (pin_workspace_t *pwp, pin_node_id_t nid)
+{
+    for (;;) {
+        pin_node_t *nodep = pin_node_addr(pwp, nid);
+        if (nodep == NULL || pin_node_id_is_null(nodep->pn_parent))
+            return nid;
+        nid = nodep->pn_parent;
+    }
+}
+
+/*
+ * Does a variable hold a node in the fragment "root"?  Only node sets
+ * made since the loop began (index "snc" and up) can.
+ */
+static bool
+pin_exec_frag_held (pin_exec_state_t *esp, pin_workspace_t *pwp,
+                    pin_node_id_t root, uint32_t snc)
+{
+    for (uint32_t i = 0; i < esp->pes_var_count; i++) {
+        pin_value_t v = esp->pes_vars[i].pvb_value;
+
+        if (v.pv_type == PVT_NODE) {
+            if (pin_node_id_equal(pin_exec_node_top(pwp,
+                    pin_node_id(v.pv_atom)), root))
+                return true;
+            continue;
+        }
+
+        if (v.pv_type != PVT_NODESET || v.pv_atom < snc
+                || v.pv_atom >= esp->pes_nodeset_count)
+            continue;
+
+        pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
+        for (uint32_t j = 0; j < nsp->pne_count; j++) {
+            if (pin_node_id_equal(pin_exec_node_top(pwp,
+                    pin_node_id(nsp->pne_nodes[j])), root))
+                return true;
+        }
+    }
+
+    return false;
+}
+
+/*
  * End one item of the loop in frame "top": drop the variables its
- * body declared, and free the node sets and fragments it made, so a
- * loop runs in space that doesn't grow with its item count.  If a
- * variable that outlives the item (an mvar the body assigned) holds
- * one of them, they are all kept until the enclosing scope ends.
+ * body declared, and free the node sets and fragments made since the
+ * loop began that no remaining variable holds.  A variable that
+ * outlives the item (an mvar the body assigned) keeps what it holds,
+ * and what it held before an assignment is freed at the next item's
+ * end, so a loop runs in space that doesn't grow with its item count.
  */
 static void
 pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
 {
     pin_exec_seq_frame_t *sfp = &esp->pes_seq[top];
+    pin_workspace_t *pwp = pin_parse_workspace(parsep);
     uint32_t snc = sfp->psf_saved_nodeset_count;
+    uint32_t sfc = sfp->psf_saved_frag_count;
 
     esp->pes_var_count = sfp->psf_saved_var_count;
 
-    for (uint32_t i = 0; i < esp->pes_var_count; i++) {
-        pin_value_t v = esp->pes_vars[i].pvb_value;
-        if (v.pv_type == PVT_NODESET && v.pv_atom >= snc) {
-            sfp->psf_saved_nodeset_count = esp->pes_nodeset_count;
-            sfp->psf_saved_frag_count = esp->pes_frag_count;
-            return;
+    uint32_t keep = sfc;
+    for (uint32_t i = sfc; i < esp->pes_frag_count; i++) {
+        pin_node_id_t root = esp->pes_frags[i];
+        if (pin_exec_frag_held(esp, pwp, root, snc)) {
+            esp->pes_frags[keep] = root;
+            keep += 1;
+        } else {
+            pin_output_store_free_root(pwp, root);
         }
     }
+    esp->pes_frag_count = keep;
 
-    for (uint32_t i = snc; i < esp->pes_nodeset_count; i++)
-        pin_exec_nodeset_free(esp, i);
-    esp->pes_nodeset_count = snc;
-    pin_exec_frags_free(esp, parsep, sfp->psf_saved_frag_count);
+    for (uint32_t i = esp->pes_nodeset_count; i > snc; i--) {
+        bool held = false;
+        for (uint32_t j = 0; j < esp->pes_var_count; j++) {
+            pin_value_t v = esp->pes_vars[j].pvb_value;
+            if (v.pv_type == PVT_NODESET && v.pv_atom == i - 1) {
+                held = true;
+                break;
+            }
+        }
+        if (!held)
+            pin_exec_nodeset_free(esp, i - 1);
+    }
 }
 
 /*
@@ -2774,10 +2862,12 @@ pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
 int
 pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                      pin_op_id_t start)
+                      pin_op_id_t start, pin_node_id_t doc_node)
 {
-    return pin_exec_run_frame(esp, parsep, start, pin_node_id_null_atom(),
-                              0, 0, 0, TRUE);
+    int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
+                                0, 0, 0, TRUE);
+    esp->pes_global_var_count = esp->pes_var_count;
+    return rc;
 }
 
 /*
@@ -2992,6 +3082,32 @@ pin_exec_nodeset_alloc (pin_exec_state_t *esp)
 
     esp->pes_nodesets[esp->pes_nodeset_count].pne_freed = 0;
     return esp->pes_nodeset_count++;
+}
+
+/*
+ * Free everything esp holds, leaving it zeroed.  The fragments' nodes
+ * belong to the workspace, so only the array that lists them is freed
+ * here.
+ */
+void
+pin_exec_state_cleanup (pin_exec_state_t *esp)
+{
+    for (int i = 0; i < esp->pes_seq_top; i++)
+        free(esp->pes_seq[i].psf_iter);
+
+    for (uint32_t i = 0; i < esp->pes_nodeset_count; i++)
+        free(esp->pes_nodesets[i].pne_nodes);
+
+    free(esp->pes_rb);
+    free(esp->pes_val);
+    free(esp->pes_seq);
+    free(esp->pes_nodesets);
+    free(esp->pes_vars);
+    free(esp->pes_frags);
+    free(esp->pes_pending);
+    free(esp->pes_ns);
+
+    memset(esp, 0, sizeof(*esp));
 }
 
 void

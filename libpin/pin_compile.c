@@ -2268,6 +2268,197 @@ pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
         cur->poc_rb->prb_workspace->pw_errors += 1;
 }
 
+/* Return non-zero if ch can appear in an XPath QName */
+static int
+pin_qname_char (int ch)
+{
+    return isalnum(ch) || ch == '_' || ch == '.' || ch == '-' || ch == ':';
+}
+
+/*
+ * If cp is an xsl:variable or xsl:param named name, set *rtfp to
+ * whether its value is a result tree fragment (a variable with a body
+ * and no select; an mvar's is a node set) and return non-zero.
+ */
+static int
+pin_var_decl_match (xmlNodePtr cp, const char *name, size_t nlen, int *rtfp)
+{
+    if (!pin_is_xsl(cp, "variable") && !pin_is_xsl(cp, "param"))
+	return 0;
+
+    xmlChar *vname = xmlGetProp(cp, (const xmlChar *) "name");
+    int match = vname && strlen((const char *) vname) == nlen
+	&& strncmp((const char *) vname, name, nlen) == 0;
+    if (vname)
+	xmlFree(vname);
+    if (!match)
+	return 0;
+
+    *rtfp = pin_is_xsl(cp, "variable")
+	&& !xmlHasProp(cp, (const xmlChar *) "select")
+	&& !xmlHasProp(cp, (const xmlChar *) "mvarname");
+    return 1;
+}
+
+/*
+ * Return non-zero if the binding of name visible at nodep holds a
+ * result tree fragment.  XSLT scope is the following siblings of the
+ * declaration and their descendants, so look at the preceding siblings
+ * of nodep and of each ancestor; a top-level binding is visible
+ * everywhere.
+ */
+static int
+pin_var_is_rtf (xmlNodePtr nodep, const char *name, size_t nlen)
+{
+    int rtf = 0;
+
+    for (; nodep && nodep->parent; nodep = nodep->parent) {
+	xmlNodePtr parent = nodep->parent;
+
+	if (pin_is_xsl(parent, "stylesheet") || pin_is_xsl(parent, "transform")) {
+	    for (xmlNodePtr cp = parent->children; cp; cp = cp->next) {
+		if (pin_var_decl_match(cp, name, nlen, &rtf))
+		    return rtf;
+	    }
+	    return 0;
+	}
+
+	for (xmlNodePtr cp = nodep->prev; cp; cp = cp->prev) {
+	    if (pin_var_decl_match(cp, name, nlen, &rtf))
+		return rtf;
+	}
+    }
+
+    return 0;
+}
+
+/*
+ * libxslt refuses a step or predicate applied to a result tree
+ * fragment, so we do too, rather than quietly reading the fragment as
+ * a node set.  Return the name of the first "$name/" or "$name[" in
+ * expr whose binding holds one, setting *nlenp, or NULL if none does.
+ * A variable reached through parentheses isn't seen.
+ */
+static const char *
+pin_rtf_path (xmlNodePtr nodep, const char *expr, size_t *nlenp)
+{
+    char quote = 0;
+
+    for (const char *cp = expr; *cp; cp++) {
+	if (quote) {
+	    if (*cp == quote)
+		quote = 0;
+	    continue;
+	}
+	if (*cp == '"' || *cp == '\'') {
+	    quote = *cp;
+	    continue;
+	}
+	if (*cp != '$')
+	    continue;
+
+	const char *name = cp + 1;
+	const char *ep = name;
+	while (pin_qname_char((unsigned char) *ep))
+	    ep += 1;
+
+	const char *np = ep;
+	while (isspace((unsigned char) *np))
+	    np += 1;
+
+	if ((*np == '/' || *np == '[')
+		&& pin_var_is_rtf(nodep, name, ep - name)) {
+	    *nlenp = ep - name;
+	    return name;
+	}
+	cp = ep - 1;
+    }
+
+    return NULL;
+}
+
+/*
+ * Our fragments are already node sets, so "ext:node-set($v)" is just
+ * "$v".  Return a copy of expr with each such call on a bare variable
+ * replaced by the variable, or NULL if there is none.  The variable is
+ * padded with spaces (keeping newlines) to the call's length, so an
+ * error's line and column still point into expr.
+ */
+static char *
+pin_strip_node_set (const char *expr)
+{
+    static const char fname[] = ":node-set";
+    const size_t flen = sizeof(fname) - 1;
+    char *out = NULL, *op = NULL;
+    char quote = 0;
+
+    if (strstr(expr, fname) == NULL)
+	return NULL;
+
+    out = malloc(strlen(expr) + 1);
+    if (out == NULL)
+	return NULL;
+    op = out;
+
+    for (const char *cp = expr; *cp; ) {
+	if (quote || *cp == '"' || *cp == '\'') {
+	    if (quote == 0)
+		quote = *cp;
+	    else if (*cp == quote)
+		quote = 0;
+	    *op++ = *cp++;
+	    continue;
+	}
+
+	if (!isalpha((unsigned char) *cp) && *cp != '_') {
+	    *op++ = *cp++;
+	    continue;
+	}
+
+	const char *ep = cp;
+	while (pin_qname_char((unsigned char) *ep))
+	    ep += 1;
+
+	if ((size_t) (ep - cp) > flen
+		&& strncmp(ep - flen, fname, flen) == 0) {
+	    const char *ap = ep;
+	    while (isspace((unsigned char) *ap))
+		ap += 1;
+
+	    if (*ap == '(') {
+		ap += 1;
+		while (isspace((unsigned char) *ap))
+		    ap += 1;
+
+		const char *vp = ap;
+		if (*ap == '$') {
+		    ap += 1;
+		    while (pin_qname_char((unsigned char) *ap))
+			ap += 1;
+		}
+		const char *vep = ap;
+		while (isspace((unsigned char) *ap))
+		    ap += 1;
+
+		if (vep - vp > 1 && *ap == ')') {
+		    memcpy(op, vp, vep - vp);
+		    op += vep - vp;
+		    for (cp += vep - vp; cp <= ap; cp++)
+			*op++ = (*cp == '\n') ? '\n' : ' ';
+		    continue;
+		}
+	    }
+	}
+
+	memcpy(op, cp, ep - cp);
+	op += ep - cp;
+	cp = ep;
+    }
+
+    *op = '\0';
+    return out;
+}
+
 /*
  * Compile expr as a full XPath expression via libxo's XPath parser and
  * xo_eval compiler, store the resulting program on the rulebook, and turn
@@ -2280,15 +2471,19 @@ pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
  * xo_filter_parse_expr() parses a full XPath expression (rather than
  * libxo's usual union of location paths) and returns its root, which
  * is what xo_eval_compile() wants for 'root'.
+ *
+ * text is what gets compiled; expr, the same length, is what the
+ * source says, and is what messages show.
  */
 static int
-pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
+pin_op_push_eval_text (pin_op_cursor_t *cur, pin_op_t *push, const char *expr,
+		       const char *text)
 {
     pin_rulebook_t *rb = cur->poc_rb;
     xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
     struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
 
-    ssize_t root = xo_filter_parse_expr(NULL, xfp, expr);
+    ssize_t root = xo_filter_parse_expr(NULL, xfp, text);
     if (root < 0) {
 	pin_error(cur->poc_rb, cur->poc_node,
 		  "unable to parse XPath expression: %s", expr);
@@ -2337,6 +2532,30 @@ pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
     push->po_type = PIN_OP_EVAL;
     push->po_name = pin_name_id(idx);
     return 0;
+}
+
+/*
+ * Check expr for a path below a result tree fragment and rewrite its
+ * node-set() calls, then compile it as pin_op_push_eval_text does.
+ */
+static int
+pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
+{
+    size_t nlen = 0;
+    const char *rtf = pin_rtf_path(cur->poc_node, expr, &nlen);
+    if (rtf) {
+	pin_error(cur->poc_rb, cur->poc_node,
+		  "variable '$%.*s' holds a result tree fragment, which "
+		  "a path can't step into; use ext:node-set($%.*s) or an "
+		  "mvar: %s", (int) nlen, rtf, (int) nlen, rtf, expr);
+	return -1;
+    }
+
+    char *stripped = pin_strip_node_set(expr);
+    int rc = pin_op_push_eval_text(cur, push, expr,
+				   stripped ? stripped : expr);
+    free(stripped);
+    return rc;
 }
 
 /*
@@ -4393,6 +4612,38 @@ pin_compile_apply_add_split (pin_rulebook_t *rb, xmlNodePtr tmpl,
 }
 
 /*
+ * Do these ops read the context node's content?  For a global, whose
+ * context is the document node, that means the input.  Expressions are
+ * covered by their reach; this catches the ops that walk nodes without
+ * one.  A call is assumed to read, since the template may.
+ */
+static bool
+pin_ops_read_input (pin_rulebook_t *rb, pin_op_id_t head)
+{
+    for (pin_op_id_t oid = head; !pin_op_id_is_null(oid); ) {
+	pin_op_t *opp = pin_op_addr(rb, oid);
+	if (opp == NULL)
+	    break;
+
+	switch (opp->po_type) {
+	case PIN_OP_APPLY:
+	case PIN_OP_PUSH_NODE:
+	case PIN_OP_PUSH_TEXT:
+	case PIN_OP_PUSH_NODES:
+	case PIN_OP_FOR_EACH:
+	case PIN_OP_COPY_OF:
+	case PIN_OP_CALL:
+	case PIN_OP_NUMBER:
+	    return true;
+	}
+
+	oid = opp->po_next;
+    }
+
+    return false;
+}
+
+/*
  * Add ops that build the value of global "name" (from "sel", or else
  * from the content of "child") and bind it, to the end of
  * prb_global_ops.  A parameter's binding takes any value given at run
@@ -4428,6 +4679,9 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 
     if (pin_op_id_is_null(head))
 	return;
+
+    if (cur.poc_reach != XO_REACH_SELF || pin_ops_read_input(rb, head))
+	rb->prb_globals_late = true;
 
     if (pin_op_id_is_null(rb->prb_global_ops)) {
 	rb->prb_global_ops = head;
@@ -5025,6 +5279,42 @@ pin_compile_validate_calls (pin_rulebook_t *rb)
     }
 }
 
+/*
+ * Globals that read the input are built when the root element closes,
+ * so a root rule must retain it: without a match="/" template, add one
+ * that applies templates to the document node's children, as XSLT's
+ * built-in template does.  Every other template then runs over the
+ * retained tree, after the globals are built.
+ */
+static int
+pin_compile_root_apply (pin_rulebook_t *rb)
+{
+    if (!pin_rule_id_is_null(rb->prb_root_rule))
+	return 0;
+
+    pin_rule_id_t rid;
+    pin_rule_t *prp = pin_rule_alloc(rb, &rid);
+    if (prp == NULL)
+	return -1;
+    bzero(prp, sizeof(*prp));
+
+    pin_op_id_t oid;
+    pin_op_t *opp = pin_op_alloc(rb, &oid);
+    if (opp == NULL)
+	return -1;
+    bzero(opp, sizeof(*opp));
+    opp->po_type = PIN_OP_APPLY;
+    opp->po_count = PIN_APPLY_CHILDREN;
+
+    pin_compile_apply_builtin(rb);
+
+    prp->pr_close_ops = oid;
+    prp->pr_tree_ops = oid;
+    rb->prb_root_rule = rid;
+    rb->prb_root_name = pin_name_id_null_atom();
+    return 0;
+}
+
 int
 pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 		  pin_action_type_t action, int16_t import_prec)
@@ -5041,6 +5331,9 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 
     pin_compile_validate_calls(rb);
     rb->prb_builtin = true;
+
+    if (rb->prb_globals_late && pin_compile_root_apply(rb) < 0)
+	return -1;
 
     if (rb->prb_workspace->pw_errors)
 	return -1;

@@ -331,7 +331,11 @@ typedef struct pin_rulebook_s {
     uint32_t              prb_pending_call_size;
     pin_global_var_t     *prb_globals;    /* Array of global variables/params */
     pin_op_id_t           prb_global_ops; /* Builds body-valued globals; run
-					     once, before the input */
+					     once, before the input, or at
+					     its end (prb_globals_late) */
+    bool                  prb_globals_late; /* A global reads the input, so
+					     the globals are built when
+					     the root element closes */
     uint32_t              prb_global_count;
     uint32_t              prb_global_size;
     pin_output_settings_t prb_output;    /* Settings from xsl:output */

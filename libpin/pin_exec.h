@@ -248,15 +248,18 @@ typedef struct pin_exec_state_s {
     pin_var_binding_t *pes_vars;
     uint32_t           pes_var_count;
     uint32_t           pes_var_size;
+    uint32_t           pes_global_var_count; /* The first ones are globals */
 
     /*
      * Fragments built for values, freed when the scope that made
      * them ends.  A rebinding doesn't free the old one, since another
-     * variable may still hold it.
+     * variable may still hold it; the end of a loop item frees any
+     * the loop made that no variable holds (pin_exec_item_end).
      */
     pin_node_id_t *pes_frags;
     uint32_t       pes_frag_count;
     uint32_t       pes_frag_size;
+    uint32_t       pes_frag_max;	/* Most fragments live at once */
 
     /* Pending params staged by WITH_PARAM before a CALL */
     pin_pending_param_t *pes_pending;
@@ -287,12 +290,13 @@ pin_exec_run_call (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 		   uint32_t nparams);
 
 /*
- * Run the ops that bind global variables.  Unlike pin_exec_run, the
- * bindings and the fragments they hold are kept, for the whole run.
+ * Run the ops that bind global variables, with the document node as
+ * their context (null when they read no input).  Unlike pin_exec_run,
+ * the bindings and the fragments they hold are kept, for the whole run.
  */
 int
 pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-		      pin_op_id_t start);
+		      pin_op_id_t start, pin_node_id_t doc_node);
 
 /* Stage one {name, value} pending param; shared by PIN_OP_WITH_PARAM and
  * BIA_WITH_PARAM.  Returns 0 on success, -1 on OOM.                      */
@@ -328,6 +332,7 @@ pin_var_binding_t *pin_exec_var_find (pin_exec_state_t *esp,
 /* Nodeset table helpers */
 uint32_t pin_exec_nodeset_alloc (pin_exec_state_t *esp);
 void pin_exec_nodeset_free (pin_exec_state_t *esp, uint32_t idx);
+void pin_exec_state_cleanup (pin_exec_state_t *esp);
 int pin_exec_nodeset_append (pin_exec_state_t *esp, uint32_t idx,
 			     uint32_t node_atom);
 

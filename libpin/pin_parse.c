@@ -332,6 +332,7 @@ pin_parse_destroy (pin_parse_t *parsep)
 	parsep->pp_result = NULL;
     }
 
+    pin_exec_state_cleanup(&parsep->pp_exec);
     pin_source_destroy(parsep->pp_srcp);
     if (parsep->pp_ws_pending) {
 	free(parsep->pp_ws_pending);
@@ -1637,6 +1638,19 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
 	if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG)) {
 	    psu_log("pin_insert_close: store before close ops");
 	    pin_parse_dump(parsep);
+	}
+
+	/*
+	 * Globals that read the input are built once the root element,
+	 * which the root rule retains, has closed, with the document
+	 * node as their context.
+	 */
+	pin_rulebook_t *rb = parsep->pp_rulebook;
+	if (rb != NULL && rb->prb_globals_late && !parsep->pp_globals_built
+		&& pip->pin_depth == 0 && closed.ps_node != NULL) {
+	    parsep->pp_globals_built = 1;
+	    pin_exec_run_globals(&parsep->pp_exec, parsep, rb->prb_global_ops,
+				 closed.ps_node->pn_parent);
 	}
 
 	pin_exec_run(&parsep->pp_exec, parsep, close_ops, context_node);
@@ -3396,10 +3410,11 @@ pin_parse (pin_parse_t *parsep)
     }
 
     pin_rulebook_t *prbp = parsep->pp_rulebook;
-    if (prbp && !parsep->pp_globals_built
+    if (prbp && !parsep->pp_globals_built && !prbp->prb_globals_late
 	    && !pin_op_id_is_null(prbp->prb_global_ops)) {
 	parsep->pp_globals_built = 1;
-	pin_exec_run_globals(&parsep->pp_exec, parsep, prbp->prb_global_ops);
+	pin_exec_run_globals(&parsep->pp_exec, parsep, prbp->prb_global_ops,
+			     pin_node_id_null_atom());
     }
 
     for (;;) {
@@ -4265,6 +4280,12 @@ uint32_t
 pin_parse_store_high_water (pin_parse_t *parsep)
 {
     return parsep->pp_insert->pin_live_max;
+}
+
+uint32_t
+pin_parse_frag_high_water (pin_parse_t *parsep)
+{
+    return parsep->pp_exec.pes_frag_max;
 }
 
 static int
