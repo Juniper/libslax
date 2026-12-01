@@ -142,7 +142,9 @@ main (int argc, char **argv)
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "pin09");
 
     int count = pin_compile(docp, xfp, rb, opt_action, 0);
-    xmlFreeDoc(docp);
+
+    /* Extension functions build their transform context from it */
+    slaxDynSetPinScript(docp);
 
     if (count < 0)
 	errx(1, "pin_compile failed");

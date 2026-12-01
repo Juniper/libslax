@@ -1,0 +1,6 @@
+<top>
+  <item id="i1" kind="a" n="3">one</item>
+  <item id="i2" kind="b" n="7">two <b>bold</b></item>
+  <item id="i3" kind="a" n="5">three</item>
+  <item id="i4" kind="c" n="1">four</item>
+</top>
