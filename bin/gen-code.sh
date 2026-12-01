@@ -184,11 +184,10 @@ do_one() {
 }
 
 job=$1
-if [ $# -gt 0 ]; then
-    shift
-fi
 if [ -z "$job" ]; then
     job=work
+else
+    shift
 fi
 
 do_$job $*
