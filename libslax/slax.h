@@ -359,4 +359,12 @@ slaxDynMarkLoaded (const char *);
 void
 slaxDynMarkExslt (void);
 
+/*
+ * Give the script's doc to the extension functions called under pin,
+ * which parse it into the stylesheet behind their transform context.
+ * The doc is taken over; NULL frees the current one.
+ */
+void
+slaxDynSetPinScript (xmlDocPtr docp);
+
 #endif /* LIBSLAX_SLAX_H */

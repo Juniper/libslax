@@ -781,7 +781,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "slaxproc");
 
     int count = pin_compile(docp, xfp, rb, PIA_DISCARD, 0);
-    xmlFreeDoc(docp);
+
+    /* Extension functions build their transform context from it */
+    slaxDynSetPinScript(docp);
 
     if (count < 0)
         errx(1, "pin_compile failed for '%s'", scriptname);
@@ -816,6 +818,7 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     pin_rulebook_close(rb);
     pin_workspace_close(workp);
     pa_mmap_close(pmp);
+    slaxDynSetPinScript(NULL);
 
     if (db != NULL)
         unlink(db);

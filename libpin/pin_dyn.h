@@ -86,15 +86,35 @@ void
 pin_dyn_free (char *str);
 
 /*
- * Copy a node-set argument's nodes into a new libxml2 doc, adding the
- * copies to 'setp' in order.  A root node becomes the doc itself, and
- * an attribute sits on a holder element.  Copies have no identity in
- * common with the store or with other calls.  Returns the doc, which
- * the caller frees with xmlFreeDoc() once nothing points into it, or
- * NULL if the argument isn't a node-set or memory runs out.
+ * Copy a call's node-set arguments into one new libxml2 doc.  For each
+ * node-set argument argv[i], the copies of its nodes are added to
+ * sets[i] in order; other arguments' sets are ignored.  A node in two
+ * arguments, or inside another argument's node, is copied once, so
+ * the function sees the same node in both, as it would in libxslt.  A
+ * root node becomes the doc itself, and an attribute whose element
+ * isn't copied sits on a holder element.  Each copy remembers the
+ * store node it came from, for pin_dyn_store_nodes().  Returns the
+ * doc, which the caller frees with pin_dyn_free_doc() once nothing
+ * points into it, or NULL if there are no node-set arguments or
+ * memory runs out.
  */
 xmlDocPtr
-pin_dyn_copy_nodes (xo_filter_data_t *dp, const xo_eval_ext_value_t *xeep,
-		    xmlNodeSetPtr setp);
+pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
+		    const xo_eval_ext_value_t *argv, xmlNodeSetPtr *sets);
+
+/* Free a doc from pin_dyn_copy_nodes() */
+void
+pin_dyn_free_doc (xo_filter_data_t *dp, xmlDocPtr docp);
+
+/*
+ * Turn a function's node-set or RTF result into a node-set value.  A
+ * node copied by pin_dyn_copy_nodes() gives back its store node; other
+ * nodes are copied into a store fragment, and an RTF's doc becomes a
+ * fragment root.  The exec state owns the fragments.  'setp' is left
+ * to the caller.  Returns XO_EVAL_EXT_MISSING if there's no exec state
+ * or memory runs out.
+ */
+xo_eval_ext_value_t
+pin_dyn_store_nodes (xo_filter_data_t *dp, xmlNodeSetPtr setp);
 
 #endif /* LIBSLAX_PIN_DYN_H */

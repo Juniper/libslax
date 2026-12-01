@@ -336,6 +336,9 @@ void pin_exec_state_cleanup (pin_exec_state_t *esp);
 int pin_exec_nodeset_append (pin_exec_state_t *esp, uint32_t idx,
 			     uint32_t node_atom);
 
+/* Record a fragment, to be freed when the current scope ends */
+void pin_exec_frag_add (pin_exec_state_t *esp, pin_node_id_t root);
+
 /* pin_op_id_funcs_gen.h (alloc/free/addr into prb_ops) is included
  * at the bottom of pin_rules.h, after pin_rulebook_t is defined.    */
 

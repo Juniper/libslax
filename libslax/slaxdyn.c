@@ -39,6 +39,8 @@
 #include <libxml/uri.h>
 #include <libxml/tree.h>
 #include <libxml/xpathInternals.h>
+#include <libxslt/xsltInternals.h>
+#include <libxslt/transform.h>
 
 #include "slaxinternals.h"
 #include <libslax/slax.h>
@@ -382,12 +384,76 @@ slaxPinScalarSaveString (const char *str)
 }
 
 /*
+ * The transform context that functions see under pin.  Functions
+ * build their RTFs in it, and some read the stylesheet through it.
+ * The script's doc is kept until a function is first called, and
+ * parsed only then, so a script that calls none pays nothing.  The
+ * "input" document is empty: pin's input is never a libxml2 tree.
+ */
+static xmlDocPtr slaxPinScriptDoc;
+static xsltStylesheetPtr slaxPinStyle;
+static xmlDocPtr slaxPinInputDoc;
+static xsltTransformContextPtr slaxPinTctxt;
+
+void
+slaxDynSetPinScript (xmlDocPtr docp)
+{
+    if (slaxPinTctxt) {
+	xsltFreeTransformContext(slaxPinTctxt);
+	slaxPinTctxt = NULL;
+    }
+
+    if (slaxPinInputDoc) {
+	xmlFreeDoc(slaxPinInputDoc);
+	slaxPinInputDoc = NULL;
+    }
+
+    /* The stylesheet owns the script's doc, once parsed */
+    if (slaxPinStyle) {
+	xsltFreeStylesheet(slaxPinStyle);
+	slaxPinStyle = NULL;
+    }
+
+    if (slaxPinScriptDoc)
+	xmlFreeDoc(slaxPinScriptDoc);
+
+    slaxPinScriptDoc = docp;
+}
+
+static xsltTransformContextPtr
+slaxPinGetContext (void)
+{
+    if (slaxPinTctxt != NULL || slaxPinScriptDoc == NULL)
+	return slaxPinTctxt;
+
+    /* On failure, the doc is still ours */
+    slaxPinStyle = xsltParseStylesheetDoc(slaxPinScriptDoc);
+    if (slaxPinStyle == NULL) {
+	xmlFreeDoc(slaxPinScriptDoc);
+	slaxPinScriptDoc = NULL;
+	return NULL;
+    }
+
+    slaxPinScriptDoc = NULL;
+
+    slaxPinInputDoc = xmlNewDoc((const xmlChar *) XML_DEFAULT_VERSION);
+    if (slaxPinInputDoc == NULL)
+	return NULL;
+
+    slaxPinTctxt = xsltNewTransformContext(slaxPinStyle, slaxPinInputDoc);
+    return slaxPinTctxt;
+}
+
+/*
  * Call slaxPinScalarFunc with 'objs' as its arguments, taking them
  * over.  'docp', if set, is the doc the node-set arguments point
- * into, for functions that look at the context's doc.
+ * into, for functions that look at the context's doc.  A node-set or
+ * RTF result goes into pin's store; it's made into a string only if
+ * pin can't hold it.
  */
 static xo_eval_ext_value_t
-slaxPinCallObjects (int argc, xmlXPathObjectPtr *objs, xmlDocPtr docp)
+slaxPinCallObjects (xo_filter_data_t *dp, int argc, xmlXPathObjectPtr *objs,
+		    xmlDocPtr docp)
 {
     xo_eval_ext_value_t rv;
     xmlXPathContext *ctxt = NULL;
@@ -404,6 +470,9 @@ slaxPinCallObjects (int argc, xmlXPathObjectPtr *objs, xmlDocPtr docp)
     ctxt = xmlXPathNewContext(docp);
     if (ctxt == NULL)
 	goto done;
+
+    /* xsltXPathGetTransformContext() finds it here */
+    ctxt->extra = slaxPinGetContext();
 
     pctxt = xmlXPathNewParserContext(NULL, ctxt);
     if (pctxt == NULL)
@@ -449,6 +518,13 @@ slaxPinCallObjects (int argc, xmlXPathObjectPtr *objs, xmlDocPtr docp)
 		rv.xee_bool = obj->boolval;
 		break;
 
+	    case XPATH_NODESET:
+	    case XPATH_XSLT_TREE:
+		rv = pin_dyn_store_nodes(dp, obj->nodesetval);
+		if (rv.xee_type == XO_EVAL_EXT_NODESET)
+		    break;
+		/* fall through */
+
 	    default:;
 		xmlChar *str = xmlXPathCastToString(obj);
 		if (str) {
@@ -479,37 +555,41 @@ slaxPinCallObjects (int argc, xmlXPathObjectPtr *objs, xmlDocPtr docp)
     if (ctxt)
 	xmlXPathFreeContext(ctxt);
 
+    /* The result is in the store now, so the call's RTFs can go */
+    if (slaxPinTctxt)
+	xsltFreeRVTs(slaxPinTctxt);
+
     return rv;
 }
 
 static xo_eval_ext_value_t
-slaxPinScalarCall (xo_filter_data_t *dp UNUSED, int argc, const char **argv)
+slaxPinScalarCall (xo_filter_data_t *dp, int argc, const char **argv)
 {
     xmlXPathObjectPtr *objs = alloca(argc * sizeof(*objs));
 
     for (int i = 0; i < argc; i++)
 	objs[i] = xmlXPathNewCString(argv[i]);
 
-    return slaxPinCallObjects(argc, objs, NULL);
+    return slaxPinCallObjects(dp, argc, objs, NULL);
 }
 
 /*
  * The typed adapter.  Each argument becomes the XPath object of its
- * type; a node-set's nodes are copied into a doc of their own, freed
- * once the result is made.
+ * type; the node-set arguments' nodes are copied into one doc, freed
+ * once the result is in the store.
  */
 static xo_eval_ext_value_t
 slaxPinTypedCall (xo_filter_data_t *dp, int argc,
 		  const xo_eval_ext_value_t *argv)
 {
     xmlXPathObjectPtr *objs = alloca(argc * sizeof(*objs));
-    xmlDocPtr *docs = alloca(argc * sizeof(*docs));
-    xmlDocPtr ctxdoc = NULL;
+    xmlNodeSetPtr *sets = alloca(argc * sizeof(*sets));
+    xmlDocPtr docp;
     xo_eval_ext_value_t rv;
     int i;
 
     for (i = 0; i < argc; i++) {
-	docs[i] = NULL;
+	sets[i] = NULL;
 
 	switch (argv[i].xee_type) {
 	case XO_EVAL_EXT_STRING:
@@ -526,12 +606,8 @@ slaxPinTypedCall (xo_filter_data_t *dp, int argc,
 
 	case XO_EVAL_EXT_NODESET:
 	    objs[i] = xmlXPathNewNodeSet(NULL);
-	    if (objs[i] == NULL)
-		break;
-
-	    docs[i] = pin_dyn_copy_nodes(dp, &argv[i], objs[i]->nodesetval);
-	    if (ctxdoc == NULL)
-		ctxdoc = docs[i];
+	    if (objs[i] != NULL)
+		sets[i] = objs[i]->nodesetval;
 	    break;
 
 	default:
@@ -540,12 +616,11 @@ slaxPinTypedCall (xo_filter_data_t *dp, int argc,
 	}
     }
 
-    rv = slaxPinCallObjects(argc, objs, ctxdoc);
+    docp = pin_dyn_copy_nodes(dp, argc, argv, sets);
+    rv = slaxPinCallObjects(dp, argc, objs, docp);
 
-    for (i = 0; i < argc; i++) {
-	if (docs[i])
-	    xmlFreeDoc(docs[i]);
-    }
+    if (docp)
+	pin_dyn_free_doc(dp, docp);
 
     return rv;
 }
@@ -622,6 +697,14 @@ slaxPinFindFunction (const char *local, const char *uri,
 		      const char **descp, const char **arghelpp)
 {
     xmlXPathFunction func;
+
+    /*
+     * slax:debug() reports the running transform's templates and
+     * variables; under pin there are none to see, so it's refused
+     * rather than reporting an empty list.
+     */
+    if (uri && streq(uri, SLAX_URI) && streq(local, "debug"))
+	return NULL;
 
     slaxDynLoadNamespace(NULL, NULL, uri);
 
@@ -720,6 +803,9 @@ void
 slaxDynClean (void)
 {
     slax_dyn_node_t *dnp;
+
+    /* The transform context can hold the libraries' data */
+    slaxDynSetPinScript(NULL);
 
     if (slaxDynInited)
 	slaxDataListClean(&slaxDynDirList);

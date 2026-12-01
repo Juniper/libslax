@@ -56,7 +56,7 @@ pin_output_store_root (pin_workspace_t *pwp)
 	return pin_node_id_null_atom();
 
     nodep->pn_type = PIN_TYPE_ROOT;
-    nodep->pn_flags = 0;
+    nodep->pn_flags = PNF_FRAGMENT;
     nodep->pn_depth = 0;
     nodep->pn_ns_map = PA_NULL_ATOM;
     nodep->pn_name = pin_name_id_null_atom();

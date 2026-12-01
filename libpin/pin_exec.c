@@ -2320,7 +2320,7 @@ pin_op_ns_pop (PIN_OP_FUNC_ARGS)
  * Fragments: content built for a value.  Each is recorded so it can
  * be freed when the scope that made it ends.
  */
-static void
+void
 pin_exec_frag_add (pin_exec_state_t *esp, pin_node_id_t root)
 {
     if (esp->pes_frag_count >= esp->pes_frag_size) {
