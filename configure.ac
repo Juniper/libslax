@@ -1872,6 +1872,10 @@ LIBXSLT_LIBS='$(top_builddir)/libbxslt/libxslt/libbxslt.la $(top_builddir)/libbx
 AC_SUBST(LIBXSLT_CFLAGS)
 AC_SUBST(LIBXSLT_LIBS)
 
+AC_ARG_WITH(libcurl,
+  [  --without-libcurl      Disable the libcurl-based curl extension],
+  [WITH_LIBCURL=$withval], [WITH_LIBCURL=yes])
+
 LIBCURL_CONFIG_PREFIX=""
 
 AC_ARG_WITH(libcurl-prefix,
@@ -1880,37 +1884,46 @@ AC_ARG_WITH(libcurl-prefix,
 )
 
 AC_SUBST(LIBCURL_REQUIRED_VERSION)
-AC_MSG_CHECKING(for libcurl libraries >= $LIBCURL_REQUIRED_VERSION) 
-if test "x$LIBCURL_CONFIG_PREFIX" != "x"
+
+if test "x$WITH_LIBCURL" = "xno"
 then
-        CURL_CONFIG=${LIBCURL_CONFIG_PREFIX}/bin/curl-config
+        CURLVERS="disabled"
+        LIBCURL_CFLAGS=
+        LIBCURL_LIBS=
 else
-        CURL_CONFIG=curl-config
-fi
-
-dnl
-dnl make sure curl-config is executable,
-dnl test version and init our variables
-dnl
-
-if ${CURL_CONFIG} --libs > /dev/null 2>&1
-then
-        CURLVERS=`$CURL_CONFIG --version`
-        if test VERSION_TO_NUMBER(echo $CURLVERS) -ge VERSION_TO_NUMBER(echo $LIBCURL_REQUIRED_VERSION)
+        AC_MSG_CHECKING(for libcurl libraries >= $LIBCURL_REQUIRED_VERSION)
+        if test "x$LIBCURL_CONFIG_PREFIX" != "x"
         then
-                LIBCURL_LIBS="$LIBCURL_LIBS `$CURL_CONFIG --libs`"
-                LIBCURL_CFLAGS="$LIBCURL_CFLAGS `$CURL_CONFIG --cflags`"
-                AC_MSG_RESULT($CURLVERS found)
+                CURL_CONFIG=${LIBCURL_CONFIG_PREFIX}/bin/curl-config
         else
-                AC_MSG_ERROR(Version $CURLVERS found. You need at least libcurl $LIBCURL_REQUIRED_VERSION for this version of libslax)
+                CURL_CONFIG=curl-config
         fi
-else
-        AC_MSG_ERROR([Could not find libcurl anywhere, check http://curl.haxx.se])
+
+        dnl
+        dnl make sure curl-config is executable,
+        dnl test version and init our variables
+        dnl
+
+        if ${CURL_CONFIG} --libs > /dev/null 2>&1
+        then
+                CURLVERS=`$CURL_CONFIG --version`
+                if test VERSION_TO_NUMBER(echo $CURLVERS) -ge VERSION_TO_NUMBER(echo $LIBCURL_REQUIRED_VERSION)
+                then
+                        LIBCURL_LIBS="$LIBCURL_LIBS `$CURL_CONFIG --libs`"
+                        LIBCURL_CFLAGS="$LIBCURL_CFLAGS `$CURL_CONFIG --cflags`"
+                        AC_MSG_RESULT($CURLVERS found)
+                else
+                        AC_MSG_ERROR(Version $CURLVERS found. You need at least libcurl $LIBCURL_REQUIRED_VERSION for this version of libslax)
+                fi
+        else
+                AC_MSG_ERROR([Could not find libcurl anywhere, check http://curl.haxx.se (or configure --without-libcurl to build without it)])
+        fi
 fi
 
 AC_SUBST(CURL_CONFIG)
 AC_SUBST(LIBCURL_CFLAGS)
 AC_SUBST(LIBCURL_LIBS)
+AM_CONDITIONAL([WITH_LIBCURL], [test "x$WITH_LIBCURL" != "xno"])
 
 #
 # Find the version of BISON
