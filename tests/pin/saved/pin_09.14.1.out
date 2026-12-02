@@ -1,0 +1,21 @@
+compiled 6 patterns
+<out>
+   <a>
+      <i>Hi:one/x</i>
+      <i>Hi:two/x</i>
+      <i>Hi:three/x</i>
+   </a>
+   <b>dflt</b>
+   <c>[]</c>
+   <d>[body]</d>
+   <n>
+      <i>1,234,567</i>
+      <i>007</i>
+      <i>(3)</i>
+      <i>1.23.45.67</i>
+      <i>c</i>
+      <i>iv</i>
+      <i>NaN</i>
+      <i>0</i>
+   </n>
+</out>

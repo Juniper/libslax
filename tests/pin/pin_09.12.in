@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.12.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:my="http://example.com/my"
+    extension-element-prefixes="func">
+
+  <!--
+    func:function called from match patterns that apply-templates
+    tries in a retained subtree, in the default mode and another one,
+    with the prefix bound at the stylesheet and, as q:, at the template
+    only.  Expected, from xsltproc:
+      small v 2 "2"; big v 6 "6"; big v 13 "13"; m 12
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:apply-templates select="item"/>
+      <xsl:apply-templates select="item" mode="m"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="item[my:inc(@n) &gt; 10]" mode="m">
+    <m><xsl:value-of select="@n"/></m>
+  </xsl:template>
+
+  <xsl:template match="item" mode="m"/>
+  <xsl:template match="item[my:big(@n)]">
+    <big v="{my:inc(@n)}"><xsl:value-of select="my:inc(@n)"/></big>
+  </xsl:template>
+
+  <xsl:template match="item[not(q:big(@n))]"
+                xmlns:q="http://example.com/my">
+    <small v="{q:inc(@n)}"><xsl:value-of select="my:inc(@n)"/></small>
+  </xsl:template>
+
+  <func:function name="my:big">
+    <xsl:param name="n"/>
+    <func:result select="$n &gt; 3"/>
+  </func:function>
+
+  <func:function name="my:inc">
+    <xsl:param name="n"/>
+    <func:result select="$n + 1"/>
+  </func:function>
+</xsl:stylesheet>
