@@ -183,6 +183,9 @@ fi
 AC_MSG_RESULT([$HAVE_GCC])
 AC_SUBST(HAVE_GCC)
 AM_CONDITIONAL([HAVE_GCC], [test "$HAVE_GCC" = "yes"])
+if test "$HAVE_GCC" = "yes"; then
+    AC_DEFINE([HAVE_GCC], [1], [Compiling with gcc])
+fi
 
 AC_MSG_CHECKING([compiler for clang])
 HAVE_CLANG=no
