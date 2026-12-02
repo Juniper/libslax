@@ -111,6 +111,16 @@ static const xmlChar *xmlNamespaceNs
     = (const xmlChar *) "http://www.w3.org/2000/xmlns/";
 
 /*
+ * A literal NULL passed in the "message" slot of the error wrappers
+ * below, with str1/str2 following it, makes some versions of GCC's
+ * -Wformat-extra-args fire even though the parameter takes no format
+ * arguments.  This sentinel is checked only by pointer identity, never
+ * printed, so its text is never used; a non-empty literal with no '%'
+ * avoids the warning without changing any default message.
+ */
+static const char xmlSchemaNoMsg[] = "none";
+
+/*
 * Come casting macros.
 */
 #define ACTXT_CAST              (xmlSchemaAbstractCtxtPtr)
@@ -2569,7 +2579,7 @@ static void LIBXML_ATTR_FORMAT(8, 0)
     msg = xmlStrcat(msg, BAD_CAST "facet '");
     msg = xmlStrcat(msg, xmlSchemaFacetTypeToString(facetType));
     msg = xmlStrcat(msg, BAD_CAST "'] ");
-    if (message == NULL) {
+    if (message == xmlSchemaNoMsg) {
         /*
 	* Use a default message.
 	*/
@@ -3010,7 +3020,7 @@ static void LIBXML_ATTR_FORMAT(8, 0)
     xmlChar *msg = NULL;
 
     xmlSchemaFormatNodeForError(&msg, ACTXT_CAST ctxt, node);
-    if (message == NULL) {
+    if (message == xmlSchemaNoMsg) {
         /*
 	* Use default messages.
 	*/
@@ -5397,7 +5407,7 @@ xmlSchemaPValAttrNodeQNameValue (xmlSchemaParserCtxtPtr ctxt,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 ownerItem, (xmlNodePtr) attr,
                                 xmlSchemaGetBuiltInType(XML_SCHEMAS_QNAME),
-                                NULL, value, NULL, NULL, NULL);
+                                NULL, value, xmlSchemaNoMsg, NULL, NULL);
         *local = value;
         return ctxt->err;
     } else if (ret < 0)
@@ -5605,7 +5615,7 @@ xmlGetMaxOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
             xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                     /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                     NULL, (xmlNodePtr) attr, NULL, expected,
-                                    val, NULL, NULL, NULL);
+                                    val, xmlSchemaNoMsg, NULL, NULL);
             return def;
         } else
             return UNBOUNDED; /* encoding it with -1 might be another option */
@@ -5618,7 +5628,7 @@ xmlGetMaxOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                 NULL, (xmlNodePtr) attr, NULL, expected, val,
-                                NULL, NULL, NULL);
+                                xmlSchemaNoMsg, NULL, NULL);
         return def;
     }
     while (*cur >= '0' && *cur <= '9') {
@@ -5643,7 +5653,7 @@ xmlGetMaxOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                 NULL, (xmlNodePtr) attr, NULL, expected, val,
-                                NULL, NULL, NULL);
+                                xmlSchemaNoMsg, NULL, NULL);
         return def;
     }
     return ret;
@@ -5681,7 +5691,7 @@ xmlGetMinOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                 NULL, (xmlNodePtr) attr, NULL, expected, val,
-                                NULL, NULL, NULL);
+                                xmlSchemaNoMsg, NULL, NULL);
         return def;
     }
     while (*cur >= '0' && *cur <= '9') {
@@ -5706,7 +5716,7 @@ xmlGetMinOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                 NULL, (xmlNodePtr) attr, NULL, expected, val,
-                                NULL, NULL, NULL);
+                                xmlSchemaNoMsg, NULL, NULL);
         return def;
     }
     return ret;
@@ -5745,7 +5755,8 @@ xmlSchemaPGetBoolNodeValue (xmlSchemaParserCtxtPtr ctxt,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_INVALID_BOOLEAN, ownerItem,
                                 node,
                                 xmlSchemaGetBuiltInType(XML_SCHEMAS_BOOLEAN),
-                                NULL, BAD_CAST value, NULL, NULL, NULL);
+                                NULL, BAD_CAST value, xmlSchemaNoMsg, NULL,
+                                NULL);
     }
     if (value != NULL)
         xmlFree(value);
@@ -5788,7 +5799,7 @@ xmlGetBooleanProp (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_INVALID_BOOLEAN, NULL,
                                 (xmlNodePtr) xmlSchemaGetPropNode(node, name),
                                 xmlSchemaGetBuiltInType(XML_SCHEMAS_BOOLEAN),
-                                NULL, val, NULL, NULL, NULL);
+                                NULL, val, xmlSchemaNoMsg, NULL, NULL);
     }
     return def;
 }
@@ -5879,7 +5890,7 @@ xmlSchemaPValAttrNodeValue (xmlSchemaParserCtxtPtr pctxt,
         else
             ret = XML_SCHEMAV_CVC_DATATYPE_VALID_1_2_1;
         xmlSchemaPSimpleTypeErr(pctxt, ret, ownerItem, (xmlNodePtr) attr, type,
-                                NULL, value, NULL, NULL, NULL);
+                                NULL, value, xmlSchemaNoMsg, NULL, NULL);
     }
     return ret;
 }
@@ -6289,8 +6300,8 @@ xmlSchemaParseWildcardNs (xmlSchemaParserCtxtPtr ctxt,
         wildc->processContents = XML_SCHEMAS_ANY_LAX;
     } else {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
-                                node, NULL, "(strict | skip | lax)", pc, NULL,
-                                NULL, NULL);
+                                node, NULL, "(strict | skip | lax)", pc,
+                                xmlSchemaNoMsg, NULL, NULL);
         wildc->processContents = XML_SCHEMAS_ANY_STRICT;
         ret = XML_SCHEMAP_S4S_ATTR_INVALID_VALUE;
     }
@@ -6329,7 +6340,7 @@ xmlSchemaParseWildcardNs (xmlSchemaParserCtxtPtr ctxt,
                     (xmlNodePtr) attr, NULL,
                     "((##any | ##other) | List of (xs:anyURI | "
                     "(##targetNamespace | ##local)))",
-                    nsItem, NULL, NULL, NULL);
+                    nsItem, xmlSchemaNoMsg, NULL, NULL);
                 ret = XML_SCHEMAP_WILDCARD_INVALID_NS_MEMBER;
             } else {
                 if (xmlStrEqual(nsItem, BAD_CAST "##targetNamespace")) {
@@ -6695,8 +6706,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                         xmlSchemaPSimpleTypeErr(
                             pctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                             (xmlNodePtr) attr, NULL,
-                            "(qualified | unqualified)", attrValue, NULL, NULL,
-                            NULL);
+                            "(qualified | unqualified)", attrValue,
+                            xmlSchemaNoMsg, NULL, NULL);
                     }
                     goto attr_next;
                 }
@@ -6714,8 +6725,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                     xmlSchemaPSimpleTypeErr(
                         pctxt, XML_SCHEMAP_INVALID_ATTR_USE, NULL,
                         (xmlNodePtr) attr, NULL,
-                        "(optional | prohibited | required)", attrValue, NULL,
-                        NULL, NULL);
+                        "(optional | prohibited | required)", attrValue,
+                        xmlSchemaNoMsg, NULL, NULL);
                 }
                 goto attr_next;
             } else if (xmlStrEqual(attr->name, BAD_CAST "default")) {
@@ -8060,7 +8071,7 @@ declaration_part: {
                 xmlSchemaPSimpleTypeErr(
                     ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                     (xmlNodePtr) attr, NULL, "(qualified | unqualified)",
-                    attrValue, NULL, NULL, NULL);
+                    attrValue, xmlSchemaNoMsg, NULL, NULL);
             }
         } else if (schema->flags & XML_SCHEMAS_QUALIF_ELEM)
             ns = ctxt->targetNamespace;
@@ -8136,7 +8147,7 @@ declaration_part: {
                     ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                     (xmlNodePtr) attr, NULL,
                     "(#all | List of (extension | restriction))", attrValue,
-                    NULL, NULL, NULL);
+                    xmlSchemaNoMsg, NULL, NULL);
             }
         }
     }
@@ -8165,7 +8176,7 @@ declaration_part: {
                                     NULL, (xmlNodePtr) attr, NULL,
                                     "(#all | List of (extension | "
                                     "restriction | substitution))",
-                                    attrValue, NULL, NULL, NULL);
+                                    attrValue, xmlSchemaNoMsg, NULL, NULL);
         }
     }
     if (xmlGetBooleanProp(ctxt, node, "nillable", 0))
@@ -8722,7 +8733,7 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                     ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                     WXS_BASIC_CAST type, (xmlNodePtr) attr, NULL,
                     "(#all | List of (list | union | restriction)", attrValue,
-                    NULL, NULL, NULL);
+                    xmlSchemaNoMsg, NULL, NULL);
             }
         }
     }
@@ -9109,8 +9120,8 @@ xmlSchemaParseSchemaElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         if (res != 0) {
             xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_ELEMFORMDEFAULT_VALUE,
                                     NULL, (xmlNodePtr) attr, NULL,
-                                    "(qualified | unqualified)", val, NULL,
-                                    NULL, NULL);
+                                    "(qualified | unqualified)", val,
+                                    xmlSchemaNoMsg, NULL, NULL);
         }
     }
     attr = xmlSchemaGetPropNode(node, "attributeFormDefault");
@@ -9122,8 +9133,8 @@ xmlSchemaParseSchemaElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         if (res != 0) {
             xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_ATTRFORMDEFAULT_VALUE,
                                     NULL, (xmlNodePtr) attr, NULL,
-                                    "(qualified | unqualified)", val, NULL,
-                                    NULL, NULL);
+                                    "(qualified | unqualified)", val,
+                                    xmlSchemaNoMsg, NULL, NULL);
         }
     }
     attr = xmlSchemaGetPropNode(node, "finalDefault");
@@ -9139,7 +9150,7 @@ xmlSchemaParseSchemaElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                 ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                 (xmlNodePtr) attr, NULL,
                 "(#all | List of (extension | restriction | list | union))",
-                val, NULL, NULL, NULL);
+                val, xmlSchemaNoMsg, NULL, NULL);
         }
     }
     attr = xmlSchemaGetPropNode(node, "blockDefault");
@@ -9155,7 +9166,7 @@ xmlSchemaParseSchemaElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                 ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                 (xmlNodePtr) attr, NULL,
                 "(#all | List of (extension | restriction | substitution))",
-                val, NULL, NULL, NULL);
+                val, xmlSchemaNoMsg, NULL, NULL);
         }
     }
 
@@ -10142,7 +10153,8 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         xmlSchemaPSimpleTypeErr(pctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                                 node,
                                 xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYURI),
-                                NULL, namespaceName, NULL, NULL, NULL);
+                                NULL, namespaceName, xmlSchemaNoMsg, NULL,
+                                NULL);
         return pctxt->err;
     }
 
@@ -10153,7 +10165,8 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         xmlSchemaPSimpleTypeErr(pctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                                 node,
                                 xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYURI),
-                                NULL, schemaLocation, NULL, NULL, NULL);
+                                NULL, schemaLocation, xmlSchemaNoMsg, NULL,
+                                NULL);
         return pctxt->err;
     }
     /*
@@ -11544,7 +11557,7 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                             ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                             (xmlNodePtr) attr, NULL,
                             "(#all | List of (extension | restriction))",
-                            attrValue, NULL, NULL, NULL);
+                            attrValue, xmlSchemaNoMsg, NULL, NULL);
                     } else
                         final = 1;
                 } else if (xmlStrEqual(attr->name, BAD_CAST "block")) {
@@ -11562,7 +11575,7 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                             ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                             (xmlNodePtr) attr, NULL,
                             "(#all | List of (extension | restriction)) ",
-                            attrValue, NULL, NULL, NULL);
+                            attrValue, xmlSchemaNoMsg, NULL, NULL);
                     } else
                         block = 1;
                 } else {
@@ -23268,7 +23281,8 @@ xmlSchemaValidateFacets (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         } else if (ret > 0) {
             if (fireErrors)
                 xmlSchemaFacetErr(actxt, ret, node, value, len, type,
-                                  facetLink->facet, NULL, NULL, NULL);
+                                  facetLink->facet, xmlSchemaNoMsg, NULL,
+                                  NULL);
             else
                 return ret;
             if (error == 0)
@@ -23303,7 +23317,8 @@ WXS_IS_LIST:
         } else if (ret > 0) {
             if (fireErrors)
                 xmlSchemaFacetErr(actxt, ret, node, value, length, type,
-                                  facetLink->facet, NULL, NULL, NULL);
+                                  facetLink->facet, xmlSchemaNoMsg, NULL,
+                                  NULL);
             else
                 return ret;
             if (error == 0)
@@ -23352,8 +23367,8 @@ pattern_and_enum:
     if (found && ret == 0) {
         ret = XML_SCHEMAV_CVC_ENUMERATION_VALID;
         if (fireErrors) {
-            xmlSchemaFacetErr(actxt, ret, node, value, 0, type, NULL, NULL,
-                              NULL, NULL);
+            xmlSchemaFacetErr(actxt, ret, node, value, 0, type, NULL,
+                              xmlSchemaNoMsg, NULL, NULL);
         } else
             return ret;
         if (error == 0)
@@ -23394,8 +23409,8 @@ pattern_and_enum:
         if (found && ret != 1) {
             ret = XML_SCHEMAV_CVC_PATTERN_VALID;
             if (fireErrors) {
-                xmlSchemaFacetErr(actxt, ret, node, value, 0, type, facet, NULL,
-                                  NULL, NULL);
+                xmlSchemaFacetErr(actxt, ret, node, value, 0, type, facet,
+                                  xmlSchemaNoMsg, NULL, NULL);
             } else
                 return ret;
             if (error == 0)
