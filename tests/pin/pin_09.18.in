@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.18.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A streamed for-each keeps only the descendants of each item that
+    its body reads: "name" and "info" (but not "info/junk"), the
+    "parts/part" walked by the inner loop with each part's "v", all of
+    "deep" (read with descendant::), and "extra" (read by a called template).
+    "blob", "info/junk" and each part's "w" aren't kept.
+    Expected (as xsltproc):
+      i1 one k=a parts 1:x,2:y deep 3 extra E1
+      i2 two k=b parts 3:z deep 1 extra E2
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="item">
+        <r id="{@id}">
+          <xsl:value-of select="name"/>
+          <xsl:text> k=</xsl:text>
+          <xsl:value-of select="info/@k"/>
+          <xsl:text> parts </xsl:text>
+          <xsl:for-each select="parts/part">
+            <xsl:if test="position() &gt; 1">,</xsl:if>
+            <xsl:value-of select="concat(@n, ':', v)"/>
+          </xsl:for-each>
+          <xsl:text> deep </xsl:text>
+          <xsl:value-of select="count(deep/descendant::d)"/>
+          <xsl:call-template name="extra"/>
+        </r>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="extra">
+    <xsl:text> extra </xsl:text>
+    <xsl:value-of select="extra"/>
+  </xsl:template>
+</xsl:stylesheet>
