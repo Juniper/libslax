@@ -1448,6 +1448,48 @@ pin_body_stream_step (pin_parse_t *parsep, pin_body_frame_t *bfp,
 }
 
 /*
+ * Decide whether an element opening below a streamed item is kept:
+ * its parent must be, and must keep its whole subtree or list this
+ * name in the item's keep-set.  Notes the element's keep-set node
+ * for its own children.
+ */
+static bool
+pin_body_keep_open (pin_parse_t *parsep, pin_body_frame_t *bfp,
+		    pin_name_id_t name_id)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    unsigned level = pip->pin_depth + 1 - bfp->pbf_copy_depth
+	- bfp->pbf_stream_steps;
+
+    if (level == 0)
+	return true;		/* Not below the item */
+
+    unsigned up = (level <= PIN_KEEP_LEVELS) ? level - 1
+	: PIN_KEEP_LEVELS - 1;
+    uint32_t parent = bfp->pbf_keep[up];
+    uint32_t mine = PIN_KEEP_NONE;
+
+    if (parent == PIN_KEEP_ALL) {
+	mine = PIN_KEEP_ALL;
+    } else if (parent != PIN_KEEP_NONE && rb && parent < rb->prb_keep_count) {
+	for (uint32_t idx = rb->prb_keeps[parent].pk_child; idx;
+	     idx = rb->prb_keeps[idx].pk_next) {
+	    pin_keep_t *pkp = &rb->prb_keeps[idx];
+	    if (pin_name_id_equal(pkp->pk_name, name_id)) {
+		mine = pkp->pk_all ? PIN_KEEP_ALL : idx;
+		break;
+	    }
+	}
+    }
+
+    if (level < PIN_KEEP_LEVELS)
+	bfp->pbf_keep[level] = mine;
+
+    return (mine != PIN_KEEP_NONE);
+}
+
+/*
  * A body mode that reads the matched element's content without
  * output for the element itself (apply-templates, value-of, a
  * streaming for-each) opens it in the store when the body is running
@@ -1532,6 +1574,8 @@ pin_insert_free_subtree (pin_insert_t *pip, pin_node_id_t top_atom)
  * parent and free it.  It is still the parent's last child, so its
  * frame's ps_prev_atom is the new last child.  Below an element
  * that's held, nothing is freed on its own; it goes with the holder.
+ * A discarded element is the exception: nothing reads it, so the
+ * holder doesn't need it.
  */
 static void
 pin_insert_release (pin_parse_t *parsep, pin_istack_t *closedp)
@@ -1540,7 +1584,10 @@ pin_insert_release (pin_parse_t *parsep, pin_istack_t *closedp)
     pin_istack_t *parent = pin_insert_input_frame(pip);
     pin_node_t *nodep = closedp->ps_node;
 
-    if (nodep == NULL || parent->ps_hold)
+    if (nodep == NULL)
+	return;
+
+    if (parent->ps_hold && closedp->ps_action != PIA_DISCARD)
 	return;
 
     if (closedp->ps_keep_below || pin_insert_kept(parsep, closedp)) {
@@ -1755,6 +1802,10 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
 	     */
 	    bfp->pbf_mode = PBMODE_FOR_EACH_STREAM;
 	    bfp->pbf_position += 1;
+	    if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG)) {
+		psu_log("pin_insert_close: store before streamed item");
+		pin_parse_dump(parsep);
+	    }
 	    pin_exec_run(&parsep->pp_exec, parsep,
 			 pin_op_id(bfp->pbf_stream_ops), context_node);
 	}
@@ -2944,6 +2995,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		bfp->pbf_position = 0;
 		bfp->pbf_last = 0;
 		bfp->pbf_stream_ops = instr->bi_filter_idx;
+		bfp->pbf_keep_root = instr->bi_eval_idx;
 		bfp->pbf_stream_select = instr->bi_select;
 		bfp->pbf_stream_steps = 1;
 		const char *ssel = pin_parse_namepool_string(parsep,
@@ -3821,11 +3873,15 @@ pin_parse (pin_parse_t *parsep)
 		    bool keep = (sbfp->pbf_mode == PBMODE_FOR_EACH_ITEM);
 		    unsigned step = keep ? 0
 			: pin_body_stream_step(parsep, sbfp, localp);
+		    if (keep)
+			keep = pin_body_keep_open(parsep, sbfp, name_id);
+
 		    if (step == sbfp->pbf_stream_steps) {
 			pin_insert_open_flags(parsep, name_id, data, localp,
 					      rest, PIA_SAVE_ATTRIB,
 					      PIN_IOF_RETAIN);
 			sbfp->pbf_mode = PBMODE_FOR_EACH_ITEM;
+			sbfp->pbf_keep[0] = sbfp->pbf_keep_root;
 		    } else if (step != 0) {
 			pin_insert_open_pass(parsep, name_id, data, localp,
 					     rest);

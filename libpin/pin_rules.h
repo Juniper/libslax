@@ -104,6 +104,20 @@ typedef struct pin_rulebook_info_s {
 } pin_rulebook_info_t;
 
 /*
+ * One node of a streaming for-each's keep-set: the descendants of an
+ * item that its body reads, by name, so the rest needn't be stored.
+ * A node is an element, whose children are kept only if listed, or,
+ * with pk_all set, an element kept with its whole subtree.  Index 0
+ * is never a node; as a child or sibling link it means none.
+ */
+typedef struct pin_keep_s {
+    pin_name_id_t pk_name;	/* Element name */
+    uint32_t pk_child;		/* First listed child */
+    uint32_t pk_next;		/* Next sibling */
+    uint8_t pk_all;		/* Keep the whole subtree */
+} pin_keep_t;
+
+/*
  * One entry in the named-template registry.
  * Registered by pin_rulebook_named_add; looked up at runtime by PIN_OP_CALL.
  */
@@ -336,6 +350,11 @@ typedef struct pin_rulebook_s {
 				     document order */
     uint32_t prb_match_pat_count;
     uint32_t prb_match_pat_size;
+    pin_keep_t *prb_keeps;	  /* Keep-set nodes (see pin_keep_t) */
+    uint32_t prb_keep_count;
+    uint32_t prb_keep_size;
+    uint32_t prb_stream_keep;	  /* Compile-time only: prb_stream_fe's
+				     keep-set, or PIN_KEEP_ALL */
     pin_named_template_t *prb_named;      /* Array of named templates */
     uint32_t              prb_named_count;
     uint32_t              prb_named_size;

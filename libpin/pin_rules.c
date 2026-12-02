@@ -803,6 +803,11 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_match_pat_count = 0;
 	rules->prb_match_pat_size = 0;
     }
+    free(rules->prb_keeps);
+    rules->prb_keeps = NULL;
+    rules->prb_keep_count = 0;
+    rules->prb_keep_size = 0;
+
     if (rules->prb_named) {
 	free(rules->prb_named);
 	rules->prb_named = NULL;

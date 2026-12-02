@@ -912,6 +912,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    if (child == rb->prb_stream_fe) {
 		bip_fe->bi_filter_idx
 		    = pa_fixed_atom_of(pin_op_id_atom_of(rb->prb_stream_ops));
+		bip_fe->bi_eval_idx = rb->prb_stream_keep;
 		xo_buf_cleanup(&sortbuf);
 		xmlFree(fsel);
 		continue;
@@ -1498,7 +1499,7 @@ static bool
 pin_expr_item_only (const char *s, size_t len)
 {
     static const char *bad[] = {
-	"..", "::", "//", "last(", "key(", "document(", "id(", NULL
+	"//", "last(", "key(", "document(", "id(", NULL
     };
     char prev = ' ';
 
@@ -1531,30 +1532,106 @@ pin_expr_item_only (const char *s, size_t len)
 }
 
 /*
- * Return true if every node in node's subtree can run against one
- * streamed for-each item: see pin_expr_item_only().  A nested reader,
- * call, sort or xsl:number (which counts preceding siblings) needs
- * more than the item, so it disqualifies the loop.
+ * Return the xsl:template named 'name' in doc's stylesheet, or NULL
+ * if it isn't there (it may be in an imported file).
+ */
+static xmlNodePtr
+pin_find_named_template (xmlDocPtr doc, const xmlChar *name)
+{
+    xmlNodePtr root = doc ? xmlDocGetRootElement(doc) : NULL;
+    if (root == NULL || name == NULL)
+	return NULL;
+
+    for (xmlNodePtr np = root->children; np; np = np->next) {
+	if (np->type != XML_ELEMENT_NODE || !pin_is_xsl(np, "template"))
+	    continue;
+
+	xmlChar *tname = xmlGetProp(np, (const xmlChar *) "name");
+	bool found = (tname && xmlStrEqual(tname, name));
+	if (tname)
+	    xmlFree(tname);
+	if (found)
+	    return np;
+    }
+
+    return NULL;
+}
+
+/* Named templates already scanned by pin_subtree_item_only() */
+#define PIN_SCAN_CALLS_MAX 32
+
+typedef struct pin_scan_calls_s {
+    xmlNodePtr psc_tmpl[PIN_SCAN_CALLS_MAX];
+    int psc_count;
+} pin_scan_calls_t;
+
+static bool
+pin_subtree_item_only_r (xmlNodePtr node, bool top, pin_scan_calls_t *pscp);
+
+/*
+ * A call-template keeps the item as its context, so the callee is
+ * held to the loop body's rules.  One that can't be found, or a call
+ * graph past PIN_SCAN_CALLS_MAX templates, disqualifies the loop.
  */
 static bool
-pin_subtree_item_only (xmlNodePtr node)
+pin_call_item_only (xmlNodePtr call, pin_scan_calls_t *pscp)
+{
+    xmlChar *tname = xmlGetProp(call, (const xmlChar *) "name");
+    xmlNodePtr tmpl = pin_find_named_template(call->doc, tname);
+    if (tname)
+	xmlFree(tname);
+    if (tmpl == NULL)
+	return false;
+
+    for (int i = 0; i < pscp->psc_count; i++)
+	if (pscp->psc_tmpl[i] == tmpl)
+	    return true;	/* Recursion: already being scanned */
+
+    if (pscp->psc_count >= PIN_SCAN_CALLS_MAX)
+	return false;
+    pscp->psc_tmpl[pscp->psc_count] = tmpl;
+    pscp->psc_count += 1;
+
+    return pin_subtree_item_only_r(tmpl, false, pscp);
+}
+
+/*
+ * Return true if every node in node's subtree can run against one
+ * streamed for-each item: see pin_expr_item_only().  apply-templates,
+ * whose templates may look anywhere, or xsl:number (which counts
+ * preceding siblings) needs more than the item, so it disqualifies the
+ * loop, as does a sort of the streamed items themselves.  A nested
+ * for-each or a call is fine; where their paths go is checked by
+ * their reach, once compiled.
+ */
+static bool
+pin_subtree_item_only_r (xmlNodePtr node, bool top, pin_scan_calls_t *pscp)
 {
     for (xmlNodePtr child = node->children; child; child = child->next) {
 	if (child->type != XML_ELEMENT_NODE)
 	    continue;
-	if (pin_is_xsl(child, "for-each")
-		|| pin_is_xsl(child, "apply-templates")
-		|| pin_is_xsl(child, "call-template")
-		|| pin_is_xsl(child, "sort")
-		|| pin_is_xsl(child, "number"))
+	if (pin_is_xsl(child, "apply-templates")
+		|| pin_is_xsl(child, "number")
+		|| (top && pin_is_xsl(child, "sort")))
+	    return false;
+	if (pin_is_xsl(child, "call-template")
+		&& !pin_call_item_only(child, pscp))
 	    return false;
 	if (!pin_node_exprs_ok(child, pin_expr_item_only))
 	    return false;
-	if (!pin_subtree_item_only(child))
+	if (!pin_subtree_item_only_r(child, false, pscp))
 	    return false;
     }
 
     return true;
+}
+
+static bool
+pin_subtree_item_only (xmlNodePtr node)
+{
+    pin_scan_calls_t calls = { .psc_count = 0 };
+
+    return pin_subtree_item_only_r(node, true, &calls);
 }
 
 /*
@@ -1738,8 +1815,9 @@ pin_select_is_child_steps (const char *sel)
  *   - no top-level call-template and exactly one reader;
  *   - select is a path of child steps (pin_select_is_child_steps()),
  *     with no xsl:sort;
- *   - the loop body looks only inside the item (no "..", absolute
- *     paths, last(), nested readers, or calls);
+ *   - the loop body, and any template it calls, looks only inside the
+ *     item (no absolute paths, last(), or apply-templates), which the
+ *     rule's compile confirms from the body's reach;
  *   - the rest of the template reads only the context element's
  *     attributes, since its children are not retained.
  *
@@ -1788,6 +1866,214 @@ pin_template_stream_foreach (xmlNodePtr tmpl)
 }
 
 /*
+ * A keep-set as a trial compile builds it: the descendants of a
+ * streamed item that its body reads (see pin_keep_t).  Node 0 is the
+ * item.  Names are copies, so a cursor can point at them while the
+ * node array grows.
+ */
+typedef struct pin_keep_bnode_s {
+    char *pkn_name;
+    uint32_t pkn_parent;
+    uint32_t pkn_child;		/* First child, or 0 */
+    uint32_t pkn_next;		/* Next sibling, or 0 */
+    uint8_t pkn_level;		/* Levels below the item */
+    uint8_t pkn_all;		/* Whole subtree */
+} pin_keep_bnode_t;
+
+typedef struct pin_keep_build_s {
+    pin_keep_bnode_t *pkb_nodes;
+    uint32_t pkb_count;
+    uint32_t pkb_size;
+    bool pkb_failed;		/* Out of memory: keep everything */
+} pin_keep_build_t;
+
+static void
+pin_keep_build_init (pin_keep_build_t *kbp)
+{
+    bzero(kbp, sizeof(*kbp));
+    kbp->pkb_nodes = calloc(1, sizeof(*kbp->pkb_nodes));
+    if (kbp->pkb_nodes == NULL) {
+	kbp->pkb_failed = true;
+	return;
+    }
+    kbp->pkb_count = 1;
+    kbp->pkb_size = 1;
+}
+
+static void
+pin_keep_build_clean (pin_keep_build_t *kbp)
+{
+    for (uint32_t i = 0; i < kbp->pkb_count; i++)
+	free(kbp->pkb_nodes[i].pkn_name);
+    free(kbp->pkb_nodes);
+    bzero(kbp, sizeof(*kbp));
+}
+
+/* Find or add node 'parent''s child 'name'; returns 0 on failure */
+static uint32_t
+pin_keep_child (pin_keep_build_t *kbp, uint32_t parent, const char *name)
+{
+    uint32_t idx;
+
+    for (idx = kbp->pkb_nodes[parent].pkn_child; idx;
+	 idx = kbp->pkb_nodes[idx].pkn_next) {
+	if (strcmp(kbp->pkb_nodes[idx].pkn_name, name) == 0)
+	    return idx;
+    }
+
+    if (kbp->pkb_count >= kbp->pkb_size) {
+	uint32_t size = kbp->pkb_size * 2;
+	pin_keep_bnode_t *nodes = realloc(kbp->pkb_nodes,
+					  size * sizeof(*nodes));
+	if (nodes == NULL)
+	    return 0;
+	kbp->pkb_nodes = nodes;
+	kbp->pkb_size = size;
+    }
+
+    char *copy = strdup(name);
+    if (copy == NULL)
+	return 0;
+
+    idx = kbp->pkb_count;
+    kbp->pkb_count += 1;
+
+    pin_keep_bnode_t *pknp = &kbp->pkb_nodes[idx];
+    bzero(pknp, sizeof(*pknp));
+    pknp->pkn_name = copy;
+    pknp->pkn_parent = parent;
+    pknp->pkn_level = kbp->pkb_nodes[parent].pkn_level + 1;
+    pknp->pkn_next = kbp->pkb_nodes[parent].pkn_child;
+    kbp->pkb_nodes[parent].pkn_child = idx;
+
+    return idx;
+}
+
+/*
+ * Note a read of the element at names[0 .. count - 1] below the item,
+ * or of its whole subtree if 'all' is set, and return its node.  Below
+ * a subtree that's kept whole, that subtree's node is returned.  A
+ * prefixed name is matched by namespace, which the keep-set doesn't
+ * know, so its parent is kept whole.
+ */
+static uint32_t
+pin_keep_add (pin_keep_build_t *kbp, const char **names, int count, bool all)
+{
+    if (kbp->pkb_failed)
+	return 0;
+
+    uint32_t idx = 0;
+    for (int i = 0; i < count; i++) {
+	if (kbp->pkb_nodes[idx].pkn_all)
+	    return idx;
+
+	if (strchr(names[i], ':')) {
+	    all = true;
+	    break;
+	}
+
+	uint32_t child = pin_keep_child(kbp, idx, names[i]);
+	if (child == 0) {
+	    kbp->pkb_failed = true;
+	    return 0;
+	}
+	idx = child;
+    }
+
+    if (all)
+	kbp->pkb_nodes[idx].pkn_all = true;
+
+    return idx;
+}
+
+/* Fill 'names' with node 'idx''s path from the item; returns its level */
+static int
+pin_keep_names (pin_keep_build_t *kbp, uint32_t idx, const char **names)
+{
+    int level = kbp->pkb_nodes[idx].pkn_level;
+
+    for (int i = level; i > 0; i--) {
+	names[i - 1] = kbp->pkb_nodes[idx].pkn_name;
+	idx = kbp->pkb_nodes[idx].pkn_parent;
+    }
+
+    return level;
+}
+
+/* xo_eval_reach_depth's report of a read */
+static void
+pin_keep_reach_fn (void *opaque, const char **names, int count, int all)
+{
+    pin_keep_add(opaque, names, count, all);
+}
+
+/*
+ * Copy builder node 'idx', and below it, into the rulebook's
+ * prb_keeps[], returning its index there, or 0 on failure.
+ */
+static uint32_t
+pin_keep_flatten_node (pin_rulebook_t *rb, pin_keep_build_t *kbp,
+		       uint32_t idx)
+{
+    if (rb->prb_keep_count >= rb->prb_keep_size) {
+	uint32_t size = rb->prb_keep_size ? rb->prb_keep_size * 2 : 16;
+	pin_keep_t *keeps = realloc(rb->prb_keeps, size * sizeof(*keeps));
+	if (keeps == NULL)
+	    return 0;
+	rb->prb_keeps = keeps;
+	rb->prb_keep_size = size;
+    }
+
+    /* Index 0 isn't a node */
+    if (rb->prb_keep_count == 0)
+	rb->prb_keep_count = 1;
+
+    uint32_t out = rb->prb_keep_count;
+    rb->prb_keep_count += 1;
+
+    pin_keep_bnode_t *pknp = &kbp->pkb_nodes[idx];
+    pin_keep_t *pkp = &rb->prb_keeps[out];
+    bzero(pkp, sizeof(*pkp));
+    pkp->pk_all = pknp->pkn_all;
+    if (idx != 0)
+	pkp->pk_name = pin_namepool_atom(rb->prb_workspace, pknp->pkn_name,
+					 TRUE);
+    if (pknp->pkn_all)
+	return out;
+
+    uint32_t prev = 0;
+    for (uint32_t child = pknp->pkn_child; child;
+	 child = kbp->pkb_nodes[child].pkn_next) {
+	uint32_t cidx = pin_keep_flatten_node(rb, kbp, child);
+	if (cidx == 0)
+	    return 0;
+
+	/* prb_keeps may have moved */
+	if (prev)
+	    rb->prb_keeps[prev].pk_next = cidx;
+	else
+	    rb->prb_keeps[out].pk_child = cidx;
+	prev = cidx;
+    }
+
+    return out;
+}
+
+/*
+ * Copy a keep-set into the rulebook, returning the item's node, or
+ * PIN_KEEP_ALL if the item is kept whole.
+ */
+static uint32_t
+pin_keep_flatten (pin_rulebook_t *rb, pin_keep_build_t *kbp)
+{
+    if (kbp->pkb_failed || kbp->pkb_nodes[0].pkn_all)
+	return PIN_KEEP_ALL;
+
+    uint32_t idx = pin_keep_flatten_node(rb, kbp, 0);
+    return idx ? idx : PIN_KEEP_ALL;
+}
+
+/*
  * Walking cursor for the op-sequence compiler.  poc_nextp always points to
  * the pin_op_id_t field where the next allocated op's id should be written;
  * recursive calls share the same cursor so ops are chained in source order.
@@ -1802,6 +2088,28 @@ typedef struct pin_op_cursor_s {
     xmlNodePtr      poc_node;     /* current source node (for error messages) */
     int             poc_report;   /* report a sort key that won't compile */
     int             poc_global;   /* compiling a global's value */
+
+    /*
+     * Levels the context node lies below the template's (a for-each
+     * body's item), so reach is measured from the template's context.
+     * poc_level is the least level of the nodes from the last XPath
+     * compiled, or -1 if unknown.
+     */
+    int             poc_depth;
+    int             poc_level;
+
+    /* A trial compile's callees, measured for reach (see pin_call_reach) */
+    struct pin_call_seen_s *poc_calls;
+
+    /*
+     * A streaming trial compile's keep-set, or NULL.  poc_kidx is the
+     * context's node; when its level is less than poc_depth, the
+     * context's names past it aren't known.  poc_klast is the node of
+     * the last XPath compiled.
+     */
+    pin_keep_build_t *poc_keep;
+    uint32_t poc_kidx;
+    uint32_t poc_klast;
 
     /*
      * Compile-time namespace-binding stack, mirroring the real PIN_OP_NS_PUSH
@@ -2127,6 +2435,54 @@ pin_classify_select (const char *s)
 	    && strpbrk(s, " \t=<>'\"@[]()*") == NULL)
 	return SELK_DOWN;
     return SELK_COMPLEX;
+}
+
+/*
+ * Fill 'names' with the context's names in a keep-set, returning how
+ * many are known.
+ */
+static int
+pin_keep_context (pin_op_cursor_t *cur, const char **names)
+{
+    return pin_keep_names(cur->poc_keep, cur->poc_kidx, names);
+}
+
+/*
+ * Note what a select that's compiled without an XPath program reads:
+ * "." or a downward path is read whole, since its value may be used.
+ * Attributes and variables need nothing more.
+ */
+static void
+pin_keep_note (pin_op_cursor_t *cur, const char *sel)
+{
+    if (cur->poc_keep == NULL)
+	return;
+
+    pin_sel_kind_t kind = pin_classify_select(sel);
+    if (kind != SELK_EMPTY && kind != SELK_SELF && kind != SELK_DOWN)
+	return;
+
+    const char *names[XO_REACH_NAMES_MAX];
+    int known = pin_keep_context(cur, names);
+    char *copy = NULL;
+
+    if (kind == SELK_DOWN && known == cur->poc_depth) {
+	copy = strdup(sel);
+	char *rest = copy;
+	char *cp;
+
+	while (rest && (cp = strsep(&rest, "/")) != NULL) {
+	    if (*cp == '\0')
+		continue;
+	    if (known >= XO_REACH_NAMES_MAX)
+		break;
+	    names[known] = cp;
+	    known += 1;
+	}
+    }
+
+    pin_keep_add(cur->poc_keep, names, known, true);
+    free(copy);
 }
 
 /*
@@ -2517,8 +2873,29 @@ pin_op_push_eval_text (pin_op_cursor_t *cur, pin_op_t *push, const char *expr,
      * what it may read, and it finds no input.
      */
     const char *why = NULL;
-    xo_eval_reach_t reach = xo_eval_reach(xdp, root, TRUE, &why, NULL, NULL);
+    const char *names[XO_REACH_NAMES_MAX];
+    xo_eval_reach_names_t xrn = {
+	.xrn_fn = pin_keep_reach_fn,
+	.xrn_opaque = cur->poc_keep,
+	.xrn_names = names,
+	.xrn_known = cur->poc_keep ? pin_keep_context(cur, names) : -1,
+    };
+    xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root, TRUE,
+						cur->poc_depth,
+						&cur->poc_level,
+						cur->poc_keep ? &xrn : NULL,
+						&why, NULL, NULL);
+
+    /* A for-each's items are known by the names of the select's path */
+    if (cur->poc_keep)
+	cur->poc_klast = (xrn.xrn_known > 0)
+	    ? pin_keep_add(cur->poc_keep, names, xrn.xrn_known, false) : 0;
     if ((reach & XO_REACH_OTHER) && !cur->poc_global) {
+	/* A trial compile gives up quietly; the real one reports */
+	if (!cur->poc_report) {
+	    cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
+	    return -1;
+	}
 	pin_error(cur->poc_rb, cur->poc_node,
 		  "XPath expression reaches outside the context node's "
 		  "subtree and ancestors (%s): %s",
@@ -2709,6 +3086,8 @@ pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
     pin_op_t *push = pin_op_new(cur, NULL);
     if (push == NULL)
 	return NULL;
+
+    pin_keep_note(cur, test);
 
     switch (pin_classify_select(test)) {
     case SELK_ATTR:
@@ -3063,6 +3442,108 @@ pin_compile_with_params (xmlNodePtr node, pin_op_cursor_t *cur,
  * appended at the cursor position.  The layout mirrors the BIA_ compiler
  * above but uses pin_op_t nodes for the op-dispatch engine.
  */
+/*
+ * The callees a trial compile has measured, each with the least depth
+ * it was measured at.  A callee's context is its caller's, so its
+ * reach only depends on that depth, and a deeper context can only
+ * reach less.  Collecting a keep-set, what it reads also depends on
+ * the context's keep-set node, so that's part of the key.
+ */
+typedef struct pin_call_seen_s {
+    pin_name_id_t *pcs_name;
+    uint32_t *pcs_kidx;
+    int *pcs_depth;
+    int pcs_count;
+    int pcs_max;
+} pin_call_seen_t;
+
+/*
+ * Return true if 'name' still needs measuring at 'depth' and 'kidx',
+ * and note that it is being measured there.
+ */
+static bool
+pin_call_seen_add (pin_call_seen_t *pcsp, pin_name_id_t name, int depth,
+		   uint32_t kidx)
+{
+    for (int i = 0; i < pcsp->pcs_count; i++) {
+	if (!pin_name_id_equal(pcsp->pcs_name[i], name)
+		|| pcsp->pcs_kidx[i] != kidx)
+	    continue;
+	if (pcsp->pcs_depth[i] <= depth)
+	    return false;
+	pcsp->pcs_depth[i] = depth;
+	return true;
+    }
+
+    if (pcsp->pcs_count >= pcsp->pcs_max) {
+	int max = pcsp->pcs_max ? pcsp->pcs_max * 2 : 8;
+	pin_name_id_t *names = realloc(pcsp->pcs_name, max * sizeof(*names));
+	if (names == NULL)
+	    return false;
+	pcsp->pcs_name = names;
+	uint32_t *kidxs = realloc(pcsp->pcs_kidx, max * sizeof(*kidxs));
+	if (kidxs == NULL)
+	    return false;
+	pcsp->pcs_kidx = kidxs;
+	int *depths = realloc(pcsp->pcs_depth, max * sizeof(*depths));
+	if (depths == NULL)
+	    return false;
+	pcsp->pcs_depth = depths;
+	pcsp->pcs_max = max;
+    }
+
+    pcsp->pcs_name[pcsp->pcs_count] = name;
+    pcsp->pcs_kidx[pcsp->pcs_count] = kidx;
+    pcsp->pcs_depth[pcsp->pcs_count] = depth;
+    pcsp->pcs_count += 1;
+    return true;
+}
+
+/*
+ * In a trial compile, add the reach (and complexity) of the template
+ * that 'call' names, measured from the caller's context, by compiling
+ * its body into a sequence that is thrown away.  Recursion stops at a
+ * callee already measured at this depth or above, which leaves the
+ * union of the call graph's reaches: their fixed point.  A callee
+ * that can't be found counts as complex, so the loop isn't streamed.
+ */
+static void
+pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, pin_name_id_t name,
+		const xmlChar *tname)
+{
+    if (!pin_call_seen_add(cur->poc_calls, name, cur->poc_depth,
+			   cur->poc_kidx))
+	return;
+
+    xmlNodePtr tmpl = pin_find_named_template(call->doc, tname);
+    if (tmpl == NULL) {
+	cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
+	return;
+    }
+
+    pin_op_id_t head = pin_op_id_null_atom();
+    pin_op_cursor_t sub = {
+	.poc_nextp = &head,
+	.poc_rb = cur->poc_rb,
+	.poc_src_file = cur->poc_src_file,
+	.poc_node = tmpl,
+	.poc_report = 0,
+	.poc_depth = cur->poc_depth,
+	.poc_calls = cur->poc_calls,
+	.poc_keep = cur->poc_keep,
+	.poc_kidx = cur->poc_kidx,
+    };
+
+    uint32_t seeded = pin_compile_ns_seed(tmpl, &sub);
+    pin_compile_ops_r(tmpl, &sub);
+    if (seeded)
+	pin_compile_ns_pop(&sub, seeded);
+    free(sub.poc_ns_stack);
+
+    cur->poc_reach |= sub.poc_reach;
+    cur->poc_complexity |= sub.poc_complexity;
+}
+
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 {
@@ -3156,6 +3637,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    const char *s = sel ? (const char *) sel : ".";
 	    pin_sel_kind_t kind = pin_classify_select(s);
+	    pin_keep_note(cur, s);
 
 	    if (kind == SELK_EMPTY) {
 		pin_error(cur->poc_rb, child,
@@ -3258,6 +3740,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		return;
 	    }
 
+	    pin_keep_note(cur, s);
 	    switch (pin_classify_select(s)) {
 	    case SELK_EMPTY:
 	    case SELK_SELF:
@@ -3348,6 +3831,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    return;
 		}
 
+		pin_keep_note(cur, s);
 		if (pin_classify_select(s) == SELK_DOWN
 			&& strpbrk(s, ".:") == NULL) {
 		    push->po_type = PIN_OP_PUSH_NODES;
@@ -3600,7 +4084,38 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		continue;
 	    }
 
-	    if (!walk) {
+	    /*
+	     * The items' level below the template's context: a walked
+	     * path's named steps, or what the reach walk found.  An
+	     * unknown level is taken as the template's context's own.
+	     */
+	    int item_depth = cur->poc_depth;
+	    uint32_t item_kidx = cur->poc_kidx;
+	    if (walk) {
+		for (const char *cp = s; *cp; cp++)
+		    if (*cp != '/' && (cp == s || cp[-1] == '/'))
+			item_depth += 1;
+		if (cur->poc_keep) {
+		    /* Note the path, as pin_keep_note would, but not whole */
+		    const char *names[XO_REACH_NAMES_MAX];
+		    int known = pin_keep_context(cur, names);
+		    char *copy = (known == cur->poc_depth) ? strdup(s) : NULL;
+		    char *rest = copy;
+		    char *cp;
+
+		    while (rest && (cp = strsep(&rest, "/")) != NULL) {
+			if (*cp == '\0')
+			    continue;
+			if (known >= XO_REACH_NAMES_MAX)
+			    break;
+			names[known] = cp;
+			known += 1;
+		    }
+		    item_kidx = pin_keep_add(cur->poc_keep, names, known,
+					     copy == NULL);
+		    free(copy);
+		}
+	    } else {
 		pin_op_t *push = pin_op_new(cur, NULL);
 		if (push == NULL || pin_op_push_eval(cur, push, s) < 0) {
 		    xo_buf_cleanup(&spec);
@@ -3608,7 +4123,13 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    return;
 		}
 		push->po_type = PIN_OP_EVAL_VALUE;
+		item_depth = (cur->poc_level > 0) ? cur->poc_level : 0;
+		item_kidx = cur->poc_klast;
 	    }
+
+	    /* A sort key is measured from the template, so keep the items */
+	    if (cur->poc_keep && !xo_buf_is_empty(&spec))
+		cur->poc_keep->pkb_nodes[item_kidx].pkn_all = true;
 
 	    pin_op_t *fe = pin_op_new(cur, NULL);
 	    if (fe == NULL) {
@@ -3636,11 +4157,17 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_src_line = cur->poc_src_line,
 		.poc_complexity = 0,
 		.poc_report   = cur->poc_report,
+		.poc_global   = cur->poc_global,
+		.poc_depth    = item_depth,
+		.poc_calls    = cur->poc_calls,
+		.poc_keep     = cur->poc_keep,
+		.poc_kidx     = item_kidx,
 	    };
 	    pin_compile_ns_clone(&sub, cur);
 	    pin_compile_ops_r(child, &sub);
 	    free(sub.poc_ns_stack);
 
+	    /* The body's reach is measured from the template's context */
 	    cur->poc_reach |= sub.poc_reach;
 	    if (sub.poc_complexity) {
 		cur->poc_complexity |= sub.poc_complexity;
@@ -3690,6 +4217,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    int rc = 0;
 	    if (expr && pin_classify_select(expr) == SELK_SELF) {
 		/* The context node itself, so "$x/@a" can step from it */
+		pin_keep_note(cur, expr);
 		pin_op_t *push = pin_op_new(cur, NULL);
 		if (push == NULL)
 		    rc = -1;
@@ -3825,6 +4353,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    xmlFree(psel);
 		    return;
 		}
+		pin_keep_note(cur, s);
 		switch (pin_classify_select(s)) {
 		case SELK_LITERAL: {
 		    /* Strip enclosing quotes in-place; psel is freed below */
@@ -3935,6 +4464,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    call_op->po_count = nparam;
 	    pin_rulebook_pending_call_add(cur->poc_rb, call_op->po_name,
 					 cur->poc_src_file, cur->poc_src_line);
+	    if (cur->poc_calls)
+		pin_call_reach(cur, child, call_op->po_name, tname);
 	    xmlFree(tname);
 	    continue;
 	}
@@ -4268,12 +4799,14 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
  * in the rulebook's prb_ops pool.  'report' is non-zero to report a sort
  * key that won't compile as an error; without it, the key just sets a
  * complexity bit, for a caller trying a compile it can do without.
+ * 'keep', if non-NULL, collects what a loop body reads below its item.
  * Returns the id of the first op, or the null id for an empty body.
  */
 static pin_op_id_t
 pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 		      pin_name_id_t src_file_id, uint64_t *complexity_out,
-		      xo_eval_reach_t *reach_out, int report)
+		      xo_eval_reach_t *reach_out, int report,
+		      pin_keep_build_t *keep)
 {
     pin_op_id_t head = pin_op_id_null_atom();
 
@@ -4292,6 +4825,8 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 	return head;
     }
 
+    /* Only a trial compile measures its callees' reach */
+    pin_call_seen_t calls = { .pcs_count = 0 };
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
@@ -4299,6 +4834,8 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 	.poc_src_line = 0,
 	.poc_complexity = 0,
 	.poc_report = report,
+	.poc_calls = report ? NULL : &calls,
+	.poc_keep = keep,
     };
 
     uint32_t seeded = pin_compile_ns_seed(body_node, &cur);
@@ -4306,6 +4843,9 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
     free(cur.poc_ns_stack);
+    free(calls.pcs_name);
+    free(calls.pcs_kidx);
+    free(calls.pcs_depth);
 
     if (complexity_out)
 	*complexity_out = cur.poc_complexity;
@@ -4879,7 +5419,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	    return 0;
 	}
 	pin_op_id_t ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					  NULL, 1);
+					  NULL, 1, NULL);
 
 	/* An empty body has null ops, and is still a template */
 	pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
@@ -4932,27 +5472,33 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     xmlNodePtr stream_fe = pin_template_stream_foreach(child);
     if (stream_fe != NULL) {
 	uint64_t fe_complexity = 0;
+	pin_keep_build_t keep;
+	pin_keep_build_init(&keep);
 	pin_op_id_t fe_ops = pin_compile_ops(stream_fe, rb, src_file_id,
 					     &fe_complexity, &prp->pr_reach,
-					     0);
-	if (fe_complexity == 0 && !pin_op_id_is_null(fe_ops)) {
+					     0, &keep);
+	/* The body's reach is measured from the item, which is all we keep */
+	if (fe_complexity == 0 && !pin_op_id_is_null(fe_ops)
+		&& !(prp->pr_reach & (XO_REACH_SPINE | XO_REACH_OTHER))) {
 	    rb->prb_stream_fe = stream_fe;
 	    rb->prb_stream_ops = fe_ops;
+	    rb->prb_stream_keep = pin_keep_flatten(rb, &keep);
 	    stream = true;
 	}
+	pin_keep_build_clean(&keep);
     }
 
     if (stream) {
 	xo_eval_reach_t tree_reach;
 	prp->pr_tree_ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					   &tree_reach, 1);
+					   &tree_reach, 1, NULL);
 	prp->pr_body = pin_compile_body(child, rb, 0);
 	prp->pr_body_retain = pin_body_retain(prp->pr_body, rb);
 	rb->prb_stream_fe = NULL;
 
     } else {
 	prp->pr_close_ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					     &prp->pr_reach, 1);
+					     &prp->pr_reach, 1, NULL);
 	prp->pr_tree_ops = prp->pr_close_ops;
 	if (pin_op_id_is_null(prp->pr_close_ops))
 	    prp->pr_action = action;

@@ -106,8 +106,21 @@ typedef struct pin_body_instr_s {
     uint32_t bi_eval_idx;           /* BIA_IF in a for-each body, or
 				       BIA_FOR_EACH's select predicate:
 				       index + 1 into prb_eval_progs[],
-				       or 0 */
+				       or 0.  A streaming BIA_FOR_EACH:
+				       its keep-set, an index into
+				       prb_keeps[], or PIN_KEEP_ALL */
 } pin_body_instr_t;
+
+/*
+ * A streamed for-each item's descendants are kept by its keep-set (see
+ * pin_keep_t).  For a level below the item: everything is kept, or
+ * nothing.
+ */
+#define PIN_KEEP_ALL 0
+#define PIN_KEEP_NONE UINT32_MAX
+
+/* Levels below an item that a keep-set names (see XO_REACH_NAMES_MAX) */
+#define PIN_KEEP_LEVELS 33
 
 /*
  * Body execution modes (for pin_body_frame_t.pbf_mode).
@@ -166,6 +179,12 @@ typedef struct pin_body_frame_s {
     pin_name_id_t pbf_stream_select;    /* PBMODE_FOR_EACH_STREAM: the select, a path
 					    of child steps */
     pin_depth_t pbf_stream_steps;       /* PBMODE_FOR_EACH_STREAM: steps in the select */
+    uint32_t pbf_keep_root;             /* PBMODE_FOR_EACH_STREAM: the items'
+					    keep-set (see pin_keep_t) */
+    uint32_t pbf_keep[PIN_KEEP_LEVELS]; /* PBMODE_FOR_EACH_ITEM: the keep-set
+					    node of the open element at each
+					    level below the item, or
+					    PIN_KEEP_ALL or PIN_KEEP_NONE */
     char *pbf_attribs_owned;            /* Heap copy of pbf_match_attribs, made when the
 					    body outlives the open event that supplied
 					    them (a streaming for-each); freed with the
