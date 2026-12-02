@@ -809,6 +809,18 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_named_count = 0;
 	rules->prb_named_size = 0;
     }
+    if (rules->prb_funcs) {
+	for (uint32_t i = 0; i < rules->prb_func_count; i++)
+	    free(rules->prb_funcs[i].pf_params);
+	free(rules->prb_funcs);
+	rules->prb_funcs = NULL;
+	rules->prb_func_count = 0;
+	rules->prb_func_size = 0;
+    }
+    free(rules->prb_pattern_ns);
+    rules->prb_pattern_ns = NULL;
+    rules->prb_pattern_ns_count = 0;
+    rules->prb_pattern_ns_size = 0;
     if (rules->prb_pending_calls) {
 	free(rules->prb_pending_calls);
 	rules->prb_pending_calls = NULL;
@@ -939,6 +951,75 @@ pin_rulebook_named_exists (pin_rulebook_t *prbp, pin_name_id_t name_id)
 	if (pin_name_id_equal(prbp->prb_named[i].pnt_name, name_id))
 	    return 1;
     }
+    return 0;
+}
+
+pin_function_t *
+pin_rulebook_function_find (pin_rulebook_t *prbp, pin_name_id_t uri,
+			    pin_name_id_t local)
+{
+    for (uint32_t i = 0; i < prbp->prb_func_count; i++) {
+	pin_function_t *pfp = &prbp->prb_funcs[i];
+	if (pin_name_id_equal(pfp->pf_uri, uri)
+		&& pin_name_id_equal(pfp->pf_local, local))
+	    return pfp;
+    }
+
+    return NULL;
+}
+
+pin_function_t *
+pin_rulebook_function_add (pin_rulebook_t *prbp, pin_name_id_t uri,
+			   pin_name_id_t local)
+{
+    pin_function_t *pfp = pin_rulebook_function_find(prbp, uri, local);
+    if (pfp != NULL)
+	return pfp;
+
+    if (prbp->prb_func_count >= prbp->prb_func_size) {
+	uint32_t newsize = prbp->prb_func_size ? prbp->prb_func_size * 2 : 8;
+	pfp = realloc(prbp->prb_funcs, newsize * sizeof(*pfp));
+	if (pfp == NULL)
+	    return NULL;
+	prbp->prb_funcs = pfp;
+	prbp->prb_func_size = newsize;
+    }
+
+    pfp = &prbp->prb_funcs[prbp->prb_func_count];
+    bzero(pfp, sizeof(*pfp));
+    pfp->pf_uri = uri;
+    pfp->pf_local = local;
+    pfp->pf_ops = pin_op_id_null_atom();
+    prbp->prb_func_count += 1;
+    return pfp;
+}
+
+int
+pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, pin_name_id_t prefix,
+			     pin_name_id_t uri)
+{
+    for (uint32_t i = 0; i < prbp->prb_pattern_ns_count; i++) {
+	pin_ns_map_t *nsp = &prbp->prb_pattern_ns[i];
+	if (pin_name_id_equal(nsp->pnm_prefix, prefix)
+		&& pin_name_id_equal(nsp->pnm_uri, uri))
+	    return 0;
+    }
+
+    if (prbp->prb_pattern_ns_count >= prbp->prb_pattern_ns_size) {
+	uint32_t newsize = prbp->prb_pattern_ns_size
+	    ? prbp->prb_pattern_ns_size * 2 : 8;
+	pin_ns_map_t *np = realloc(prbp->prb_pattern_ns,
+				   newsize * sizeof(*np));
+	if (np == NULL)
+	    return -1;
+	prbp->prb_pattern_ns = np;
+	prbp->prb_pattern_ns_size = newsize;
+    }
+
+    pin_ns_map_t *nsp = &prbp->prb_pattern_ns[prbp->prb_pattern_ns_count];
+    nsp->pnm_prefix = prefix;
+    nsp->pnm_uri = uri;
+    prbp->prb_pattern_ns_count += 1;
     return 0;
 }
 

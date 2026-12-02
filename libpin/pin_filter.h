@@ -108,6 +108,14 @@ void
 pin_filter_set_cur_node (xo_filter_t *xfp, pin_node_id_t node);
 
 /*
+ * Set the parser whose exec state runs func:function bodies called
+ * from this filter's expressions.
+ */
+struct pin_parse_s;
+void
+pin_filter_set_parse (xo_filter_t *xfp, struct pin_parse_s *parsep);
+
+/*
  * Set the exec state that xfdo_variable_of resolves $name references
  * against, for filters created to evaluate PIN_OP_EVAL expressions.
  * Call this before each run; 'esp' may be NULL.

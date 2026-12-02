@@ -41,6 +41,9 @@
 #include <libpin/pin_common.h>
 #include <libpin/pin_workspace.h>
 #include <libpin/pin_exec.h>
+#include <libpin/pin_rules.h>
+#include <libpin/pin_tree.h>
+#include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_dyn.h>
 #include <libpin/pin_output_store.h>
@@ -82,6 +85,9 @@ struct xo_filter_data_s {
     struct pin_filter_doc_s *xfd_docs; /* Live pin_dyn_copy_nodes docs */
     uint32_t xfd_docs_count;        /* Entries in use in xfd_docs */
     uint32_t xfd_docs_max;          /* Allocated size of xfd_docs */
+    xo_filter_t *xfd_filter;        /* The filter this data belongs to */
+    struct pin_parse_s *xfd_parse;  /* Parser whose exec state runs functions */
+    pin_function_t *xfd_func;       /* func:function found by the last lookup */
 };
 
 /*
@@ -1033,6 +1039,10 @@ pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
  * pin_filter_data_variable_of as strings.
  */
 static xo_eval_ext_value_t
+pin_filter_value_ext (xo_filter_data_t *dp, pin_exec_state_t *esp,
+		      pin_value_t v);
+
+static xo_eval_ext_value_t
 pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
 			   ssize_t nlen)
 {
@@ -1046,7 +1056,27 @@ pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
     }
 
     pin_value_t v = vp->pvb_value;
-    pin_exec_state_t *esp = dp->xfd_esp;
+    if (v.pv_type != PVT_STRING && v.pv_type != PVT_NULL)
+	return pin_filter_value_ext(dp, dp->xfd_esp, v);
+
+    const char *str = pin_filter_data_variable_of(dp, name, nlen);
+    if (str != NULL) {
+	rv.xee_type = XO_EVAL_EXT_STRING;
+	rv.xee_str = str;
+    }
+
+    return rv;
+}
+
+/*
+ * A pin value as libxo's evaluator takes it: nodes become a new
+ * node-set, and strings point at interned storage.
+ */
+static xo_eval_ext_value_t
+pin_filter_value_ext (xo_filter_data_t *dp, pin_exec_state_t *esp,
+		      pin_value_t v)
+{
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_MISSING };
 
     if (v.pv_type == PVT_NODE || v.pv_type == PVT_NODESET) {
 	xo_eval_ns_t ns = pin_filter_ns_alloc(dp);
@@ -1081,10 +1111,10 @@ pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
 	return rv;
     }
 
-    const char *str = pin_filter_data_variable_of(dp, name, nlen);
-    if (str != NULL) {
+    if (v.pv_type == PVT_STRING) {
 	rv.xee_type = XO_EVAL_EXT_STRING;
-	rv.xee_str = str;
+	rv.xee_str = pin_namepool_string(dp->xfd_workspace,
+					 pin_name_id(v.pv_atom)) ?: "";
     }
 
     return rv;
@@ -1967,6 +1997,134 @@ pin_filter_note_function (const char *name, int found, const char *desc,
     pin_filter_last_func_set = 1;
 }
 
+/*
+ * An argument from libxo as a pin value.  libxo owns the argument, so
+ * a node-set is copied.
+ */
+static pin_value_t
+pin_filter_value_pin (xo_filter_data_t *dp, pin_exec_state_t *esp,
+		      const xo_eval_ext_value_t *xeep)
+{
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    pin_name_id_t atom;
+
+    switch (xeep->xee_type) {
+    case XO_EVAL_EXT_STRING:
+	atom = pin_namepool_atom(pwp, xeep->xee_str ?: "", TRUE);
+	return pin_value_string(pin_name_id_atom_of(atom));
+
+    case XO_EVAL_EXT_NUMBER:;
+	char *num = xo_eval_number_string(xeep->xee_num);
+	atom = pin_namepool_atom(pwp, num ?: "NaN", TRUE);
+	xo_free(num);
+	return pin_value_number(pin_name_id_atom_of(atom));
+
+    case XO_EVAL_EXT_BOOLEAN:
+	return pin_value_bool(xeep->xee_bool);
+
+    case XO_EVAL_EXT_NODESET:;
+	pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, xeep->xee_ns);
+	uint32_t idx = pin_exec_nodeset_alloc(esp);
+	if (idx == UINT32_MAX)
+	    break;
+
+	for (uint32_t i = 0; nsp && i < nsp->pfn_count; i++)
+	    pin_exec_nodeset_append(esp, idx, pa_fixed_atom_of(
+		    pin_node_id_atom_of(nsp->pfn_nodes[i])));
+	return pin_value_nodeset(idx);
+
+    default:
+	break;
+    }
+
+    return pin_value_null();
+}
+
+/*
+ * Call the func:function that the lookup just before this call found.
+ * libxo looks a function up by name each time it calls it, so
+ * xfd_func is always this call's.  The body runs in the parser's own
+ * exec state, inside whatever evaluation is calling it, so the eval
+ * filter's per-run state is put back afterwards.
+ */
+static xo_eval_ext_value_t
+pin_filter_function_call (xo_filter_data_t *dp, int argc,
+			  const xo_eval_ext_value_t *argv)
+{
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_STRING, .xee_str = "" };
+    pin_function_t *pfp = dp->xfd_func;
+    pin_parse_t *parsep = dp->xfd_parse;
+
+    if (pfp == NULL || parsep == NULL || pin_op_id_is_null(pfp->pf_ops))
+	return rv;
+
+    pin_exec_state_t *esp = &parsep->pp_exec;
+    pin_exec_state_t *saved_esp = dp->xfd_esp;
+    const pin_ns_map_t *saved_ns = dp->xfd_compile_ns;
+    size_t saved_ns_count = dp->xfd_compile_ns_count;
+
+    const xo_eval_ctx_t *ctxp = xo_filter_eval_context(dp->xfd_filter);
+    pin_node_id_t ctx = (ctxp && ctxp->xec_node)
+	? pin_node_id(ctxp->xec_node) : pin_exec_context(esp);
+
+    pin_exec_marks_t marks;
+    pin_exec_marks_save(esp, &marks);
+
+    uint32_t nparams = 0;
+    for (int i = 0; i < argc && (uint32_t) i < pfp->pf_param_count; i++) {
+	pin_value_t v = pin_filter_value_pin(dp, esp, &argv[i]);
+	pin_exec_stage_pending_param(esp,
+		pin_name_id_atom_of(pfp->pf_params[i]), v);
+	nparams += 1;
+    }
+
+    pin_value_t result;
+    pin_exec_run_function(esp, parsep, pfp->pf_ops, ctx, nparams, &result);
+
+    dp->xfd_esp = saved_esp;
+    dp->xfd_compile_ns = saved_ns;
+    dp->xfd_compile_ns_count = saved_ns_count;
+
+    if (result.pv_type != PVT_NULL)
+	rv = pin_filter_value_ext(dp, esp, result);
+
+    pin_exec_marks_restore(esp, &marks);
+    return rv;
+}
+
+/*
+ * A func:function in the rulebook answers before any extension
+ * library.  It's kept in xfd_func for pin_filter_function_call.
+ */
+static pin_function_t *
+pin_filter_find_stylesheet_function (xo_filter_data_t *dp, const char *local,
+				     const char *uri, int *nargsp,
+				     int *min_argsp)
+{
+    if (dp == NULL || dp->xfd_rulebook == NULL)
+	return NULL;
+
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    pin_name_id_t uri_id = pin_namepool_atom(pwp, uri, FALSE);
+    pin_name_id_t local_id = pin_namepool_atom(pwp, local, FALSE);
+    if (pin_name_id_is_null(uri_id) || pin_name_id_is_null(local_id))
+	return NULL;
+
+    pin_function_t *pfp = pin_rulebook_function_find(dp->xfd_rulebook,
+						      uri_id, local_id);
+    if (pfp == NULL)
+	return NULL;
+
+    /*
+     * A missing argument takes its param's default, and an extra one
+     * is ignored, as libxslt does.
+     */
+    *nargsp = -1;
+    *min_argsp = 0;
+    dp->xfd_func = pfp;
+    return pfp;
+}
+
 static xo_eval_ext_fn_t
 pin_filter_find_function (xo_filter_data_t *dp, const char *name,
 			   int *nargsp, int *min_argsp)
@@ -2001,6 +2159,12 @@ pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
     if (!pin_filter_function_uri(dp, name, local, sizeof(local),
 				 uri, sizeof(uri)))
 	return NULL;
+
+    if (pin_filter_find_stylesheet_function(dp, local, uri, nargsp,
+					    min_argsp) != NULL) {
+	pin_filter_note_function(name, TRUE, NULL, NULL);
+	return pin_filter_function_call;
+    }
 
     if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_version < 3
 	    || pin_dyn_ops->pdo_find_function2 == NULL)
@@ -2137,6 +2301,7 @@ pin_filter_create_ops (xo_handle_t *xop, pin_workspace_t *pwp,
 	return NULL;
     }
 
+    dp->xfd_filter = xfp;
     return xfp;
 }
 
@@ -2220,6 +2385,14 @@ pin_filter_set_rulebook (xo_filter_t *xfp, struct pin_rulebook_s *prbp)
  * against.  Call this before each PIN_OP_EVAL run (pin_op_eval); 'esp'
  * may be NULL, which makes every $name reference evaluate as missing.
  */
+void
+pin_filter_set_parse (xo_filter_t *xfp, struct pin_parse_s *parsep)
+{
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    if (dp)
+	dp->xfd_parse = parsep;
+}
+
 void
 pin_filter_set_esp (xo_filter_t *xfp, pin_exec_state_t *esp)
 {

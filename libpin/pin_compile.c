@@ -63,6 +63,7 @@
 /* Standard XSLT namespace URI */
 #define PIN_XSL_URI "http://www.w3.org/1999/XSL/Transform"
 #define PIN_SLAX_URI "http://xml.libslax.org/slax"
+#define PIN_FUNC_URI "http://exslt.org/functions"
 
 /*
  * Return non-zero if nodep is an element in the XSLT namespace,
@@ -95,6 +96,22 @@ pin_is_slax (xmlNodePtr nodep, const char *name)
     return nodep->ns && nodep->ns->href
 	&& strcmp((const char *) nodep->name, name) == 0
 	&& strcmp((const char *) nodep->ns->href, PIN_SLAX_URI) == 0;
+}
+
+/*
+ * Return non-zero if nodep is an EXSLT functions element, optionally
+ * requiring its local name to match 'name'.
+ */
+static int
+pin_is_func (xmlNodePtr nodep, const char *name)
+{
+    if (nodep == NULL || nodep->type != XML_ELEMENT_NODE)
+	return 0;
+
+    return nodep->ns && nodep->ns->href
+	&& (name == NULL
+	    || strcmp((const char *) nodep->name, name) == 0)
+	&& strcmp((const char *) nodep->ns->href, PIN_FUNC_URI) == 0;
 }
 
 /* Return non-zero if nodep has an element child */
@@ -2985,6 +3002,63 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 }
 
 /*
+ * Compile the xsl:with-param children of call-template or
+ * apply-templates 'node': each value is pushed, then a WITH_PARAM
+ * stages it for the template.  The count goes in *countp.  Returns
+ * -1 if an op can't be made.
+ */
+static int
+pin_compile_with_params (xmlNodePtr node, pin_op_cursor_t *cur,
+			 uint16_t *countp)
+{
+    pin_workspace_t *pwp = cur->poc_rb->prb_workspace;
+
+    *countp = 0;
+    for (xmlNodePtr wpc = node->children; wpc; wpc = wpc->next) {
+	if (!pin_is_xsl(wpc, "with-param"))
+	    continue;
+
+	xmlChar *wpname = xmlGetProp(wpc, (const xmlChar *) "name");
+	if (wpname == NULL || wpname[0] == '\0') {
+	    pin_error(cur->poc_rb, wpc,
+		      "xsl:with-param: missing or empty name attribute");
+	    if (wpname)
+		xmlFree(wpname);
+	    continue;
+	}
+
+	/*
+	 * The value is the select, or else the body: built as content,
+	 * or a string when it has only text.  An empty with-param is the
+	 * empty string (XSLT 1.0 11.2).
+	 */
+	xmlChar *wpsel = xmlGetProp(wpc, (const xmlChar *) "select");
+	int rc;
+	if (wpsel)
+	    rc = pin_op_push_for_select(cur, (const char *) wpsel) ? 0 : -1;
+	else if (pin_has_element_child(wpc))
+	    rc = pin_compile_build(wpc, cur);
+	else
+	    rc = pin_compile_push_text(wpc, cur);
+	if (wpsel)
+	    xmlFree(wpsel);
+
+	pin_op_t *wp = rc < 0 ? NULL : pin_op_new(cur, NULL);
+	if (wp == NULL) {
+	    xmlFree(wpname);
+	    return -1;
+	}
+
+	wp->po_type = PIN_OP_WITH_PARAM;
+	wp->po_name = pin_namepool_atom(pwp, (const char *) wpname, TRUE);
+	*countp += 1;
+	xmlFree(wpname);
+    }
+
+    return 0;
+}
+
+/*
  * Recursively compile the children of body_node into PIN_OP_* sequences,
  * appended at the cursor position.  The layout mirrors the BIA_ compiler
  * above but uses pin_op_t nodes for the op-dispatch engine.
@@ -3044,6 +3118,32 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	/* pin has no trace file, so slax:trace does nothing */
 	if (pin_is_slax(child, "trace"))
 	    continue;
+
+	if (pin_is_func(child, "result")) {
+	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    int rc;
+
+	    if (sel)
+		rc = pin_op_push_for_select(cur, (const char *) sel) ? 0 : -1;
+	    else
+		rc = pin_compile_build(child, cur);
+	    if (sel)
+		xmlFree(sel);
+	    if (rc < 0)
+		return;
+
+	    pin_op_t *result = pin_op_new(cur, NULL);
+	    if (result == NULL)
+		return;
+	    result->po_type = PIN_OP_RESULT;
+	    continue;
+	}
+
+	if (pin_is_func(child, NULL)) {
+	    pin_error(cur->poc_rb, child, "func:%s is not supported here",
+		      (const char *) child->name);
+	    continue;
+	}
 
 	/*
          * xsl:sort is processed by the enclosing xsl:for-each compiler;
@@ -3231,6 +3331,13 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		continue;
 	    }
 
+	    /* The params are staged first, since APPLY pops the select */
+	    uint16_t nparam;
+	    if (pin_compile_with_params(child, cur, &nparam) < 0) {
+		xo_buf_cleanup(&spec);
+		return;
+	    }
+
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    if (sel) {
 		const char *s = (const char *) sel;
@@ -3262,7 +3369,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		return;
 	    }
 	    apply->po_type = PIN_OP_APPLY;
-	    apply->po_count = sel ? PIN_APPLY_POP : PIN_APPLY_CHILDREN;
+	    apply->po_count = (sel ? PIN_APPLY_POP : PIN_APPLY_CHILDREN)
+		| (nparam << PIN_APPLY_PARAM_SHIFT);
 	    if (sel)
 		xmlFree(sel);
 
@@ -3627,9 +3735,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	 * LOAD_PARAM("x") pushes [value, bool]; IF branches on bool.
 	 * If param was passed: STORE_VAR("x") binds value, GOTO skips default.
 	 * If not passed: DISCARD null, evaluate default expr, STORE_VAR("x").
-	 * JUMP is the join point reached by both paths.
-	 *
-	 * No-default form: LOAD_PARAM("x") + DISCARD + STORE_VAR("x").
+	 * JUMP is the join point reached by both paths.  With no
+	 * select, the default is the body, as for a variable.
 	 */
 	if (pin_is_xsl(child, "param")) {
 	    xmlChar *pname = xmlGetProp(child, (const xmlChar *) "name");
@@ -3652,54 +3759,64 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    load->po_type = PIN_OP_LOAD_PARAM;
 	    load->po_name = pnid;
 
-	    if (psel && psel[0] != '\0') {
-		/* With default: IF + true-branch + GOTO + false-branch + JUMP */
-		pin_op_t *bip_bool = pin_op_new(cur, NULL);
-		if (bip_bool == NULL) {
+	    /* IF + true-branch + GOTO + false-branch + JUMP */
+	    pin_op_t *bip_bool = pin_op_new(cur, NULL);
+	    if (bip_bool == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    bip_bool->po_type = PIN_OP_PUSH_BOOL;
+
+	    pin_op_id_t bid_if;
+	    pin_op_t *bip_if = pin_op_new(cur, &bid_if);
+	    if (bip_if == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    bip_if->po_type = PIN_OP_IF;
+
+	    /* True branch: param was provided, value is top of stack */
+	    pin_op_t *store_true = pin_op_new(cur, NULL);
+	    if (store_true == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    store_true->po_type = PIN_OP_STORE_VAR;
+	    store_true->po_name = pnid;
+
+	    pin_op_id_t bid_goto;
+	    pin_op_t *bip_goto = pin_op_new(cur, &bid_goto);
+	    if (bip_goto == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    bip_goto->po_type = PIN_OP_GOTO;
+
+	    /* False branch: discard null, evaluate default, bind */
+	    pin_op_t *discard = pin_op_new(cur, NULL);
+	    if (discard == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    discard->po_type = PIN_OP_DISCARD;
+
+	    /* The default is the select, else the body (maybe empty) */
+	    if (psel == NULL || psel[0] == '\0') {
+		int rc = pin_has_element_child(child)
+		    ? pin_compile_build(child, cur)
+		    : pin_compile_push_text(child, cur);
+		if (rc < 0) {
 		    xmlFree(pname);
-		    xmlFree(psel);
+		    if (psel)
+			xmlFree(psel);
 		    return;
 		}
-		bip_bool->po_type = PIN_OP_PUSH_BOOL;
-
-		pin_op_id_t bid_if;
-		pin_op_t *bip_if = pin_op_new(cur, &bid_if);
-		if (bip_if == NULL) {
-		    xmlFree(pname);
-		    xmlFree(psel);
-		    return;
-		}
-		bip_if->po_type = PIN_OP_IF;
-
-		/* True branch: param was provided, value is top of stack */
-		pin_op_t *store_true = pin_op_new(cur, NULL);
-		if (store_true == NULL) {
-		    xmlFree(pname);
-		    xmlFree(psel);
-		    return;
-		}
-		store_true->po_type = PIN_OP_STORE_VAR;
-		store_true->po_name = pnid;
-
-		pin_op_id_t bid_goto;
-		pin_op_t *bip_goto = pin_op_new(cur, &bid_goto);
-		if (bip_goto == NULL) {
-		    xmlFree(pname);
-		    xmlFree(psel);
-		    return;
-		}
-		bip_goto->po_type = PIN_OP_GOTO;
-
-		/* False branch: discard null, evaluate default, bind */
-		pin_op_t *discard = pin_op_new(cur, NULL);
-		if (discard == NULL) {
-		    xmlFree(pname);
-		    xmlFree(psel);
-		    return;
-		}
-		discard->po_type = PIN_OP_DISCARD;
-
-		/* Compile default select expression */
+	    } else {
 		const char *s = (const char *) psel;
 
 		pin_op_t *push_def = pin_op_new(cur, NULL);
@@ -3751,56 +3868,35 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    }
 		    break;
 		}
-
-		pin_op_t *store_def = pin_op_new(cur, NULL);
-		if (store_def == NULL) {
-		    xmlFree(pname);
-		    xmlFree(psel);
-		    return;
-		}
-		store_def->po_type = PIN_OP_STORE_VAR;
-		store_def->po_name = pnid;
-
-		pin_op_id_t bid_join;
-		pin_op_t *bip_join = pin_op_new(cur, &bid_join);
-		if (bip_join == NULL) {
-		    xmlFree(pname);
-		    xmlFree(psel);
-		    return;
-		}
-		bip_join->po_type = PIN_OP_JUMP;
-
-		/*
-		 * Backpatch branches:
-		 *   IF.po_alt   -> DISCARD (false branch: param not provided)
-		 *   GOTO.po_alt -> JUMP (join after true branch)
-		 * bip_goto->po_next was set when DISCARD was allocated above.
-		 */
-		(void) bid_if;
-		bip_if->po_alt   = bip_goto->po_next;
-		bip_goto->po_alt = bid_join;
-
-	    } else {
-		/* No default: DISCARD bool, STORE_VAR("x") with whatever was found (or null) */
-		pin_op_t *discard = pin_op_new(cur, NULL);
-		if (discard == NULL) {
-		    xmlFree(pname);
-		    if (psel)
-			xmlFree(psel);
-		    return;
-		}
-		discard->po_type = PIN_OP_DISCARD;
-
-		pin_op_t *store = pin_op_new(cur, NULL);
-		if (store == NULL) {
-		    xmlFree(pname);
-		    if (psel)
-			xmlFree(psel);
-		    return;
-		}
-		store->po_type = PIN_OP_STORE_VAR;
-		store->po_name = pnid;
 	    }
+
+	    pin_op_t *store_def = pin_op_new(cur, NULL);
+	    if (store_def == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    store_def->po_type = PIN_OP_STORE_VAR;
+	    store_def->po_name = pnid;
+
+	    pin_op_id_t bid_join;
+	    pin_op_t *bip_join = pin_op_new(cur, &bid_join);
+	    if (bip_join == NULL) {
+		xmlFree(pname);
+		xmlFree(psel);
+		return;
+	    }
+	    bip_join->po_type = PIN_OP_JUMP;
+
+	    /*
+	     * Backpatch branches:
+	     *   IF.po_alt   -> DISCARD (false branch: param not provided)
+	     *   GOTO.po_alt -> JUMP (join after true branch)
+	     * bip_goto->po_next was set when DISCARD was allocated above.
+	     */
+	    (void) bid_if;
+	    bip_if->po_alt   = bip_goto->po_next;
+	    bip_goto->po_alt = bid_join;
 
 	    xmlFree(pname);
 	    if (psel)
@@ -3823,60 +3919,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		continue;
 	    }
 
-	    uint16_t nparam = 0;
-	    for (xmlNodePtr wpc = child->children; wpc; wpc = wpc->next) {
-		if (!pin_is_xsl(wpc, "with-param"))
-		    continue;
-		xmlChar *wpname = xmlGetProp(wpc, (const xmlChar *) "name");
-		xmlChar *wpsel  = xmlGetProp(wpc, (const xmlChar *) "select");
-		if (wpname == NULL || wpname[0] == '\0') {
-		    pin_error(cur->poc_rb, wpc,
-			      "xsl:with-param: missing or empty name attribute");
-		    if (wpname)
-			xmlFree(wpname);
-		    if (wpsel)
-			xmlFree(wpsel);
-		    continue;
-		}
-
-		/*
-		 * The value is the select, or else the body: built as
-		 * content, or a string when it has only text.  An empty
-		 * with-param is the empty string (XSLT 1.0 11.2).
-		 */
-		int rc;
-		if (wpsel)
-		    rc = pin_op_push_for_select(cur, (const char *) wpsel)
-			    ? 0 : -1;
-		else if (pin_has_element_child(wpc))
-		    rc = pin_compile_build(wpc, cur);
-		else
-		    rc = pin_compile_push_text(wpc, cur);
-		if (rc < 0) {
-		    xmlFree(wpname);
-		    if (wpsel)
-			xmlFree(wpsel);
-		    xmlFree(tname);
-		    return;
-		}
-
-		pin_op_t *wp = pin_op_new(cur, NULL);
-		if (wp == NULL) {
-		    if (wpname)
-			xmlFree(wpname);
-		    if (wpsel)
-			xmlFree(wpsel);
-		    xmlFree(tname);
-		    return;
-		}
-		wp->po_type = PIN_OP_WITH_PARAM;
-		wp->po_name = pin_namepool_atom(pwp, (const char *) wpname, TRUE);
-		nparam++;
-
-		if (wpname)
-		    xmlFree(wpname);
-		if (wpsel)
-		    xmlFree(wpsel);
+	    uint16_t nparam;
+	    if (pin_compile_with_params(child, cur, &nparam) < 0) {
+		xmlFree(tname);
+		return;
 	    }
 
 	    pin_op_t *call_op = pin_op_new(cur, NULL);
@@ -4066,25 +4112,50 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
-	/* xsl:number -> PIN_OP_NUMBER */
+	/*
+	 * xsl:number value="expr" -> [push value] + PIN_OP_NUMBER.  The
+	 * format, grouping-separator and grouping-size go in po_name2,
+	 * split by newlines.  Numbering by position (no value) isn't
+	 * supported.
+	 */
 	if (pin_is_xsl(child, "number")) {
 	    xmlChar *val = xmlGetProp(child, (const xmlChar *) "value");
-	    xmlChar *fmt = xmlGetProp(child, (const xmlChar *) "format");
-	    if (val && val[0]) {
-		pin_op_t *op = pin_op_new(cur, NULL);
-		if (op != NULL) {
-		    op->po_type = PIN_OP_NUMBER;
-		    op->po_name = pin_namepool_atom(pwp,
-						    (const char *) val, TRUE);
-		    if (fmt && fmt[0])
-			op->po_name2 = pin_namepool_atom(pwp,
-							 (const char *) fmt, TRUE);
+	    if (val == NULL || val[0] == '\0') {
+		pin_warn(child, "xsl:number: only value= is supported");
+		if (val)
+		    xmlFree(val);
+		continue;
+	    }
+
+	    pin_op_t *push = pin_op_push_for_select(cur, (const char *) val);
+	    xmlFree(val);
+	    if (push == NULL)
+		return;
+
+	    static const char *props[] = { "format", "grouping-separator",
+					   "grouping-size" };
+	    xo_buffer_t spec;
+	    xo_buf_init(&spec);
+	    for (int i = 0; i < 3; i++) {
+		xmlChar *pval = xmlGetProp(child, (const xmlChar *) props[i]);
+		if (i > 0)
+		    xo_buf_append(&spec, "\n", 1);
+		if (pval) {
+		    xo_buf_append_str(&spec, (const char *) pval);
+		    xmlFree(pval);
 		}
 	    }
-	    if (val)
-		xmlFree(val);
-	    if (fmt)
-		xmlFree(fmt);
+	    xo_buf_force_nul(&spec);
+
+	    pin_op_t *op = pin_op_new(cur, NULL);
+	    if (op != NULL) {
+		op->po_type = PIN_OP_NUMBER;
+		op->po_name2 = pin_namepool_atom(pwp, xo_buf_data(&spec, 0),
+						 TRUE);
+	    }
+	    xo_buf_cleanup(&spec);
+	    if (op == NULL)
+		return;
 	    continue;
 	}
 
@@ -4451,6 +4522,29 @@ pin_match_xpath (xo_buffer_t *xbp, const char *pattern)
     xo_buf_append_str(xbp, ")");
     xo_buf_append(xbp, "", 1);
     return NULL;
+}
+
+/*
+ * Add the bindings in scope at 'np' to the map the pattern filters use
+ * for function calls, outer ones first so inner ones win.
+ */
+static void
+pin_compile_pattern_ns (pin_rulebook_t *rb, xmlNodePtr np)
+{
+    if (np == NULL || np->type != XML_ELEMENT_NODE)
+	return;
+
+    pin_compile_pattern_ns(rb, np->parent);
+
+    for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next) {
+	if (ns->prefix == NULL || ns->href == NULL)
+	    continue;
+	pin_rulebook_pattern_ns_add(rb,
+		pin_namepool_atom(rb->prb_workspace,
+				  (const char *) ns->prefix, TRUE),
+		pin_namepool_atom(rb->prb_workspace,
+				  (const char *) ns->href, TRUE));
+    }
 }
 
 /*
@@ -4926,6 +5020,9 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	}
     }
 
+    if (strchr(match_str, '(') != NULL)
+	pin_compile_pattern_ns(rb, child);
+
     /*
      * Register the pattern by (mode, priority, import_prec) instead of
      * compiling it into a filter directly; actual xpath syntax validation
@@ -5155,6 +5252,134 @@ pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb)
     return 0;
 }
 
+/*
+ * The function a func:function element defines, found from its
+ * name's prefix.  'add' makes the entry when it's not there, and
+ * reports a bad name.
+ */
+static pin_function_t *
+pin_compile_function_entry (xmlNodePtr fnode, pin_rulebook_t *rb, int add)
+{
+    pin_workspace_t *pwp = rb->prb_workspace;
+    pin_function_t *pfp = NULL;
+    xmlChar *fname = xmlGetProp(fnode, (const xmlChar *) "name");
+    const char *cp = fname ? strchr((const char *) fname, ':') : NULL;
+
+    if (cp == NULL || cp[1] == '\0') {
+	if (add)
+	    pin_error(rb, fnode, "func:function: name '%s' needs a prefix",
+		      fname ? (const char *) fname : "");
+	goto out;
+    }
+
+    char *prefix = strndup((const char *) fname, cp - (const char *) fname);
+    xmlNsPtr nsp = prefix
+	? xmlSearchNs(fnode->doc, fnode, (const xmlChar *) prefix) : NULL;
+    free(prefix);
+    if (nsp == NULL || nsp->href == NULL) {
+	if (add)
+	    pin_error(rb, fnode, "func:function: unknown prefix in '%s'",
+		      (const char *) fname);
+	goto out;
+    }
+
+    pin_name_id_t uri = pin_namepool_atom(pwp, (const char *) nsp->href,
+					  TRUE);
+    pin_name_id_t local = pin_namepool_atom(pwp, cp + 1, TRUE);
+    pfp = add ? pin_rulebook_function_add(rb, uri, local)
+	: pin_rulebook_function_find(rb, uri, local);
+
+ out:
+    if (fname)
+	xmlFree(fname);
+    return pfp;
+}
+
+/*
+ * Record a func:function's name and params, so calls to it compile
+ * wherever they are.  Returns 0, or -1 on allocation failure.
+ */
+static int
+pin_compile_function_register (xmlNodePtr fnode, pin_rulebook_t *rb)
+{
+    pin_function_t *pfp = pin_compile_function_entry(fnode, rb, 1);
+    if (pfp == NULL)
+	return 0;
+
+    uint32_t count = 0;
+    for (xmlNodePtr cp = fnode->children; cp; cp = cp->next)
+	if (pin_is_xsl(cp, "param"))
+	    count += 1;
+
+    free(pfp->pf_params);
+    pfp->pf_params = NULL;
+    pfp->pf_param_count = 0;
+    if (count == 0)
+	return 0;
+
+    pfp->pf_params = calloc(count, sizeof(*pfp->pf_params));
+    if (pfp->pf_params == NULL)
+	return -1;
+
+    for (xmlNodePtr cp = fnode->children; cp; cp = cp->next) {
+	if (!pin_is_xsl(cp, "param"))
+	    continue;
+
+	xmlChar *pname = xmlGetProp(cp, (const xmlChar *) "name");
+	pfp->pf_params[pfp->pf_param_count]
+	    = pin_namepool_atom(rb->prb_workspace,
+				pname ? (const char *) pname : "", TRUE);
+	pfp->pf_param_count += 1;
+	if (pname)
+	    xmlFree(pname);
+    }
+
+    return 0;
+}
+
+/*
+ * Compile a func:function's body.  Anything the body writes is built
+ * into a fragment and dropped, since only its func:result is used.
+ * Returns 1, or 0 when nothing compiled.
+ */
+static int
+pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
+{
+    pin_function_t *pfp = pin_compile_function_entry(fnode, rb, 0);
+    if (pfp == NULL)
+	return 0;
+
+    const char *url = docp->URL ? (const char *) docp->URL : "(unknown)";
+    pin_op_id_t head = pin_op_id_null_atom();
+    pin_op_cursor_t cur = {
+	.poc_nextp = &head,
+	.poc_rb = rb,
+	.poc_src_file = pin_namepool_atom(rb->prb_workspace, url, TRUE),
+	.poc_src_line = 0,
+	.poc_complexity = 0,
+	.poc_report = 1,
+    };
+
+    uint32_t seeded = pin_compile_ns_seed(fnode, &cur);
+    int rc = pin_compile_build(fnode, &cur);
+    if (rc == 0) {
+	pin_op_t *discard = pin_op_new(&cur, NULL);
+	if (discard == NULL)
+	    rc = -1;
+	else
+	    discard->po_type = PIN_OP_DISCARD;
+    }
+    if (seeded)
+	pin_compile_ns_pop(&cur, seeded);
+    free(cur.poc_ns_stack);
+
+    if (rc < 0)
+	return 0;
+
+    pfp->pf_ops = head;
+    return 1;
+}
+
 static int
 pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 		  pin_action_type_t action, int16_t import_prec)
@@ -5168,10 +5393,19 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 
     int count = 0;
 
+    /* Functions can be called before (or from inside) their definitions */
+    for (xmlNodePtr child = root->children; child; child = child->next) {
+	if (pin_is_func(child, "function")
+		&& pin_compile_function_register(child, rb) < 0)
+	    return -1;
+    }
+
     for (xmlNodePtr child = root->children; child; child = child->next) {
 	int rc;
 	if (pin_is_xsl(child, "variable") || pin_is_xsl(child, "param"))
 	    rc = pin_compile_global_var(child, rb);
+	else if (pin_is_func(child, "function"))
+	    rc = pin_compile_function(child, docp, rb);
 	else if (pin_is_xsl(child, "template"))
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "include"))
@@ -5214,6 +5448,20 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, pin_workspace_t *pwp,
 {
     pin_mode_entry_t *ep = NULL;
 
+    /*
+     * A pattern's predicate may call the stylesheet's func:functions,
+     * whose prefixes resolve through the rulebook's pattern map.
+     */
+    pin_filter_set_rulebook(default_xfp, rb);
+    pin_filter_set_compile_ns(default_xfp, rb->prb_pattern_ns,
+			      rb->prb_pattern_ns_count);
+
+    /* An earlier compile's filters may hold a map since reallocated */
+    for (uint32_t i = 0; i < rb->prb_mode_filters_len; i++)
+	pin_filter_set_compile_ns(rb->prb_mode_filters[i].pmf_xfp,
+				  rb->prb_pattern_ns,
+				  rb->prb_pattern_ns_count);
+
     while ((ep = pin_rulebook_mode_next(rb, ep)) != NULL) {
 	xo_filter_t *xfp;
 
@@ -5232,6 +5480,9 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, pin_workspace_t *pwp,
 		    xo_filter_destroy_standalone(xfp);
 		    return -1;
 		}
+		pin_filter_set_rulebook(xfp, rb);
+		pin_filter_set_compile_ns(xfp, rb->prb_pattern_ns,
+					  rb->prb_pattern_ns_count);
 	    }
 	}
 

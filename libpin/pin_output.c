@@ -61,34 +61,44 @@ pin_output_writer_cleanup (pin_output_writer_t *wrp)
     free(wrp->pw_names);
     free(wrp->pw_offsets);
     free(wrp->pw_ns);
+    free(wrp->pw_pend);
+    free(wrp->pw_pend_buf);
     memset(wrp, 0, sizeof(*wrp));
+}
+
+/* Append 'len' bytes of 'str', and a NUL, to a growing buffer */
+static int
+pin_output_buf_add (char **bufp, size_t *lenp, size_t *sizep,
+		    const char *str, size_t len)
+{
+    if (*lenp + len + 1 > *sizep) {
+	size_t newsize = *sizep ? *sizep * 2 : 256;
+	while (newsize < *lenp + len + 1)
+	    newsize *= 2;
+
+	char *np = realloc(*bufp, newsize);
+	if (np == NULL)
+	    return -1;
+
+	*bufp = np;
+	*sizep = newsize;
+    }
+
+    if (len)
+	memcpy(*bufp + *lenp, str, len);
+    (*bufp)[*lenp + len] = '\0';
+    *lenp += len + 1;
+
+    return 0;
 }
 
 /* Append one string (NULL is stored as an empty string) to pw_names */
 static int
 pin_output_names_add (pin_output_writer_t *wrp, const char *str)
 {
-    size_t len = str ? strlen(str) : 0;
-
-    if (wrp->pw_names_len + len + 1 > wrp->pw_names_size) {
-	size_t newsize = wrp->pw_names_size ? wrp->pw_names_size * 2 : 256;
-	while (newsize < wrp->pw_names_len + len + 1)
-	    newsize *= 2;
-
-	char *np = realloc(wrp->pw_names, newsize);
-	if (np == NULL)
-	    return -1;
-
-	wrp->pw_names = np;
-	wrp->pw_names_size = newsize;
-    }
-
-    if (len)
-	memcpy(wrp->pw_names + wrp->pw_names_len, str, len);
-    wrp->pw_names[wrp->pw_names_len + len] = '\0';
-    wrp->pw_names_len += len + 1;
-
-    return 0;
+    return pin_output_buf_add(&wrp->pw_names, &wrp->pw_names_len,
+			      &wrp->pw_names_size, str,
+			      str ? strlen(str) : 0);
 }
 
 /* Turn a stored empty string back into NULL */
@@ -98,7 +108,269 @@ pin_output_names_get (const char *cp)
     return (cp && *cp) ? cp : NULL;
 }
 
-/* Send end_attribs if the open element hasn't had it yet */
+/*
+ * Held strings keep NULL apart from "", since a sink may treat an
+ * empty URI (an undeclaration) differently from none.  NULL is stored
+ * as PIN_OUTPUT_PEND_NULL, a byte no name or value holds.
+ */
+#define PIN_OUTPUT_PEND_NULL "\001"
+
+static int
+pin_output_pend_str_add (pin_output_writer_t *wrp, const char *str,
+			 size_t len)
+{
+    if (str == NULL) {
+	str = PIN_OUTPUT_PEND_NULL;
+	len = 1;
+    }
+
+    return pin_output_buf_add(&wrp->pw_pend_buf, &wrp->pw_pend_len,
+			      &wrp->pw_pend_buf_size, str, len);
+}
+
+static const char *
+pin_output_pend_str_get (const char *cp)
+{
+    return strcmp(cp, PIN_OUTPUT_PEND_NULL) == 0 ? NULL : cp;
+}
+
+/* The string after 'cp' in a held entry */
+static const char *
+pin_output_pend_str_next (const char *cp)
+{
+    return cp + strlen(cp) + 1;
+}
+
+/* Make room for a held entry at slot 'at', moving later ones up */
+static pin_output_pend_t *
+pin_output_pend_insert (pin_output_writer_t *wrp, unsigned at,
+			unsigned kind, size_t off)
+{
+    if (wrp->pw_pend_count + 1 > wrp->pw_pend_size) {
+	unsigned newsize = wrp->pw_pend_size ? wrp->pw_pend_size * 2 : 16;
+	pin_output_pend_t *np = realloc(wrp->pw_pend, newsize * sizeof(*np));
+	if (np == NULL)
+	    return NULL;
+
+	wrp->pw_pend = np;
+	wrp->pw_pend_size = newsize;
+    }
+
+    memmove(&wrp->pw_pend[at + 1], &wrp->pw_pend[at],
+	    (wrp->pw_pend_count - at) * sizeof(*wrp->pw_pend));
+    wrp->pw_pend_count += 1;
+
+    pin_output_pend_t *pop = &wrp->pw_pend[at];
+    pop->pop_kind = kind;
+    pop->pop_off = off;
+    return pop;
+}
+
+static int
+pin_output_is_space (int ch)
+{
+    return ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r';
+}
+
+/*
+ * The next name="value" pair in raw attribute text, from 'cp': its
+ * start, with the name's length in *namelenp and the pair's end in
+ * *endp.  NULL at the end of the text, or at anything that isn't a
+ * pair.
+ */
+static const char *
+pin_output_raw_pair (const char *cp, size_t *namelenp, const char **endp)
+{
+    while (pin_output_is_space(*cp))
+	cp += 1;
+
+    const char *start = cp;
+    while (*cp && *cp != '=' && !pin_output_is_space(*cp))
+	cp += 1;
+
+    *namelenp = cp - start;
+    if (*namelenp == 0)
+	return NULL;
+
+    while (pin_output_is_space(*cp))
+	cp += 1;
+    if (*cp != '=')
+	return NULL;
+
+    cp += 1;
+    while (pin_output_is_space(*cp))
+	cp += 1;
+
+    int quote = *cp;
+    if (quote != '"' && quote != '\'')
+	return NULL;
+
+    const char *qp = strchr(cp + 1, quote);
+    if (qp == NULL)
+	return NULL;
+
+    *endp = qp + 1;
+    return start;
+}
+
+/* Is "prefix:name" (or "name", with no prefix) the name 'key'? */
+static int
+pin_output_attrib_is (const char *prefix, const char *name,
+		      const char *key, size_t keylen)
+{
+    size_t nlen = strlen(name);
+
+    if (prefix == NULL || *prefix == '\0')
+	return nlen == keylen && memcmp(key, name, nlen) == 0;
+
+    size_t plen = strlen(prefix);
+    return plen + 1 + nlen == keylen
+	&& memcmp(key, prefix, plen) == 0 && key[plen] == ':'
+	&& memcmp(key + plen + 1, name, nlen) == 0;
+}
+
+/*
+ * The held entry with an attribute named 'key', or -1.  In raw text,
+ * the pair's offsets within the text go in *psp and *pep.
+ */
+static int
+pin_output_pend_find (pin_output_writer_t *wrp, const char *key,
+		      size_t keylen, size_t *psp, size_t *pep)
+{
+    for (unsigned i = 0; i < wrp->pw_pend_count; i++) {
+	pin_output_pend_t *pop = &wrp->pw_pend[i];
+	const char *cp = wrp->pw_pend_buf + pop->pop_off;
+
+	if (pop->pop_kind == PIN_OUTPUT_PEND_ATTRIB) {
+	    const char *prefix = pin_output_pend_str_get(cp);
+	    const char *uri = pin_output_pend_str_next(cp);
+	    const char *name = pin_output_pend_str_next(uri);
+	    if (pin_output_attrib_is(prefix, name, key, keylen))
+		return (int) i;
+
+	} else if (pop->pop_kind == PIN_OUTPUT_PEND_RAW) {
+	    const char *ep;
+	    size_t nlen;
+	    for (const char *pp = cp;
+		 (pp = pin_output_raw_pair(pp, &nlen, &ep)) != NULL; pp = ep) {
+		if (nlen == keylen && memcmp(pp, key, nlen) == 0) {
+		    *psp = pp - cp;
+		    *pep = ep - cp;
+		    return (int) i;
+		}
+	    }
+	}
+    }
+
+    return -1;
+}
+
+/*
+ * Hold a new attribute, whose strings are at 'off' in pw_pend_buf.
+ * One already held with the same name is replaced where it stands; if
+ * that one is in raw text, the text on either side of it is kept on
+ * either side of the new one.
+ */
+static int
+pin_output_pend_place (pin_output_writer_t *wrp, unsigned kind, size_t off,
+		       const char *key, size_t keylen)
+{
+    size_t ps = 0, pe = 0;
+    int idx = pin_output_pend_find(wrp, key, keylen, &ps, &pe);
+
+    if (idx < 0)
+	return pin_output_pend_insert(wrp, wrp->pw_pend_count, kind, off)
+	    ? 0 : -1;
+
+    unsigned at = (unsigned) idx;
+    if (wrp->pw_pend[at].pop_kind != PIN_OUTPUT_PEND_RAW) {
+	wrp->pw_pend[at].pop_kind = kind;
+	wrp->pw_pend[at].pop_off = off;
+	return 0;
+    }
+
+    /* The raw text moves when pw_pend_buf grows, so split a copy */
+    char *copy = strdup(wrp->pw_pend_buf + wrp->pw_pend[at].pop_off);
+    if (copy == NULL)
+	return -1;
+
+    int rc = 0;
+    size_t before = ps;
+    while (before > 0 && pin_output_is_space(copy[before - 1]))
+	before -= 1;
+
+    const char *after = copy + pe;
+    while (pin_output_is_space(*after))
+	after += 1;
+
+    if (before > 0) {
+	wrp->pw_pend[at].pop_off = wrp->pw_pend_len;
+	if (pin_output_pend_str_add(wrp, copy, before) < 0
+		|| pin_output_pend_insert(wrp, at + 1, kind, off) == NULL)
+	    rc = -1;
+	at += 1;
+    } else {
+	wrp->pw_pend[at].pop_kind = kind;
+	wrp->pw_pend[at].pop_off = off;
+    }
+
+    if (rc == 0 && *after) {
+	size_t aoff = wrp->pw_pend_len;
+	if (pin_output_pend_str_add(wrp, after, strlen(after)) < 0
+		|| pin_output_pend_insert(wrp, at + 1, PIN_OUTPUT_PEND_RAW,
+					  aoff) == NULL)
+	    rc = -1;
+    }
+
+    free(copy);
+    return rc;
+}
+
+/* Send the open element's held declarations and attributes */
+static int
+pin_output_pend_flush (pin_output_writer_t *wrp)
+{
+    int rc = 0;
+
+    for (unsigned i = 0; i < wrp->pw_pend_count; i++) {
+	pin_output_pend_t *pop = &wrp->pw_pend[i];
+	const char *cp = wrp->pw_pend_buf + pop->pop_off;
+	const char *uri, *name, *value;
+	int frc = 0;
+
+	switch (pop->pop_kind) {
+	case PIN_OUTPUT_PEND_NS:
+	    uri = pin_output_pend_str_next(cp);
+	    frc = PIN_OUTPUT_CALL(wrp, pof_ns, pin_output_pend_str_get(cp),
+				  pin_output_pend_str_get(uri));
+	    break;
+
+	case PIN_OUTPUT_PEND_ATTRIB:
+	    uri = pin_output_pend_str_next(cp);
+	    name = pin_output_pend_str_next(uri);
+	    value = pin_output_pend_str_next(name);
+	    frc = PIN_OUTPUT_CALL(wrp, pof_attrib, pin_output_pend_str_get(cp),
+				  pin_output_pend_str_get(uri),
+				  pin_output_pend_str_get(name),
+				  pin_output_pend_str_get(value));
+	    break;
+
+	case PIN_OUTPUT_PEND_RAW:
+	    frc = PIN_OUTPUT_CALL(wrp, pof_attrib_raw,
+				  pin_output_pend_str_get(cp));
+	    break;
+	}
+
+	if (frc < 0)
+	    rc = -1;
+    }
+
+    wrp->pw_pend_count = 0;
+    wrp->pw_pend_len = 0;
+    return pin_output_rc(wrp, rc);
+}
+
+/* Send the held attributes and end_attribs, if not sent yet */
 static int
 pin_output_content (pin_output_writer_t *wrp)
 {
@@ -106,7 +378,12 @@ pin_output_content (pin_output_writer_t *wrp)
 	return 0;
 
     wrp->pw_attribs_open = 0;
-    return pin_output_rc(wrp, PIN_OUTPUT_CALL(wrp, pof_end_attribs));
+
+    int rc = pin_output_pend_flush(wrp);
+    if (PIN_OUTPUT_CALL(wrp, pof_end_attribs) < 0)
+	rc = -1;
+
+    return pin_output_rc(wrp, rc);
 }
 
 int
@@ -174,7 +451,15 @@ pin_output_ns (pin_output_writer_t *wrp, const char *prefix, const char *uri)
     wrp->pw_ns[wrp->pw_ns_count] = start;
     wrp->pw_ns_count += 1;
 
-    return pin_output_rc(wrp, PIN_OUTPUT_CALL(wrp, pof_ns, prefix, uri));
+    /* Held with the attributes, so the sink sees them in order */
+    size_t off = wrp->pw_pend_len;
+    if (pin_output_pend_str_add(wrp, prefix, prefix ? strlen(prefix) : 0) < 0
+	    || pin_output_pend_str_add(wrp, uri, uri ? strlen(uri) : 0) < 0
+	    || pin_output_pend_insert(wrp, wrp->pw_pend_count,
+				      PIN_OUTPUT_PEND_NS, off) == NULL)
+	return pin_output_rc(wrp, -1);
+
+    return 0;
 }
 
 const char *
@@ -200,17 +485,79 @@ pin_output_attrib (pin_output_writer_t *wrp, const char *prefix,
     if (!wrp->pw_attribs_open)
 	return pin_output_rc(wrp, -1); /* Too late for this element */
 
-    return pin_output_rc(wrp, PIN_OUTPUT_CALL(wrp, pof_attrib,
-					      prefix, uri, name, value));
+    size_t off = wrp->pw_pend_len;
+    if (pin_output_pend_str_add(wrp, prefix, prefix ? strlen(prefix) : 0) < 0
+	    || pin_output_pend_str_add(wrp, uri, uri ? strlen(uri) : 0) < 0
+	    || pin_output_pend_str_add(wrp, name, name ? strlen(name) : 0) < 0
+	    || pin_output_pend_str_add(wrp, value,
+				       value ? strlen(value) : 0) < 0)
+	return pin_output_rc(wrp, -1);
+
+    size_t nlen = name ? strlen(name) : 0;
+    size_t plen = (prefix && *prefix) ? strlen(prefix) : 0;
+    char *key = malloc(plen + 1 + nlen + 1);
+    if (key == NULL)
+	return pin_output_rc(wrp, -1);
+
+    size_t keylen = 0;
+    if (plen) {
+	memcpy(key, prefix, plen);
+	key[plen] = ':';
+	keylen = plen + 1;
+    }
+    if (nlen)
+	memcpy(key + keylen, name, nlen);
+    keylen += nlen;
+
+    int rc = pin_output_pend_place(wrp, PIN_OUTPUT_PEND_ATTRIB, off,
+				   key, keylen);
+    free(key);
+    return pin_output_rc(wrp, rc);
 }
 
+/*
+ * Raw text is held whole, unless a name in it is already held; then
+ * each pair is placed on its own, so that one replaces the old.
+ */
 int
 pin_output_attrib_raw (pin_output_writer_t *wrp, const char *text)
 {
     if (!wrp->pw_attribs_open)
 	return pin_output_rc(wrp, -1); /* Too late for this element */
 
-    return pin_output_rc(wrp, PIN_OUTPUT_CALL(wrp, pof_attrib_raw, text));
+    const char *pp, *ep;
+    size_t nlen, ps, pe;
+    int clash = FALSE;
+
+    if (text) {
+	for (pp = text; (pp = pin_output_raw_pair(pp, &nlen, &ep)) != NULL;
+	     pp = ep) {
+	    if (pin_output_pend_find(wrp, pp, nlen, &ps, &pe) >= 0) {
+		clash = TRUE;
+		break;
+	    }
+	}
+    }
+
+    if (!clash) {
+	size_t off = wrp->pw_pend_len;
+	if (pin_output_pend_str_add(wrp, text, text ? strlen(text) : 0) < 0
+		|| pin_output_pend_insert(wrp, wrp->pw_pend_count,
+					  PIN_OUTPUT_PEND_RAW, off) == NULL)
+	    return pin_output_rc(wrp, -1);
+	return 0;
+    }
+
+    for (pp = text; (pp = pin_output_raw_pair(pp, &nlen, &ep)) != NULL;
+	 pp = ep) {
+	size_t off = wrp->pw_pend_len;
+	if (pin_output_pend_str_add(wrp, pp, ep - pp) < 0
+		|| pin_output_pend_place(wrp, PIN_OUTPUT_PEND_RAW, off,
+					 pp, nlen) < 0)
+	    return pin_output_rc(wrp, -1);
+    }
+
+    return 0;
 }
 
 /*
@@ -261,6 +608,9 @@ pin_output_close (pin_output_writer_t *wrp)
 	return pin_output_rc(wrp, -1); /* Nothing open */
 
     /* A close with no children gets no end_attribs */
+    int rc = 0;
+    if (wrp->pw_attribs_open && pin_output_pend_flush(wrp) < 0)
+	rc = -1;
     wrp->pw_attribs_open = 0;
     wrp->pw_depth -= 1;
 
@@ -269,9 +619,10 @@ pin_output_close (pin_output_writer_t *wrp)
     const char *uri = prefix + strlen(prefix) + 1;
     const char *name = uri + strlen(uri) + 1;
 
-    int rc = PIN_OUTPUT_CALL(wrp, pof_close, pin_output_names_get(prefix),
-			     pin_output_names_get(uri),
-			     pin_output_names_get(name));
+    if (PIN_OUTPUT_CALL(wrp, pof_close, pin_output_names_get(prefix),
+			pin_output_names_get(uri),
+			pin_output_names_get(name)) < 0)
+	rc = -1;
 
     /* Drop the element's names and its namespace declarations */
     wrp->pw_names_len = start;

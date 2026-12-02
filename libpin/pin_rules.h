@@ -113,6 +113,19 @@ typedef struct pin_named_template_s {
 } pin_named_template_t;
 
 /*
+ * One func:function: a named template called from XPath, which
+ * returns its func:result.  Arguments bind to the params by position;
+ * missing ones are left to the params' defaults.
+ */
+typedef struct pin_function_s {
+    pin_name_id_t pf_uri;	/* Namespace URI */
+    pin_name_id_t pf_local;	/* Local name */
+    pin_op_id_t pf_ops;		/* First op of the body; null when empty */
+    pin_name_id_t *pf_params;	/* Param names, in order */
+    uint32_t pf_param_count;	/* Entries in pf_params */
+} pin_function_t;
+
+/*
  * One recorded xsl:call-template site, awaiting validation once the whole
  * compilation unit (all includes/imports) has finished compiling.  A name
  * that still doesn't resolve to a registered named template at that point
@@ -326,6 +339,12 @@ typedef struct pin_rulebook_s {
     pin_named_template_t *prb_named;      /* Array of named templates */
     uint32_t              prb_named_count;
     uint32_t              prb_named_size;
+    pin_function_t       *prb_funcs;      /* func:function definitions */
+    uint32_t              prb_func_count;
+    uint32_t              prb_func_size;
+    pin_ns_map_t         *prb_pattern_ns; /* Bindings for match patterns' function calls */
+    uint32_t              prb_pattern_ns_count;
+    uint32_t              prb_pattern_ns_size;
     pin_pending_call_t   *prb_pending_calls; /* call-template sites, pending validation */
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
@@ -577,6 +596,30 @@ pin_rulebook_named_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
  */
 int
 pin_rulebook_named_exists (pin_rulebook_t *prbp, pin_name_id_t name_id);
+
+/*
+ * Add the function local@uri, or return the one already there, so a
+ * later definition replaces an earlier one.  Returns NULL on
+ * allocation failure.  The pointer is good until the next add.
+ */
+pin_function_t *
+pin_rulebook_function_add (pin_rulebook_t *prbp, pin_name_id_t uri,
+			   pin_name_id_t local);
+
+/* The function local@uri, or NULL */
+pin_function_t *
+pin_rulebook_function_find (pin_rulebook_t *prbp, pin_name_id_t uri,
+			    pin_name_id_t local);
+
+/*
+ * Add a binding that a match pattern's function calls may use.  The
+ * pattern filters are shared by every template, so they see one map,
+ * and a prefix bound to two URIs gets the later one.  Returns -1 on
+ * allocation failure.
+ */
+int
+pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, pin_name_id_t prefix,
+			     pin_name_id_t uri);
 
 /*
  * Record one xsl:call-template site for later validation, once the whole

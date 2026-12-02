@@ -17,6 +17,7 @@
 #include <string.h>
 #include <stdbool.h>
 #include <math.h>
+#include <ctype.h>
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
@@ -74,8 +75,9 @@ pin_exec_text_collect (pin_workspace_t *pwp, pin_node_t *nodep,
 
 /*
  * Collect the string value of the node at nid (all its descendant
- * text), intern it in the namepool, and return the atom.  Returns the
- * null atom when there is no text.
+ * text, or an attribute's or text node's own text), intern it in the
+ * namepool, and return the atom.  Returns the null atom when there is
+ * no text.
  */
 pin_name_id_t
 pin_exec_text_of (pin_workspace_t *pwp, pin_node_id_t nid)
@@ -87,7 +89,15 @@ pin_exec_text_of (pin_workspace_t *pwp, pin_node_id_t nid)
     xo_buffer_t buf;
     xo_buf_init(&buf);
 
-    pin_exec_text_collect(pwp, nodep, &buf, TRUE);
+    if (nodep->pn_type == PIN_TYPE_ATTRIB || nodep->pn_type == PIN_TYPE_TEXT
+            || nodep->pn_type == PIN_TYPE_UNESC) {
+        const char *text = pin_textpool_string(pwp,
+                pa_arb_atom_of(pin_node_text(nodep)));
+        if (text)
+            xo_buf_append(&buf, text, (ssize_t) strlen(text));
+    } else {
+        pin_exec_text_collect(pwp, nodep, &buf, TRUE);
+    }
 
     pin_name_id_t result = pin_name_id_null_atom();
     if (xo_buf_offset(&buf) > 0) {
@@ -406,34 +416,154 @@ pin_op_pi_close (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * Append 'n' (a whole number, at least 1) to 'xbp' as format token
+ * 'tok' (of length 'toklen') writes it: letters for "a" or "A", roman
+ * numerals for "i" or "I", else decimal, zero-padded to the token's
+ * length.  Grouping applies to decimal only.
+ */
+static void
+pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
+		       size_t toklen, const char *gsep, int gsize)
+{
+    char buf[400];
+
+    if (toklen == 1 && (*tok == 'a' || *tok == 'A') && n >= 1) {
+	size_t len = 0;
+	char base = *tok;
+	for (double v = n; v >= 1 && len < sizeof(buf); ) {
+	    v -= 1;
+	    double digit = fmod(v, 26);
+	    buf[len++] = base + (int) digit;
+	    v = floor(v / 26);
+	}
+	while (len > 0)
+	    xo_buf_append(xbp, &buf[--len], 1);
+	return;
+    }
+
+    if (toklen == 1 && (*tok == 'i' || *tok == 'I') && n >= 1 && n < 4000) {
+	static const char *lower[] = { "m", "cm", "d", "cd", "c", "xc", "l",
+				       "xl", "x", "ix", "v", "iv", "i" };
+	static const char *upper[] = { "M", "CM", "D", "CD", "C", "XC", "L",
+				       "XL", "X", "IX", "V", "IV", "I" };
+	static const int vals[] = { 1000, 900, 500, 400, 100, 90, 50, 40,
+				    10, 9, 5, 4, 1 };
+	const char **names = (*tok == 'i') ? lower : upper;
+	int v = (int) n;
+	for (int i = 0; i < 13; i++) {
+	    while (v >= vals[i]) {
+		xo_buf_append_str(xbp, names[i]);
+		v -= vals[i];
+	    }
+	}
+	return;
+    }
+
+    int width = 1;
+    if (toklen > 1 && tok[toklen - 1] == '1' && strspn(tok, "0") == toklen - 1)
+	width = (int) toklen;
+
+    int len = snprintf(buf, sizeof(buf), "%0*.0f", width, n);
+    if (len < 0 || (size_t) len >= sizeof(buf))
+	return;
+
+    if (gsep == NULL || *gsep == '\0' || gsize <= 0) {
+	xo_buf_append(xbp, buf, len);
+	return;
+    }
+
+    for (int i = 0; i < len; i++) {
+	if (i > 0 && (len - i) % gsize == 0)
+	    xo_buf_append_str(xbp, gsep);
+	xo_buf_append(xbp, &buf[i], 1);
+    }
+}
+
+/*
+ * xsl:number with a value: the popped value, as a number rounded to
+ * an integer, written by the format.  po_name2 holds the format, the
+ * grouping-separator and the grouping-size, split by newlines.  The
+ * format's leading and trailing punctuation is kept around the number.
+ * A negative value is written as 0, and NaN and infinity by name, as
+ * libxslt does.
+ */
 static pin_value_t
 pin_op_number (PIN_OP_FUNC_ARGS)
 {
     pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    int top = esp->pes_seq_top;
-    pin_node_id_t ctx = (top > 0) ? esp->pes_seq[top - 1].psf_context
-                                   : pin_node_id_null_atom();
+    pin_value_t v = pin_exec_pop(esp);
+    double n;
 
-    const char *expr = pin_namepool_string(pwp, opp->po_name);
-    if (expr == NULL || expr[0] == '\0')
-        return pin_value_null();
-
-    char vbuf[64];
-    pin_exec_eval_expr_string(pwp, ctx, expr, strlen(expr), vbuf, sizeof(vbuf));
-    if (vbuf[0] == '\0')
-        return pin_value_null();
-
-    /* Format: "1" (default) = decimal integer; just emit the string value */
-    const char *fmt = pin_namepool_string(pwp, opp->po_name2);
-    if (fmt == NULL || strcmp(fmt, "1") == 0) {
-        /* Convert to integer and back to strip ".0" suffix from floats */
-        long n = strtol(vbuf, NULL, 10);
-        char nbuf[32];
-        snprintf(nbuf, sizeof(nbuf), "%ld", n);
-        pin_insert_text(parsep, nbuf, strlen(nbuf), PIN_TYPE_TEXT);
+    if (v.pv_type == PVT_BOOLEAN) {
+	n = (v.pv_flags & PVF_TRUE) ? 1 : 0;
     } else {
-        pin_insert_text(parsep, vbuf, strlen(vbuf), PIN_TYPE_TEXT);
+	const char *str = pin_exec_value_string(esp, pwp, v);
+	char *ep;
+	while (*str == ' ' || *str == '\t' || *str == '\n' || *str == '\r')
+	    str += 1;
+	n = strtod(str, &ep);
+	while (*ep == ' ' || *ep == '\t' || *ep == '\n' || *ep == '\r')
+	    ep += 1;
+	if (ep == str || *ep != '\0')
+	    n = NAN;
     }
+
+    if (v.pv_type == PVT_NODESET)
+	pin_exec_nodeset_free(esp, v.pv_atom);
+
+    const char *spec = pin_namepool_string(pwp, opp->po_name2);
+    char *copy = strdup(spec ? spec : "");
+    if (copy == NULL)
+	return pin_value_null();
+
+    char *gsep = strchr(copy, '\n');
+    char *gsize = NULL;
+    if (gsep) {
+	*gsep++ = '\0';
+	gsize = strchr(gsep, '\n');
+	if (gsize)
+	    *gsize++ = '\0';
+    }
+    const char *fmt = *copy ? copy : "1";
+
+    xo_buffer_t xb;
+    xo_buf_init(&xb);
+
+    if (isnan(n)) {
+	xo_buf_append_str(&xb, "NaN");
+    } else if (isinf(n) && n > 0) {
+	xo_buf_append_str(&xb, "Infinity");
+    } else {
+	n = floor(n + 0.5);
+	if (n < 0)
+	    n = 0;
+
+	/* The token is the first run of letters and digits */
+	const char *tok = fmt;
+	while (*tok && !isalnum((unsigned char) *tok))
+	    tok += 1;
+	const char *tend = tok;
+	while (*tend && isalnum((unsigned char) *tend))
+	    tend += 1;
+
+	xo_buf_append(&xb, fmt, tok - fmt);
+	if (tend > tok)
+	    pin_exec_number_token(&xb, n, tok, tend - tok, gsep,
+				  gsize ? atoi(gsize) : 0);
+	else
+	    pin_exec_number_token(&xb, n, "1", 1, gsep,
+				  gsize ? atoi(gsize) : 0);
+	xo_buf_append_str(&xb, tend);
+    }
+
+    xo_buf_force_nul(&xb);
+    const char *out = xo_buf_data(&xb, 0);
+    if (*out)
+	pin_insert_text(parsep, out, strlen(out), PIN_TYPE_TEXT);
+
+    xo_buf_cleanup(&xb);
+    free(copy);
     return pin_value_null();
 }
 
@@ -904,7 +1034,7 @@ pin_exec_push_seq_frame (pin_exec_state_t *esp, pin_op_id_t pc,
     int top = esp->pes_seq_top;
     esp->pes_seq[top].psf_pc = pc;
     esp->pes_seq[top].psf_context = ctx;
-    esp->pes_seq[top].psf_is_call = 0;
+    esp->pes_seq[top].psf_is_call = PSF_CALL_NONE;
     esp->pes_seq[top].psf_saved_var_count = esp->pes_var_count;
     esp->pes_seq[top].psf_saved_nodeset_count = esp->pes_nodeset_count;
     esp->pes_seq[top].psf_saved_frag_count = esp->pes_frag_count;
@@ -1772,6 +1902,10 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
  * nodes are the context node's children, or a node-set the select
  * pushed.  The built-in template for an element (prb_apply_builtin)
  * comes here too, and takes the mode of the loop that reached it.
+ *
+ * The loop's frame holds the staged with-params, so each template it
+ * runs reads them as a called one does; they're dropped when the
+ * loop ends.
  */
 static pin_value_t
 pin_op_apply (PIN_OP_FUNC_ARGS)
@@ -1780,28 +1914,33 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     pin_exec_seq_frame_t *frame = &esp->pes_seq[esp->pes_seq_top - 1];
     pin_node_id_t parent_id = frame->psf_context;
     pin_name_id_t mode = opp->po_name;
+    unsigned kind = opp->po_count & PIN_APPLY_KIND_MASK;
+    uint32_t nparams = opp->po_count >> PIN_APPLY_PARAM_SHIFT;
+    uint32_t param_base = (esp->pes_pending_count >= nparams)
+        ? esp->pes_pending_count - nparams : 0;
     uint32_t ns = UINT32_MAX;
 
-    if (opp->po_count == PIN_APPLY_POP) {
+    if (kind == PIN_APPLY_POP) {
         pin_value_t v = pin_exec_pop(esp);
         if (v.pv_type == PVT_NODESET)
             ns = v.pv_atom;
         else if (v.pv_type != PVT_NULL)
             psu_log("pin_exec: apply-templates: select is not a node-set");
-        if (ns == UINT32_MAX)
+        if (ns == UINT32_MAX) {
+            esp->pes_pending_count = param_base;
             return pin_value_null();
+        }
 
     } else {
-        if (opp->po_count == PIN_APPLY_BUILTIN && frame->psf_iter != NULL)
+        if (kind == PIN_APPLY_BUILTIN && frame->psf_iter != NULL)
             mode = frame->psf_iter->pei_name;
 
         pin_node_t *parent = pin_node_addr(pwp, parent_id);
-        if (parent == NULL)
+        ns = parent ? pin_exec_nodeset_alloc(esp) : UINT32_MAX;
+        if (ns == UINT32_MAX) {
+            esp->pes_pending_count = param_base;
             return pin_value_null();
-
-        ns = pin_exec_nodeset_alloc(esp);
-        if (ns == UINT32_MAX)
-            return pin_value_null();
+        }
 
         /* The last child's pn_next is the parent, so stop on depth */
         for (pin_node_id_t cid = pin_node_child(parent);
@@ -1826,6 +1965,7 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
     if (iterp == NULL) {
         pin_exec_nodeset_free(esp, ns);
+        esp->pes_pending_count = param_base;
         return pin_value_null();
     }
 
@@ -1834,7 +1974,15 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     iterp->pei_ns = ns;
     iterp->pei_size = esp->pes_nodesets[ns].pne_count;
 
+    int top = esp->pes_seq_top;
     pin_exec_push_iter(esp, parsep, iterp);
+    if (esp->pes_seq_top > top) {
+        esp->pes_seq[top].psf_param_base = param_base;
+        esp->pes_seq[top].psf_param_count = nparams;
+    } else {
+        esp->pes_pending_count = param_base;
+    }
+
     return pin_value_null();
 }
 
@@ -2075,15 +2223,18 @@ pin_op_with_param (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * Find the nearest CALL frame on the seq stack (search backwards from top).
- * Returns NULL if no CALL frame is found.
+ * The frame that started the running template: a call, or an
+ * apply-templates loop.  Its params are the template's.  NULL when
+ * there's none.
  */
 static pin_exec_seq_frame_t *
 pin_exec_find_call_frame (pin_exec_state_t *esp)
 {
     for (int i = esp->pes_seq_top - 1; i >= 0; i--) {
-        if (esp->pes_seq[i].psf_is_call)
-            return &esp->pes_seq[i];
+        pin_exec_seq_frame_t *sfp = &esp->pes_seq[i];
+        if (sfp->psf_is_call
+                || (sfp->psf_iter && sfp->psf_iter->pei_kind == PEIK_APPLY))
+            return sfp;
     }
     return NULL;
 }
@@ -2113,6 +2264,17 @@ pin_op_load_param (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * func:result: the value on top of the stack is the running
+ * function's result.
+ */
+static pin_value_t
+pin_op_result (PIN_OP_FUNC_ARGS)
+{
+    esp->pes_result = pin_exec_pop(esp);
+    return pin_value_null();
+}
+
 static pin_value_t
 pin_op_call (PIN_OP_FUNC_ARGS)
 {
@@ -2135,7 +2297,7 @@ pin_op_call (PIN_OP_FUNC_ARGS)
     pin_node_id_t ctx = esp->pes_seq[top > 0 ? top - 1 : 0].psf_context;
     esp->pes_seq[top].psf_pc = callee_ops;
     esp->pes_seq[top].psf_context = ctx;
-    esp->pes_seq[top].psf_is_call = 1;
+    esp->pes_seq[top].psf_is_call = PSF_CALL_TEMPLATE;
     esp->pes_seq[top].psf_saved_var_count = esp->pes_var_count;
     esp->pes_seq[top].psf_saved_nodeset_count = esp->pes_nodeset_count;
     esp->pes_seq[top].psf_saved_frag_count = esp->pes_frag_count;
@@ -2621,6 +2783,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_SET_VAR]       = { "set-var",       pin_op_set_var,       0 },
     [PIN_OP_EVAL_VALUE]    = { "eval-value",    pin_op_eval_value,    0 },
     [PIN_OP_PUSH_NUMBER]   = { "push-number",   pin_op_push_number,   0 },
+    [PIN_OP_RESULT]        = { "result",        pin_op_result,        0 },
 };
 
 /*
@@ -2777,7 +2940,12 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     if (pin_exec_seq_grow(esp) < 0)
         return -1;
 
-    int top = esp->pes_seq_top;
+    /*
+     * A function runs from inside an op that's still running, so the
+     * frames below this one aren't ours to finish.
+     */
+    int base = esp->pes_seq_top;
+    int top = base;
     esp->pes_seq[top].psf_pc = start;
     esp->pes_seq[top].psf_context = context_node;
     esp->pes_seq[top].psf_is_call = is_call;
@@ -2789,7 +2957,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     esp->pes_seq[top].psf_iter = NULL;
     esp->pes_seq_top += 1;
 
-    while (esp->pes_seq_top > 0) {
+    while (esp->pes_seq_top > base) {
         top = esp->pes_seq_top - 1;
 
         pin_op_id_t pc = esp->pes_seq[top].psf_pc;
@@ -2807,7 +2975,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                 pin_exec_iter_free(esp, iterp);
             }
 
-            if (esp->pes_seq[top].psf_is_call) {
+            if (esp->pes_seq[top].psf_is_call == PSF_CALL_TEMPLATE) {
                 uint32_t svc = esp->pes_seq[top].psf_saved_var_count;
                 uint32_t snc = esp->pes_seq[top].psf_saved_nodeset_count;
                 for (uint32_t i = snc; i < esp->pes_nodeset_count; i++)
@@ -2816,6 +2984,9 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                 esp->pes_nodeset_count = snc;
                 pin_exec_frags_free(esp, parsep,
                         esp->pes_seq[top].psf_saved_frag_count);
+                esp->pes_pending_count = esp->pes_seq[top].psf_param_base;
+            } else if (esp->pes_seq[top].psf_param_count > 0) {
+                /* An apply-templates loop's with-params */
                 esp->pes_pending_count = esp->pes_seq[top].psf_param_base;
             }
             esp->pes_seq_top -= 1;
@@ -2857,7 +3028,7 @@ pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 	      pin_op_id_t start, pin_node_id_t context_node)
 {
     return pin_exec_run_frame(esp, parsep, start, context_node,
-                              0, 0, 0, FALSE);
+                              PSF_CALL_NONE, 0, 0, FALSE);
 }
 
 int
@@ -2865,7 +3036,7 @@ pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                       pin_op_id_t start, pin_node_id_t doc_node)
 {
     int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
-                                0, 0, 0, TRUE);
+                                PSF_CALL_NONE, 0, 0, TRUE);
     esp->pes_global_var_count = esp->pes_var_count;
     return rc;
 }
@@ -2887,7 +3058,54 @@ pin_exec_run_call (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 	? esp->pes_pending_count - nparams : 0;
 
     return pin_exec_run_frame(esp, parsep, start, context_node,
-			      1, param_base, nparams, FALSE);
+			      PSF_CALL_TEMPLATE, param_base, nparams, FALSE);
+}
+
+int
+pin_exec_run_function (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+		       pin_op_id_t start, pin_node_id_t context_node,
+		       uint32_t nparams, pin_value_t *resultp)
+{
+    uint32_t param_base = (esp->pes_pending_count >= nparams)
+	? esp->pes_pending_count - nparams : 0;
+    pin_value_t saved = esp->pes_result;
+
+    esp->pes_result = pin_value_null();
+
+    int rc = pin_exec_run_frame(esp, parsep, start, context_node,
+				PSF_CALL_FUNCTION, param_base, nparams, TRUE);
+
+    *resultp = esp->pes_result;
+    esp->pes_result = saved;
+    return rc;
+}
+
+void
+pin_exec_marks_save (pin_exec_state_t *esp, pin_exec_marks_t *pemp)
+{
+    pemp->pem_vars = esp->pes_var_count;
+    pemp->pem_nodesets = esp->pes_nodeset_count;
+    pemp->pem_pending = esp->pes_pending_count;
+}
+
+void
+pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp)
+{
+    for (uint32_t i = pemp->pem_nodesets; i < esp->pes_nodeset_count; i++)
+	pin_exec_nodeset_free(esp, i);
+
+    esp->pes_nodeset_count = pemp->pem_nodesets;
+    esp->pes_var_count = pemp->pem_vars;
+    esp->pes_pending_count = pemp->pem_pending;
+}
+
+pin_node_id_t
+pin_exec_context (pin_exec_state_t *esp)
+{
+    if (esp->pes_seq_top == 0)
+	return pin_node_id_null_atom();
+
+    return esp->pes_seq[esp->pes_seq_top - 1].psf_context;
 }
 
 /*

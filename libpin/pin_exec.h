@@ -104,7 +104,7 @@ typedef uint16_t pin_op_type_t;
 #define PIN_OP_COMMENT_CLOSE (PIN_OP_MAX_COMPLEX + 28) /* xsl:comment: flush as XML comment */
 #define PIN_OP_PI_OPEN       (PIN_OP_MAX_COMPLEX + 29) /* xsl:processing-instruction: start capture; po_name=target or null->pop */
 #define PIN_OP_PI_CLOSE      (PIN_OP_MAX_COMPLEX + 30) /* xsl:processing-instruction: flush as XML PI */
-#define PIN_OP_NUMBER        (PIN_OP_MAX_COMPLEX + 31) /* xsl:number: po_name=value-expr, po_name2=format */
+#define PIN_OP_NUMBER        (PIN_OP_MAX_COMPLEX + 31) /* xsl:number: pops the value; po_name2="format\nsep\nsize" */
 #define PIN_OP_PUSH_AVT      (PIN_OP_MAX_COMPLEX + 32) /* Eval AVT in po_name2 against context; push result string */
 #define PIN_OP_EVAL          (PIN_OP_MAX_COMPLEX + 33) /* Run compiled xo_eval_prog_t po_name indexes; push PVT_BOOLEAN or PVT_STRING */
 #define PIN_OP_NS_PUSH       (PIN_OP_MAX_COMPLEX + 34) /* Push prefix/uri binding (po_name=prefix atom, po_name2=uri atom) */
@@ -117,12 +117,15 @@ typedef uint16_t pin_op_type_t;
 #define PIN_OP_SET_VAR       (PIN_OP_MAX_COMPLEX + 41) /* Pop top; assign to the visible variable po_name */
 #define PIN_OP_EVAL_VALUE    (PIN_OP_MAX_COMPLEX + 42) /* PIN_OP_EVAL, but a node-set result is pushed as PVT_NODESET */
 #define PIN_OP_PUSH_NUMBER   (PIN_OP_MAX_COMPLEX + 43) /* Push number literal (po_name = its string) -> PVT_NUMBER */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 44) /* Sentinel: number of defined op codes */
+#define PIN_OP_RESULT        (PIN_OP_MAX_COMPLEX + 44) /* Pop top; it's the running function's result */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 45) /* Sentinel: number of defined op codes */
 
 /* Values for PIN_OP_APPLY's po_count: where the nodes come from */
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */
 #define PIN_APPLY_POP       1   /* A node-set popped from the value stack */
 #define PIN_APPLY_BUILTIN   2   /* Children, in the mode of the enclosing loop */
+#define PIN_APPLY_KIND_MASK 0x3 /* po_count's PIN_APPLY_* bits */
+#define PIN_APPLY_PARAM_SHIFT 2 /* po_count above it: number of WITH_PARAMs */
 
 /*
  * Compiled op node (stored in prb_ops pa_fixed pool)
@@ -134,7 +137,7 @@ typedef struct pin_op_s {
     pin_op_type_t  po_type;      /* Opcode -- index into pin_op_table[] */
     uint16_t       po_count;     /* CALL: number of preceding WITH_PARAM ops;
 				    FOR_EACH, COPY_OF: 1 = pop the selection;
-				    APPLY: PIN_APPLY_* */
+				    APPLY: PIN_APPLY_* and param count */
     pin_name_id_t  po_name;      /* Primary operand: tag / attr / string atom */
     pin_name_id_t  po_name2;     /* Secondary operand (e.g. attribute value) */
     pin_name_id_t  po_src_file;  /* Namepool atom: source XSLT filename */
@@ -219,9 +222,17 @@ typedef struct pin_exec_seq_frame_s {
     uint32_t      psf_saved_frag_count;    /* Fragment count when the scope began */
     uint32_t      psf_param_base;          /* CALL frame: index of first pending param */
     uint32_t      psf_param_count;         /* CALL frame: number of pending params */
-    uint8_t       psf_is_call;             /* 1 = CALL frame; restore scope on pop */
+    uint8_t       psf_is_call;             /* PSF_CALL_* */
     pin_exec_iter_t *psf_iter;	/* Loop frame: where the next item comes from */
 } pin_exec_seq_frame_t;
+
+/*
+ * Values for psf_is_call.  A template call's scope ends when its frame
+ * pops; a function's ends when its caller has taken the result.
+ */
+#define PSF_CALL_NONE		0	/* Not a call */
+#define PSF_CALL_TEMPLATE	1	/* call-template */
+#define PSF_CALL_FUNCTION	2	/* func:function */
 
 typedef struct pin_exec_state_s {
     /* Rulebook stack (growable; pes_rb may be reallocated) */
@@ -270,7 +281,20 @@ typedef struct pin_exec_state_s {
     pin_ns_map_t *pes_ns;
     uint32_t      pes_ns_cur;
     uint32_t      pes_ns_max;
+
+    pin_value_t   pes_result;	/* The running function's func:result */
 } pin_exec_state_t;
+
+/*
+ * The sizes of the variable, node-set and param tables, saved before a
+ * function's arguments are staged, so they can be put back once its
+ * result has been taken.
+ */
+typedef struct pin_exec_marks_s {
+    uint32_t pem_vars;		/* pes_var_count */
+    uint32_t pem_nodesets;	/* pes_nodeset_count */
+    uint32_t pem_pending;	/* pes_pending_count */
+} pin_exec_marks_t;
 
 /*
  * Execute the op sequence starting at 'start' against 'context_node'.
@@ -288,6 +312,32 @@ int
 pin_exec_run_call (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 		   pin_op_id_t start, pin_node_id_t context_node,
 		   uint32_t nparams);
+
+/*
+ * Run a func:function body, with 'nparams' params staged, from inside
+ * an XPath evaluation.  'context_node' is the caller's context node.
+ * The body's output is thrown away, and its func:result is put in
+ * *resultp (null when there's none).  Variables and node-sets the body
+ * made are kept, since the result may be one; the caller takes what it
+ * needs, then calls pin_exec_marks_restore.  Fragments stay with the
+ * caller's scope.
+ */
+int
+pin_exec_run_function (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+		       pin_op_id_t start, pin_node_id_t context_node,
+		       uint32_t nparams, pin_value_t *resultp);
+
+/* Save the table sizes, before staging a function's arguments */
+void
+pin_exec_marks_save (pin_exec_state_t *esp, pin_exec_marks_t *pemp);
+
+/* Free what was made since pin_exec_marks_save, apart from fragments */
+void
+pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp);
+
+/* The context node of the innermost running frame, or the null atom */
+pin_node_id_t
+pin_exec_context (pin_exec_state_t *esp);
 
 /*
  * Run the ops that bind global variables, with the document node as

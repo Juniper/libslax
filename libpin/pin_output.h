@@ -187,9 +187,25 @@ void
 pin_output_free (pin_output_t *sinkp);
 
 /*
+ * A namespace declaration or attribute held for the open element.
+ * Its strings are in pw_pend_buf from pop_off: "prefix\0uri\0" for
+ * PIN_OUTPUT_PEND_NS, "prefix\0uri\0name\0value\0" for _ATTRIB,
+ * and "text\0" for _RAW, which is attribute text copied from input.
+ */
+#define PIN_OUTPUT_PEND_NS	1
+#define PIN_OUTPUT_PEND_ATTRIB	2
+#define PIN_OUTPUT_PEND_RAW	3
+
+typedef struct pin_output_pend_s {
+    unsigned pop_kind;		/* PIN_OUTPUT_PEND_* */
+    size_t pop_off;		/* Its strings, in pw_pend_buf */
+} pin_output_pend_t;
+
+/*
  * The writer: the engine side of a sink.  It records each open
  * element so close needs no name, and sends end_attribs before the
- * first child.  Names are copied into pw_names, since the caller's
+ * first child.  The open element's attributes are held until then, so
+ * a later one with the same name replaces an earlier one in place.  Names are copied into pw_names, since the caller's
  * strings may live in an mmap that can move.  Namespace declarations
  * are kept there too, after their element's names, so a close drops
  * them with the element; pin_output_ns_lookup() finds the one in
@@ -208,6 +224,12 @@ typedef struct pin_output_writer_s {
     size_t *pw_ns;		/* "prefix\0uri\0" in pw_names, per decl */
     unsigned pw_ns_count;	/* Declarations in scope */
     unsigned pw_ns_size;	/* Slots allocated */
+    pin_output_pend_t *pw_pend;	/* Held for the open element, in order */
+    unsigned pw_pend_count;	/* Entries in use */
+    unsigned pw_pend_size;	/* Entries allocated */
+    char *pw_pend_buf;		/* The held entries' strings */
+    size_t pw_pend_len;		/* Bytes in use */
+    size_t pw_pend_buf_size;	/* Bytes allocated */
 } pin_output_writer_t;
 
 void

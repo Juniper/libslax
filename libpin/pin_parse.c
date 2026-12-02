@@ -4959,6 +4959,15 @@ pin_parse_set_rulebook (pin_parse_t *parsep, pin_rulebook_t *rulebook)
 {
     parsep->pp_rulebook = rulebook;
 
+    /* func:function bodies run in this parser, from any of its filters */
+    if (rulebook) {
+	if (rulebook->prb_eval_xfp)
+	    pin_filter_set_parse(rulebook->prb_eval_xfp, parsep);
+	for (uint32_t i = 0; i < rulebook->prb_mode_filters_len; i++)
+	    pin_filter_set_parse(rulebook->prb_mode_filters[i].pmf_xfp,
+				 parsep);
+    }
+
     pin_insert_t *pip = parsep->pp_insert;
     pip->pin_stack[pip->pin_depth].ps_statep = rulebook
 	? pin_rulebook_state(rulebook, pin_rstate_id(PIN_STATE_INITIAL)) : NULL;
@@ -4985,6 +4994,8 @@ void
 pin_parse_set_filter (pin_parse_t *parsep, xo_filter_t *xfp)
 {
     parsep->pp_filter = xfp;
+    if (xfp)
+	pin_filter_set_parse(xfp, parsep);
 }
 
 void
