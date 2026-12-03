@@ -772,11 +772,18 @@ extXutilSetsCheckNode (xmlNodeSet *results, xmlNodePtr nop,
 	    if (xop->nodesetval == NULL)
 		break;
 
+	    /* A document node (a node-set'd RTF) stands for its children */
 	    tab = xop->nodesetval;
-	    for (i = 0; i < tab->nodeNr; i++) {
-		match = extXutilSetsCheckOneNode(nop, tab->nodeTab[i], TRUE);
-		if (match)
-		    break;
+	    for (i = 0; i < tab->nodeNr && !match; i++) {
+		xmlNodePtr cop = tab->nodeTab[i];
+
+		if (cop->type != XML_DOCUMENT_NODE) {
+		    match = extXutilSetsCheckOneNode(nop, cop, TRUE);
+		    continue;
+		}
+
+		for (cop = cop->children; cop && !match; cop = cop->next)
+		    match = extXutilSetsCheckOneNode(nop, cop, TRUE);
 	    }
 
 	    break;
@@ -865,10 +872,18 @@ extXutilCheck (xmlXPathParserContext *ctxt, int nargs, int common)
 	if (base->nodesetval == NULL)
 	    break;
 
+	/* A document node (a node-set'd RTF) stands for its children */
 	tab = base->nodesetval;
 	for (i = 0; i < tab->nodeNr; i++) {
-	    extXutilSetsCheckNode(results, tab->nodeTab[i],
-				  objstack, count, common);
+	    xmlNodePtr cop = tab->nodeTab[i];
+
+	    if (cop->type != XML_DOCUMENT_NODE) {
+		extXutilSetsCheckNode(results, cop, objstack, count, common);
+		continue;
+	    }
+
+	    for (cop = cop->children; cop; cop = cop->next)
+		extXutilSetsCheckNode(results, cop, objstack, count, common);
 	}
 	break;
 

@@ -106,11 +106,15 @@ typedef struct pin_filter_ns_s {
  * A libxml2 doc that pin_dyn_copy_nodes made.  Each node copied from
  * the store keeps its store node's handle in _private, so a function
  * that returns an argument's node gives back the store node itself;
- * the doc node stands for the root it was copied from, if any.
+ * the doc node stands for the root it was copied from, if any.  A
+ * call whose arguments hold several roots gets a doc for each, since
+ * each is a separate tree (two RTFs must not merge); the extra docs
+ * are owned by the call's first doc and freed with it.
  */
 typedef struct pin_filter_doc_s {
     xmlDocPtr pfd_doc;		/* The doc */
     xo_eval_node_t pfd_root;	/* The root the doc stands for, or 0 */
+    xmlDocPtr pfd_owner;	/* The doc this one is freed with, or NULL */
 } pin_filter_doc_t;
 
 /*
@@ -1344,6 +1348,7 @@ pin_filter_doc_add (xo_filter_data_t *dp, xmlDocPtr docp)
     pin_filter_doc_t *pfdp = &dp->xfd_docs[dp->xfd_docs_count];
     pfdp->pfd_doc = docp;
     pfdp->pfd_root = 0;
+    pfdp->pfd_owner = NULL;
     dp->xfd_docs_count += 1;
 
     return pfdp;
@@ -1362,6 +1367,18 @@ pin_filter_doc_find (xo_filter_data_t *dp, xmlDocPtr docp)
 void
 pin_dyn_free_doc (xo_filter_data_t *dp, xmlDocPtr docp)
 {
+    /* Walk down, so the swapped-in last entry was already seen */
+    for (uint32_t i = dp->xfd_docs_count; i > 0; i--) {
+	pin_filter_doc_t *ownedp = &dp->xfd_docs[i - 1];
+
+	if (ownedp->pfd_owner != docp)
+	    continue;
+
+	xmlFreeDoc(ownedp->pfd_doc);
+	dp->xfd_docs_count -= 1;
+	*ownedp = dp->xfd_docs[dp->xfd_docs_count];
+    }
+
     pin_filter_doc_t *pfdp = pin_filter_doc_find(dp, docp);
 
     if (pfdp != NULL) {
@@ -1370,6 +1387,39 @@ pin_dyn_free_doc (xo_filter_data_t *dp, xmlDocPtr docp)
     }
 
     xmlFreeDoc(docp);
+}
+
+/*
+ * The doc that stands for 'root' in a call whose first doc is 'docp':
+ * the first doc if it has no root yet, else a new doc owned by it.
+ */
+static xmlDocPtr
+pin_filter_root_doc (xo_filter_data_t *dp, xmlDocPtr docp,
+		     xo_eval_node_t root)
+{
+    pin_filter_doc_t *pfdp = pin_filter_doc_find(dp, docp);
+
+    if (pfdp == NULL)
+	return NULL;
+
+    if (pfdp->pfd_root == 0 || pfdp->pfd_root == root) {
+	pfdp->pfd_root = root;
+	return docp;
+    }
+
+    xmlDocPtr newp = xmlNewDoc((const xmlChar *) "1.0");
+    if (newp == NULL)
+	return NULL;
+
+    pfdp = pin_filter_doc_add(dp, newp);
+    if (pfdp == NULL) {
+	xmlFreeDoc(newp);
+	return NULL;
+    }
+
+    pfdp->pfd_root = root;
+    pfdp->pfd_owner = docp;
+    return newp;
 }
 
 static int
@@ -1504,21 +1554,22 @@ pin_filter_copy_tops (xo_filter_data_t *dp, pin_filter_copy_t *pfcp,
 	    continue;
 
 	switch (np->pn_type) {
-	case PIN_TYPE_ROOT:
-	    /* A doc has one root; another one shares it */
-	    pin_filter_xml_copy_children(pfcp, np, (xmlNodePtr) docp);
-	    pin_filter_copy_record(pfcp, id, (xmlNodePtr) docp);
-	    if (pfdp->pfd_root == 0)
-		pfdp->pfd_root = tops[i];
+	case PIN_TYPE_ROOT:;
+	    xmlDocPtr rootp = pin_filter_root_doc(dp, docp, tops[i]);
+	    if (rootp == NULL)
+		break;
+
+	    pin_filter_xml_copy_children(pfcp, np, (xmlNodePtr) rootp);
+	    pin_filter_copy_record(pfcp, id, (xmlNodePtr) rootp);
 
 	    /*
 	     * libxslt names an RTF's doc with a leading space
 	     * (XSLT_IS_RES_TREE_FRAG), and functions given one look
 	     * at its contents rather than at the doc.
 	     */
-	    if ((np->pn_flags & PNF_FRAGMENT) && docp->name == NULL)
-		docp->name = (char *) xmlStrdup((const xmlChar *)
-						" fake node libxslt");
+	    if ((np->pn_flags & PNF_FRAGMENT) && rootp->name == NULL)
+		rootp->name = (char *) xmlStrdup((const xmlChar *)
+						 " fake node libxslt");
 	    break;
 
 	case PIN_TYPE_ATTRIB:;

@@ -2098,6 +2098,13 @@ typedef struct pin_op_cursor_s {
     int             poc_depth;
     int             poc_level;
 
+    /*
+     * The template's context's depth in the document, or -1 if
+     * unknown.  A match="/" template's context is the document node,
+     * so an absolute path there reads its subtree.
+     */
+    int             poc_doc_depth;
+
     /* A trial compile's callees, measured for reach (see pin_call_reach) */
     struct pin_call_seen_s *poc_calls;
 
@@ -2882,6 +2889,7 @@ pin_op_push_eval_text (pin_op_cursor_t *cur, pin_op_t *push, const char *expr,
     };
     xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root, TRUE,
 						cur->poc_depth,
+						cur->poc_doc_depth,
 						&cur->poc_level,
 						cur->poc_keep ? &xrn : NULL,
 						&why, NULL, NULL);
@@ -3529,6 +3537,7 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, pin_name_id_t name,
 	.poc_node = tmpl,
 	.poc_report = 0,
 	.poc_depth = cur->poc_depth,
+	.poc_doc_depth = cur->poc_doc_depth,
 	.poc_calls = cur->poc_calls,
 	.poc_keep = cur->poc_keep,
 	.poc_kidx = cur->poc_kidx,
@@ -4159,6 +4168,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_report   = cur->poc_report,
 		.poc_global   = cur->poc_global,
 		.poc_depth    = item_depth,
+		.poc_doc_depth = cur->poc_doc_depth,
 		.poc_calls    = cur->poc_calls,
 		.poc_keep     = cur->poc_keep,
 		.poc_kidx     = item_kidx,
@@ -4799,13 +4809,14 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
  * in the rulebook's prb_ops pool.  'report' is non-zero to report a sort
  * key that won't compile as an error; without it, the key just sets a
  * complexity bit, for a caller trying a compile it can do without.
+ * 'doc_depth' is the context's depth in the document, or -1 if unknown.
  * 'keep', if non-NULL, collects what a loop body reads below its item.
  * Returns the id of the first op, or the null id for an empty body.
  */
 static pin_op_id_t
 pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 		      pin_name_id_t src_file_id, uint64_t *complexity_out,
-		      xo_eval_reach_t *reach_out, int report,
+		      xo_eval_reach_t *reach_out, int report, int doc_depth,
 		      pin_keep_build_t *keep)
 {
     pin_op_id_t head = pin_op_id_null_atom();
@@ -4834,6 +4845,7 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 	.poc_src_line = 0,
 	.poc_complexity = 0,
 	.poc_report = report,
+	.poc_doc_depth = doc_depth,
 	.poc_calls = report ? NULL : &calls,
 	.poc_keep = keep,
     };
@@ -5294,6 +5306,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	.poc_src_file = pin_name_id_null_atom(),
 	.poc_node = child,
 	.poc_global = 1,
+	.poc_doc_depth = 0,
     };
 
     uint32_t seeded = pin_compile_ns_seed(child, &cur);
@@ -5395,6 +5408,25 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
 }
 
 /*
+ * The depth in the document of the node a match pattern's template
+ * runs on, when the pattern fixes it: 0 for "/" (the document node),
+ * 1 for "/name" (the root element), and -1 otherwise.
+ */
+static int
+pin_match_doc_depth (const char *match)
+{
+    if (match[0] != '/')
+	return -1;
+    if (match[1] == '\0')
+	return 0;
+
+    if (strpbrk(match + 1, "/[]|@*():") != NULL)
+	return -1;
+
+    return 1;
+}
+
+/*
  * Compile one xsl:template node (either named or match-based).
  * Returns 1 if a rule or named template was registered, 0 if the template
  * was skipped or rejected without error, or -1 on a fatal error.
@@ -5419,7 +5451,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	    return 0;
 	}
 	pin_op_id_t ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					  NULL, 1, NULL);
+					  NULL, 1, -1, NULL);
 
 	/* An empty body has null ops, and is still a template */
 	pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
@@ -5476,7 +5508,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	pin_keep_build_init(&keep);
 	pin_op_id_t fe_ops = pin_compile_ops(stream_fe, rb, src_file_id,
 					     &fe_complexity, &prp->pr_reach,
-					     0, &keep);
+					     0, -1, &keep);
 	/* The body's reach is measured from the item, which is all we keep */
 	if (fe_complexity == 0 && !pin_op_id_is_null(fe_ops)
 		&& !(prp->pr_reach & (XO_REACH_SPINE | XO_REACH_OTHER))) {
@@ -5491,14 +5523,16 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     if (stream) {
 	xo_eval_reach_t tree_reach;
 	prp->pr_tree_ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					   &tree_reach, 1, NULL);
+					   &tree_reach, 1, -1, NULL);
 	prp->pr_body = pin_compile_body(child, rb, 0);
 	prp->pr_body_retain = pin_body_retain(prp->pr_body, rb);
 	rb->prb_stream_fe = NULL;
 
     } else {
 	prp->pr_close_ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					     &prp->pr_reach, 1, NULL);
+					     &prp->pr_reach, 1,
+					     pin_match_doc_depth((const char *) match),
+					     NULL);
 	prp->pr_tree_ops = prp->pr_close_ops;
 	if (pin_op_id_is_null(prp->pr_close_ops))
 	    prp->pr_action = action;
@@ -5904,6 +5938,7 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
 	.poc_src_line = 0,
 	.poc_complexity = 0,
 	.poc_report = 1,
+	.poc_doc_depth = -1,
     };
 
     uint32_t seeded = pin_compile_ns_seed(fnode, &cur);
