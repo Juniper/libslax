@@ -5,11 +5,11 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    Refused: /top/@id uses an absolute path, which reaches outside
-    the context node's subtree and ancestors.
+    /top/@id is an absolute path, but the root element is always
+    one of the context's ancestors, so its attributes are on the
+    spine and pin allows it.
     xsltproc gives (one line):
       <out><g>T</g><g>T</g></out>
-    pin reports a compile error instead.
   -->
 
   <xsl:template match="top">
