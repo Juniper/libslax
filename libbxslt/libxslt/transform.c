@@ -757,10 +757,7 @@ xsltTransformCacheFree (xsltTransformCachePtr cache)
         while (cur) {
             tmp = cur;
             cur = cur->next;
-            /*
-	    * REVISIT TODO: Should be call a destruction-function
-	    * instead?
-	    */
+            xmlFree(tmp->mvarDocsTab);
             xmlFree(tmp);
         }
     }
@@ -3361,6 +3358,8 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
     const xmlChar *version;
     const xmlChar *encoding;
     int redirect_write_append = 0;
+    xmlNsPtr *nsList;
+    int nsNr;
 
     if (ctxt == NULL || node == NULL || inst == NULL || comp == NULL)
         return;
@@ -3397,7 +3396,14 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
 		 * (see http://xml.apache.org/xalan-j/extensionslib.html#redirect)
 		 */
                 cmp = xmlXPathCtxtCompile(ctxt->xpathCtxt, URL);
-                val = xsltEvalXPathString(ctxt, cmp);
+                nsList = xmlGetNsList(xmlNodeGetDoc(inst), inst);
+                nsNr = 0;
+                if (nsList != NULL) {
+                    while (nsList[nsNr] != NULL)
+                        nsNr += 1;
+                }
+                val = xsltEvalXPathStringNs(ctxt, cmp, nsNr, nsList);
+                xmlFree(nsList);
                 xmlXPathFreeCompExpr(cmp);
                 xmlFree(URL);
                 URL = val;

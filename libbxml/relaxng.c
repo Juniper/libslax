@@ -8034,7 +8034,10 @@ xmlRelaxNGValidatePushCData (xmlRelaxNGValidCtxt *ctxt, const xmlChar *data,
 
     ret = xmlRegExecPushString(ctxt->elem, BAD_CAST "#text", ctxt);
     if (ret < 0) {
-        VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, BAD_CAST " TODO ");
+        if (ctxt->state != NULL)
+            VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, ctxt->state->node->name)
+        else
+            VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, BAD_CAST "")
 
         return -1;
     }

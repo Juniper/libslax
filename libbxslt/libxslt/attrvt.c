@@ -281,10 +281,9 @@ xsltCompileAttr (xsltStylesheetPtr style, xmlAttrPtr attr)
             str++;
             expr = xmlStrndup(str, cur - str);
             if (expr == NULL) {
-                /*
-		* TODO: What needs to be done here?
-		*/
-                XSLT_TODO
+                xsltTransformError(NULL, style, xmlAttrGetParent(attr),
+                                   "out of memory\n");
+                style->errors++;
                 goto error;
             } else {
                 comp = xsltXPathCompile(style, expr, xmlAttrGetParent(attr));
