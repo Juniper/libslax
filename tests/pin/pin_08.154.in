@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.154.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    format-number() with the default decimal-format.  Rounding
+    follows libxslt's arithmetic, so 0.125 gives 0.13 and 0.375 0.37.
+    Expected (xsltproc, one line):
+      <out><r a="1.1" b="0.37" c="-3" d="1,234,567" e="25.6%" f="005.500" g="$123.46USD" h="neg5" i="-0" j="Infinity" k="-Infinity" l="100000000000000000000" m="1" o="##7"/><v>12,345.68</v><v>(12.50)</v><v>0.13</v><v>NaN</v></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <r a="{format-number(1.15, '####.#')}"
+         b="{format-number(0.375, '#.##')}"
+         c="{format-number(-2.5, '#')}"
+         d="{format-number(1234567, '#,##,###')}"
+         e="{format-number(0.256, '0.0%')}"
+         f="{format-number(5.5, '000.000')}"
+         g="{format-number(123.456, '$#.##USD')}"
+         h="{format-number(-5, '#;neg#')}"
+         i="{format-number(-0.001, '#.##')}"
+         j="{format-number(1 div 0, '#.0')}"
+         k="{format-number(-1 div 0, '#.0')}"
+         l="{format-number(1e20, '#')}"
+         m="{format-number(1, '#.###')}"
+         o="{format-number(7, &quot;'#'#&quot;)}"/>
+      <xsl:for-each select="n">
+        <v><xsl:value-of select="format-number(., '#,##0.00;(#,##0.00)')"/></v>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
