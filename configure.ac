@@ -1645,6 +1645,19 @@ while test "$bxslt_changed" = yes; do
     done
 done
 
+# xslt-python is its own component (on by default) so enabling it never
+# forces bxml's python on -- see the renaming note above.  But its
+# tests and bindings do "import libbxml", which only exists when
+# bxml's python component is actually on.  That's a one-way
+# requirement, not an "implies": don't turn python on just because
+# xslt-python wants it, just turn xslt-python off if python isn't
+# there, so a bxml build with python off never tries to run python
+# tests on the bxslt side either.
+if test "`bxslt_get xslt-python`" = on && test "$WITH_PYTHON" != "1"; then
+    AC_MSG_NOTICE([bxslt: disabling 'xslt-python', bxml's 'python' component is off])
+    bxslt_set xslt-python off
+fi
+
 BXSLT_COMPONENTS=
 for bxslt_name in $BXSLT_COMPONENT_NAMES; do
     test "`bxslt_get $bxslt_name`" = on && BXSLT_COMPONENTS="$BXSLT_COMPONENTS $bxslt_name"

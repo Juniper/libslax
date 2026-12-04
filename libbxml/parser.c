@@ -3620,7 +3620,10 @@ xmlExpandPEsInEntityValue (xmlParserCtxtPtr ctxt, xmlSBuf *buf,
             }
 
             /*
-             * TODO: Skip if ent->content is still NULL.
+             * If ent->content is still NULL here (loading was
+             * skipped or failed), ent->length is 0 and
+             * xmlExpandPEsInEntityValue() below is a no-op on its
+             * own NULL check, so there is nothing to skip.
              */
 
             if (xmlParserEntityCheck(ctxt, ent->length))
@@ -11049,6 +11052,17 @@ xmlParseTryOrFinish (xmlParserCtxtPtr ctxt, int terminate)
                  */
             if (CMP4(CUR_PTR, 0x4C, 0x6F, 0xA7, 0x94) && !terminate
                 && avail < 200)
+                goto done;
+
+            /*
+                 * We need 2 more bytes to tell UTF-16 without a BOM
+                 * apart from a '<?' processing instruction in some
+                 * other encoding; see the 'x' check in
+                 * xmlDetectEncoding.
+                 */
+            if ((CMP4(CUR_PTR, 0x00, 0x3C, 0x00, 0x3F)
+                    || CMP4(CUR_PTR, 0x3C, 0x00, 0x3F, 0x00))
+                && !terminate && avail < 6)
                 goto done;
 
             xmlDetectEncoding(ctxt);

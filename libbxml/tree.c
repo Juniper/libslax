@@ -333,7 +333,10 @@ xmlSplitQName4 (const xmlChar *name, xmlChar **prefixPtr)
         l++;
 
     /*
-     * TODO: What about names with multiple colons?
+     * A name with more than one colon isn't a valid QName anyway, so
+     * splitting on the first one and leaving any further colons in
+     * the local part (for a caller or later validation to reject)
+     * is as good as this non-validating cut gets.
      */
     if (name[l] == 0 || name[l + 1] == 0)
         return name;
@@ -8502,8 +8505,12 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
             memset(clone, 0, sizeof(xmlAttr));
             clone->column = -1;
             /*
-		* Set hierarchical links.
-		* TODO: Change this to add to the end of attributes.
+		* Set hierarchical links.  parentClone is always a
+		* freshly created clone with an empty properties list,
+		* and prevClone is reset to NULL before the attribute
+		* loop starts, so chaining through prevClone->next
+		* already appends each clone at the end, in traversal
+		* order.
 		*/
             if (resultClone != NULL) {
                 clone->parent = parentClone;

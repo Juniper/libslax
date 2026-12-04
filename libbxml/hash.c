@@ -37,7 +37,7 @@ typedef struct {
     unsigned hashValue; /* 0 means unoccupied, occupied entries have the
                          * MAX_HASH_SIZE bit set to 1 */
     xmlChar *key;
-    xmlChar *key2; /* TODO: Don't allocate possibly empty keys */
+    xmlChar *key2;
     xmlChar *key3;
     void *payload;
 } xmlHashEntry;
@@ -54,6 +54,18 @@ struct _xmlHashTable {
 };
 
 static int xmlHashGrow (xmlHashTablePtr hash, unsigned size);
+
+/*
+ * An empty key2/key3 hashes and compares the same as a NULL one, so
+ * normalize "" to NULL to avoid allocating storage for it.
+ */
+static const xmlChar *
+xmlHashNormalizeKey (const xmlChar *key)
+{
+    if ((key != NULL) && (key[0] == 0))
+        return NULL;
+    return key;
+}
 
 ATTRIBUTE_NO_SANITIZE_INTEGER
 static unsigned
@@ -294,6 +306,9 @@ xmlHashFindEntry (const xmlHashTable *hash, const xmlChar *key,
     unsigned mask, pos, displ;
     int found = 0;
 
+    key2 = xmlHashNormalizeKey(key2);
+    key3 = xmlHashNormalizeKey(key3);
+
     mask = hash->size - 1;
     pos = hashValue & mask;
     entry = &hash->table[pos];
@@ -427,6 +442,9 @@ xmlHashUpdateInternal (xmlHashTable *hash, const xmlChar *key,
 
     if (hash == NULL || key == NULL)
         return -1;
+
+    key2 = xmlHashNormalizeKey(key2);
+    key3 = xmlHashNormalizeKey(key3);
 
     hashValue = xmlHashValue(hash->randomSeed, key, key2, key3, lengths);
 

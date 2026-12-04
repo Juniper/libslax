@@ -1356,12 +1356,14 @@ xsltCopyText (xsltTransformContextPtr ctxt, xmlNodePtr target, xmlNodePtr cur,
     if (copy != NULL) {
         if (target != NULL) {
             xmlNodeSetDocRaw(copy, xmlNodeGetDoc(target));
-            /*
-	    * MAYBE TODO: Maybe we should reset the ctxt->lasttext here
-	    *  to ensure that the optimized text-merging mechanism
-	    *  won't interfere with normal node-merging in any case.
-	    */
             copy = xsltAddChild(target, copy);
+        } else {
+            /*
+             * copy was never attached to a tree, so lasttext must
+             * not keep pointing into it: a later call could try to
+             * extend it as if it were still the last text node added.
+             */
+            ctxt->lasttext = NULL;
         }
     } else {
         xsltTransformError(ctxt, NULL, target,
@@ -1432,7 +1434,10 @@ xsltShallowCopyAttr (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
                 "namespace binding of the copied attribute '{%s}%s'.\n",
                 xmlNsGetHref(xmlAttrGetNs(attr)), xmlAttrGetName(attr));
             /*
-	    * TODO: Should we just stop here?
+	    * Falls through to add the attribute without its original
+	    * namespace rather than drop it entirely; the error above
+	    * already told the caller the binding could not be
+	    * reproduced.
 	    */
         }
         /*
@@ -2940,6 +2945,15 @@ xsltApplySequenceConstructor (xsltTransformContextPtr ctxt,
         }
 
         /*
+         * If xslt:message was just processed, we might have hit a
+         * terminate='yes'; check before descending so we don't apply
+         * one more level of templates to content after the stylesheet
+         * has already asked to stop.
+         */
+        if (ctxt->state == XSLT_STATE_STOPPED)
+            break;
+
+        /*
          * Descend into content in document order.
          */
         if (xmlNodeGetChildren(cur) != NULL) {
@@ -2956,8 +2970,6 @@ xsltApplySequenceConstructor (xsltTransformContextPtr ctxt,
         /*
 	* If xslt:message was just processed, we might have hit a
 	* terminate='yes'; if so, then break the loop and clean up.
-	* TODO: Do we need to check this also before trying to descend
-	*  into the content?
 	*/
         if (ctxt->state == XSLT_STATE_STOPPED)
             break;
@@ -4180,9 +4192,15 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
         } else {
             xmlChar *attrSets = NULL;
             /*
-	    * BUG TODO: use-attribute-sets is not a value template.
-	    *  use-attribute-sets = qnames
-	    */
+             * Per spec, use-attribute-sets is a qnames list, not an
+             * AVT, but this fallback and its static counterpart in
+             * xsltElementComp() (preproc.c) have always evaluated it
+             * as one. Fixing that means changing both paths together;
+             * since a valid QName can't contain '{'/'}', this only
+             * affects malformed stylesheets relying on the leniency,
+             * so it's left as-is rather than risk that compatibility
+             * break for no real gain.
+             */
             attrSets = xsltEvalAttrValueTemplate(
                 ctxt, inst, (const xmlChar *) "use-attribute-sets", NULL);
             if (attrSets != NULL) {
@@ -4220,8 +4238,12 @@ xsltComment (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
     xmlNodePtr commentNode;
     int len;
 
+    /*
+     * comp is unused: xsl:comment's content is a sequence constructor,
+     * not a single AVT or XPath expression, so there is nothing of
+     * the kind xsltCommentComp() could precompile and store here.
+     */
     value = xsltEvalTemplateString(ctxt, node, inst);
-    /* TODO: use or generate the compiled form */
     len = xmlStrlen(value);
     if (len > 0) {
         if (value[len - 1] == '-' || xmlStrstr(value, BAD_CAST "--")) {
@@ -4282,7 +4304,13 @@ xsltProcessingInstruction (xsltTransformContextPtr ctxt, xmlNodePtr node,
     } else {
         name = comp->name;
     }
-    /* TODO: check that it's both an an NCName and a PITarget. */
+    if (xmlValidateNCName(name, 0) != 0
+        || !xmlStrcasecmp(name, (const xmlChar *) "xml")) {
+        xsltTransformError(ctxt, NULL, inst,
+                           "xsl:processing-instruction : invalid name '%s'\n",
+                           name);
+        goto error;
+    }
 
     value = xsltEvalTemplateString(ctxt, node, inst);
     if (xmlStrstr(value, BAD_CAST "?>") != NULL) {

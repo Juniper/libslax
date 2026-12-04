@@ -2022,8 +2022,13 @@ libxml_xmlXPathFuncCallback (xmlXPathParserContextPtr ctxt, int nargs)
      * Find the function, it should be there it was there at lookup
      */
     for (i = 0; i < libxml_xpathCallbacksNb; i++) {
-        if (/* TODO (ctxt == libxml_xpathCallbacks[i].ctx) && */
-            (xmlStrEqual(name, (*libxml_xpathCallbacks)[i].name))
+        /*
+         * .ctx holds the xmlXPathContextPtr the function was
+         * registered on, i.e. rctxt here, not the parser context
+         * ctxt; comparing against ctxt would never match.
+         */
+        if ((rctxt == (*libxml_xpathCallbacks)[i].ctx)
+            && (xmlStrEqual(name, (*libxml_xpathCallbacks)[i].name))
             && (xmlStrEqual(ns_uri, (*libxml_xpathCallbacks)[i].ns_uri))) {
             current_function = (*libxml_xpathCallbacks)[i].function;
         }

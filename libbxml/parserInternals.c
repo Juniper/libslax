@@ -1561,11 +1561,9 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
             && in[3] == 0x3C) {
             enc = XML_CHAR_ENCODING_UCS4BE;
             autoFlag = XML_INPUT_AUTO_OTHER;
-        } else if (in[1] == 0x3C && in[2] == 0x00 && in[3] == 0x3F) {
-            /*
-                 * TODO: The HTML5 spec requires to check that the
-                 * next codepoint is an 'x'.
-                 */
+        } else if (in[1] == 0x3C && in[2] == 0x00 && in[3] == 0x3F
+                   && ctxt->input->end - in >= 6
+                   && in[4] == 0x00 && in[5] == 0x78) {
             enc = XML_CHAR_ENCODING_UTF16BE;
             autoFlag = XML_INPUT_AUTO_UTF16BE;
         }
@@ -1576,11 +1574,9 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
             if (!ctxt->html && in[2] == 0x00 && in[3] == 0x00) {
                 enc = XML_CHAR_ENCODING_UCS4LE;
                 autoFlag = XML_INPUT_AUTO_OTHER;
-            } else if (in[2] == 0x3F && in[3] == 0x00) {
-                /*
-                     * TODO: The HTML5 spec requires to check that the
-                     * next codepoint is an 'x'.
-                     */
+            } else if (in[2] == 0x3F && in[3] == 0x00
+                       && ctxt->input->end - in >= 6
+                       && in[4] == 0x78 && in[5] == 0x00) {
                 enc = XML_CHAR_ENCODING_UTF16LE;
                 autoFlag = XML_INPUT_AUTO_UTF16LE;
             }

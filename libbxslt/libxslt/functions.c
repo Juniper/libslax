@@ -492,7 +492,9 @@ xsltKeyFunction (xmlXPathParserContextPtr ctxt, int nargs)
                                        "key() : prefix %s is not bound\n",
                                        prefix);
                     /*
-		    * TODO: Shouldn't we stop here?
+		    * Falls through with keyURI left NULL, same as the
+		    * unprefixed case below; the error above already told
+		    * the caller the lookup can't be exact.
 		    */
                 }
                 xmlFree(prefix);

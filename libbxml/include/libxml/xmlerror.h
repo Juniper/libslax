@@ -883,6 +883,10 @@ typedef enum {
     XML_SCHEMAP_AU_PROPS_CORRECT,                     /* 3088 */
     XML_SCHEMAP_A_PROPS_CORRECT_3,                    /* 3089 */
     XML_SCHEMAP_COS_ALL_LIMITED,                      /* 3090 */
+    XML_SCHEMAP_C_SELECTOR_XPATH,                     /* 3091 non-W3C */
+    XML_SCHEMAP_SRC_CT_2_1_3,                         /* 3092 */
+    XML_SCHEMAP_SRC_CT_2_2,                           /* 3093 */
+    XML_SCHEMAP_WARN_XSI_TYPE_OVERRIDE,               /* 3094 non-W3C */
     XML_SCHEMATRONV_ASSERT = 4000,                    /* 4000 */
     XML_SCHEMATRONV_REPORT,
     XML_MODULE_OPEN = 4900, /* 4900 */

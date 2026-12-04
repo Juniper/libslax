@@ -1989,7 +1989,10 @@ xmlXPathCastToNumberInternal (xmlXPathParserContextPtr ctxt,
         ret = xmlXPathCastBooleanToNumber(val->boolval);
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined numeric equivalent, so NaN is the correct result.
+         */
         ret = xmlXPathNAN;
         break;
     }
@@ -4571,7 +4574,11 @@ xmlXPathCastToString (xmlXPathObject *val)
         break;
     }
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined string equivalent, so an empty string is the
+         * correct result.
+         */
         ret = xmlStrdup((const xmlChar *) "");
         break;
     }
@@ -4609,7 +4616,11 @@ xmlXPathConvertString (xmlXPathObject *val)
         res = xmlXPathCastNumberToString(val->floatval);
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined string equivalent; leaving res NULL falls through
+         * to an empty string below, which is the correct result.
+         */
         break;
     }
     xmlXPathFreeObject(val);
@@ -4808,7 +4819,10 @@ xmlXPathCastToBoolean (xmlXPathObject *val)
         ret = val->boolval;
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined boolean equivalent, so false is the correct result.
+         */
         ret = 0;
         break;
     }
@@ -5710,7 +5724,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
             ret = (arg1->boolval == ret);
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a boolean, so ret stays 0.
+             */
             break;
         case XPATH_NODESET:
         case XPATH_XSLT_TREE:
@@ -5762,7 +5779,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
             }
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a number, so ret stays 0.
+             */
             break;
         case XPATH_NODESET:
         case XPATH_XSLT_TREE:
@@ -5818,7 +5838,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
             }
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a string, so ret stays 0.
+             */
             break;
         case XPATH_NODESET:
         case XPATH_XSLT_TREE:
@@ -5826,7 +5849,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
         }
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value that is
+         * never equal to anything else, so ret stays 0.
+         */
         break;
     case XPATH_NODESET:
     case XPATH_XSLT_TREE:
@@ -5900,7 +5926,10 @@ xmlXPathEqualValues (xmlXPathParserContext *ctxt)
             ret = xmlXPathEqualNodeSetString(ctxt, arg1, arg2->stringval, 0);
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a node-set, so ret stays 0.
+             */
             break;
         }
         xmlXPathReleaseObject(ctxt->context, arg1);
@@ -5974,7 +6003,10 @@ xmlXPathNotEqualValues (xmlXPathParserContext *ctxt)
             ret = xmlXPathEqualNodeSetString(ctxt, arg1, arg2->stringval, 1);
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a node-set, so ret stays 0.
+             */
             break;
         }
         xmlXPathReleaseObject(ctxt->context, arg1);

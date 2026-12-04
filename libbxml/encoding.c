@@ -1110,7 +1110,11 @@ xmlCreateCharEncodingHandler (const char *name, xmlCharEncFlags flags,
              * labels. We should add an option to enable or
              * disable this restriction.
              *
-             * TODO: Map ISO-8859-9 to windows-1254.
+             * Mapping ISO-8859-9 to windows-1254 (as HTML5's encoding
+             * standard requires, like the ASCII/8859-1 and UCS2/UTF16
+             * cases below) needs a new XML_CHAR_ENCODING_WINDOWS_1254
+             * value added to the public xmlCharEncoding enum in
+             * encoding.h; out of scope as a local, API-internal patch.
              */
             switch (enc) {
             case XML_CHAR_ENCODING_ASCII:
@@ -1257,10 +1261,21 @@ xmlIconvConvert (void *vctxt, unsigned char *out, int *outlen,
     char *icv_out = (char *) out;
     size_t ret;
 
-    if (out == NULL || outlen == NULL || inlen == NULL || in == NULL) {
+    if (out == NULL || outlen == NULL || inlen == NULL) {
         if (outlen != NULL)
             *outlen = 0;
         return XML_ENC_ERR_INTERNAL;
+    }
+    /*
+     * in == NULL means there's nothing to convert -- the init call
+     * (write a BOM) and the final flush call both invoke us this
+     * way.  iconv has no BOM to emit for any encoding reachable
+     * here, so this is success with zero bytes produced, not an
+     * error.
+     */
+    if (in == NULL) {
+        *outlen = 0;
+        return XML_ENC_ERR_SUCCESS;
     }
     icv_inlen = *inlen;
     icv_outlen = *outlen;
@@ -2027,9 +2042,14 @@ retry:
     if (init) {
         c_in = 0;
         c_out = written;
-        /* TODO: Check return value. */
-        xmlEncOutputChunk(output->encoder, xmlBufEnd(out), &c_out, NULL, &c_in);
+        ret = xmlEncOutputChunk(output->encoder, xmlBufEnd(out), &c_out, NULL,
+                                &c_in);
         xmlBufAddLen(out, c_out);
+        if (ret < 0) {
+            if (output->error == 0)
+                output->error = xmlEncConvertError(ret);
+            return ret;
+        }
         return c_out;
     }
 
@@ -2146,12 +2166,11 @@ retry:
      */
     if (in == NULL) {
         toconv = 0;
-        /* TODO: Check return value. */
-        xmlEncOutputChunk(handler, &out->content[out->use], &written, NULL,
-                          &toconv);
+        ret = xmlEncOutputChunk(handler, &out->content[out->use], &written,
+                                NULL, &toconv);
         out->use += written;
         out->content[out->use] = 0;
-        return 0;
+        return ret < 0 ? ret : 0;
     }
 
     /*
