@@ -700,6 +700,9 @@ pin_filter_test_node (const pin_filter_test_t *ptp, pin_node_t *np)
     case XO_NTEST_TEXT:
 	return np->pn_type == PIN_TYPE_TEXT || np->pn_type == PIN_TYPE_UNESC;
 
+    case XO_NTEST_COMMENT:
+	return np->pn_type == PIN_TYPE_COMMENT;
+
     case XO_NTEST_STAR:
 	return np->pn_type == ptp->pft_principal;
 
