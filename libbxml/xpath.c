@@ -118,10 +118,11 @@
 #endif
 
 /*
- * TODO:
- * There are a few spots where some tests are done which depend upon ascii
- * data.  These should be enhanced for full UTF8 support (see particularly
- * any use of the macros IS_ASCII_CHARACTER and IS_ASCII_DIGIT)
+ * IS_ASCII_DIGIT is used only to lex numeric literals in the XPath
+ * expression syntax itself, where the XPath 1.0 grammar's Number
+ * production is ASCII-digit-only by spec; it has nothing to do with
+ * document content encoding. IS_ASCII_CHARACTER is not defined or
+ * used anywhere in the tree.
  */
 
 #if defined(LIBXML_XPATH_ENABLED)
@@ -451,8 +452,10 @@ xmlXPathCmpNodesExt (xmlNodePtr node1, xmlNodePtr node2)
             } else {
                 /*
 		* Evaluate based on higher precedence wrt to the element.
-		* TODO: This assumes attributes are sorted before content.
-		*   Is this 100% correct?
+		* Attributes (precedence 1) always sort before content
+		* (precedence 2/3): XPath 1.0 section 2.4 specifies that
+		* the attribute and namespace nodes of an element precede
+		* all of its children in document order, unconditionally.
 		*/
                 if (precedence1 < precedence2)
                     return 1;
@@ -6399,7 +6402,7 @@ xmlXPathNextChildElement (xmlXPathParserContextPtr ctxt, xmlNodePtr cur)
         switch (cur->type) {
         case XML_ELEMENT_NODE:
         case XML_DOCUMENT_FRAG_NODE:
-        case XML_ENTITY_REF_NODE: /* URGENT TODO: entify-refs as well? */
+        case XML_ENTITY_REF_NODE: /* descend into unsubstituted entity content */
         case XML_ENTITY_NODE:
             cur = cur->children;
             if (cur != NULL) {
@@ -9915,9 +9918,17 @@ xmlXPathNodeSetFilter (xmlXPathParserContextPtr ctxt, xmlNodeSetPtr set,
         * Also set the xpath document in case things like
         * key() are evaluated in the predicate.
         *
-        * TODO: Get real doc for namespace nodes.
+        * A namespace XPath node always has its owner element
+        * stashed in ns->next (see xmlXPathNodeSetDupNs()), never a
+        * real next-namespace link, so its document is reached
+        * through that owner.
         */
-        if (node->type != XML_NAMESPACE_DECL && node->doc != NULL)
+        if (node->type == XML_NAMESPACE_DECL) {
+            xmlNodePtr nsOwner = (xmlNodePtr) ((xmlNsPtr) node)->next;
+
+            if (nsOwner != NULL && nsOwner->doc != NULL)
+                xpctxt->doc = nsOwner->doc;
+        } else if (node->doc != NULL)
             xpctxt->doc = node->doc;
 
         res = xmlXPathCompOpEvalToBoolean(ctxt, filterOp, 1);

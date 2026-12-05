@@ -5207,7 +5207,11 @@ xmlFAParseCharRange (xmlRegParserCtxtPtr ctxt)
         return;
     }
 
-    /* TODO check that the values are acceptable character ranges for XML */
+    /*
+     * XSD Appendix F defines a char range as any Unicode code point,
+     * not restricted to the XML Char production, so no such check
+     * applies here.
+     */
     if (end < start) {
         ERROR("End of range is before start of range");
     } else {

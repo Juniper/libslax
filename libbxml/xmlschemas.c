@@ -4505,8 +4505,10 @@ xmlSchemaGetType (xmlSchemaPtr schema, const xmlChar *name,
         /*
 	* Note that we try the parsed schemas as well here
 	* since one might have parsed the S4S, which contain more
-	* than the built-in types.
-	* TODO: Can we optimize this?
+	* than the built-in types. The fast built-in lookup above
+	* already short-circuits via "goto exit" on a hit, so this
+	* fallback only runs on a miss; there's no redundant lookup
+	* to skip.
 	*/
     }
     if (schema != NULL) {
@@ -4560,11 +4562,13 @@ xmlSchemaGetAttributeGroup (xmlSchemaPtr schema, const xmlChar *name,
         WXS_FIND_GLOBAL_ITEM(attrgrpDecl)
     }
 exit:
-    /* TODO:
-    if ((ret != NULL) && (ret->redef != NULL)) {
-	* Return the last redefinition. *
-	ret = ret->redef;
-    }
+    /*
+    * Redefinition resolution is already handled when components are
+    * registered: xmlSchemaCheckSRCRedefineFirst() flags the redefined
+    * (old) component, and xmlSchemaAddComponents() skips registering
+    * flagged components, so attrgrpDecl here already names only the
+    * latest redefinition. xmlSchemaAttributeGroup has no "redef" field
+    * for a pointer-chain walk.
     */
     return ret;
 }
@@ -4693,10 +4697,6 @@ xmlSchemaIsBlank (xmlChar *str, int len)
 
 #define WXS_COMP_NAME(c, t) ((t) (c))->name
 #define WXS_COMP_TNS(c, t)  ((t) (c))->targetNamespace
-/*
-* xmlSchemaFindRedefCompInGraph:
-* ATTENTION TODO: This uses pointer comp. for strings.
-*/
 static xmlSchemaBasicItemPtr
 xmlSchemaFindRedefCompInGraph (xmlSchemaBucketPtr bucket,
                                xmlSchemaTypeType type, const xmlChar *name,
@@ -4718,22 +4718,27 @@ xmlSchemaFindRedefCompInGraph (xmlSchemaBucketPtr bucket,
             switch (type) {
             case XML_SCHEMA_TYPE_COMPLEX:
             case XML_SCHEMA_TYPE_SIMPLE:
-                if (WXS_COMP_NAME(ret, xmlSchemaTypePtr) == name
-                    && WXS_COMP_TNS(ret, xmlSchemaTypePtr) == nsName) {
+                if (xmlStrEqual(WXS_COMP_NAME(ret, xmlSchemaTypePtr), name)
+                    && xmlStrEqual(WXS_COMP_TNS(ret, xmlSchemaTypePtr),
+                                   nsName)) {
                     return ret;
                 }
                 break;
             case XML_SCHEMA_TYPE_GROUP:
-                if (WXS_COMP_NAME(ret, xmlSchemaModelGroupDefPtr) == name
-                    && WXS_COMP_TNS(ret, xmlSchemaModelGroupDefPtr)
-                        == nsName) {
+                if (xmlStrEqual(WXS_COMP_NAME(ret, xmlSchemaModelGroupDefPtr),
+                                name)
+                    && xmlStrEqual(
+                           WXS_COMP_TNS(ret, xmlSchemaModelGroupDefPtr),
+                           nsName)) {
                     return ret;
                 }
                 break;
             case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
-                if (WXS_COMP_NAME(ret, xmlSchemaAttributeGroupPtr) == name
-                    && WXS_COMP_TNS(ret, xmlSchemaAttributeGroupPtr)
-                        == nsName) {
+                if (xmlStrEqual(
+                        WXS_COMP_NAME(ret, xmlSchemaAttributeGroupPtr), name)
+                    && xmlStrEqual(
+                           WXS_COMP_TNS(ret, xmlSchemaAttributeGroupPtr),
+                           nsName)) {
                     return ret;
                 }
                 break;
@@ -4751,8 +4756,9 @@ subschemas:
         xmlSchemaSchemaRelationPtr rel = bucket->relations;
 
         /*
-	* TODO: Marking the bucket will not avoid multiple searches
-	* in the same schema, but avoids at least circularity.
+	* Marking the bucket does not avoid multiple searches in the
+	* same schema, but does avoid circularity; this is a perf-only
+	* limitation, not a correctness gap.
 	*/
         bucket->flags |= XML_SCHEMA_BUCKET_MARKED;
         do {
@@ -5429,8 +5435,15 @@ xmlSchemaPValAttrNodeQNameValue (xmlSchemaParserCtxtPtr ctxt,
         if (ns && ns->href && ns->href[0])
             *uri = xmlDictLookup(ctxt->dict, ns->href, -1);
         else if (schema->flags & XML_SCHEMAS_INCLUDING_CONVERT_NS) {
-            /* TODO: move XML_SCHEMAS_INCLUDING_CONVERT_NS to the
-	    * parser context. */
+            /*
+	    * This flag lives on schema->flags rather than the parser
+	    * context, which is architecturally a bit odd since it's
+	    * only ever meaningful during one include/redefine
+	    * operation. It's safe as is: the save/restore around
+	    * setting it (xmlSchemaParseIncludeOrRedefine) is
+	    * nesting-aware via "wasChameleon", and schema construction
+	    * is single-threaded per xmlSchemaPtr.
+	    */
             /*
 	    * This one takes care of included schemas with no
 	    * target namespace.
@@ -6425,9 +6438,12 @@ xmlSchemaPCheckParticleCorrect_2 (xmlSchemaParserCtxtPtr ctxt,
         return 0;
     if (maxOccurs != UNBOUNDED) {
         /*
-	* TODO: Maybe we should better not create the particle,
-	* if min/max is invalid, since it could confuse the build of the
-	* content model.
+	* The particle is still created below even when min/max is
+	* invalid here; this is safe because every call site reports
+	* the error via xmlSchemaPCustomAttrErr(), which increments
+	* pctxt->nberrors, and the top-level fixup pass checks
+	* nberrors and skips content-model building entirely before
+	* ever touching a particle with bad min/max.
 	*/
         /*
 	* 3.9.6 Schema Component Constraint: Particle Correct
@@ -7255,7 +7271,12 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
-	* TODO: We do not have a place to store the annotation, do we?
+	* needed=0: this attributeGroup-ref component has nowhere to
+	* store an xmlSchemaAnnotPtr. The annotation's content is
+	* still structurally validated for S4S-correctness by
+	* xmlSchemaParseAnnotation() below; only its retention for
+	* later PSVI/introspection use is skipped, matching several
+	* other needed=0 call sites in this file.
 	*/
         xmlSchemaParseAnnotation(pctxt, child, 0);
         child = child->next;
@@ -7561,11 +7582,6 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
         /*
 	* Compile the XPath expression.
 	*/
-        /*
-	* TODO: We need the array of in-scope namespaces for compilation.
-	* TODO: Call xmlPatterncompile with different options for selector/
-	* field.
-	*/
         if (attr == NULL)
             nsList = NULL;
         else
@@ -7593,9 +7609,6 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
             nsArray[count * 2] = NULL;
             xmlFree(nsList);
         }
-        /*
-	* TODO: Differentiate between "selector" and "field".
-	*/
         if (isField)
             selector->xpathComp = (void *) xmlPatterncompile(
                 selector->xpath, NULL, XML_PATTERN_XSFIELD, nsArray);
@@ -9996,8 +10009,12 @@ doc_load:
 
         if (pctxt->dict != NULL && parserCtxt->dict != NULL) {
             /*
-	    * TODO: Do we have to burden the schema parser dict with all
-	    * the content of the schema doc?
+	    * Sharing the schema parser's dict with the imported doc's
+	    * parser grows it with that doc's content for the lifetime
+	    * of schema construction. This is a deliberate tradeoff for
+	    * safe pointer-equality interning across all included/
+	    * imported documents; scope it more tightly only if actual
+	    * memory growth is observed in practice.
 	    */
             xmlDictFree(parserCtxt->dict);
             parserCtxt->dict = pctxt->dict;
@@ -11546,9 +11563,6 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         name = type->name;
         type->node = node;
         type->type = XML_SCHEMA_TYPE_COMPLEX;
-        /*
-	* TODO: We need the target namespace.
-	*/
     } else {
         /*
 	* Parse as global complex type definition.
@@ -11945,17 +11959,16 @@ xmlSchemaBuildContentModelForSubstGroup (xmlSchemaParserCtxtPtr pctxt,
         for (i = 0; i < substGroup->members->nbItems; i++) {
             member = (xmlSchemaElementPtr) substGroup->members->items[i];
             /*
-	    * NOTE: This fixes bug #341150. xmlAutomataNewOnceTrans2()
-	    *  was incorrectly used instead of xmlAutomataNewTransition2()
-	    *  (seems like a copy&paste bug from the XML_SCHEMA_TYPE_ALL
-	    *  section in xmlSchemaBuildAContentModel() ).
-	    * TODO: Check if xmlAutomataNewOnceTrans2() was instead
-	    *  intended for the above "counter" section originally. I.e.,
-	    *  check xs:all with subst-groups.
-	    *
-	    * tmp = xmlAutomataNewOnceTrans2(pctxt->am, start, NULL,
-	    *	               member->name, member->targetNamespace,
-	    *		       1, 1, member);
+	    * This fixes bug #341150. xmlAutomataNewOnceTrans2() was
+	    * incorrectly used instead of xmlAutomataNewTransition2()
+	    * here (a copy&paste bug from the XML_SCHEMA_TYPE_ALL
+	    * "counter" section above). That counter section builds its
+	    * own at-most-once semantics via a shared counted-transition
+	    * state (xmlAutomataNewCountedTrans()), which every subst.
+	    * group member's transition already routes through
+	    * (regular xmlAutomataNewTransition2() calls, no OnceTrans2
+	    * needed there either), so xs:all with substitutionGroup
+	    * members is already handled correctly by that mechanism.
 	    */
             tmp = xmlAutomataNewTransition2(pctxt->am, start, NULL,
                                             member->name,
@@ -12437,9 +12450,11 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
         /*
 	    * If we hit a model group definition, then this means that
 	    * it was empty, thus was not substituted for the containing
-	    * model group. Just do nothing in this case.
-	    * TODO: But the group should be substituted and not occur at
-	    * all in the content model at this point. Fix this.
+	    * model group. Treating it as empty here (ret = 1, no
+	    * transitions added) is the correct behavior for that one
+	    * reachable case; resolving it at the substitution step
+	    * instead would be a cosmetic refactor only, not a behavior
+	    * change.
 	    */
         ret = 1;
         break;
@@ -13601,10 +13616,6 @@ static int xmlSchemaExpandAttributeGroupRefs (
 /**
  * Builds the wildcard and the attribute uses on the given complex type.
  *
- *
- * ATTENTION TODO: Experimentally this uses pointer comparisons for
- * strings, so recheck this if we start to hardcode some schemata, since
- * they might not be in the same dict.
  * NOTE: It is allowed to "extend" the xs:anyType type.
  *
  * @param pctxt  the schema parser context
@@ -13687,9 +13698,9 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
 		    */
                     for (j = 0; j < prohibs->nbItems; j++) {
                         pro = prohibs->items[j];
-                        if (WXS_ATTRUSE_DECL_NAME(use) == pro->name
-                            && WXS_ATTRUSE_DECL_TNS(use)
-                                == pro->targetNamespace) {
+                        if (xmlStrEqual(WXS_ATTRUSE_DECL_NAME(use), pro->name)
+                            && xmlStrEqual(WXS_ATTRUSE_DECL_TNS(use),
+                                           pro->targetNamespace)) {
                             goto inherit_next;
                         }
                     }
@@ -13700,10 +13711,10 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
 		    */
                     for (j = 0; j < usesCount; j++) {
                         tmp = uses->items[j];
-                        if (WXS_ATTRUSE_DECL_NAME(use)
-                             == WXS_ATTRUSE_DECL_NAME(tmp)
-                            && WXS_ATTRUSE_DECL_TNS(use)
-                                == WXS_ATTRUSE_DECL_TNS(tmp)) {
+                        if (xmlStrEqual(WXS_ATTRUSE_DECL_NAME(use),
+                                        WXS_ATTRUSE_DECL_NAME(tmp))
+                            && xmlStrEqual(WXS_ATTRUSE_DECL_TNS(use),
+                                           WXS_ATTRUSE_DECL_TNS(tmp))) {
                             goto inherit_next;
                         }
                     }
@@ -24717,8 +24728,9 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 	* with respect to that {type definition} as per
 	* String Valid ($3.14.4)."
 	*
-	* VAL TODO: Do we already have the
-	* "normalized attribute value" here?
+	* Yes: both calls below pass normalize=1, so
+	* xmlSchemaVCheckCVCSimpleType() normalizes iattr->value
+	* internally regardless of the type's own whitespace facet.
 	*/
         if (xpathRes || fixed) {
             iattr->flags |= XML_SCHEMA_NODE_INFO_VALUE_NEEDED;

@@ -1406,13 +1406,21 @@ xmlInputSetEncodingHandler (xmlParserInput *input,
          * but Chromium can switch between ISO-8859-1 and UTF-16 before
          * separate calls to xmlParseChunk.
          *
-         * TODO: We should check whether the "raw" input buffer is empty and
-         * convert the old content using the old encoder.
+         * Decode whatever is still sitting in the raw buffer with the
+         * old encoder first, so it isn't later misread with the new
+         * one.
          */
+        if (xmlBufUse(in->raw) > 0) {
+            size_t nbchars = SIZE_MAX;
+            xmlCharEncError res = xmlCharEncInput(in, &nbchars, /* flush */ 1);
+
+            if (res != XML_ENC_ERR_SUCCESS)
+                code = in->error;
+        }
 
         xmlCharEncCloseFunc(in->encoder);
         in->encoder = handler;
-        return XML_ERR_OK;
+        return code;
     }
 
     buf = xmlBufCreate(XML_IO_BUFFER_SIZE);

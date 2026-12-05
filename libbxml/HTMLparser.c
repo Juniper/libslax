@@ -1692,7 +1692,10 @@ static const htmlEntityDesc html40EntitiesTable[] = {
  *
  * @deprecated Only supports HTML 4.
  *
- * TODO: the linear scan is really ugly, an hash table is really needed.
+ * The linear scan below is O(n) over a fixed ~250-entry table, and
+ * this function has no internal caller (HTML parsing resolves named
+ * entities elsewhere), so it only runs for direct external callers
+ * of this already-deprecated API. Not worth a generated hash table.
  *
  * @param name  the entity name
  * @returns the associated htmlEntityDesc if found, NULL otherwise.
@@ -1725,8 +1728,6 @@ htmlCompareEntityDesc (const void *vkey, const void *vdesc)
  * Lookup the given entity in EntitiesTable
  *
  * @deprecated Only supports HTML 4.
- *
- * TODO: the linear scan is really ugly, an hash table is really needed.
  *
  * @param value  the entity's unicode value
  * @returns the associated htmlEntityDesc if found, NULL otherwise.

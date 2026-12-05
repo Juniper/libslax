@@ -6225,12 +6225,14 @@ xmlRelaxNGCheckRules (xmlRelaxNGParserCtxtPtr ctxt, xmlRelaxNGDefinePtr cur,
             val = xmlRelaxNGGroupContentType(val, ret);
         } else if (ptype == XML_RELAXNG_INTERLEAVE) {
             /*
-             * TODO: scan complain that tmp is never used, seems on purpose
-             *       need double-checking
+             * Interleave errors on two simple-content children like
+             * group does, but otherwise takes the more complex of the
+             * two like choice does.
              */
             tmp = xmlRelaxNGGroupContentType(val, ret);
             if (tmp != XML_RELAXNG_CONTENT_ERROR)
                 tmp = xmlRelaxNGMaxContentType(val, ret);
+            val = tmp;
         } else if (ptype == XML_RELAXNG_CHOICE) {
             val = xmlRelaxNGMaxContentType(val, ret);
         } else if (ptype == XML_RELAXNG_LIST) {
@@ -9928,8 +9930,14 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
             } else if (child->type == XML_TEXT_NODE
                        || child->type == XML_CDATA_SECTION_NODE) {
                 content = xmlStrcat(content, child->content);
+            } else if (child->type == XML_ENTITY_REF_NODE) {
+                xmlChar *entcontent = xmlNodeGetContent(child);
+
+                if (entcontent != NULL) {
+                    content = xmlStrcat(content, entcontent);
+                    xmlFree(entcontent);
+                }
             }
-            /* TODO: handle entities ... */
             child = child->next;
         }
         if (ret == -1) {
@@ -9970,8 +9978,14 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
             } else if (child->type == XML_TEXT_NODE
                        || child->type == XML_CDATA_SECTION_NODE) {
                 content = xmlStrcat(content, child->content);
+            } else if (child->type == XML_ENTITY_REF_NODE) {
+                xmlChar *entcontent = xmlNodeGetContent(child);
+
+                if (entcontent != NULL) {
+                    content = xmlStrcat(content, entcontent);
+                    xmlFree(entcontent);
+                }
             }
-            /* TODO: handle entities ... */
             child = child->next;
         }
         if (ret == -1) {
@@ -10020,8 +10034,14 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
             } else if (child->type == XML_TEXT_NODE
                        || child->type == XML_CDATA_SECTION_NODE) {
                 content = xmlStrcat(content, child->content);
+            } else if (child->type == XML_ENTITY_REF_NODE) {
+                xmlChar *entcontent = xmlNodeGetContent(child);
+
+                if (entcontent != NULL) {
+                    content = xmlStrcat(content, entcontent);
+                    xmlFree(entcontent);
+                }
             }
-            /* TODO: handle entities ... */
             child = child->next;
         }
         if (ret == -1) {

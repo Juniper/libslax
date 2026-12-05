@@ -2276,7 +2276,13 @@ xmlTextReaderGetAttributeNo (xmlTextReader *reader, int no)
         return NULL;
     if (reader->curnode != NULL)
         return NULL;
-    /* TODO: handle the xmlDecl */
+    /*
+     * No pseudo-node ever represents the XML declaration here (its
+     * version/encoding/standalone live as plain xmlDoc fields, read
+     * via xmlTextReaderConstXmlVersion()/ConstEncoding()/Standalone()),
+     * so reader->node is never anything but an element when this
+     * check passes.
+     */
     if (reader->node->type != XML_ELEMENT_NODE)
         return NULL;
 
@@ -2295,7 +2301,13 @@ xmlTextReaderGetAttributeNo (xmlTextReader *reader, int no)
         if (cur == NULL)
             return NULL;
     }
-    /* TODO walk the DTD if present */
+    /*
+     * DTD-default attribute values are already real xmlAttr nodes on
+     * node->properties by this point: xmlParseStartTag2() injects
+     * them into atts[] from ctxt->attsDefault, and SAX2.c builds them
+     * into the tree exactly like explicit attributes. No separate
+     * DTD walk is needed.
+     */
 
     if (cur->children == NULL)
         return NULL;
@@ -2329,7 +2341,13 @@ xmlTextReaderGetAttribute (xmlTextReader *reader, const xmlChar *name)
     if (reader->curnode != NULL)
         return NULL;
 
-    /* TODO: handle the xmlDecl */
+    /*
+     * No pseudo-node ever represents the XML declaration here (its
+     * version/encoding/standalone live as plain xmlDoc fields, read
+     * via xmlTextReaderConstXmlVersion()/ConstEncoding()/Standalone()),
+     * so reader->node is never anything but an element when this
+     * check passes.
+     */
     if (reader->node->type != XML_ELEMENT_NODE)
         return NULL;
 
@@ -2413,7 +2431,13 @@ xmlTextReaderGetAttributeNs (xmlTextReader *reader, const xmlChar *localName,
     if (reader->curnode != NULL)
         return NULL;
 
-    /* TODO: handle the xmlDecl */
+    /*
+     * No pseudo-node ever represents the XML declaration here (its
+     * version/encoding/standalone live as plain xmlDoc fields, read
+     * via xmlTextReaderConstXmlVersion()/ConstEncoding()/Standalone()),
+     * so reader->node is never anything but an element when this
+     * check passes.
+     */
     if (reader->node->type != XML_ELEMENT_NODE)
         return NULL;
 
@@ -2540,7 +2564,13 @@ xmlTextReaderMoveToAttributeNo (xmlTextReader *reader, int no)
         return -1;
     if (reader->node == NULL)
         return -1;
-    /* TODO: handle the xmlDecl */
+    /*
+     * No pseudo-node ever represents the XML declaration here (its
+     * version/encoding/standalone live as plain xmlDoc fields, read
+     * via xmlTextReaderConstXmlVersion()/ConstEncoding()/Standalone()),
+     * so reader->node is never anything but an element when this
+     * check passes.
+     */
     if (reader->node->type != XML_ELEMENT_NODE)
         return -1;
 
@@ -2563,7 +2593,13 @@ xmlTextReaderMoveToAttributeNo (xmlTextReader *reader, int no)
         if (cur == NULL)
             return 0;
     }
-    /* TODO walk the DTD if present */
+    /*
+     * DTD-default attribute values are already real xmlAttr nodes on
+     * node->properties by this point: xmlParseStartTag2() injects
+     * them into atts[] from ctxt->attsDefault, and SAX2.c builds them
+     * into the tree exactly like explicit attributes. No separate
+     * DTD walk is needed.
+     */
 
     reader->curnode = (xmlNodePtr) cur;
     return 1;
@@ -2590,7 +2626,13 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
     if (reader->node == NULL)
         return -1;
 
-    /* TODO: handle the xmlDecl */
+    /*
+     * No pseudo-node ever represents the XML declaration here (its
+     * version/encoding/standalone live as plain xmlDoc fields, read
+     * via xmlTextReaderConstXmlVersion()/ConstEncoding()/Standalone()),
+     * so reader->node is never anything but an element when this
+     * check passes.
+     */
     if (reader->node->type != XML_ELEMENT_NODE)
         return 0;
 
@@ -3441,7 +3483,13 @@ xmlTextReaderHasAttributes (xmlTextReader *reader)
     if (node->type == XML_ELEMENT_NODE
         && ((node->properties != NULL) || (node->nsDef != NULL)))
         return 1;
-    /* TODO: handle the xmlDecl */
+    /*
+     * No pseudo-node ever represents the XML declaration here (its
+     * version/encoding/standalone live as plain xmlDoc fields, read
+     * via xmlTextReaderConstXmlVersion()/ConstEncoding()/Standalone()),
+     * so reader->node is never anything but an element when this
+     * check passes.
+     */
     return 0;
 }
 

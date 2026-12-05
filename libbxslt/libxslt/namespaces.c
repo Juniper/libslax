@@ -605,10 +605,25 @@ xsltCopyNamespaceList (xsltTransformContextPtr ctxt, xmlNodePtr node,
 	* TODO: Remove this if the refactored code gets enabled.
 	*/
         if (!xmlStrEqual(xmlNsGetHref(cur), XSLT_NAMESPACE)) {
-            const xmlChar *URI;
-            /* TODO apply cascading */
-            URI = (const xmlChar *) xmlHashLookup(ctxt->style->nsAliases,
-                                                  xmlNsGetHref(cur));
+            xsltStylesheetPtr style;
+            const xmlChar *URI = NULL;
+
+            /*
+	     * Walk the import precedence chain the same way
+	     * xsltGetNamespace() does; an alias declared only on an
+	     * imported stylesheet was otherwise never found here.
+	     */
+            style = ctxt->style;
+            while (style != NULL) {
+                if (style->nsAliases != NULL)
+                    URI = (const xmlChar *) xmlHashLookup(style->nsAliases,
+                                                          xmlNsGetHref(cur));
+                if (URI != NULL)
+                    break;
+
+                style = xsltNextImport(style);
+            }
+
             if (URI == UNDEFINED_DEFAULT_NS) {
                 cur = xmlNsGetNext(cur);
                 continue;

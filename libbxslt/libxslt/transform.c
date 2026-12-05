@@ -1973,7 +1973,13 @@ xsltCopyTree (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
 			    */
                             ns = xmlNewNs(copy, xmlNsGetHref(*curns),
                                           xmlNsGetPrefix(*curns));
-                            /* TODO: Handle errors */
+                            if (ns == NULL)
+                                xsltTransformError(ctxt, NULL, invocNode,
+                                    "xsltCopyTree: Namespace declaration "
+                                    "'%s' failed.\n",
+                                    xmlNsGetPrefix(*curns) != NULL
+                                        ? xmlNsGetPrefix(*curns)
+                                        : BAD_CAST "(default)");
                         }
                         if (xmlNodeGetNs(node) == *curns) {
                             /*

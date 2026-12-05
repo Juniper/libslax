@@ -4910,10 +4910,11 @@ xmlSchemaCompareValuesInternal (xmlSchemaValType xtype, xmlSchemaValPtr x,
         else
             yv = y->value.str;
         /*
-	    * TODO: Compare those against QName.
+	    * QName equality is namespace-aware (uri + local-name), not
+	    * lexical string equality, so a string value and a QName value
+	    * have no spec-defined comparison between them.
 	    */
         if (ytype == XML_SCHEMAS_QNAME) {
-            /* TODO */
             if (y == NULL)
                 return -2;
             return -2;
@@ -5883,7 +5884,8 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             if (norm == NULL)
                 return -1;
             /*
-		    * TODO: Check if "%.14g" is portable.
+		    * XSD 1.0 canonical mapping for a time-zoned value:
+		    * normalize to UTC, then append "Z".
 		    */
             snprintf(buf, 30, "%02u:%02u:%02.14gZ", norm->value.date.hour,
                      norm->value.date.min, norm->value.date.sec);

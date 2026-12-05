@@ -4245,8 +4245,11 @@ xmlParseAttValueInternal (xmlParserCtxtPtr ctxt, int *attlen, int *outFlags,
             name = xmlParseEntityRefInternal(ctxt);
             if (name == NULL) {
                 /*
-                 * Probably a literal '&' which wasn't escaped.
-                 * TODO: Handle gracefully in recovery mode.
+                 * Probably a literal '&' which wasn't escaped. A
+                 * fatal error was already reported by
+                 * xmlParseEntityRefInternal(); dropping the malformed
+                 * text here matches xmlParseReference()'s handling of
+                 * the same case for element content.
                  */
                 continue;
             }
