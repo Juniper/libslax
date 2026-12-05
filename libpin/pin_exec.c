@@ -682,6 +682,7 @@ pin_exec_node_at_path (pin_workspace_t *pwp, pin_node_id_t start,
                 if (child == NULL || child->pn_depth <= depth)
                     break;
                 if (child->pn_type == PIN_TYPE_ELT
+                        && child->pn_ns_map == PA_NULL_ATOM
                         && pin_name_id_equal(child->pn_name, step_name)) {
                     found = kid;
                     break;
@@ -766,6 +767,7 @@ pin_exec_collect_path (pin_workspace_t *pwp, pin_exec_state_t *esp,
             break;
         if (child->pn_depth == target_depth
                 && child->pn_type == PIN_TYPE_ELT
+                && child->pn_ns_map == PA_NULL_ATOM
                 && pin_name_id_equal(child->pn_name, step_name)) {
             if (last_step)
                 pin_exec_nodeset_append(esp, ns_idx,
@@ -1312,8 +1314,10 @@ pin_exec_apply_rule (pin_workspace_t *pwp, pin_rulebook_t *rb,
     float best_pri = 0;
     int16_t best_prec = 0;
 
-    pin_apply_entry_t *ep = pin_rulebook_apply_find_entry(rb, mode,
-                                                          child->pn_name);
+    /* A simple-name entry is unprefixed: it's in no namespace */
+    pin_apply_entry_t *ep = NULL;
+    if (child->pn_ns_map == PA_NULL_ATOM)
+        ep = pin_rulebook_apply_find_entry(rb, mode, child->pn_name);
     if (ep != NULL) {
         best = ep->pae_rule;
         best_pri = ep->pae_priority;
@@ -1372,6 +1376,7 @@ static pin_boolean_t
 pin_exec_iter_wants (pin_exec_iter_t *iterp, pin_node_t *child)
 {
     return child->pn_type == PIN_TYPE_ELT
+        && child->pn_ns_map == PA_NULL_ATOM
         && pin_name_id_equal(child->pn_name, iterp->pei_name);
 }
 

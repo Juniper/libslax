@@ -671,6 +671,26 @@ pin_parse_find_ns_atom (pin_parse_t *parsep, pin_node_t *nodep,
  * tree is being built, so the number of trailing subling nodes should be
  * very low.
  */
+/*
+ * The name the live filters see for an element: its local name, or
+ * "prefix:local" when it has a prefix.  Every name the live filters
+ * hold is unprefixed (a prefixed match pattern keeps the whole input
+ * instead), so a prefixed element never matches a name test.
+ */
+static const char *
+pin_parse_filter_name (char *buf, size_t bufsiz, const char *prefix,
+		       const char *local)
+{
+    if (prefix == NULL)
+	return local;
+
+    /* Too long to fit: any string with a colon will do */
+    if (snprintf(buf, bufsiz, "%s:%s", prefix, local) >= (int) bufsiz)
+	return ":";
+
+    return buf;
+}
+
 static pin_ns_map_id_t
 pin_parse_find_ns (pin_parse_t *parsep, pin_node_t *nodep, const char *prefix)
 {
@@ -2016,7 +2036,8 @@ pin_body_collect_path (pin_workspace_t *pwp, pin_node_id_t start,
 	    break;
 	if (child->pn_depth == target_depth
 		&& child->pn_type == PIN_TYPE_ELT
-		&& (any || pin_name_id_equal(child->pn_name, step_name))) {
+		&& (any || (child->pn_ns_map == PA_NULL_ATOM
+			    && pin_name_id_equal(child->pn_name, step_name)))) {
 	    seen += 1;
 	    if (nth != 0 && seen != nth) {
 		cid = child->pn_next;
@@ -3475,6 +3496,8 @@ pin_parse (pin_parse_t *parsep)
 {
     pin_source_t *srcp = parsep->pp_srcp;
     char *data, *rest, *localp;
+    char qbuf[256];		/* "prefix:local", for the live filters */
+    const char *filtp;		/* Name the live filters see */
     pin_node_type_t type;
     pin_boolean_t opt_quiet = PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG);
     pin_boolean_t opt_unescape = 0;
@@ -3603,6 +3626,7 @@ pin_parse (pin_parse_t *parsep)
 		localp = data;
 		data = NULL;
 	    }
+	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp);
 
 	    /* We need an atom to do the indexing to find rules */
 	    name_id = pin_namepool_atom(pip->pin_tree->pt_workspace, localp, TRUE);
@@ -3644,7 +3668,7 @@ pin_parse (pin_parse_t *parsep)
 		    xo_filter_t *cpy_filter = pin_parse_current_filter(parsep);
 		    if (cpy_filter) {
 			pin_filter_set_attribs(cpy_filter, rest);
-			xo_filter_walk_open(NULL, cpy_filter, localp, -1);
+			xo_filter_walk_open(NULL, cpy_filter, filtp, -1);
 		    }
 		    pin_rule_t copy_rule;
 		    bzero(&copy_rule, sizeof(copy_rule));
@@ -3654,7 +3678,7 @@ pin_parse (pin_parse_t *parsep)
 		    if (type == PIN_TYPE_EMPTY) {
 			pin_insert_close(parsep, data, localp);
 			if (cpy_filter)
-			    xo_filter_walk_close(NULL, cpy_filter, localp, -1);
+			    xo_filter_walk_close(NULL, cpy_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -3673,13 +3697,13 @@ pin_parse (pin_parse_t *parsep)
 		    xo_filter_t *vof_filter = pin_parse_current_filter(parsep);
 		    if (vof_filter) {
 			pin_filter_set_attribs(vof_filter, rest);
-			xo_filter_walk_open(NULL, vof_filter, localp, -1);
+			xo_filter_walk_open(NULL, vof_filter, filtp, -1);
 		    }
 		    pin_insert_open_pass(parsep, name_id, data, localp, rest);
 		    if (type == PIN_TYPE_EMPTY) {
 			pin_insert_close(parsep, data, localp);
 			if (vof_filter)
-			    xo_filter_walk_close(NULL, vof_filter, localp, -1);
+			    xo_filter_walk_close(NULL, vof_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -3699,7 +3723,7 @@ pin_parse (pin_parse_t *parsep)
 		    xo_filter_t *apl_filter = pin_parse_current_filter(parsep);
 		    if (apl_filter) {
 			pin_filter_set_attribs(apl_filter, rest);
-			xo_filter_walk_open(NULL, apl_filter, localp, -1);
+			xo_filter_walk_open(NULL, apl_filter, filtp, -1);
 		    }
 		    pin_rule_t *apl_rule = NULL;
 		    pin_rule_t discard_rule;
@@ -3765,7 +3789,7 @@ pin_parse (pin_parse_t *parsep)
 			    /* No children at all: force-resolve now rather
 			     * than waiting, since none is coming. */
 			    pin_insert_close(parsep, data, localp);
-			    xo_filter_walk_close(NULL, apl_filter, localp, -1);
+			    xo_filter_walk_close(NULL, apl_filter, filtp, -1);
 			}
 			break;
 		    }
@@ -3790,7 +3814,7 @@ pin_parse (pin_parse_t *parsep)
 		    if (type == PIN_TYPE_EMPTY) {
 			pin_insert_close(parsep, data, localp);
 			if (apl_filter)
-			    xo_filter_walk_close(NULL, apl_filter, localp, -1);
+			    xo_filter_walk_close(NULL, apl_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -3815,7 +3839,7 @@ pin_parse (pin_parse_t *parsep)
 		    xo_filter_t *aw_filter = pin_parse_current_filter(parsep);
 		    if (aw_filter) {
 			pin_filter_set_attribs(aw_filter, rest);
-			xo_filter_walk_open(NULL, aw_filter, localp, -1);
+			xo_filter_walk_open(NULL, aw_filter, filtp, -1);
 
 			/*
 			 * The predicate may resolve to FULL transiently, right
@@ -3841,7 +3865,7 @@ pin_parse (pin_parse_t *parsep)
 		    if (type == PIN_TYPE_EMPTY) {
 			pin_insert_close(parsep, data, localp);
 			if (aw_filter)
-			    xo_filter_walk_close(NULL, aw_filter, localp, -1);
+			    xo_filter_walk_close(NULL, aw_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -3867,7 +3891,7 @@ pin_parse (pin_parse_t *parsep)
 		    xo_filter_t *fs_filter = pin_parse_current_filter(parsep);
 		    if (fs_filter) {
 			pin_filter_set_attribs(fs_filter, rest);
-			xo_filter_walk_open(NULL, fs_filter, localp, -1);
+			xo_filter_walk_open(NULL, fs_filter, filtp, -1);
 		    }
 
 		    bool keep = (sbfp->pbf_mode == PBMODE_FOR_EACH_ITEM);
@@ -3899,7 +3923,7 @@ pin_parse (pin_parse_t *parsep)
 		    if (type == PIN_TYPE_EMPTY) {
 			pin_insert_close(parsep, data, localp);
 			if (fs_filter)
-			    xo_filter_walk_close(NULL, fs_filter, localp, -1);
+			    xo_filter_walk_close(NULL, fs_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -3918,7 +3942,7 @@ pin_parse (pin_parse_t *parsep)
 		    xo_filter_t *fe_filter = parsep->pp_filter;
 		    if (fe_filter) {
 			pin_filter_set_attribs(fe_filter, rest);
-			xo_filter_walk_open(NULL, fe_filter, localp, -1);
+			xo_filter_walk_open(NULL, fe_filter, filtp, -1);
 		    }
 		    pin_rule_t save_rule;
 		    bzero(&save_rule, sizeof(save_rule));
@@ -3928,7 +3952,7 @@ pin_parse (pin_parse_t *parsep)
 		    if (type == PIN_TYPE_EMPTY) {
 			pin_insert_close(parsep, data, localp);
 			if (fe_filter)
-			    xo_filter_walk_close(NULL, fe_filter, localp, -1);
+			    xo_filter_walk_close(NULL, fe_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -3959,7 +3983,7 @@ pin_parse (pin_parse_t *parsep)
 			if (parsep->pp_filter) {
 			    pin_filter_set_attribs(parsep->pp_filter, rest);
 			    xo_filter_walk_open(NULL, parsep->pp_filter,
-					       localp, -1);
+					       filtp, -1);
 			}
 			pin_parse_handle_rule(parsep, name_id, data,
 					      localp, rest, root_rulep);
@@ -3967,7 +3991,7 @@ pin_parse (pin_parse_t *parsep)
 			    pin_insert_close(parsep, data, localp);
 			    if (parsep->pp_filter)
 				xo_filter_walk_close(NULL, parsep->pp_filter,
-						     localp, -1);
+						     filtp, -1);
 			}
 			break;
 		    }
@@ -3983,7 +4007,7 @@ pin_parse (pin_parse_t *parsep)
 	    xo_filter_t *filter = pin_parse_current_filter(parsep);
 	    if (filter) {
 		pin_filter_set_attribs(filter, rest);
-		xo_filter_walk_open(NULL, filter, localp, -1);
+		xo_filter_walk_open(NULL, filter, filtp, -1);
 	    }
 
 	    xo_filter_status_t fstatus = filter
@@ -4063,7 +4087,7 @@ pin_parse (pin_parse_t *parsep)
 	    if (type == PIN_TYPE_EMPTY) {
 		pin_insert_close(parsep, data, localp);
 		if (filter)
-		    xo_filter_walk_close(NULL, filter, localp, -1);
+		    xo_filter_walk_close(NULL, filter, filtp, -1);
 	    }
 	    break;
 
@@ -4090,6 +4114,7 @@ pin_parse (pin_parse_t *parsep)
 		localp = data;
 		data = NULL;
 	    }
+	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp);
 
 	    /*
 	     * Pop the filter frame before popping the tree frame.
@@ -4111,7 +4136,7 @@ pin_parse (pin_parse_t *parsep)
 		xo_filter_t *close_filter = pin_parse_current_filter(parsep);
 		if (close_filter) {
 		    xo_filter_status_t wstat =
-			xo_filter_walk_close(NULL, close_filter, localp, -1);
+			xo_filter_walk_close(NULL, close_filter, filtp, -1);
 
 		    pin_body_exec_t *wbody = &pip->pin_body;
 		    if (wbody->pbe_depth > 0) {

@@ -682,13 +682,31 @@ pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns)
 /*
  * The node test for one step.  The principal node type is attribute
  * on the attribute axis and element everywhere else, so "*" and a
- * name only match that type.
+ * name only match that type.  A name test also needs the namespace
+ * URI to match: null for an unprefixed name, which matches only a
+ * node in no namespace.  "p:*" (pft_ns_star) needs only the URI.
  */
 typedef struct pin_filter_test_s {
     xo_eval_ntest_t pft_ntest;	/* XO_NTEST_* */
     pin_node_type_t pft_principal; /* PIN_TYPE_ELT or PIN_TYPE_ATTRIB */
-    pin_name_id_t pft_name;	/* XO_NTEST_NAME: the name */
+    pin_name_id_t pft_name;	/* XO_NTEST_NAME: the local name */
+    pin_name_id_t pft_uri;	/* XO_NTEST_NAME: namespace URI, or null */
+    bool pft_ns_star;		/* XO_NTEST_NAME: "p:*" (any local name) */
+    pin_workspace_t *pft_workspace; /* For the node's namespace map */
 } pin_filter_test_t;
+
+/*
+ * The namespace URI of a node, or null when it has none.
+ */
+static pin_name_id_t
+pin_filter_node_uri (pin_workspace_t *pwp, pin_node_t *np)
+{
+    if (np->pn_ns_map == PA_NULL_ATOM)
+	return pin_name_id_null_atom();
+
+    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_ns_map_id(np->pn_ns_map));
+    return mp ? mp->pnm_uri : pin_name_id_null_atom();
+}
 
 static int
 pin_filter_test_node (const pin_filter_test_t *ptp, pin_node_t *np)
@@ -707,8 +725,12 @@ pin_filter_test_node (const pin_filter_test_t *ptp, pin_node_t *np)
 	return np->pn_type == ptp->pft_principal;
 
     case XO_NTEST_NAME:
-	return np->pn_type == ptp->pft_principal
-	    && pin_name_id_equal(np->pn_name, ptp->pft_name);
+	if (np->pn_type != ptp->pft_principal)
+	    return 0;
+	if (!ptp->pft_ns_star && !pin_name_id_equal(np->pn_name, ptp->pft_name))
+	    return 0;
+	return pin_name_id_equal(pin_filter_node_uri(ptp->pft_workspace, np),
+				 ptp->pft_uri);
     }
 
     return 0;
@@ -823,6 +845,34 @@ pin_filter_step_sibling (pin_workspace_t *pwp, pin_filter_ns_t *nsp,
     return rc;
 }
 
+/*
+ * Find the URI bound to "prefix" in the running expression's
+ * namespace bindings, nearest first.  Returns FALSE when it's unbound,
+ * or when no node can have it (it was never interned).
+ */
+static bool
+pin_filter_prefix_uri (xo_filter_data_t *dp, const char *prefix,
+		       pin_name_id_t *urip)
+{
+    for (size_t i = dp->xfd_compile_ns_count; i > 0; i--) {
+	const pin_ns_map_t *nsp = &dp->xfd_compile_ns[i - 1];
+	const char *pfx = pin_namepool_string(dp->xfd_workspace,
+					      nsp->pnm_prefix);
+	if (pfx == NULL || strcmp(pfx, prefix) != 0)
+	    continue;
+
+	/* The stylesheet's atom may not be the input's; go by string */
+	const char *uri = pin_namepool_string(dp->xfd_workspace,
+					      nsp->pnm_uri);
+	if (uri == NULL)
+	    return FALSE;
+	*urip = pin_namepool_atom(dp->xfd_workspace, uri, FALSE);
+	return !pin_name_id_is_null(*urip);
+    }
+
+    return FALSE;
+}
+
 static int
 pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 		 xo_eval_axis_t axis, xo_eval_ntest_t ntest,
@@ -840,6 +890,8 @@ pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 	.pft_principal = (axis == XO_AXIS_ATTRIBUTE)
 	    ? PIN_TYPE_ATTRIB : PIN_TYPE_ELT,
 	.pft_name = pin_name_id_null_atom(),
+	.pft_uri = pin_name_id_null_atom(),
+	.pft_workspace = pwp,
     };
 
     if (ntest == XO_NTEST_NAME) {
@@ -850,10 +902,23 @@ pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 	memcpy(nbuf, name, (size_t) len);
 	nbuf[len] = '\0';
 
+	/* "p:foo" or "p:*": the prefix is the expression's binding */
+	char *local = nbuf;
+	char *colon = strchr(nbuf, ':');
+	if (colon) {
+	    *colon = '\0';
+	    local = colon + 1;
+	    if (!pin_filter_prefix_uri(dp, nbuf, &test.pft_uri))
+		return 0;	/* Unbound, or a URI no node has */
+	    test.pft_ns_star = (strcmp(local, "*") == 0);
+	}
+
 	/* A name that was never interned can't match any node */
-	test.pft_name = pin_namepool_atom(pwp, nbuf, FALSE);
-	if (pin_name_id_is_null(test.pft_name))
-	    return 0;
+	if (!test.pft_ns_star) {
+	    test.pft_name = pin_namepool_atom(pwp, local, FALSE);
+	    if (pin_name_id_is_null(test.pft_name))
+		return 0;
+	}
     }
 
     switch (axis) {

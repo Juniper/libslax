@@ -541,7 +541,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		if (bip != NULL)
 		    bip->bi_type = BIA_VALUE_OF;
 	    } else if (sstr[0] == '@' && sstr[1] != '\0'
-		       && strpbrk(sstr + 1, "/@[]()*") == NULL) {
+		       && strpbrk(sstr + 1, "/@[]()*:") == NULL) {
 		/* select="@attr" -- emit attribute value synchronously */
 		pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
 		if (bip != NULL) {
@@ -2425,8 +2425,9 @@ pin_classify_select (const char *s)
 	return SELK_EMPTY;
     if (strcmp(s, ".") == 0)
 	return SELK_SELF;
+    /* A prefixed name ("p:foo", "@p:x") needs the evaluator */
     if (s[0] == '@')
-	return (s[1] != '\0' && strpbrk(s + 1, " \t=<>'\"/@[]()*") == NULL)
+	return (s[1] != '\0' && strpbrk(s + 1, " \t=<>'\"/@[]()*:") == NULL)
 	    ? SELK_ATTR : SELK_COMPLEX;
     if (s[0] == '\'')
 	return (strlen(s) >= 2 && s[strlen(s) - 1] == '\'')
@@ -2440,8 +2441,8 @@ pin_classify_select (const char *s)
      * Downward: no absolute prefix, no upward steps, no explicit axes,
      * no predicates or functions
      */
-    if (s[0] != '/' && strstr(s, "..") == NULL && strstr(s, "::") == NULL
-	    && strpbrk(s, " \t=<>'\"@[]()*") == NULL)
+    if (s[0] != '/' && strstr(s, "..") == NULL
+	    && strpbrk(s, " \t=<>'\"@[]()*:") == NULL)
 	return SELK_DOWN;
     return SELK_COMPLEX;
 }
@@ -5358,6 +5359,42 @@ pin_compile_pattern_ns (pin_rulebook_t *rb, xmlNodePtr np)
 }
 
 /*
+ * Does a pattern hold a prefixed name ("p:foo", "p:*", "@p:x")?  A
+ * single colon outside quotes is one; "::" is an axis, and a name
+ * followed by "(" is a function call ("my:big(@n)").
+ */
+static bool
+pin_match_has_prefix (const char *pattern)
+{
+    char quote = '\0';
+
+    for (const char *cp = pattern; *cp; cp++) {
+	if (quote) {
+	    if (*cp == quote)
+		quote = '\0';
+	} else if (*cp == '\'' || *cp == '"') {
+	    quote = *cp;
+	} else if (*cp == ':') {
+	    if (cp[1] == ':') {
+		cp += 1;
+		continue;
+	    }
+
+	    const char *ep = cp + 1;
+	    while (isalnum((unsigned char) *ep) || *ep == '_' || *ep == '-'
+		   || *ep == '.')
+		ep += 1;
+	    while (*ep == ' ' || *ep == '\t' || *ep == '\n')
+		ep += 1;
+	    if (*ep != '(')
+		return true;
+	}
+    }
+
+    return false;
+}
+
+/*
  * Compile a match pattern that isn't a bare name into the rulebook's
  * pattern list, so op dispatch's apply-templates can find it.  One that
  * can't be used gets a warning; the filter still streams it.
@@ -5452,6 +5489,14 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
     if (positional && why == NULL) {
 	pin_warn(tmpl, "xsl:template match \"%s\": a positional predicate "
 		 "needs the element's siblings; the whole input will be "
+		 "buffered", pattern);
+	rb->prb_retain_all = true;
+    }
+
+    /* The live filters know only an element's local name */
+    if (why == NULL && pin_match_has_prefix(pattern)) {
+	pin_warn(tmpl, "xsl:template match \"%s\": a prefixed name test "
+		 "needs the node's namespace; the whole input will be "
 		 "buffered", pattern);
 	rb->prb_retain_all = true;
     }
@@ -5870,7 +5915,8 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	for (i = 0; namep[i] != '\0'; i++) {
 	    int ch = (unsigned char) namep[i];
 	    if (ch == '/' || ch == '[' || ch == ']' || ch == '|'
-		    || ch == '@' || ch == '*' || ch == '(' || ch == ')') {
+		    || ch == '@' || ch == '*' || ch == '(' || ch == ')'
+		    || ch == ':') {
 		simple = FALSE;
 		break;
 	    }
