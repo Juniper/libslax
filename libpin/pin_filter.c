@@ -759,6 +759,70 @@ pin_filter_step_descend (pin_workspace_t *pwp, pin_filter_ns_t *nsp,
     return 0;
 }
 
+/*
+ * The following-sibling or preceding-sibling axis, in axis order:
+ * the preceding ones nearest first.  An attribute has no siblings.
+ */
+static int
+pin_filter_step_sibling (pin_workspace_t *pwp, pin_filter_ns_t *nsp,
+			 const pin_filter_test_t *ptp, pin_node_id_t id,
+			 pin_node_t *np, bool preceding)
+{
+    if (!pin_filter_is_child_type(np->pn_type)
+	    || pin_node_id_is_null(np->pn_parent))
+	return 0;
+
+    pin_node_t *pnp = pin_node_addr(pwp, np->pn_parent);
+    if (pnp == NULL)
+	return 0;
+
+    if (!preceding) {
+	for (pin_node_id_t cid = np->pn_next; !pin_node_id_is_null(cid); ) {
+	    pin_node_t *child = pin_node_addr(pwp, cid);
+	    if (child == NULL || child->pn_depth <= pnp->pn_depth)
+		break;
+	    if (pin_filter_is_child_type(child->pn_type)
+		    && pin_filter_step_add(nsp, ptp, cid, child) < 0)
+		return -1;
+	    cid = child->pn_next;
+	}
+	return 0;
+    }
+
+    /* Collect the ones before 'id', then add them nearest first */
+    uint32_t count = 0, max = 0;
+    pin_node_id_t *ids = NULL;
+    int rc = 0;
+
+    for (pin_node_id_t cid = pin_node_child(pnp);
+	     !pin_node_id_is_null(cid) && !pin_node_id_equal(cid, id); ) {
+	pin_node_t *child = pin_node_addr(pwp, cid);
+	if (child == NULL || child->pn_depth <= pnp->pn_depth)
+	    break;
+	if (pin_filter_is_child_type(child->pn_type)) {
+	    if (count == max) {
+		max = max ? max * 2 : 16;
+		pin_node_id_t *newp = realloc(ids, max * sizeof(*ids));
+		if (newp == NULL) {
+		    free(ids);
+		    return -1;
+		}
+		ids = newp;
+	    }
+	    ids[count] = cid;
+	    count += 1;
+	}
+	cid = child->pn_next;
+    }
+
+    for (uint32_t i = count; i > 0 && rc == 0; i--)
+	rc = pin_filter_step_add(nsp, ptp, ids[i - 1],
+				 pin_node_addr(pwp, ids[i - 1]));
+
+    free(ids);
+    return rc;
+}
+
 static int
 pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 		 xo_eval_axis_t axis, xo_eval_ntest_t ntest,
@@ -846,6 +910,11 @@ pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 	    return -1;
 
 	return pin_filter_step_descend(pwp, nsp, &test, np);
+
+    case XO_AXIS_FOLLOWING_SIBLING:
+    case XO_AXIS_PRECEDING_SIBLING:
+	return pin_filter_step_sibling(pwp, nsp, &test, id, np,
+				       axis == XO_AXIS_PRECEDING_SIBLING);
     }
 
     return -1;
@@ -2359,10 +2428,31 @@ pin_filter_create_ops (xo_handle_t *xop, pin_workspace_t *pwp,
     return xfp;
 }
 
+/*
+ * pin keeps the input's ancestors and the matched element's subtree,
+ * so a match pattern's predicate may use ".." and "text()".  libxo
+ * still refuses them as steps of the pattern itself, and decides, by
+ * the predicate's reach, whether it runs at open or at close.
+ */
+static const int pin_filter_allowed_features[] = {
+    XO_XPF_DOTDOT,
+    XO_XPF_TEXT,
+    0
+};
+
 xo_filter_t *
 pin_filter_create (xo_handle_t *xop, pin_workspace_t *pwp)
 {
-    return pin_filter_create_ops(xop, pwp, &pin_filter_data_ops);
+    xo_filter_t *xfp = pin_filter_create_ops(xop, pwp, &pin_filter_data_ops);
+    if (xfp == NULL)
+	return NULL;
+
+    if (xo_filter_allow_features(xfp, pin_filter_allowed_features) < 0) {
+	pin_filter_destroy(xfp);
+	return NULL;
+    }
+
+    return xfp;
 }
 
 xo_filter_t *

@@ -85,6 +85,8 @@ typedef struct pin_rule_s {
 
 /* Flags for pr_flags */
 #define PRF_MATCH_ALL	(1<<0)	/* Wildcard match */
+#define PRF_TREE_PAT_FAIL (1<<1) /* An alternative of the match pattern
+				    isn't in the retained-tree dispatch */
 
 /*
  * A state represents a set of associated rules
@@ -374,6 +376,15 @@ typedef struct pin_rulebook_s {
     bool                  prb_globals_late; /* A global reads the input, so
 					     the globals are built when
 					     the root element closes */
+    bool                  prb_retain_all; /* An XPath reaches outside its
+					     context node's subtree and
+					     ancestors, so the whole input
+					     is kept and every template
+					     runs over the retained tree */
+    bool                  prb_node_pats; /* A match pattern's last step is
+					     a node test (text(), node()),
+					     so apply-templates checks the
+					     patterns for text children */
     uint32_t              prb_global_count;
     uint32_t              prb_global_size;
     pin_output_settings_t prb_output;    /* Settings from xsl:output */

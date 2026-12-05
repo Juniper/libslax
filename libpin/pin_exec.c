@@ -1354,10 +1354,13 @@ pin_exec_apply_rule (pin_workspace_t *pwp, pin_rulebook_t *rb,
         return NULL;
 
     *pcp = rule->pr_tree_ops;
-    if (pin_op_id_is_null(*pcp))
+    if (pin_op_id_is_null(*pcp)) {
+        const char *name = (child->pn_type == PIN_TYPE_ELT)
+            ? pin_namepool_string(pwp, child->pn_name) : NULL;
         psu_log("pin_exec: apply-templates: the template for \"%s\" "
                 "can't run in a retained subtree; skipping",
-                pin_namepool_string(pwp, child->pn_name));
+                name ?: "text()");
+    }
 
     return rule;
 }
@@ -1404,6 +1407,18 @@ pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
         } else if (nodep->pn_type == PIN_TYPE_TEXT
                    || nodep->pn_type == PIN_TYPE_UNESC) {
+            /*
+             * A text() or node() pattern's rule runs for text; an
+             * empty one (no ops) drops it.
+             */
+            if (rb->prb_node_pats
+                    && pin_exec_apply_rule(pwp, rb, esp, iterp->pei_name,
+                                           nid, nodep, pcp) != NULL) {
+                if (!pin_op_id_is_null(*pcp))
+                    return nid;
+                continue;
+            }
+
             const char *text = pin_textpool_string(pwp,
                     pa_arb_atom_of(pin_node_text(nodep)));
             if (text && *text)

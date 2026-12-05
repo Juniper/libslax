@@ -3952,6 +3952,10 @@ pin_parse (pin_parse_t *parsep)
 		    pin_rule_t *root_rulep =
 			pin_rulebook_rule(rb, rb->prb_root_rule);
 		    if (root_rulep != NULL) {
+			if (rb->prb_retain_all
+				&& PSU_BIT_TEST(parsep->pp_flags,
+						PIN_PF_DEBUG))
+			    psu_log("pin_parse: retaining the whole input");
 			if (parsep->pp_filter) {
 			    pin_filter_set_attribs(parsep->pp_filter, rest);
 			    xo_filter_walk_open(NULL, parsep->pp_filter,
