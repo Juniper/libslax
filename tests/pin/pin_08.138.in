@@ -5,11 +5,10 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    A positional pattern (t[1]) is refused for op dispatch with a
-    warning, so every t gets the "t" rule.  xsltproc gives
-    <first>a1</first> and <first>b1</first> instead.
-    Expected (one line):
-      <out><a>a1</a><a>a2</a><a>a3</a><a>b1</a></out>
+    A positional pattern (t[1]) needs the element's siblings, so pin
+    warns and keeps the whole input; each g's first t gets t[1].
+    Expected (xsltproc, one line):
+      <out><first>a1</first><a>a2</a><a>a3</a><first>b1</first></out>
   -->
 
 <xsl:template match="top"><out><xsl:apply-templates select="g/t"/></out></xsl:template>

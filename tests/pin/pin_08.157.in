@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.157.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    text() and node() patterns, reached by apply-templates.  An empty
+    text() template drops text; foo/text() beats it; a predicate on
+    text() works; node() in a mode takes elements and text.
+    Expected (xsltproc, one line):
+      <out><g><t>alpha</t><t>beta</t><b>beta</b></g><l><n>x</n><n>1</n><n>y</n><n>2</n></l></out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="text()"/>
+
+  <xsl:template match="grp">
+    <g><xsl:apply-templates/></g>
+  </xsl:template>
+
+  <xsl:template match="foo/text()">
+    <t><xsl:value-of select="."/></t>
+  </xsl:template>
+
+  <xsl:template match="bar/text()[. = 'beta'] | baz">
+    <b><xsl:value-of select="."/></b>
+  </xsl:template>
+
+  <xsl:template match="list">
+    <l><xsl:apply-templates mode="all"/></l>
+  </xsl:template>
+
+  <xsl:template match="node()" mode="all">
+    <n><xsl:value-of select="name()"/><xsl:if test="not(self::*)"><xsl:value-of select="."/></xsl:if></n>
+    <xsl:apply-templates mode="all"/>
+  </xsl:template>
+</xsl:stylesheet>

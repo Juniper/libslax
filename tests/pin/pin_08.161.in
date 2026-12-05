@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.161.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A match="/name" root template, in a stylesheet that keeps the
+    whole input ("//foo" from a grp): the template is found by the
+    retained-tree dispatch, under the document-level root rule.
+    Expected (xsltproc, one line):
+      <out><g a="7" n="3"/><g a="8" n="3"/></out>
+  -->
+
+  <xsl:template match="/top">
+    <out><xsl:apply-templates select="grp"/></out>
+  </xsl:template>
+
+  <xsl:template match="/grp">
+    <bad/>
+  </xsl:template>
+
+  <xsl:template match="grp">
+    <g a="{@a}" n="{count(//foo)}"/>
+  </xsl:template>
+</xsl:stylesheet>

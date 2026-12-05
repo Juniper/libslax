@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.155.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A match predicate that reads text() is decided at the element's
+    close.  The foo pattern is core test-empty-18's without its
+    "../../id/text()" part.
+    Expected (xsltproc, one line):
+      <out><f>/alpha</f><f>/</f>alpha<b>beta</b><z>x</z></out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="id"/>
+
+  <xsl:template match='foo[concat("/", text())]'>
+    <f><xsl:value-of select="concat('/', text())"/></f>
+  </xsl:template>
+
+  <xsl:template match="bar[text() = 'beta']">
+    <b><xsl:value-of select="."/></b>
+  </xsl:template>
+
+  <xsl:template match="baz[text()]">
+    <z><xsl:value-of select="."/></z>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.159.in:17: warning: xsl:sort: select "../bar" reaches outside the item's subtree and ancestors (a step down from an ancestor); the whole input will be buffered

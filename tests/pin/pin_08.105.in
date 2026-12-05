@@ -5,11 +5,11 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    Refused: count(//t) uses "//" from the root, which reaches outside
-    the context node's subtree and ancestors.
-    xsltproc gives (one line):
+    count(//t) uses "//" from the root, which reaches outside the
+    context node's subtree and ancestors, so pin warns and keeps the
+    whole input.
+    Expected (xsltproc, one line):
       <out><g>4</g><g>4</g></out>
-    pin reports a compile error instead.
   -->
 
   <xsl:template match="top">

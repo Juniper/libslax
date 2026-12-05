@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.160.in:15: warning: xsl:template match "foo[../@a = 7]": the streaming filter can't take it (filter predicate reads an ancestor, which this filter can't see); the whole input will be buffered

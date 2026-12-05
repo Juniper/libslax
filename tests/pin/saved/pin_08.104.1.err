@@ -1,2 +1,1 @@
-../../../tests/pin/pin_08.104.in:21: error: XPath expression reaches outside the context node's subtree and ancestors (the preceding-sibling axis): preceding-sibling::t
-pin_08.test: pin_compile failed
+../../../tests/pin/pin_08.104.in:21: warning: XPath expression reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered: preceding-sibling::t

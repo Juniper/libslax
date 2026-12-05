@@ -1,0 +1,3 @@
+../../../tests/pin/pin_08.162.in:20: warning: xsl:template match "*[1]": a positional predicate needs the element's siblings; the whole input will be buffered
+../../../tests/pin/pin_08.162.in:24: warning: xsl:template match "t[last()]": a positional predicate needs the element's siblings; the whole input will be buffered
+../../../tests/pin/pin_08.162.in:28: warning: xsl:template match "g/t[position() = 2]": a positional predicate needs the element's siblings; the whole input will be buffered
