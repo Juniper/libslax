@@ -1,0 +1,4 @@
+../../../tests/pin/pin_08.165.in:19: warning: xsl:template match "p:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
+../../../tests/pin/pin_08.165.in:20: warning: xsl:template match "q:*": a prefixed name test needs the node's namespace; the whole input will be buffered
+../../../tests/pin/pin_08.165.in:22: warning: xsl:template match "p:bar": a prefixed name test needs the node's namespace; the whole input will be buffered
+../../../tests/pin/pin_08.165.in:23: warning: xsl:template match "p:bar/p:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
