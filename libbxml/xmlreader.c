@@ -3612,7 +3612,14 @@ xmlTextReaderQuoteChar (xmlTextReader *reader)
 {
     if (reader == NULL)
         return -1;
-    /* TODO maybe lookup the attribute value for " first */
+    /*
+     * The actual quote character used in the source markup is
+     * never recorded anywhere: xmlAttr/xmlNode have no field for
+     * it, and no SAX2 callback reports it while the tree is built.
+     * Tracking it would need a new field on a public struct, which
+     * is beyond a local fix; '"' is returned unconditionally, same
+     * as upstream.
+     */
     return '"';
 }
 

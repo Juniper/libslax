@@ -902,9 +902,9 @@ xmlNextChar (xmlParserCtxt *ctxt)
 
 encoding_error:
     /* Only report the first error */
-    if ((ctxt->input->flags & XML_INPUT_ENCODING_ERROR) == 0) {
+    if ((ctxt->input->flags & XML_PINPUT_ENCODING_ERROR) == 0) {
         xmlCtxtErrIO(ctxt, XML_ERR_INVALID_ENCODING, NULL);
-        ctxt->input->flags |= XML_INPUT_ENCODING_ERROR;
+        ctxt->input->flags |= XML_PINPUT_ENCODING_ERROR;
     }
     ctxt->input->cur++;
 }
@@ -1039,9 +1039,9 @@ xmlCurrentChar (xmlParserCtxt *ctxt, int *len)
 
 encoding_error:
     /* Only report the first error */
-    if ((ctxt->input->flags & XML_INPUT_ENCODING_ERROR) == 0) {
+    if ((ctxt->input->flags & XML_PINPUT_ENCODING_ERROR) == 0) {
         xmlCtxtErrIO(ctxt, XML_ERR_INVALID_ENCODING, NULL);
-        ctxt->input->flags |= XML_INPUT_ENCODING_ERROR;
+        ctxt->input->flags |= XML_PINPUT_ENCODING_ERROR;
     }
     *len = 1;
     return XML_INVALID_CHAR;
@@ -1299,7 +1299,7 @@ xmlSwitchEncoding (xmlParserCtxt *ctxt, xmlCharEncoding enc)
     ret = xmlSwitchToEncoding(ctxt, handler);
 
     if (ret >= 0 && enc == XML_CHAR_ENCODING_NONE) {
-        ctxt->input->flags &= ~XML_INPUT_HAS_ENCODING;
+        ctxt->input->flags &= ~XML_PINPUT_HAS_ENCODING;
     }
 
     return ret;
@@ -1386,7 +1386,7 @@ xmlInputSetEncodingHandler (xmlParserInput *input,
     }
     in = input->buf;
 
-    input->flags |= XML_INPUT_HAS_ENCODING;
+    input->flags |= XML_PINPUT_HAS_ENCODING;
 
     /*
      * UTF-8 requires no encoding handler.
@@ -1448,7 +1448,7 @@ xmlInputSetEncodingHandler (xmlParserInput *input,
          * If we're pull-parsing, we could be parsing from a huge
          * memory buffer which we don't want to convert completely.
          */
-        if (input->flags & XML_INPUT_PROGRESSIVE)
+        if (input->flags & XML_PINPUT_PROGRESSIVE)
             nbchars = SIZE_MAX;
         else
             nbchars = 4000 /* MINLEN */;
@@ -1534,7 +1534,7 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
     if (ctxt->input->end - in < 4)
         return;
 
-    if (ctxt->input->flags & XML_INPUT_HAS_ENCODING) {
+    if (ctxt->input->flags & XML_PINPUT_HAS_ENCODING) {
         /*
          * If the encoding was already set, only skip the BOM which was
          * possibly decoded to UTF-8.
@@ -1560,12 +1560,12 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
         if (!ctxt->html && in[1] == 0x00 && in[2] == 0x00
             && in[3] == 0x3C) {
             enc = XML_CHAR_ENCODING_UCS4BE;
-            autoFlag = XML_INPUT_AUTO_OTHER;
+            autoFlag = XML_PINPUT_AUTO_OTHER;
         } else if (in[1] == 0x3C && in[2] == 0x00 && in[3] == 0x3F
                    && ctxt->input->end - in >= 6
                    && in[4] == 0x00 && in[5] == 0x78) {
             enc = XML_CHAR_ENCODING_UTF16BE;
-            autoFlag = XML_INPUT_AUTO_UTF16BE;
+            autoFlag = XML_PINPUT_AUTO_UTF16BE;
         }
         break;
 
@@ -1573,12 +1573,12 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
         if (in[1] == 0x00) {
             if (!ctxt->html && in[2] == 0x00 && in[3] == 0x00) {
                 enc = XML_CHAR_ENCODING_UCS4LE;
-                autoFlag = XML_INPUT_AUTO_OTHER;
+                autoFlag = XML_PINPUT_AUTO_OTHER;
             } else if (in[2] == 0x3F && in[3] == 0x00
                        && ctxt->input->end - in >= 6
                        && in[4] == 0x78 && in[5] == 0x00) {
                 enc = XML_CHAR_ENCODING_UTF16LE;
-                autoFlag = XML_INPUT_AUTO_UTF16LE;
+                autoFlag = XML_PINPUT_AUTO_UTF16LE;
             }
         }
         break;
@@ -1587,14 +1587,14 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
         if (!ctxt->html && in[1] == 0x6F && in[2] == 0xA7
             && in[3] == 0x94) {
             enc = XML_CHAR_ENCODING_EBCDIC;
-            autoFlag = XML_INPUT_AUTO_OTHER;
+            autoFlag = XML_PINPUT_AUTO_OTHER;
         }
         break;
 
     case 0xEF:
         if (in[1] == 0xBB && in[2] == 0xBF) {
             enc = XML_CHAR_ENCODING_UTF8;
-            autoFlag = XML_INPUT_AUTO_UTF8;
+            autoFlag = XML_PINPUT_AUTO_UTF8;
             bomSize = 3;
         }
         break;
@@ -1602,7 +1602,7 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
     case 0xFE:
         if (in[1] == 0xFF) {
             enc = XML_CHAR_ENCODING_UTF16BE;
-            autoFlag = XML_INPUT_AUTO_UTF16BE;
+            autoFlag = XML_PINPUT_AUTO_UTF16BE;
             bomSize = 2;
         }
         break;
@@ -1610,7 +1610,7 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
     case 0xFF:
         if (in[1] == 0xFE) {
             enc = XML_CHAR_ENCODING_UTF16LE;
-            autoFlag = XML_INPUT_AUTO_UTF16LE;
+            autoFlag = XML_PINPUT_AUTO_UTF16LE;
             bomSize = 2;
         }
         break;
@@ -1653,7 +1653,7 @@ xmlDetectEncoding (xmlParserCtxt *ctxt)
 void
 xmlSetDeclaredEncoding (xmlParserCtxt *ctxt, xmlChar *encoding)
 {
-    if ((ctxt->input->flags & XML_INPUT_HAS_ENCODING) == 0
+    if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
         && (ctxt->options & XML_PARSE_IGNORE_ENC) == 0) {
         xmlCharEncodingHandlerPtr handler;
         xmlParserErrors res;
@@ -1682,8 +1682,8 @@ xmlSetDeclaredEncoding (xmlParserCtxt *ctxt, xmlChar *encoding)
             return;
         }
 
-        ctxt->input->flags |= XML_INPUT_USES_ENC_DECL;
-    } else if (ctxt->input->flags & XML_INPUT_AUTO_ENCODING) {
+        ctxt->input->flags |= XML_PINPUT_USES_ENC_DECL;
+    } else if (ctxt->input->flags & XML_PINPUT_AUTO_ENCODING) {
         static const char *allowedUTF8[] = {"UTF-8", "UTF8", NULL};
         static const char *allowedUTF16LE[]
             = {"UTF-16", "UTF-16LE", "UTF16", NULL};
@@ -1692,16 +1692,16 @@ xmlSetDeclaredEncoding (xmlParserCtxt *ctxt, xmlChar *encoding)
         const char **allowed = NULL;
         const char *autoEnc = NULL;
 
-        switch (ctxt->input->flags & XML_INPUT_AUTO_ENCODING) {
-        case XML_INPUT_AUTO_UTF8:
+        switch (ctxt->input->flags & XML_PINPUT_AUTO_ENCODING) {
+        case XML_PINPUT_AUTO_UTF8:
             allowed = allowedUTF8;
             autoEnc = "UTF-8";
             break;
-        case XML_INPUT_AUTO_UTF16LE:
+        case XML_PINPUT_AUTO_UTF16LE:
             allowed = allowedUTF16LE;
             autoEnc = "UTF-16LE";
             break;
-        case XML_INPUT_AUTO_UTF16BE:
+        case XML_PINPUT_AUTO_UTF16BE:
             allowed = allowedUTF16BE;
             autoEnc = "UTF-16BE";
             break;
@@ -1762,13 +1762,13 @@ xmlGetActualEncoding (xmlParserCtxt *ctxt)
 {
     const xmlChar *encoding = NULL;
 
-    if ((ctxt->input->flags & XML_INPUT_USES_ENC_DECL)
-        || (ctxt->input->flags & XML_INPUT_AUTO_ENCODING)) {
+    if ((ctxt->input->flags & XML_PINPUT_USES_ENC_DECL)
+        || (ctxt->input->flags & XML_PINPUT_AUTO_ENCODING)) {
         /* Preserve encoding exactly */
         encoding = ctxt->encoding;
     } else if (ctxt->input->buf && ctxt->input->buf->encoder) {
         encoding = BAD_CAST ctxt->input->buf->encoder->name;
-    } else if (ctxt->input->flags & XML_INPUT_HAS_ENCODING) {
+    } else if (ctxt->input->flags & XML_PINPUT_HAS_ENCODING) {
         encoding = BAD_CAST "UTF-8";
     }
 
@@ -2200,7 +2200,7 @@ xmlNewPushInput (const char *url, const char *chunk, int size)
     if (input == NULL)
         return NULL;
 
-    input->flags |= XML_INPUT_PROGRESSIVE;
+    input->flags |= XML_PINPUT_PROGRESSIVE;
 
     if (size > 0 && chunk != NULL) {
         int res;

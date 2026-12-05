@@ -1183,7 +1183,6 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
             return;
         }
         if (CUR != '/') {
-            /* TODO: A more meaningful error message. */
             ERROR5(NULL, NULL, NULL, "Unexpected token after '.' in '%s'.\n",
                    ctxt->base);
             goto error;
@@ -1720,7 +1719,9 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
 		*/
                 stepNr = stream->states[2 * (stream->nbState - 1)];
                 /*
-		* TODO: Security check, should not happen, remove it.
+		* Defensive bounds check; kept even though it should
+		* not trigger in practice, since it's cheap insurance
+		* against an out-of-bounds state read.
 		*/
                 if (stream->states[(2 * (stream->nbState - 1)) + 1]
                     < stream->level) {

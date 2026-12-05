@@ -1202,10 +1202,10 @@ xmlSchemaGetComponentNode (xmlSchemaBasicItemPtr item)
         return ((xmlSchemaIDCPtr) item)->node;
     case XML_SCHEMA_EXTRA_QNAMEREF:
         return ((xmlSchemaQNameRefPtr) item)->node;
-    /* TODO: What to do with NOTATIONs?
-	case XML_SCHEMA_TYPE_NOTATION:
-	    return (((xmlSchemaNotationPtr) item)->node);
-	*/
+    /*
+     * xmlSchemaNotation has no node field to return here; see
+     * xmlSchemaAddNotation() above.
+     */
     case XML_SCHEMA_TYPE_ATTRIBUTE_USE:
         return ((xmlSchemaAttributeUsePtr) item)->node;
     default:
@@ -3310,7 +3310,11 @@ xmlSchemaItemListRemove (xmlSchemaItemListPtr list, int idx)
         return -1;
 
     if (list->nbItems == 1) {
-        /* TODO: Really free the list? */
+        /*
+         * Only the backing array is freed here; the list struct
+         * itself stays alive since its owner (e.g. schema->globals)
+         * keeps a pointer to it and may append to it again later.
+         */
         xmlFree(list->items);
         list->items = NULL;
         list->nbItems = 0;
@@ -4939,8 +4943,6 @@ xmlSchemaAddAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
     ret->targetNamespace = nsName;
     ret->node = node;
 
-    /* TODO: Remove the flag. */
-    ret->flags |= XML_SCHEMAS_ATTRGROUP_GLOBAL;
     if (pctxt->isRedefine) {
         pctxt->redef
             = xmlSchemaAddRedef(pctxt, pctxt->redefined, ret, name, nsName);
@@ -6069,7 +6071,12 @@ xmlSchemaParseLocalAttributes (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
         if (item != NULL) {
             if (*list == NULL) {
-                /* TODO: Customize grow factor. */
+                /*
+                 * The grow factor is already customizable per call
+                 * site via xmlSchemaItemListAddSize()'s initialSize
+                 * argument below; xmlSchemaItemListCreate() itself
+                 * needs no parameter for it.
+                 */
                 *list = xmlSchemaItemListCreate();
                 if (*list == NULL)
                     return -1;
@@ -6735,13 +6742,21 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                 }
             }
             if (xmlStrEqual(attr->name, BAD_CAST "use")) {
+                xmlChar *strip;
+                const xmlChar *cmpValue;
+
                 attrValue = xmlSchemaGetNodeContent(pctxt, (xmlNodePtr) attr);
-                /* TODO: Maybe we need to normalize the value beforehand. */
-                if (xmlStrEqual(attrValue, BAD_CAST "optional"))
+                /*
+                 * "use" is an NMTOKEN-derived enumeration, so its
+                 * value is whitespace-collapsed before comparison.
+                 */
+                strip = xmlSchemaCollapseString(attrValue);
+                cmpValue = (strip != NULL) ? strip : attrValue;
+                if (xmlStrEqual(cmpValue, BAD_CAST "optional"))
                     occurs = XML_SCHEMAS_ATTR_USE_OPTIONAL;
-                else if (xmlStrEqual(attrValue, BAD_CAST "prohibited"))
+                else if (xmlStrEqual(cmpValue, BAD_CAST "prohibited"))
                     occurs = XML_SCHEMAS_ATTR_USE_PROHIBITED;
-                else if (xmlStrEqual(attrValue, BAD_CAST "required"))
+                else if (xmlStrEqual(cmpValue, BAD_CAST "required"))
                     occurs = XML_SCHEMAS_ATTR_USE_REQUIRED;
                 else {
                     xmlSchemaPSimpleTypeErr(
@@ -6750,6 +6765,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                         "(optional | prohibited | required)", attrValue,
                         xmlSchemaNoMsg, NULL, NULL);
                 }
+                if (strip != NULL)
+                    xmlFree(strip);
                 goto attr_next;
             } else if (xmlStrEqual(attr->name, BAD_CAST "default")) {
                 /*
@@ -10467,7 +10484,13 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
                 goto exit_error;
             } else if (!xmlStrEqual(bucket->origTargetNamespace,
                                     pctxt->targetNamespace)) {
-                /* TODO: Change error function. */
+                /*
+                 * xmlSchemaPCustomErrExt() is the right helper here:
+                 * this message needs 3 string substitutions, and no
+                 * schema component exists yet to report on (item is
+                 * NULL), so it falls back to naming the <include>/
+                 * <redefine> node itself, which is correct.
+                 */
                 xmlSchemaPCustomErrExt(
                     pctxt, XML_SCHEMAP_SRC_INCLUDE, NULL, node,
                     "The target namespace '%s' of the included/redefined "
@@ -13717,8 +13740,9 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
             type->attrUses = NULL;
         }
         /*
-	* TODO: We could shrink the size of the array
-	* to fit the actual number of items.
+	* The array's allocated size can exceed its actual item
+	* count here; shrinking it to fit would only save a little
+	* memory, not fix a correctness issue, so it's left as-is.
 	*/
     }
     /*
@@ -24893,8 +24917,7 @@ xmlSchemaValidateElemWildcard (xmlSchemaValidCtxtPtr vctxt, int *skip)
         }
     }
     if (wild->processContents == XML_SCHEMAS_ANY_STRICT) {
-        /* VAL TODO: Change to proper error code. */
-        VERROR(XML_SCHEMAV_CVC_ELT_1, NULL, /* WXS_BASIC_CAST wild */
+        VERROR(XML_SCHEMAV_CVC_WILDCARD, NULL, /* WXS_BASIC_CAST wild */
                "No matching global element declaration available, but "
                "demanded by the strict wildcard");
         return vctxt->err;
@@ -26859,9 +26882,9 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
     else
         valRoot = xmlDocGetRootElement(vctxt->doc);
     if (valRoot == NULL) {
-        /* VAL TODO: Error code? */
-        VERROR(1, NULL, "The document has no document element");
-        return 1;
+        VERROR(XML_SCHEMAV_DOCUMENT_ELEMENT_MISSING, NULL,
+               "The document has no document element");
+        return vctxt->err;
     }
     vctxt->depth = -1;
     vctxt->validationRoot = valRoot;

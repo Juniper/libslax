@@ -297,6 +297,7 @@ xsltCompileAttr (xsltStylesheetPtr style, xmlAttrPtr attr)
                     if ((tmp = xsltSetAttrVTsegment(avt, NULL)) == NULL) {
                         xsltTransformError(NULL, style, xmlAttrGetParent(attr),
                                            "out of memory\n");
+                        style->errors++;
                         goto error;
                     }
                     avt = tmp;
@@ -304,6 +305,7 @@ xsltCompileAttr (xsltStylesheetPtr style, xmlAttrPtr attr)
                 if ((tmp = xsltSetAttrVTsegment(avt, (void *) comp)) == NULL) {
                     xsltTransformError(NULL, style, xmlAttrGetParent(attr),
                                        "out of memory\n");
+                    style->errors++;
                     goto error;
                 }
                 avt = tmp;

@@ -867,9 +867,9 @@ xmlUTF8MultibyteLen (xmlParserCtxtPtr ctxt, const xmlChar *str,
 
 encoding_error:
     /* Only report the first error */
-    if ((ctxt->input->flags & XML_INPUT_ENCODING_ERROR) == 0) {
+    if ((ctxt->input->flags & XML_PINPUT_ENCODING_ERROR) == 0) {
         xmlCtxtErrIO(ctxt, XML_ERR_INVALID_ENCODING, NULL);
-        ctxt->input->flags |= XML_INPUT_ENCODING_ERROR;
+        ctxt->input->flags |= XML_PINPUT_ENCODING_ERROR;
     }
 
     return 0;
@@ -2498,7 +2498,7 @@ xmlSkipBlankCharsPE (xmlParserCtxtPtr ctxt)
              * declaration to detect Well-formedness constraint:
              * PE Between Declarations.
              */
-            if (ctxt->input->flags & XML_INPUT_MARKUP_DECL)
+            if (ctxt->input->flags & XML_PINPUT_MARKUP_DECL)
                 break;
 
             xmlPopPE(ctxt);
@@ -7817,7 +7817,7 @@ xmlParsePERefInternal (xmlParserCtxt *ctxt, int markupDecl)
             entity->flags |= XML_ENT_EXPANDING;
 
             if (markupDecl)
-                input->flags |= XML_INPUT_MARKUP_DECL;
+                input->flags |= XML_PINPUT_MARKUP_DECL;
 
             GROW;
 
@@ -11443,7 +11443,7 @@ xmlParseChunk (xmlParserCtxt *ctxt, const char *chunk, int size, int terminate)
     if (ctxt->disableSAX != 0)
         return ctxt->errNo;
 
-    ctxt->input->flags |= XML_INPUT_PROGRESSIVE;
+    ctxt->input->flags |= XML_PINPUT_PROGRESSIVE;
     if (ctxt->instate == XML_PARSER_START)
         xmlCtxtInitializeLate(ctxt);
     if (size > 0 && chunk != NULL && !terminate

@@ -272,7 +272,11 @@ xsltGetSpecialNamespace (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
 	    * Undeclare the default namespace.
 	    */
             xmlNewNs(target, BAD_CAST "", NULL);
-            /* TODO: Check result */
+            /*
+	    * A NULL from xmlNewNs() on OOM is indistinguishable from,
+	    * and handled the same as, every other "couldn't undeclare"
+	    * case here: we already return NULL regardless.
+	    */
             return NULL;
         }
         return NULL;
@@ -408,14 +412,18 @@ xsltGetSpecialNamespace (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
 	* Create the ns-decl on the current result element.
 	*/
         ns = xmlNewNs(target, nsName, nsPrefix);
-        /* TODO: check errors */
+        /*
+	* NULL here (e.g. on OOM) is returned as-is; it's within this
+	* function's documented "Returns ... or NULL" contract and every
+	* caller already handles a NULL result.
+	*/
         return ns;
     } else {
         /*
 	* This is either the root of the tree or something weird is going on.
 	*/
         ns = xmlNewNs(target, nsName, nsPrefix);
-        /* TODO: Check result */
+        /* See the NULL-on-OOM note above; same contract applies. */
         return ns;
     }
 
@@ -445,7 +453,7 @@ declare_new_prefix:
             }
         } while (ns != NULL);
         ns = xmlNewNs(target, nsName, BAD_CAST pref);
-        /* TODO: Check result */
+        /* See the NULL-on-OOM note above; same contract applies. */
         return ns;
     }
     return NULL;
