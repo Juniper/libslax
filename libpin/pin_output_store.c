@@ -164,6 +164,35 @@ pin_output_store_open (PIN_OUTPUT_OPEN_ARGS)
     return pin_output_store_push(pstp, atom, pin_node_id_null_atom());
 }
 
+/*
+ * A namespace declaration is a PIN_TYPE_NS node holding the prefix
+ * mapping.  The writer sends them before the attributes, so they come
+ * first among the element's children, as the parser keeps them.
+ */
+static int
+pin_output_store_ns (PIN_OUTPUT_NS_ARGS)
+{
+    pin_output_store_t *pstp = opaque;
+    pin_workspace_t *pwp = pstp->pst_workspace;
+    pin_node_id_t atom;
+
+    pin_node_t *eltp = pin_node_addr(pwp,
+			    pstp->pst_stack[pstp->pst_depth - 1].psf_atom);
+    if (eltp == NULL || eltp->pn_type != PIN_TYPE_ELT)
+	return 0;		/* Not on an element */
+
+    pin_ns_map_id_t ns_id = pin_ns_find(pwp, prefix, uri, TRUE);
+    if (pin_ns_map_id_is_null(ns_id))
+	return -1;
+
+    if (pin_output_store_add(pstp, PIN_TYPE_NS, pin_name_id_null_atom(),
+			     pa_fixed_atom_of(pin_ns_map_id_atom_of(ns_id)),
+			     &atom) == NULL)
+	return -1;
+
+    return 0;
+}
+
 static int
 pin_output_store_attrib (PIN_OUTPUT_ATTRIB_ARGS)
 {
@@ -293,6 +322,7 @@ static const pin_output_funcs_t pin_output_store_funcs = {
     .pof_version = PIN_OUTPUT_FUNCS_VERSION,
     .pof_name = "store",
     .pof_open = pin_output_store_open,
+    .pof_ns = pin_output_store_ns,
     .pof_attrib = pin_output_store_attrib,
     .pof_attrib_raw = pin_output_store_attrib_raw,
     .pof_text = pin_output_store_text,

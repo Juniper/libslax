@@ -2007,12 +2007,113 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * Recursively emit one node and its full subtree to the output stream.  Children are walked via pin_node_child + pn_next
- * (sibling chain), never pn_next of the root, which links to siblings.
+ * The prefix and URI of a node's namespace, or NULLs for none
  */
-void
-pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
-                    pin_node_id_t nid)
+static void
+pin_exec_node_ns (pin_workspace_t *pwp, pin_node_t *nodep,
+                  const char **prefixp, const char **urip)
+{
+    *prefixp = *urip = NULL;
+
+    if (nodep->pn_ns_map == PA_NULL_ATOM)
+        return;
+
+    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_ns_map_id(nodep->pn_ns_map));
+    if (mp == NULL)
+        return;
+
+    *prefixp = pin_namepool_string(pwp, mp->pnm_prefix);
+    *urip = pin_namepool_string(pwp, mp->pnm_uri);
+}
+
+/*
+ * Add an element's namespace declaration (a PIN_TYPE_NS node) to
+ * the attribute text in "buf", as an "xmlns" pair.
+ */
+static size_t
+pin_exec_format_ns (pin_workspace_t *pwp, pin_node_t *nsp,
+                    char *buf, size_t size, size_t pos)
+{
+    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_node_ns_contents(nsp));
+    if (mp == NULL)
+        return pos;
+
+    const char *prefix = pin_namepool_string(pwp, mp->pnm_prefix);
+    const char *uri = pin_namepool_string(pwp, mp->pnm_uri);
+    char name[256];
+
+    if (prefix == NULL || *prefix == '\0')
+        snprintf(name, sizeof(name), "xmlns");
+    else if (snprintf(name, sizeof(name), "xmlns:%s", prefix)
+             >= (int) sizeof(name))
+        return pos;
+
+    return pin_parse_format_attrib(buf, size, pos, name, uri ? uri : "");
+}
+
+/*
+ * True if a namespace node for "prefix" is on an element from
+ * "nodep" up to, but not including, "stop": a nearer declaration
+ * that hides one on "stop".
+ */
+static bool
+pin_exec_ns_hidden (pin_workspace_t *pwp, pin_node_t *nodep,
+                    pin_node_t *stop, pin_name_id_t prefix)
+{
+    for (pin_node_t *curp = nodep; curp && curp != stop;
+            curp = pin_node_addr(pwp, curp->pn_parent)) {
+        for (pin_node_t *cp = pin_node_addr(pwp, pin_node_child(curp));
+                cp && cp->pn_type == PIN_TYPE_NS;
+                cp = pin_node_addr(pwp, cp->pn_next)) {
+            pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_node_ns_contents(cp));
+            if (mp && pin_name_id_equal(mp->pnm_prefix, prefix))
+                return true;
+        }
+
+        if (pin_node_id_is_null(curp->pn_parent))
+            break;
+    }
+
+    return false;
+}
+
+/*
+ * Add the namespaces in scope on an element from its ancestors, less
+ * any it or a nearer ancestor declares, to the attribute text in
+ * "buf".  The output drops any already in scope there.
+ */
+static size_t
+pin_exec_format_inherited_ns (pin_workspace_t *pwp, pin_node_t *nodep,
+                              char *buf, size_t size, size_t pos)
+{
+    for (pin_node_t *ancp = pin_node_addr(pwp, nodep->pn_parent); ancp;
+            ancp = pin_node_addr(pwp, ancp->pn_parent)) {
+        for (pin_node_t *cp = pin_node_addr(pwp, pin_node_child(ancp));
+                cp && cp->pn_type == PIN_TYPE_NS;
+                cp = pin_node_addr(pwp, cp->pn_next)) {
+            pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_node_ns_contents(cp));
+            if (mp && !pin_exec_ns_hidden(pwp, nodep, ancp, mp->pnm_prefix))
+                pos = pin_exec_format_ns(pwp, cp, buf, size, pos);
+        }
+
+        if (pin_node_id_is_null(ancp->pn_parent))
+            break;
+    }
+
+    return pos;
+}
+
+/*
+ * Recursively emit one node and its full subtree to the output
+ * stream.  Children are walked via pin_node_child + pn_next (sibling
+ * chain), never pn_next of the root, which links to siblings.  An
+ * element keeps its prefix, its attributes' prefixes and its
+ * namespace nodes; the top one of the copy ("top") also gets those
+ * it inherits, as copy-of copies every namespace node in scope.
+ */
+static void
+pin_exec_emit_node_r (pin_parse_t *parsep, pin_workspace_t *pwp,
+                      pin_node_id_t nid, bool top)
 {
     pin_node_t *nodep = pin_node_addr(pwp, nid);
     if (nodep == NULL)
@@ -2025,16 +2126,30 @@ pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
         size_t apos = 0;
         pin_depth_t elt_depth = nodep->pn_depth;
         const char *tag = pin_namepool_string(pwp, nodep->pn_name);
+        const char *prefix, *uri;
+        pin_exec_node_ns(pwp, nodep, &prefix, &uri);
 
         for (pin_node_id_t aid = pin_node_child(nodep);
                 !pin_node_id_is_null(aid); ) {
             pin_node_t *ap = pin_node_addr(pwp, aid);
             if (ap == NULL || ap->pn_depth <= elt_depth)
                 break;
-            if (ap->pn_type == PIN_TYPE_ATTRIB) {
+            if (ap->pn_type == PIN_TYPE_NS) {
+                apos = pin_exec_format_ns(pwp, ap, abuf, sizeof(abuf), apos);
+
+            } else if (ap->pn_type == PIN_TYPE_ATTRIB) {
                 const char *aname = pin_namepool_string(pwp, ap->pn_name);
                 const char *aval = pin_textpool_string(pwp,
                         pa_arb_atom_of(pin_node_text(ap)));
+                const char *apfx, *auri;
+                char qname[512];
+
+                pin_exec_node_ns(pwp, ap, &apfx, &auri);
+                if (aname && apfx && auri
+                        && snprintf(qname, sizeof(qname), "%s:%s", apfx, aname)
+                        < (int) sizeof(qname))
+                    aname = qname;
+
                 if (aname && aval)
                     apos = pin_parse_format_attrib(abuf, sizeof(abuf), apos,
                                                    aname, aval);
@@ -2042,11 +2157,16 @@ pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
             aid = ap->pn_next;
         }
 
+        if (top)
+            apos = pin_exec_format_inherited_ns(pwp, nodep, abuf,
+                                                sizeof(abuf), apos);
+
         char *attribs = apos > 0 ? strndup(abuf, apos) : NULL;
         pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
         if (attribs)
             act = PIA_SAVE_ATTRIB;
-        pin_insert_open(parsep, nodep->pn_name, NULL, tag, attribs, act);
+        pin_insert_open(parsep, nodep->pn_name, uri ? prefix : NULL, tag,
+                        attribs, act);
         free(attribs);
 
         for (pin_node_id_t cid = pin_node_child(nodep);
@@ -2054,8 +2174,9 @@ pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
             pin_node_t *child = pin_node_addr(pwp, cid);
             if (child == NULL || child->pn_depth <= elt_depth)
                 break;
-            if (child->pn_type != PIN_TYPE_ATTRIB)
-                pin_exec_emit_node(parsep, pwp, cid);
+            if (child->pn_type != PIN_TYPE_ATTRIB
+                    && child->pn_type != PIN_TYPE_NS)
+                pin_exec_emit_node_r(parsep, pwp, cid, false);
             cid = child->pn_next;
         }
 
@@ -2066,8 +2187,10 @@ pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
         const char *aname = pin_namepool_string(pwp, nodep->pn_name);
         const char *aval = pin_textpool_string(pwp,
                 pa_arb_atom_of(pin_node_text(nodep)));
+        const char *prefix, *uri;
+        pin_exec_node_ns(pwp, nodep, &prefix, &uri);
         if (aname)
-            pin_insert_attrib_pair(parsep, aname, aval ? aval : "");
+            pin_insert_attrib_ns(parsep, prefix, uri, aname, aval ? aval : "");
 
     } else if (nodep->pn_type == PIN_TYPE_TEXT
             || nodep->pn_type == PIN_TYPE_UNESC) {
@@ -2103,12 +2226,19 @@ pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
             if (child == NULL || child->pn_depth <= root_depth)
                 break;
             pin_node_id_t next = child->pn_next;
-            pin_exec_emit_node(parsep, pwp, cid);
+            pin_exec_emit_node_r(parsep, pwp, cid, true);
             if (pin_node_id_equal(cid, last))
                 break;
             cid = next;
         }
     }
+}
+
+void
+pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
+                    pin_node_id_t nid)
+{
+    pin_exec_emit_node_r(parsep, pwp, nid, true);
 }
 
 static void

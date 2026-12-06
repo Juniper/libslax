@@ -25,6 +25,8 @@
      ? (_wrp)->pw_sink.po_funcs->_fn((_wrp)->pw_sink.po_opaque, ## _args) \
      : 0)
 
+static int pin_output_ns_fixup(pin_output_writer_t *wrp);
+
 /* Record a failure; once failed, a writer stays failed */
 static int
 pin_output_rc (pin_output_writer_t *wrp, int rc)
@@ -379,7 +381,9 @@ pin_output_content (pin_output_writer_t *wrp)
 
     wrp->pw_attribs_open = 0;
 
-    int rc = pin_output_pend_flush(wrp);
+    int rc = 0;
+    if (pin_output_ns_fixup(wrp) < 0 || pin_output_pend_flush(wrp) < 0)
+	rc = -1;
     if (PIN_OUTPUT_CALL(wrp, pof_end_attribs) < 0)
 	rc = -1;
 
@@ -425,12 +429,25 @@ pin_output_open (pin_output_writer_t *wrp, const char *prefix,
 					      prefix, uri, name));
 }
 
-int
-pin_output_ns (pin_output_writer_t *wrp, const char *prefix, const char *uri)
+/* Are two URIs the same?  NULL and "" are both no URI */
+static int
+pin_output_uri_same (const char *a, const char *b)
 {
-    if (!wrp->pw_attribs_open)
-	return pin_output_rc(wrp, -1); /* Too late for this element */
+    if (a == NULL)
+	a = "";
+    if (b == NULL)
+	b = "";
+    return strcmp(a, b) == 0;
+}
 
+/*
+ * Declare "prefix" as "uri" on the open element, held at slot 'at'
+ * with its attributes.
+ */
+static int
+pin_output_ns_add (pin_output_writer_t *wrp, const char *prefix,
+		   const char *uri, unsigned at)
+{
     if (wrp->pw_ns_count + 1 > wrp->pw_ns_size) {
 	unsigned newsize = wrp->pw_ns_size ? wrp->pw_ns_size * 2 : 16;
 	size_t *np = realloc(wrp->pw_ns, newsize * sizeof(*np));
@@ -455,9 +472,104 @@ pin_output_ns (pin_output_writer_t *wrp, const char *prefix, const char *uri)
     size_t off = wrp->pw_pend_len;
     if (pin_output_pend_str_add(wrp, prefix, prefix ? strlen(prefix) : 0) < 0
 	    || pin_output_pend_str_add(wrp, uri, uri ? strlen(uri) : 0) < 0
-	    || pin_output_pend_insert(wrp, wrp->pw_pend_count,
-				      PIN_OUTPUT_PEND_NS, off) == NULL)
+	    || pin_output_pend_insert(wrp, at, PIN_OUTPUT_PEND_NS, off) == NULL)
 	return pin_output_rc(wrp, -1);
+
+    return 0;
+}
+
+/* The slot after the open element's held declarations */
+static unsigned
+pin_output_ns_slot (pin_output_writer_t *wrp)
+{
+    unsigned at = 0;
+    while (at < wrp->pw_pend_count
+	   && wrp->pw_pend[at].pop_kind == PIN_OUTPUT_PEND_NS)
+	at += 1;
+    return at;
+}
+
+/*
+ * Declarations are held ahead of the attributes, so a sink sees them
+ * first.  One already in scope with the same URI isn't repeated.
+ */
+int
+pin_output_ns (pin_output_writer_t *wrp, const char *prefix, const char *uri)
+{
+    if (!wrp->pw_attribs_open)
+	return pin_output_rc(wrp, -1); /* Too late for this element */
+
+    if (pin_output_uri_same(pin_output_ns_lookup(wrp, prefix), uri))
+	return 0;
+
+    return pin_output_ns_add(wrp, prefix, uri, pin_output_ns_slot(wrp));
+}
+
+/*
+ * Declare "prefix" as "uri" at slot *atp, moving *atp past it, unless
+ * it is already in scope.  There's nothing to declare for no URI or
+ * for the "xml" prefix.  The strings may live in buffers that adding
+ * moves, so they're copied first.
+ */
+static int
+pin_output_ns_need (pin_output_writer_t *wrp, const char *prefix,
+		    const char *uri, unsigned *atp)
+{
+    if (uri == NULL || *uri == '\0')
+	return 0;
+    if (prefix && strcmp(prefix, "xml") == 0)
+	return 0;
+    if (pin_output_uri_same(pin_output_ns_lookup(wrp, prefix), uri))
+	return 0;
+
+    char *pcopy = (prefix && *prefix) ? strdup(prefix) : NULL;
+    char *ucopy = strdup(uri);
+    int rc = -1;
+    if (ucopy && (pcopy || prefix == NULL || *prefix == '\0'))
+	rc = pin_output_ns_add(wrp, pcopy, ucopy, *atp);
+    free(pcopy);
+    free(ucopy);
+
+    if (rc == 0)
+	*atp += 1;
+    return pin_output_rc(wrp, rc);
+}
+
+/*
+ * Namespace fixup: declare any namespace the open element or a held
+ * attribute uses that isn't in scope.  The declarations go after the
+ * held ones and ahead of the attributes.
+ */
+static int
+pin_output_ns_fixup (pin_output_writer_t *wrp)
+{
+    if (wrp->pw_depth == 0)
+	return 0;
+
+    unsigned at = pin_output_ns_slot(wrp);
+
+    const char *prefix = wrp->pw_names + wrp->pw_offsets[wrp->pw_depth - 1];
+    const char *uri = prefix + strlen(prefix) + 1;
+    if (pin_output_ns_need(wrp, pin_output_names_get(prefix),
+			   pin_output_names_get(uri), &at) < 0)
+	return -1;
+
+    for (unsigned i = at; i < wrp->pw_pend_count; i++) {
+	if (wrp->pw_pend[i].pop_kind != PIN_OUTPUT_PEND_ATTRIB)
+	    continue;
+
+	const char *cp = wrp->pw_pend_buf + wrp->pw_pend[i].pop_off;
+	prefix = pin_output_pend_str_get(cp);
+	if (prefix == NULL || *prefix == '\0')
+	    continue;
+
+	uri = pin_output_pend_str_get(pin_output_pend_str_next(cp));
+	unsigned before = at;
+	if (pin_output_ns_need(wrp, prefix, uri, &at) < 0)
+	    return -1;
+	if (at != before)
+	    i += 1;		/* Our attribute moved up a slot */
+    }
 
     return 0;
 }
@@ -609,7 +721,8 @@ pin_output_close (pin_output_writer_t *wrp)
 
     /* A close with no children gets no end_attribs */
     int rc = 0;
-    if (wrp->pw_attribs_open && pin_output_pend_flush(wrp) < 0)
+    if (wrp->pw_attribs_open && (pin_output_ns_fixup(wrp) < 0
+				 || pin_output_pend_flush(wrp) < 0))
 	rc = -1;
     wrp->pw_attribs_open = 0;
     wrp->pw_depth -= 1;

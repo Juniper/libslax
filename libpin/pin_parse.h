@@ -267,6 +267,10 @@ void
 pin_insert_attrib_pair (pin_parse_t *parsep, const char *name, const char *value);
 
 void
+pin_insert_attrib_ns (pin_parse_t *parsep, const char *prefix,
+		      const char *uri, const char *name, const char *value);
+
+void
 pin_insert_text (pin_parse_t *parsep, const char *data, size_t len,
 		 pin_node_type_t type);
 

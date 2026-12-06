@@ -60,12 +60,17 @@ static void pin_insert_emit_open(pin_parse_t *parsep,
 static void pin_insert_emit_text(pin_parse_t *parsep, const char *data,
 				 size_t len, pin_node_type_t type);
 static void pin_insert_emit_close(pin_parse_t *parsep);
-static void pin_insert_emit_attrib(pin_parse_t *parsep, const char *name,
+static void pin_insert_emit_attrib(pin_parse_t *parsep, const char *prefix,
+				   const char *uri, const char *name,
 				   const char *value);
 static void pin_parse_output_finish(pin_parse_t *parsep);
 static struct pin_output_writer_s *pin_parse_emit_writer(pin_parse_t *parsep,
 							 pin_istack_t *psp);
 static int pin_is_ws_only(const char *data, size_t len);
+static pin_ns_map_id_t pin_insert_find_ns(pin_parse_t *parsep,
+					  struct pin_output_writer_s *wrp,
+					  pin_node_t *nodep,
+					  const char *prefix);
 static void pin_body_foreach_body(pin_parse_t *parsep, pin_body_instr_id_t head,
 				  pin_body_frame_t *bfp);
 
@@ -871,9 +876,9 @@ pin_parse_next_attrib (char **content, char *endp,
 #define PIN_IAX_ATTRIB	(1<<1)	/* Extract other attributes */
 
 static void
-pin_insert_attribs_extract (pin_parse_t *parsep, pin_node_id_t node_atom,
-			   pin_node_t *nodep, char *attrib,
-			   unsigned which)
+pin_insert_attribs_extract (pin_parse_t *parsep, pin_output_writer_t *wrp,
+			   pin_node_id_t node_atom, pin_node_t *nodep,
+			   char *attrib, unsigned which)
 {
     pin_insert_t *pip = parsep->pp_insert;
     pin_workspace_t *pwp = pip->pin_tree->pt_workspace;
@@ -1022,10 +1027,10 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_node_id_t node_atom,
 
 	if (childp->pn_type == PIN_TYPE_NSPREF && prev != NULL) {
 	    pin_name_id_t stashed_pref = pin_name_id(childp->pn_contents);
-	    pin_ns_map_id_t ns_id = pin_parse_find_ns_atom(parsep, nodep,
-							   stashed_pref);
+	    const char *prefix = pin_namepool_string(pwp, stashed_pref);
+	    pin_ns_map_id_t ns_id = pin_insert_find_ns(parsep, wrp, nodep,
+						       prefix ?: "");
 	    if (pin_ns_map_id_is_null(ns_id)) {
-		const char *prefix = pin_namepool_string(pwp, stashed_pref);
 		const char *local = pin_namepool_string(pwp, prev->pn_name);
 		pin_source_failure(parsep->pp_srcp, 0,
 				  "namespace mapping not found for %s:%s",
@@ -1113,7 +1118,8 @@ static void pin_insert_text_flags(pin_parse_t *parsep, const char *data,
 				  unsigned flags);
 
 /*
- * Find the namespace for an element's prefix: in the store (the
+ * Find the namespace for an element's or attribute's prefix: in the
+ * store (the
  * element and its stored ancestors), then in the scope of the output
  * "wrp" it is sent to, since the declaration may be on an output
  * ancestor, which isn't in the store.
@@ -1271,7 +1277,7 @@ pin_insert_open_flags (pin_parse_t *parsep, pin_name_id_t name_id,
 	pin_insert_emit_open(parsep, wrp, nodep);
 
     if (rest_attribs) {
-	pin_insert_attribs_extract(parsep, node_atom, nodep, rest_attribs,
+	pin_insert_attribs_extract(parsep, wrp, node_atom, nodep, rest_attribs,
 				   PIN_IAX_ATTRIB);
 	free(rest_attribs);
     }
@@ -1329,7 +1335,7 @@ pin_insert_open_attribs (pin_parse_t *parsep, pin_output_writer_t *wrp,
 	if (save == SAVE_STRING) /* Save as string */
 	    pin_insert_attribs(parsep, nodep, attribs);
 	else if (save != SAVE_NONE) /* Save as parsed attributes */
-	    pin_insert_attribs_extract(parsep, node_atom, nodep, attribs,
+	    pin_insert_attribs_extract(parsep, wrp, node_atom, nodep, attribs,
 				       (save == SAVE_NS) ? PIN_IAX_NS
 				       : PIN_IAX_NS | PIN_IAX_ATTRIB);
     }
@@ -2344,17 +2350,39 @@ pin_body_eval_if_ctx (pin_parse_t *parsep, pin_body_instr_t *instr,
 void
 pin_insert_attrib_pair (pin_parse_t *parsep, const char *name, const char *value)
 {
+    pin_insert_attrib_ns(parsep, NULL, NULL, name, value);
+}
+
+/*
+ * The same, for an attribute in a namespace: "prefix" bound to "uri".
+ * The output declares the namespace if it isn't in scope there.  A
+ * NULL prefix or URI is an attribute in no namespace.
+ */
+void
+pin_insert_attrib_ns (pin_parse_t *parsep, const char *prefix,
+		      const char *uri, const char *name, const char *value)
+{
     pin_insert_t *pip = parsep->pp_insert;
     pin_workspace_t *pwp = pip->pin_tree->pt_workspace;
 
+    if (prefix == NULL || uri == NULL)
+	prefix = uri = NULL;
+
     if (pin_insert_top_is_output(pip)) {
-	pin_insert_emit_attrib(parsep, name, value);
+	pin_insert_emit_attrib(parsep, prefix, uri, name, value);
 	return;
     }
 
     pin_name_id_t name_id = pin_namepool_atom(pwp, name, TRUE);
     if (pin_name_id_is_null(name_id))
 	return;
+
+    pin_ns_map_id_t ns_id = pin_ns_map_id_null_atom();
+    if (prefix) {
+	ns_id = pin_ns_find(pwp, prefix, uri, TRUE);
+	if (pin_ns_map_id_is_null(ns_id))
+	    return;
+    }
 
     size_t vlen = strlen(value);
     pa_arb_t *prp = pwp->pw_textpool;
@@ -2365,7 +2393,7 @@ pin_insert_attrib_pair (pin_parse_t *parsep, const char *name, const char *value
     memcpy(cp, value, vlen);
     cp[vlen] = '\0';
 
-    pin_node_id_t node_atom = pin_insert_node(pip, "pin_insert_attrib_pair",
+    pin_node_id_t node_atom = pin_insert_node(pip, "pin_insert_attrib_ns",
 					      name, strlen(name),
 					      PIN_TYPE_ATTRIB, name_id,
 					      pa_arb_atom_of(val_atom));
@@ -2374,11 +2402,17 @@ pin_insert_attrib_pair (pin_parse_t *parsep, const char *name, const char *value
 	return;
     }
 
+    if (prefix) {
+	pin_node_t *nodep = pin_node_addr(pwp, node_atom);
+	if (nodep)
+	    pin_node_set_ns_map(nodep, ns_id);
+    }
+
     pin_istack_t *psp = &pip->pin_stack[pip->pin_depth];
     if (psp->ps_node)
 	psp->ps_node->pn_flags |= PNF_ATTRIBS_PRESENT;
 
-    pin_insert_emit_attrib(parsep, name, value);
+    pin_insert_emit_attrib(parsep, prefix, uri, name, value);
 }
 
 /*
@@ -4795,8 +4829,8 @@ pin_insert_emit_text (pin_parse_t *parsep, const char *data, size_t len,
  * An attribute added to the innermost element after it was opened.
  */
 static void
-pin_insert_emit_attrib (pin_parse_t *parsep, const char *name,
-			const char *value)
+pin_insert_emit_attrib (pin_parse_t *parsep, const char *prefix,
+			const char *uri, const char *name, const char *value)
 {
     pin_istack_t *psp = pin_insert_top_frame(parsep->pp_insert);
 
@@ -4805,7 +4839,7 @@ pin_insert_emit_attrib (pin_parse_t *parsep, const char *name,
 
     pin_output_writer_t *wrp = pin_parse_emit_writer(parsep, psp);
     if (wrp)
-	pin_output_attrib(wrp, NULL, NULL, name, value);
+	pin_output_attrib(wrp, prefix, uri, name, value);
 }
 
 static void
