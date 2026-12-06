@@ -77,6 +77,7 @@ static const xmlEncTableEntry xmlEncTable[] = {
     {"ascii",               XML_CHAR_ENCODING_ASCII       },
     {"asmo-708",            XML_CHAR_ENCODING_8859_6      },
     {"cp1252",              XML_CHAR_ENCODING_WINDOWS_1252},
+    {"cp1254",              XML_CHAR_ENCODING_WINDOWS_1254},
     {"cp819",               XML_CHAR_ENCODING_8859_1      },
     {"cseucpkdfmtjapanese", XML_CHAR_ENCODING_EUC_JP      },
     {"csiso2022jp",         XML_CHAR_ENCODING_2022_JP     },
@@ -224,8 +225,10 @@ static const xmlEncTableEntry xmlEncTable[] = {
     {"utf8",                XML_CHAR_ENCODING_UTF8        },
     {"visual",              XML_CHAR_ENCODING_8859_8      },
     {"windows-1252",        XML_CHAR_ENCODING_WINDOWS_1252},
+    {"windows-1254",        XML_CHAR_ENCODING_WINDOWS_1254},
     {"windows-31j",         XML_CHAR_ENCODING_SHIFT_JIS   },
     {"x-cp1252",            XML_CHAR_ENCODING_WINDOWS_1252},
+    {"x-cp1254",            XML_CHAR_ENCODING_WINDOWS_1254},
     {"x-euc-jp",            XML_CHAR_ENCODING_EUC_JP      },
     {"x-sjis",              XML_CHAR_ENCODING_SHIFT_JIS   },
     {"x-unicode20utf8",     XML_CHAR_ENCODING_UTF8        }
@@ -318,7 +321,7 @@ static xmlCharEncError Utf8ToEightBit (void *vctxt, unsigned char *out,
  * Names should match the IANA registry if possible:
  * https://www.iana.org/assignments/character-sets/character-sets.xhtml
  */
-static const xmlCharEncodingHandler defaultHandlers[32]
+static const xmlCharEncodingHandler defaultHandlers[33]
     = {MAKE_HANDLER(NULL, NULL, NULL), /* NONE */
        MAKE_HANDLER("UTF-8", UTF8ToUTF8, UTF8ToUTF8),
        MAKE_HANDLER("UTF-16LE", UTF16LEToUTF8, UTF8ToUTF16LE),
@@ -350,7 +353,8 @@ static const xmlCharEncodingHandler defaultHandlers[32]
        MAKE_ISO_HANDLER("ISO-8859-14", 14),
        MAKE_ISO_HANDLER("ISO-8859-15", 15),
        MAKE_ISO_HANDLER("ISO-8859-16", 16),
-       MAKE_8BIT_HANDLER("windows-1252", windows_1252)};
+       MAKE_8BIT_HANDLER("windows-1252", windows_1252),
+       MAKE_8BIT_HANDLER("windows-1254", windows_1254)};
 
 #define NUM_DEFAULT_HANDLERS \
     (sizeof(defaultHandlers) / sizeof(defaultHandlers[0]))
@@ -1109,17 +1113,14 @@ xmlCreateCharEncodingHandler (const char *name, xmlCharEncFlags flags,
              * TODO: HTML5 only allows a fixed set of charset
              * labels. We should add an option to enable or
              * disable this restriction.
-             *
-             * Mapping ISO-8859-9 to windows-1254 (as HTML5's encoding
-             * standard requires, like the ASCII/8859-1 and UCS2/UTF16
-             * cases below) needs a new XML_CHAR_ENCODING_WINDOWS_1254
-             * value added to the public xmlCharEncoding enum in
-             * encoding.h; out of scope as a local, API-internal patch.
              */
             switch (enc) {
             case XML_CHAR_ENCODING_ASCII:
             case XML_CHAR_ENCODING_8859_1:
                 enc = XML_CHAR_ENCODING_WINDOWS_1252;
+                break;
+            case XML_CHAR_ENCODING_8859_9:
+                enc = XML_CHAR_ENCODING_WINDOWS_1254;
                 break;
             case XML_CHAR_ENCODING_UCS2:
             case XML_CHAR_ENCODING_UTF16:
