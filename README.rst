@@ -2,21 +2,12 @@
 libslax
 =======
 
-.. image:: https://shields.io
-   :target: https://github.com
-   :alt: GitHub Release
+[ Releases_ ] [ Documentation_ ][ Issues_ ]
 
-.. image:: https://readthedocs.org
-   :target: https://readthedocs.io
-   :alt: Documentation Status
+.. _Releases: https://github.com/Juniper/libslax/releases
+.. _Documentation: https://libxo.readthedocs.io/en/latest
+.. _Issues: https://github.com/Juniper/libslax/issues
 
-.. image:: https://shields.io
-   :target: https://github.com
-   :alt: BSD-3-Clause License
-
-.. image:: https://shields.io
-   :target: https://github.com
-   :alt: GitHub Issues
 
 **A clean, C- and Perl-inspired syntax for XSLT—giving you the full power of XML transformation without the XML tag soup.**
 
