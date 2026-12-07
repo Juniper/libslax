@@ -1,4 +1,4 @@
 compiled 1 pattern
-<out>
+<out xmlns:bit="http://xml.libslax.org/bit">
    <match/>
 </out>

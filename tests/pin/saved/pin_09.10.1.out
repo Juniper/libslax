@@ -1,5 +1,5 @@
 compiled 7 patterns
-<out>
+<out xmlns:my="http://example.com/my">
    <a>3</a>
    <b>
       <w>x</w>

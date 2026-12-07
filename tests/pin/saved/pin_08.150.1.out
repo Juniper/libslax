@@ -1,5 +1,5 @@
 compiled 1 pattern
-<out>
+<out xmlns:ext="http://xmlsoft.org/XSLT/namespace">
    <m>mb</m>
    <mc>1</mc>
    <ns>vb</ns>
