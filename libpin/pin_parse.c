@@ -2495,7 +2495,9 @@ pin_body_foreach_body (pin_parse_t *parsep, pin_body_instr_id_t head,
 			act = PIA_SAVE_ATTRIB;
 		    }
 		}
-		pin_insert_open(parsep, instr->bi_tag, NULL, tag, attribs, act);
+		pin_insert_open(parsep, instr->bi_tag,
+				pin_namepool_string(pwp, instr->bi_prefix),
+				tag, attribs, act);
 		free(attribs);
 	    }
 	    break;
@@ -2803,7 +2805,10 @@ pin_body_exec_advance (pin_parse_t *parsep)
 			act = PIA_SAVE_ATTRIB;
 		    }
 		}
-		pin_insert_open(parsep, instr->bi_tag, NULL, tag, attribs, act);
+		pin_insert_open(parsep, instr->bi_tag,
+				pin_parse_namepool_string(parsep,
+							  instr->bi_prefix),
+				tag, attribs, act);
 		free(attribs);
 	    }
 	    break;

@@ -139,7 +139,9 @@ typedef struct pin_op_s {
 				    FOR_EACH, COPY_OF: 1 = pop the selection;
 				    APPLY: PIN_APPLY_* and param count */
     pin_name_id_t  po_name;      /* Primary operand: tag / attr / string atom */
-    pin_name_id_t  po_name2;     /* Secondary operand (e.g. attribute value) */
+    pin_name_id_t  po_name2;     /* Secondary operand (e.g. attribute value);
+				    EMIT_ATTRIB: the prefix's uri */
+    pin_name_id_t  po_prefix;    /* EMIT_OPEN, EMIT_ATTRIB: name's prefix */
     pin_name_id_t  po_src_file;  /* Namepool atom: source XSLT filename */
     uint32_t       po_src_line;  /* Source line number */
 } pin_op_t;

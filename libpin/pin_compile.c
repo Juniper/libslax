@@ -493,6 +493,191 @@ pin_compile_append_attrib (xo_buffer_t *xbp, const char *name,
 }
 
 /*
+ * Return true if the namespace "ns" is named by the prefix-list
+ * attribute "attr" (such as extension-element-prefixes) on node or an
+ * enclosing element: unqualified on an xsl: element, xsl:-qualified
+ * elsewhere.  With "by_prefix", a listed prefix must be ns's own;
+ * otherwise each is resolved where the attribute is, and its URI
+ * must be ns's.
+ */
+static bool
+pin_ns_listed (xmlNodePtr node, const char *attr, xmlNsPtr ns,
+	       bool by_prefix)
+{
+    for (xmlNodePtr np = node; np && np->type == XML_ELEMENT_NODE;
+	    np = np->parent) {
+	xmlChar *list = pin_is_xsl(np, NULL)
+	    ? xmlGetNoNsProp(np, (const xmlChar *) attr)
+	    : xmlGetNsProp(np, (const xmlChar *) attr,
+			   (const xmlChar *) PIN_XSL_URI);
+	if (list == NULL)
+	    continue;
+
+	bool found = false;
+	char *save = NULL;
+	for (char *tok = strtok_r((char *) list, " \t\n", &save); tok;
+		tok = strtok_r(NULL, " \t\n", &save)) {
+	    const xmlChar *prefix = strcmp(tok, "#default") == 0
+		? NULL : (const xmlChar *) tok;
+	    if (by_prefix) {
+		found = xmlStrEqual(prefix, ns->prefix);
+	    } else {
+		xmlNsPtr lns = xmlSearchNs(np->doc, np, prefix);
+		found = lns && lns->href && xmlStrEqual(lns->href, ns->href);
+	    }
+	    if (found)
+		break;
+	}
+	xmlFree(list);
+	if (found)
+	    return true;
+    }
+
+    return false;
+}
+
+/*
+ * Return true if node is an extension element: its namespace is named
+ * by an extension-element-prefixes attribute on an enclosing element,
+ * like slax:trace.  It is an instruction, not a literal result element.
+ */
+static bool
+pin_is_extension_element (xmlNodePtr node)
+{
+    if (node->ns == NULL || node->ns->href == NULL)
+	return false;
+
+    return pin_ns_listed(node, "extension-element-prefixes", node->ns, false);
+}
+
+/*
+ * Return true if a literal result element "node" leaves the namespace
+ * "ns" off its copy: the XSLT namespace, and any whose URI is named
+ * by an exclude-result-prefixes in scope.  With "ext", also any whose
+ * prefix is named by an extension-element-prefixes.  That is what
+ * xsltproc does: it drops extension prefixes from the inherited
+ * namespaces, but not from the element's own declarations, and
+ * matches them by prefix, not URI.
+ */
+static bool
+pin_ns_excluded (xmlNodePtr node, xmlNsPtr ns, bool ext)
+{
+    if (ns->href == NULL
+	    || xmlStrEqual(ns->href, (const xmlChar *) PIN_XSL_URI))
+	return true;
+
+    return pin_ns_listed(node, "exclude-result-prefixes", ns, false)
+	|| (ext && pin_ns_listed(node, "extension-element-prefixes", ns, true));
+}
+
+/*
+ * Return true if "ap" is an attribute in the XSLT namespace, such as
+ * xsl:exclude-result-prefixes, which a literal result element's copy
+ * doesn't get.
+ */
+static bool
+pin_is_xsl_attrib (xmlAttrPtr ap)
+{
+    return ap->ns && ap->ns->href
+	&& xmlStrEqual(ap->ns->href, (const xmlChar *) PIN_XSL_URI);
+}
+
+#define PIN_LRE_NS_MAX 64	/* Declarations tracked per element */
+
+/*
+ * Add "ns" to the declarations in "xbp" unless its prefix is already
+ * among the "count" in "seen".  Returns the new count.
+ */
+static unsigned
+pin_compile_lre_ns_add (xo_buffer_t *xbp, xmlNsPtr *seen, unsigned count,
+			xmlNsPtr ns)
+{
+    if (ns == NULL || ns->href == NULL)
+	return count;
+
+    for (unsigned i = 0; i < count; i++)
+	if (xmlStrEqual(seen[i]->prefix, ns->prefix))
+	    return count;
+
+    char name[256];
+    if (ns->prefix == NULL)
+	snprintf(name, sizeof(name), "xmlns");
+    else if (snprintf(name, sizeof(name), "xmlns:%s", ns->prefix)
+	     >= (int) sizeof(name))
+	return count;
+
+    pin_compile_append_attrib(xbp, name, (const char *) ns->href);
+
+    if (count < PIN_LRE_NS_MAX)
+	seen[count++] = ns;
+
+    return count;
+}
+
+/*
+ * Add to "xbp" the namespace declarations that the literal result
+ * element "node" puts on its copy, as xsltproc does: its own, then for
+ * one directly in an xsl:template, those in scope there, each less the
+ * excluded ones (pin_ns_excluded); then any its name or its
+ * attributes' names use, which can't be left out.  The output drops
+ * one already in scope there.
+ */
+static void
+pin_compile_lre_ns (xmlNodePtr node, xo_buffer_t *xbp)
+{
+    xmlNsPtr seen[PIN_LRE_NS_MAX];
+    unsigned count = 0;
+
+    for (xmlNsPtr ns = node->nsDef; ns; ns = ns->next)
+	if (!pin_ns_excluded(node, ns, false))
+	    count = pin_compile_lre_ns_add(xbp, seen, count, ns);
+
+    if (pin_is_xsl(node->parent, "template")) {
+	xmlNsPtr *list = xmlGetNsList(node->doc, node->parent);
+	for (unsigned i = 0; list && list[i]; i++)
+	    if (!pin_ns_excluded(node, list[i], true))
+		count = pin_compile_lre_ns_add(xbp, seen, count, list[i]);
+	xmlFree(list);
+    }
+
+    count = pin_compile_lre_ns_add(xbp, seen, count, node->ns);
+    for (xmlAttrPtr ap = node->properties; ap; ap = ap->next)
+	if (ap->ns && ap->ns->prefix && !pin_is_xsl_attrib(ap))
+	    count = pin_compile_lre_ns_add(xbp, seen, count, ap->ns);
+}
+
+/*
+ * Return the name of "ap", a literal result element's attribute, as
+ * written: "prefix:local" for one in a namespace.  Returns an atom.
+ */
+static pin_name_id_t
+pin_compile_attrib_name (pin_workspace_t *pwp, xmlAttrPtr ap)
+{
+    const char *name = (const char *) ap->name;
+    char qname[512];
+
+    if (ap->ns && ap->ns->prefix
+	    && snprintf(qname, sizeof(qname), "%s:%s", ap->ns->prefix, name)
+	    < (int) sizeof(qname))
+	name = qname;
+
+    return pin_namepool_atom(pwp, name, TRUE);
+}
+
+/*
+ * Return the prefix of a literal result element "node", as an atom,
+ * or the null atom for none.
+ */
+static pin_name_id_t
+pin_compile_lre_prefix (pin_workspace_t *pwp, xmlNodePtr node)
+{
+    if (node->ns == NULL || node->ns->prefix == NULL)
+	return pin_name_id_null_atom();
+
+    return pin_namepool_atom(pwp, (const char *) node->ns->prefix, TRUE);
+}
+
+/*
  * Compile the children of body_node into a linked list of body instructions.
  * *nextp is a pointer-to-pointer cursor that always points at the id field
  * where the next instruction's id should be written; recursive calls share
@@ -1213,22 +1398,32 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		return;
 	    bip->bi_type = BIA_EMIT_OPEN;
 	    bip->bi_tag = tag_id;
+	    bip->bi_prefix = pin_compile_lre_prefix(rb->prb_workspace, child);
 
 	    /*
-	     * Capture attributes from the literal element.
-	     * Static-only attributes go in bi_select (existing path).
-	     * If any attribute has an AVT ({expr}), the full attribute set
-	     * is stored in bi_text for runtime expansion; bi_select is left
-	     * null in that case so the executor uses bi_text instead.
+	     * Capture attributes from the literal element, after its
+	     * namespace declarations.  Static-only attributes go in
+	     * bi_select (existing path).  If any attribute has an AVT
+	     * ({expr}), the full attribute set is stored in bi_text for
+	     * runtime expansion; bi_select is left null in that case so
+	     * the executor uses bi_text instead.
 	     */
-	    if (child->properties) {
+	    {
 		xo_buffer_t abuf, avtbuf;
 		xo_buf_init(&abuf);
 		xo_buf_init(&avtbuf);
 		bool has_avt = false;
 
+		pin_compile_lre_ns(child, &abuf);
+		if (!xo_buf_is_empty(&abuf))
+		    xo_buf_append_buf(&avtbuf, &abuf);
+
 		for (xmlAttrPtr ap = child->properties; ap; ap = ap->next) {
-		    const char *aname = (const char *) ap->name;
+		    if (pin_is_xsl_attrib(ap))
+			continue;
+
+		    const char *aname = pin_namepool_string(rb->prb_workspace,
+				pin_compile_attrib_name(rb->prb_workspace, ap));
 		    const char *aval = (ap->children && ap->children->content)
 				       ? (const char *) ap->children->content : "";
 
@@ -1634,47 +1829,6 @@ pin_subtree_item_only (xmlNodePtr node)
     pin_scan_calls_t calls = { .psc_count = 0 };
 
     return pin_subtree_item_only_r(node, true, &calls);
-}
-
-/*
- * Return true if node is an extension element: its namespace is named
- * by an extension-element-prefixes attribute on an enclosing element
- * (unqualified on the xsl:stylesheet, xsl:-qualified elsewhere), like
- * slax:trace.  It is an instruction, not a literal result element.
- */
-static bool
-pin_is_extension_element (xmlNodePtr node)
-{
-    if (node->ns == NULL || node->ns->href == NULL)
-	return false;
-
-    for (xmlNodePtr np = node; np && np->type == XML_ELEMENT_NODE;
-	    np = np->parent) {
-	xmlChar *list = pin_is_xsl(np, NULL)
-	    ? xmlGetNoNsProp(np, (const xmlChar *) "extension-element-prefixes")
-	    : xmlGetNsProp(np, (const xmlChar *) "extension-element-prefixes",
-			   (const xmlChar *) PIN_XSL_URI);
-	if (list == NULL)
-	    continue;
-
-	bool found = false;
-	char *save = NULL;
-	for (char *tok = strtok_r((char *) list, " \t\n", &save); tok;
-		tok = strtok_r(NULL, " \t\n", &save)) {
-	    const xmlChar *prefix = strcmp(tok, "#default") == 0
-		? NULL : (const xmlChar *) tok;
-	    xmlNsPtr ns = xmlSearchNs(node->doc, node, prefix);
-	    if (ns && ns->href && xmlStrEqual(ns->href, node->ns->href)) {
-		found = true;
-		break;
-	    }
-	}
-	xmlFree(list);
-	if (found)
-	    return true;
-    }
-
-    return false;
 }
 
 /*
@@ -4720,21 +4874,29 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		return;
 	    open_op->po_type = PIN_OP_EMIT_OPEN;
 	    open_op->po_name = tag_id;
+	    open_op->po_prefix = pin_compile_lre_prefix(pwp, child);
 
 	    /*
-	     * Capture attributes, keeping their order.  Static attrs before
-	     * the first AVT go in open_op->po_name2.  From the first AVT on,
+	     * Capture namespace declarations and attributes, keeping
+	     * their order.  The declarations and static attrs before the
+	     * first AVT go in open_op->po_name2.  From the first AVT on,
 	     * each attr is a push (PUSH_STRING, or the AVT's value) and an
 	     * EMIT_ATTRIB after EMIT_OPEN.  po_count is set to 1 on EMIT_OPEN
 	     * when those follow, so that pin_op_emit_open forces
 	     * PIA_SAVE_ATTRIB mode.
 	     */
-	    if (child->properties) {
+	    {
 		xo_buffer_t abuf;
 		xo_buf_init(&abuf);
 		bool has_avt = false;
 		xmlAttrPtr first_avt = NULL;
+
+		pin_compile_lre_ns(child, &abuf);
+
 		for (xmlAttrPtr ap = child->properties; ap; ap = ap->next) {
+		    if (pin_is_xsl_attrib(ap))
+			continue;
+
 		    const char *aval = (ap->children && ap->children->content)
 			? (const char *) ap->children->content : "";
 		    if (strchr(aval, '{')) {
@@ -4742,8 +4904,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			first_avt = ap;
 			break;
 		    }
-		    pin_compile_append_attrib(&abuf, (const char *) ap->name,
-					      aval);
+		    pin_compile_append_attrib(&abuf, pin_namepool_string(pwp,
+					pin_compile_attrib_name(pwp, ap)), aval);
 		}
 		if (!xo_buf_is_empty(&abuf)) {
 		    xo_buf_force_nul(&abuf);
@@ -4757,6 +4919,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		/* Emit a push and EMIT_ATTRIB for each attr from the first AVT */
 		if (has_avt) {
 		    for (xmlAttrPtr ap = first_avt; ap; ap = ap->next) {
+			if (pin_is_xsl_attrib(ap))
+			    continue;
+
 			const char *aval = (ap->children && ap->children->content)
 			    ? (const char *) ap->children->content : "";
 			pin_name_id_t avt_id = pin_namepool_atom(pwp, aval, TRUE);
@@ -4790,6 +4955,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			    return;
 			attr_op->po_type = PIN_OP_EMIT_ATTRIB;
 			attr_op->po_name = aname_id;
+			if (ap->ns && ap->ns->prefix) {
+			    attr_op->po_prefix = pin_namepool_atom(pwp,
+					(const char *) ap->ns->prefix, TRUE);
+			    attr_op->po_name2 = pin_namepool_atom(pwp,
+					(const char *) ap->ns->href, TRUE);
+			}
 		    }
 		}
 	    }

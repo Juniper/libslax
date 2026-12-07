@@ -102,6 +102,7 @@ typedef struct pin_body_instr_s {
     pin_name_id_t bi_text;          /* BIA_EMIT_TEXT: text content atom */
     pin_name_id_t bi_select;        /* BIA_EMIT_OPEN: attribute string; BIA_COPY_SELECT / BIA_APPLY / BIA_IF: select/test atom */
     pin_name_id_t bi_mode;          /* BIA_APPLY: mode= atom */
+    pin_name_id_t bi_prefix;        /* BIA_EMIT_OPEN: tag's prefix atom */
     uint32_t bi_filter_idx;         /* BIA_IF: index into prb_if_filters[] */
     uint32_t bi_eval_idx;           /* BIA_IF in a for-each body, or
 				       BIA_FOR_EACH's select predicate:

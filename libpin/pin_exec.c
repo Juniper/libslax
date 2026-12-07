@@ -231,13 +231,14 @@ pin_op_emit_open (PIN_OP_FUNC_ARGS)
 {
     pin_workspace_t *pwp = pin_parse_workspace(parsep);
     const char *tag = pin_namepool_string(pwp, opp->po_name);
+    const char *prefix = pin_namepool_string(pwp, opp->po_prefix);
     const char *astr = pin_namepool_string(pwp, opp->po_name2);
     char *attribs = astr ? strdup(astr) : NULL;
     pin_insert_t *pip = parsep->pp_insert;
     pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
     if (attribs || opp->po_count)
 	act = PIA_SAVE_ATTRIB;
-    pin_insert_open(parsep, opp->po_name, NULL, tag, attribs, act);
+    pin_insert_open(parsep, opp->po_name, prefix, tag, attribs, act);
     free(attribs);
     return pin_value_null();
 }
@@ -298,7 +299,9 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
         return pin_value_null();
 
     pin_value_t v = pin_exec_pop(esp);
-    pin_insert_attrib_pair(parsep, aname, pin_exec_value_string(esp, pwp, v));
+    pin_insert_attrib_ns(parsep, pin_namepool_string(pwp, opp->po_prefix),
+			 pin_namepool_string(pwp, opp->po_name2), aname,
+			 pin_exec_value_string(esp, pwp, v));
     return pin_value_null();
 }
 
