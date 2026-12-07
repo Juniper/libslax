@@ -149,7 +149,7 @@ favorites:
 
 .. code-block::
 
-    version 1.2;            /* All scripts start with "version" */
+    version 1.3;            /* All scripts start with "version" */
 
     param $name = "Poe";    /* Script parameters with default values */
 
@@ -261,9 +261,9 @@ Running Your First Script
 
    .. code-block:: 
 
-      version 1.2;
+      version 1.3;
 
-      match / {
+      main {
           <greeting> "Hello from SLAX!";
       }
 
