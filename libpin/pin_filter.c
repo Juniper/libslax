@@ -81,6 +81,7 @@ struct xo_filter_data_s {
     uint32_t xfd_sets_count;        /* slots in use or freed */
     uint32_t xfd_sets_max;          /* allocated slot count of xfd_sets */
     xo_buffer_t xfd_string_buf;     /* xfdo_string_value result */
+    xo_buffer_t xfd_name_buf;       /* xfdo_node_name's "prefix:local" */
     struct pin_rulebook_s *xfd_rulebook; /* global variables, for $name */
     struct pin_filter_doc_s *xfd_docs; /* Live pin_dyn_copy_nodes docs */
     uint32_t xfd_docs_count;        /* Entries in use in xfd_docs */
@@ -152,6 +153,7 @@ pin_filter_data_destroy (xo_filter_data_t *dp)
 	xmlFreeDoc(dp->xfd_docs[i].pfd_doc);
     free(dp->xfd_docs);
     xo_buf_cleanup(&dp->xfd_string_buf);
+    xo_buf_cleanup(&dp->xfd_name_buf);
     free(dp->xfd_value_buf);
     free(dp->xfd_node_stack);
     free(dp);
@@ -1042,9 +1044,15 @@ pin_filter_string_value (xo_filter_data_t *dp, xo_eval_node_t node)
     return "";
 }
 
+/*
+ * The qualified name of a node, for name(): "prefix:local" for an
+ * element or attribute whose namespace has a prefix, else the local
+ * name.  local-name() takes it from here, less the prefix.
+ */
 static const char *
 pin_filter_node_name (xo_filter_data_t *dp, xo_eval_node_t node)
 {
+    pin_workspace_t *pwp = dp->xfd_workspace;
     pin_node_t *np = pin_filter_node_addr(dp, node);
     if (np == NULL || pin_name_id_is_null(np->pn_name))
 	return "";
@@ -1053,8 +1061,41 @@ pin_filter_node_name (xo_filter_data_t *dp, xo_eval_node_t node)
 	    && np->pn_type != PIN_TYPE_PI)
 	return "";
 
-    const char *name = pin_namepool_string(dp->xfd_workspace, np->pn_name);
-    return name ? name : "";
+    const char *name = pin_namepool_string(pwp, np->pn_name);
+    if (name == NULL)
+	return "";
+
+    if (np->pn_type == PIN_TYPE_PI || np->pn_ns_map == PA_NULL_ATOM)
+	return name;
+
+    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_ns_map_id(np->pn_ns_map));
+    const char *prefix = mp ? pin_namepool_string(pwp, mp->pnm_prefix) : NULL;
+    if (prefix == NULL || *prefix == '\0')
+	return name;
+
+    xo_buffer_t *xbp = &dp->xfd_name_buf;
+    xo_buf_reset(xbp);
+    xo_buf_append_str(xbp, prefix);
+    xo_buf_append(xbp, ":", 1);
+    xo_buf_append_str(xbp, name);
+    xo_buf_append(xbp, "", 1);
+    return xo_buf_data(xbp, 0);
+}
+
+/*
+ * The namespace URI of a node, for namespace-uri(), or "".
+ */
+static const char *
+pin_filter_node_ns_uri (xo_filter_data_t *dp, xo_eval_node_t node)
+{
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    pin_node_t *np = pin_filter_node_addr(dp, node);
+    if (np == NULL || (np->pn_type != PIN_TYPE_ELT
+		       && np->pn_type != PIN_TYPE_ATTRIB))
+	return "";
+
+    const char *uri = pin_namepool_string(pwp, pin_filter_node_uri(pwp, np));
+    return uri ? uri : "";
 }
 
 static uint32_t
@@ -2443,6 +2484,7 @@ static xo_filter_data_ops_t pin_filter_eval_ops = {
     .xfdo_step         = pin_filter_step,
     .xfdo_string_value = pin_filter_string_value,
     .xfdo_node_name    = pin_filter_node_name,
+    .xfdo_node_ns_uri  = pin_filter_node_ns_uri,
     .xfdo_doc_compare  = pin_filter_doc_compare,
     .xfdo_variable_value = pin_filter_variable_value,
 };
@@ -2477,6 +2519,7 @@ pin_filter_create_ops (xo_handle_t *xop, pin_workspace_t *pwp,
 
     dp->xfd_workspace = pwp;
     xo_buf_init(&dp->xfd_string_buf);
+    xo_buf_init(&dp->xfd_name_buf);
 
     if (pin_filter_data_node_stack_grow(dp, 1) < 0) {
 	pin_filter_data_destroy(dp);
