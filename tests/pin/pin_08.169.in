@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.169.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:d="urn:d" exclude-result-prefixes="d">
+
+  <!--
+    A default namespace on the input (todo N4): an unprefixed element
+    under xmlns="urn:d" is in urn:d, so d:foo tests find it and foo
+    tests don't; xmlns="" puts plain back in no namespace.  Copies
+    keep the default namespace, and the copy under <s xmlns="urn:s">
+    undeclares it.
+    Expected (xsltproc, one line; it also writes a redundant xmlns=""
+    on the plain in copy2, where no default is in scope):
+      <out><none>0</none><dns>1</dns><plain>1</plain><bad>0</bad><copy><foo
+      xmlns="urn:d" xmlns:p="urn:p" a="1">x</foo></copy><copy2><plain
+      xmlns:p="urn:p"><foo>y</foo></plain></copy2><n>foo</n><n>bar</n><n>plain</n><s
+      xmlns="urn:s"><plain xmlns="" xmlns:p="urn:p"><foo>y</foo></plain></s></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <none><xsl:value-of select="count(top/foo)"/></none>
+      <dns><xsl:value-of select="count(d:top/d:foo)"/></dns>
+      <plain><xsl:value-of select="count(d:top/plain/foo)"/></plain>
+      <bad><xsl:value-of select="count(d:top/d:plain)"/></bad>
+      <copy><xsl:copy-of select="d:top/d:foo"/></copy>
+      <copy2><xsl:copy-of select="d:top/plain"/></copy2>
+      <xsl:for-each select="d:top/*">
+	<n><xsl:value-of select="local-name()"/></n>
+      </xsl:for-each>
+      <s xmlns="urn:s"><xsl:copy-of select="d:top/plain"/></s>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

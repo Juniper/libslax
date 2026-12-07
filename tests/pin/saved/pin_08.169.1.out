@@ -1,0 +1,23 @@
+compiled 1 pattern
+<out>
+   <none>0</none>
+   <dns>1</dns>
+   <plain>1</plain>
+   <bad>0</bad>
+   <copy>
+      <foo xmlns="urn:d" xmlns:p="urn:p" a="1">x</foo>
+   </copy>
+   <copy2>
+      <plain xmlns:p="urn:p">
+         <foo>y</foo>
+      </plain>
+   </copy2>
+   <n>foo</n>
+   <n>bar</n>
+   <n>plain</n>
+   <s xmlns="urn:s">
+      <plain xmlns="" xmlns:p="urn:p">
+         <foo>y</foo>
+      </plain>
+   </s>
+</out>
