@@ -101,8 +101,8 @@ close tag [pages] []
 pin_insert_close: [pages] 276 (depth 3)
 open tag [title] []
 pin_insert_open: [title] 277 / 0 (depth 3)
-text [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5-&gt;4)-isomerase.] (6)
-pin_insert_text: [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5-&gt;4)-isomerase.] 0 / 1536 (depth 4)
+text [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5->4)-isomerase.] (6)
+pin_insert_text: [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5->4)-isomerase.] 0 / 1536 (depth 4)
 close tag [title] []
 pin_insert_close: [title] 277 (depth 3)
 open tag [xrefs] []
@@ -127,23 +127,24 @@ close tag [xrefs] []
 pin_insert_close: [xrefs] 278 (depth 3)
 close tag [refinfo] []
 pin_insert_close: [refinfo] 267 (depth 2)
-cdata [this is <no> longer <ignored>]
+text [this is <no> longer <ignored>] (6)
+pin_insert_text: [this is <no> longer <ignored>] 0 / 1280 (depth 2)
 open tag [hazard] []
 pin_insert_open: [hazard] 282 / 0 (depth 2)
-text [This &amp; that is &gt;the&lt; end] (6)
-pin_insert_text: [This &amp; that is &gt;the&lt; end] 0 / 1280 (depth 3)
+text [This & that is >the< end] (6)
+pin_insert_text: [This & that is >the< end] 0 / 1024 (depth 3)
 close tag [hazard] []
 pin_insert_close: [hazard] 282 (depth 2)
 open tag [hazard] []
 pin_insert_open: [hazard] 282 / 0 (depth 2)
-text [&amp;at start and end&quot;] (6)
-pin_insert_text: [&amp;at start and end&quot;] 0 / 1024 (depth 3)
+text [&at start and end"] (6)
+pin_insert_text: [&at start and end"] 0 / 1026 (depth 3)
 close tag [hazard] []
 pin_insert_close: [hazard] 282 (depth 2)
 open tag [hazard] []
 pin_insert_open: [hazard] 282 / 0 (depth 2)
-text [&lt;&gt;at start and end&lt;&gt;] (6)
-pin_insert_text: [&lt;&gt;at start and end&lt;&gt;] 0 / 1284 (depth 3)
+text [<>at start and end<>] (6)
+pin_insert_text: [<>at start and end<>] 0 / 1028 (depth 3)
 close tag [hazard] []
 pin_insert_close: [hazard] 282 (depth 2)
 open tag [second] []
@@ -478,7 +479,7 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
+    member 37
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (21)
     member 2
@@ -500,8 +501,8 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
+    member 37
+    member 39
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (22)
     member 2
@@ -523,9 +524,9 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
+    member 37
+    member 39
+    member 41
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (23)
     member 2
@@ -547,10 +548,10 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
+    member 43
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (24)
     member 2
@@ -572,11 +573,11 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
+    member 44
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (25)
     member 2
@@ -598,12 +599,12 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
+    member 44
+    member 46
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (26)
     member 2
@@ -625,13 +626,13 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
+    member 44
+    member 46
+    member 48
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (27)
     member 2
@@ -653,14 +654,14 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
+    member 44
+    member 46
+    member 48
+    member 50
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (28)
     member 2
@@ -682,15 +683,15 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (29)
     member 2
@@ -712,16 +713,16 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
+    member 54
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (30)
     member 2
@@ -743,17 +744,17 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
+    member 55
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (31)
     member 2
@@ -775,18 +776,18 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
     member 55
+    member 56
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (32)
     member 2
@@ -808,19 +809,19 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
     member 55
-    member 57
+    member 56
+    member 58
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (33)
     member 2
@@ -842,20 +843,20 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
     member 55
-    member 57
-    member 59
+    member 56
+    member 58
+    member 60
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (34)
     member 2
@@ -877,21 +878,21 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
     member 55
-    member 57
-    member 59
+    member 56
+    member 58
     member 60
+    member 61
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (35)
     member 2
@@ -913,22 +914,22 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
     member 55
-    member 57
-    member 59
+    member 56
+    member 58
     member 60
-    member 62
+    member 61
+    member 63
 nodeset dump for 1: [1:1]
   nodeset chunk 1: (35)
     member 2
@@ -950,19 +951,19 @@ nodeset dump for 1: [1:1]
     member 31
     member 32
     member 34
-    member 36
-    member 38
-    member 40
-    member 42
+    member 37
+    member 39
+    member 41
     member 43
-    member 45
-    member 47
-    member 49
-    member 51
-    member 53
+    member 44
+    member 46
+    member 48
+    member 50
+    member 52
     member 54
     member 55
-    member 57
-    member 59
+    member 56
+    member 58
     member 60
-    member 62
+    member 61
+    member 63

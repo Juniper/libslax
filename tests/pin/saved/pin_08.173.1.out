@@ -1,0 +1,11 @@
+compiled 1 pattern
+<out>
+   <lit x="1&amp;2&lt;3&quot;4&gt;5">l&amp;m&lt;n&gt;o</lit>
+   <txt>T&amp;U&lt;V</txt>
+   <var a="v&amp;w&lt;x&gt;y&quot;z">v&amp;w&lt;x&gt;y"z</var>
+   <att k="a&amp;a&amp;b"/>
+   <ws a="x&#9;y&#10;z"/>
+   <el>
+      <e q="&quot;&lt;&amp;">v&amp;w&lt;x&gt;y"za&amp;b</e>
+   </el>
+</out>

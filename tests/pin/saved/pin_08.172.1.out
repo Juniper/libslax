@@ -1,0 +1,21 @@
+compiled 3 patterns
+<out>
+   <len t="5" v="9" w="5" c="5" m="5"/>
+   <eq>true,true,true,true</eq>
+   <vt>a&amp;b&lt;c</vt>
+   <vv>x&amp;y&lt;z"qA'</vv>
+   <vw>AB&gt;'"</vw>
+   <vc>p&amp;q&lt;r</vc>
+   <avt a="a&amp;b&lt;c" b="x&amp;y&lt;z&quot;qA'"/>
+   <sub>&amp;b&lt;c</sub>
+   <cp>
+      <t>a&amp;b&lt;c</t>
+      <u v="x&amp;y&lt;z&quot;qA'"/>
+      <u v="plain"/>
+      <w>AB&gt;'"</w>
+      <c>p&amp;q&lt;r</c>
+      <m>m1&amp;m2</m>
+   </cp>
+   <if v="x&amp;y&lt;z&quot;qA'"/>
+   <hit v="x&amp;y&lt;z&quot;qA'"/>
+</out>

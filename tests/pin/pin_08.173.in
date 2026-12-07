@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.173.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+  <!-- Stylesheet text and attribute values are escaped on output -->
+  <xsl:variable name="v" select="'v&amp;w&lt;x&gt;y&quot;z'"/>
+  <xsl:template match="/">
+    <out>
+      <lit x="1&amp;2&lt;3&quot;4&gt;5">l&amp;m&lt;n&gt;o</lit>
+      <txt><xsl:text>T&amp;U&lt;V</xsl:text></txt>
+      <var a="{$v}"><xsl:value-of select="$v"/></var>
+      <att>
+	<xsl:attribute name="k">a&amp;<xsl:value-of select="top/t"/></xsl:attribute>
+      </att>
+      <ws a="x&#9;y&#10;z"/>
+      <el>
+	<xsl:element name="e">
+	  <xsl:attribute name="q">&quot;&lt;&amp;</xsl:attribute>
+	  <xsl:value-of select="concat($v, top/t)"/>
+	</xsl:element>
+      </el>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
