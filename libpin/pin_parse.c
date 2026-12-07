@@ -192,6 +192,14 @@ pin_body_feed_attribs (xo_filter_t *xfp, const char *attribs)
  * Evaluate a BIA_IF condition by walking the matched element + attributes
  * through its pre-compiled per-instruction filter.
  * Returns 1 if the condition is true, 0 if false.
+ *
+ * The filter is "*[test]", and the test reads only attributes,
+ * variables and literals (pin_expr_attrs_only), so the element name
+ * passed here meets nothing but the "*" step.  That's why the local
+ * name will do, without the prefix (or the ":" of a default
+ * namespace) the other live filters get from pin_parse_filter_name.
+ * If pin_expr_attrs_only ever lets a name test through, keep that
+ * name with the frame and pass it here.
  */
 static int
 pin_body_eval_if (pin_parse_t *parsep, pin_body_instr_t *instr,
@@ -2346,7 +2354,11 @@ pin_body_eval_test (pin_parse_t *parsep, pin_body_frame_t *bfp,
 
 /*
  * Evaluate a BIA_IF condition against a specific context node rather than
- * the matched element stored in the body frame.
+ * the matched element stored in the body frame.  A for-each body's
+ * test comes here only when it won't compile as a full program, and
+ * then it may hold a name test, so the element gets the same name
+ * as in the other live filters: "prefix:local", ":local" in a
+ * default namespace, else the local name.
  */
 static int
 pin_body_eval_if_ctx (pin_parse_t *parsep, pin_body_instr_t *instr,
@@ -2365,14 +2377,47 @@ pin_body_eval_if_ctx (pin_parse_t *parsep, pin_body_instr_t *instr,
     if (nodep == NULL)
 	return 0;
 
-    const char *elt = pin_namepool_string(pwp, nodep->pn_name);
-    if (elt == NULL)
+    const char *local = pin_namepool_string(pwp, nodep->pn_name);
+    if (local == NULL)
 	return 0;
+
+    const char *prefix = NULL;
+    bool dns = false;
+    pin_ns_map_t *mp = (nodep->pn_ns_map == PA_NULL_ATOM) ? NULL
+	: pin_ns_map_addr(pwp, pin_ns_map_id(nodep->pn_ns_map));
+    if (mp && !pin_name_id_is_null(mp->pnm_uri)) {
+	prefix = pin_namepool_string(pwp, mp->pnm_prefix);
+	if (prefix && *prefix == '\0')
+	    prefix = NULL;
+	dns = (prefix == NULL);
+    }
+
+    /*
+     * The name and attribute string go in stack buffers, or on the
+     * heap when they won't fit.
+     */
+    char qbuf[256];
+    char *qp = qbuf;
+    size_t qsize = sizeof(qbuf);
+    if (prefix != NULL || dns) {
+	size_t need = (prefix ? strlen(prefix) : 0) + 1 + strlen(local) + 1;
+	if (need > qsize) {
+	    qp = xo_realloc(NULL, need);
+	    if (qp == NULL)
+		return 0;
+	    qsize = need;
+	}
+    }
+
+    const char *elt = pin_parse_filter_name(qp, qsize, prefix, local, dns);
 
     /* Build attribute string from ctx_node's extracted attributes */
     char abuf[4096];
+    char *ap_buf = abuf;
+    size_t asize = sizeof(abuf);
     size_t apos = 0;
     pin_depth_t elt_depth = nodep->pn_depth;
+    int result = 0;
 
     for (pin_node_id_t aid = pin_node_child(nodep);
 	    !pin_node_id_is_null(aid); ) {
@@ -2383,18 +2428,45 @@ pin_body_eval_if_ctx (pin_parse_t *parsep, pin_body_instr_t *instr,
 	    const char *aname = pin_namepool_string(pwp, ap->pn_name);
 	    const char *aval = pin_textpool_string(pwp,
 					pa_arb_atom_of(pin_node_text(ap)));
-	    if (aname && aval)
-		apos = pin_parse_format_attrib(abuf, sizeof(abuf), apos,
-					       aname, aval);
+	    if (aname && aval) {
+		size_t npos = pin_parse_format_attrib(ap_buf, asize, apos,
+						      aname, aval);
+		if (npos == apos) {
+		    /*
+		     * Didn't fit (it returns apos for that).  Grow to
+		     * hold it: a space, name, '="', the value with each
+		     * byte at most 6 ("&quot;"), '"' and the NUL.
+		     */
+		    size_t need = apos + 1 + strlen(aname) + 2
+			+ 6 * strlen(aval) + 2;
+		    char *nb = xo_realloc(ap_buf == abuf ? NULL : ap_buf,
+					  need);
+		    if (nb == NULL)
+			goto done;
+		    if (ap_buf == abuf)
+			memcpy(nb, abuf, apos);
+		    ap_buf = nb;
+		    asize = need;
+		    npos = pin_parse_format_attrib(ap_buf, asize, apos,
+						   aname, aval);
+		}
+		apos = npos;
+	    }
 	}
 	aid = ap->pn_next;
     }
-    abuf[apos] = '\0';
+    ap_buf[apos] = '\0';
 
     xo_filter_walk_open(NULL, xfp, elt, -1);
-    pin_body_feed_attribs(xfp, apos > 0 ? abuf : NULL);
-    int result = (xo_filter_walk_status(NULL, xfp) == XO_STATUS_FULL);
+    pin_body_feed_attribs(xfp, apos > 0 ? ap_buf : NULL);
+    result = (xo_filter_walk_status(NULL, xfp) == XO_STATUS_FULL);
     xo_filter_walk_close(NULL, xfp, elt, -1);
+
+ done:
+    if (ap_buf != abuf)
+	xo_free(ap_buf);
+    if (qp != qbuf)
+	xo_free(qp);
 
     return result;
 }
