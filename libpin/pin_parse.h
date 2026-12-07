@@ -59,6 +59,10 @@ typedef struct pin_parse_s {
     uint8_t *pp_strip_stack;    /* per-depth strip mode (PIN_STRIP_*), heap-allocated */
     uint32_t pp_strip_len;      /* number of entries in use */
     uint32_t pp_strip_size;     /* allocated capacity */
+    uint8_t *pp_dns_stack;	/* per-depth: a default namespace is in
+				 * scope (parallel to pp_strip_stack) */
+    pin_boolean_t pp_dns_seen;	/* The input has declared a default
+				 * namespace */
     struct pin_output_s *pp_result; /* Fan-out of the attached sinks */
     struct pin_output_stack_s *pp_dests; /* Output destinations; top is current */
     struct pin_output_stack_s *pp_builds; /* Fragments being built; top is current */

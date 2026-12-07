@@ -358,6 +358,8 @@ pin_parse_destroy (pin_parse_t *parsep)
 	free(parsep->pp_strip_stack);
 	parsep->pp_strip_stack = NULL;
     }
+    free(parsep->pp_dns_stack);
+    parsep->pp_dns_stack = NULL;
 
     free(parsep->pp_cap_data);
     parsep->pp_cap_data = NULL;
@@ -678,16 +680,20 @@ pin_parse_find_ns_atom (pin_parse_t *parsep, pin_node_t *nodep,
  */
 /*
  * The name the live filters see for an element: its local name, or
- * "prefix:local" when it has a prefix.  Every name the live filters
- * hold is unprefixed (a prefixed match pattern keeps the whole input
- * instead), so a prefixed element never matches a name test.
+ * "prefix:local" when it has a prefix, or ":local" when it is in a
+ * default namespace ("dns").  Every name the live filters hold is
+ * unprefixed (a prefixed match pattern keeps the whole input
+ * instead), so an element in a namespace never matches a name test.
  */
 static const char *
 pin_parse_filter_name (char *buf, size_t bufsiz, const char *prefix,
-		       const char *local)
+		       const char *local, bool dns)
 {
-    if (prefix == NULL)
-	return local;
+    if (prefix == NULL) {
+	if (!dns)
+	    return local;
+	prefix = "";
+    }
 
     /* Too long to fit: any string with a colon will do */
     if (snprintf(buf, bufsiz, "%s:%s", prefix, local) >= (int) bufsiz)
@@ -833,6 +839,44 @@ pin_parse_next_attrib (char **content, char *endp,
     *namelenp = namelen;
 
     return NULL;
+}
+
+/*
+ * Return true if an element opening now, with attributes "attribs",
+ * is in a default namespace: it declares a non-empty "xmlns", or
+ * declares none and its parent is.  Notes in pp_dns_seen that the
+ * input has one, so element opens know to look for it.
+ */
+static bool
+pin_parse_open_dns (pin_parse_t *parsep, char *attribs)
+{
+    bool dns = parsep->pp_strip_len > 0 && parsep->pp_dns_stack
+	&& parsep->pp_dns_stack[parsep->pp_strip_len - 1];
+
+    if (attribs == NULL || strstr(attribs, PIN_XMLNS_LEADER) == NULL)
+	return dns;
+
+    char *content = attribs;
+    char *endp = content + strlen(content);
+    char *name, *value;
+    size_t namelen, valuelen;
+
+    for (;;) {
+	if (pin_parse_next_attrib(&content, endp, &name, &namelen,
+				  &value, &valuelen) != NULL
+		|| content == NULL)
+	    break;
+
+	if (namelen == sizeof(PIN_XMLNS_LEADER) - 1
+		&& strncmp(name, PIN_XMLNS_LEADER, namelen) == 0) {
+	    dns = (valuelen != 0);
+	    if (dns)
+		parsep->pp_dns_seen = TRUE;
+	    break;
+	}
+    }
+
+    return dns;
 }
 
 /*
@@ -1107,7 +1151,8 @@ static void pin_insert_open_attribs(pin_parse_t *parsep,
 				    struct pin_output_writer_s *wrp,
 				    pin_node_id_t node_atom, pin_node_t *nodep,
 				    const char *prefix, const char *name,
-				    char *attribs, pin_action_type_t type);
+				    char *attribs, pin_action_type_t type,
+				    pin_boolean_t input);
 static void pin_body_open_match(pin_parse_t *parsep, pin_body_frame_t *bfp);
 static void pin_insert_open_discard(pin_parse_t *parsep,
 				    pin_name_id_t name_id, const char *prefix,
@@ -1271,7 +1316,7 @@ pin_insert_open_flags (pin_parse_t *parsep, pin_name_id_t name_id,
 	pin_filter_set_cur_node(cur_filter, node_atom);
 
     pin_insert_open_attribs(parsep, wrp, node_atom, nodep, prefix, name,
-			    attribs, type);
+			    attribs, type, !output);
 
     if (wrp)
 	pin_insert_emit_open(parsep, wrp, nodep);
@@ -1298,13 +1343,16 @@ pin_insert_open_flags (pin_parse_t *parsep, pin_name_id_t name_id,
 
 /*
  * Add the attributes and namespaces of a just-opened element, as
- * "type" (PIA_*) asks, and find its namespace.
+ * "type" (PIA_*) asks, and find its namespace.  An unprefixed input
+ * element ("input") takes the default namespace in scope in the
+ * store; an output one is written as it is, and the writer declares
+ * what it needs.
  */
 static void
 pin_insert_open_attribs (pin_parse_t *parsep, pin_output_writer_t *wrp,
 			 pin_node_id_t node_atom, pin_node_t *nodep,
 			 const char *prefix, const char *name, char *attribs,
-			 pin_action_type_t type)
+			 pin_action_type_t type, pin_boolean_t input)
 {
     if (attribs) {
 	enum { SAVE_NONE, SAVE_NS, SAVE_STRING, SAVE_FULL } save = SAVE_NONE;
@@ -1347,6 +1395,13 @@ pin_insert_open_attribs (pin_parse_t *parsep, pin_output_writer_t *wrp,
 	    pin_source_failure(parsep->pp_srcp, 0,
 			      "namespace mapping not found for %s:%s",
 			      prefix, name);
+    } else if (input && parsep->pp_dns_seen) {
+	/* xmlns="" maps to no URI: back in no namespace */
+	pin_ns_map_id_t ns_id = pin_parse_find_ns(parsep, nodep, NULL);
+	pin_workspace_t *pwp = parsep->pp_insert->pin_tree->pt_workspace;
+	pin_ns_map_t *mp = pin_ns_map_addr(pwp, ns_id);
+	if (mp && !pin_name_id_is_null(mp->pnm_uri))
+	    pin_node_set_ns_map(nodep, ns_id);
     }
 }
 
@@ -1398,7 +1453,7 @@ pin_insert_open_input (pin_parse_t *parsep, pin_name_id_t name_id,
 
     char *copy = attribs ? strdup(attribs) : NULL;
     pin_insert_open_attribs(parsep, NULL, node_atom, nodep, prefix, name,
-			    copy, PIA_SAVE_ATTRIB);
+			    copy, PIA_SAVE_ATTRIB, TRUE);
     free(copy);
 }
 
@@ -1433,7 +1488,8 @@ pin_insert_open_pass (pin_parse_t *parsep, pin_name_id_t name_id,
 
 /*
  * Return the step of a streaming for-each's select that an element
- * named "name", opening now, matches: 1 for a child of the matched
+ * named "name" (as pin_parse_filter_name gives it, so one in a
+ * namespace matches only "*"), opening now, matches: 1 for a child of the matched
  * element, 2 for a grandchild, and so on, or 0 if it isn't on the
  * path.  Below the first step, its parent must have matched the step
  * before; those are opened to pass their content through, and every
@@ -1467,7 +1523,8 @@ pin_body_stream_step (pin_parse_t *parsep, pin_body_frame_t *bfp,
     size_t len = strcspn(cp, "/");
     if (len == 1 && *cp == '*')
 	return step;
-    if (strlen(name) == len && strncmp(cp, name, len) == 0)
+    if (strchr(name, ':') == NULL && strlen(name) == len
+	    && strncmp(cp, name, len) == 0)
 	return step;
 
     return 0;
@@ -3537,6 +3594,7 @@ pin_parse (pin_parse_t *parsep)
     char *data, *rest, *localp;
     char qbuf[256];		/* "prefix:local", for the live filters */
     const char *filtp;		/* Name the live filters see */
+    bool dns;			/* Element is in a default namespace */
     pin_node_type_t type;
     pin_boolean_t opt_quiet = PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG);
     pin_boolean_t opt_unescape = 0;
@@ -3665,7 +3723,9 @@ pin_parse (pin_parse_t *parsep)
 		localp = data;
 		data = NULL;
 	    }
-	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp);
+	    dns = pin_parse_open_dns(parsep, rest);
+	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp,
+					  dns);
 
 	    /* We need an atom to do the indexing to find rules */
 	    name_id = pin_namepool_atom(pip->pin_tree->pt_workspace, localp, TRUE);
@@ -3680,13 +3740,18 @@ pin_parse (pin_parse_t *parsep)
 			? parsep->pp_strip_size * 2 : 32;
 		    uint8_t *np = realloc(parsep->pp_strip_stack,
 					  newsize * sizeof(*np));
-		    if (np != NULL) {
+		    if (np != NULL)
 			parsep->pp_strip_stack = np;
+		    uint8_t *dp = realloc(parsep->pp_dns_stack,
+					  newsize * sizeof(*dp));
+		    if (dp != NULL)
+			parsep->pp_dns_stack = dp;
+		    if (np != NULL && dp != NULL)
 			parsep->pp_strip_size = newsize;
-		    }
 		}
 		if (parsep->pp_strip_len < parsep->pp_strip_size) {
 		    parsep->pp_strip_stack[parsep->pp_strip_len] = smode;
+		    parsep->pp_dns_stack[parsep->pp_strip_len] = dns;
 		    parsep->pp_strip_len += 1;
 		}
 	    }
@@ -3935,7 +4000,7 @@ pin_parse (pin_parse_t *parsep)
 
 		    bool keep = (sbfp->pbf_mode == PBMODE_FOR_EACH_ITEM);
 		    unsigned step = keep ? 0
-			: pin_body_stream_step(parsep, sbfp, localp);
+			: pin_body_stream_step(parsep, sbfp, filtp);
 		    if (keep)
 			keep = pin_body_keep_open(parsep, sbfp, name_id);
 
@@ -4153,7 +4218,10 @@ pin_parse (pin_parse_t *parsep)
 		localp = data;
 		data = NULL;
 	    }
-	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp);
+	    dns = parsep->pp_dns_stack
+		&& parsep->pp_dns_stack[parsep->pp_strip_len];
+	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp,
+					  dns);
 
 	    /*
 	     * Pop the filter frame before popping the tree frame.
