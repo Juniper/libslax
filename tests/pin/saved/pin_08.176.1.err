@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.176.in:12: warning: XPath expression reaches outside the context node's subtree and ancestors ("//" from the root); the whole input will be buffered: concat(string(count(//d)), '')

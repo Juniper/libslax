@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.175.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    AVT values over 512 bytes (todo T3), including the PIN_OP_PUSH_AVT
+    path (a literal holding both quote characters).  Compared with
+    xsltproc.
+  -->
+<xsl:template match="doc">
+<xsl:variable name="s" select="concat(@v, '-')"/>
+<out a="{@v}" b="{$s}" c="x'y&quot;{@v}"><xsl:for-each select="e"><e d="'&quot;{.}"/></xsl:for-each></out>
+</xsl:template>
+</xsl:stylesheet>

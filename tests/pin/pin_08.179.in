@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.179.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    Element and attribute names from AVTs (todo A9) in a template
+    that streams its for-each: the outer ones run as BIA_, the inner
+    ones as ops.  Compared with xsltproc.
+  -->
+<xsl:template match="top">
+<xsl:element name="o-{@n}"><xsl:attribute name="at-{@n}">v</xsl:attribute><xsl:for-each select="a"><xsl:element name="{name()}{@k}"><xsl:attribute name="z{@k}"><xsl:value-of select="."/></xsl:attribute></xsl:element></xsl:for-each></xsl:element>
+</xsl:template>
+</xsl:stylesheet>
