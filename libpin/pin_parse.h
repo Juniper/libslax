@@ -239,8 +239,9 @@ pin_node_dump (pin_workspace_t *pwp, pin_node_type_t op,
 
 /*
  * Append name="value" to the attribute string in "buf" (of "size"
- * bytes) at "pos", with a separating space after the first.  A '"' in
- * the value is written as "&quot;".  Returns the new end, with buf
+ * bytes) at "pos", with a separating space after the first.  The
+ * value is escaped (see pin_output_escape_char), at most 6 bytes per
+ * character ("&quot;").  Returns the new end, with buf
  * NUL-terminated there; an attribute that doesn't fit is left out.
  */
 size_t

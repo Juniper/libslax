@@ -183,8 +183,27 @@ pin_body_feed_attribs (xo_filter_t *xfp, const char *attribs)
 	if (*cp == q)
 	    cp += 1;
 
+	if (memchr(val, '&', vlen) == NULL) {
+	    xo_filter_walk_attr(NULL, xfp, name, (ssize_t) nlen,
+				val, (ssize_t) vlen);
+	    continue;
+	}
+
+	/* The string is escaped; the filter sees the decoded value */
+	char vbuf[256];
+	char *vp = vbuf;
+	if (vlen > sizeof(vbuf)) {
+	    vp = xo_realloc(NULL, vlen);
+	    if (vp == NULL)
+		break;
+	}
+
+	memcpy(vp, val, vlen);
+	size_t dlen = pin_source_unescape(NULL, vp, vlen);
 	xo_filter_walk_attr(NULL, xfp, name, (ssize_t) nlen,
-			    val, (ssize_t) vlen);
+			    vp, (ssize_t) dlen);
+	if (vp != vbuf)
+	    xo_free(vp);
     }
 }
 
@@ -777,13 +796,17 @@ pin_parse_format_attrib (char *buf, size_t size, size_t pos,
 	buf[pos++] = '"';
 
     for (const char *cp = value; *cp && pos < size; cp++) {
-	if (*cp != '"') {
+	const char *esc = pin_output_escape_char((unsigned char) *cp, 1);
+	if (esc == NULL) {
 	    buf[pos++] = *cp;
-	} else if (pos + 6 <= size) {
-	    memcpy(buf + pos, "&quot;", 6);
-	    pos += 6;
 	} else {
-	    pos = size;
+	    size_t elen = strlen(esc);
+	    if (pos + elen <= size) {
+		memcpy(buf + pos, esc, elen);
+		pos += elen;
+	    } else {
+		pos = size;
+	    }
 	}
     }
 
@@ -973,6 +996,10 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_output_writer_t *wrp,
 	    if (!(which & PIN_IAX_NS))
 		continue;
 
+	    /* Values are stored decoded */
+	    valuelen = pin_source_unescape(parsep->pp_srcp, value, valuelen);
+	    value[valuelen] = '\0';
+
 	    /* Skip the "xmlns:?" leading string */
 	    name += xmlns_len;
 	    if (*name == ':')
@@ -1026,6 +1053,10 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_output_writer_t *wrp,
 	    value_atom = pa_arb_alloc_string(prp, value);
 	    if (pa_arb_is_null(value_atom))
 		break;
+
+	    /* Values are stored decoded; decode the copy, not "attrib" */
+	    char *vp = pa_arb_atom_addr(prp, value_atom);
+	    vp[pin_source_unescape(parsep->pp_srcp, vp, valuelen)] = '\0';
 
 	    attrib_atom = pin_insert_node(pip, "pin_insert_attribs_extract",
 				 name, strlen(name),
@@ -3669,7 +3700,6 @@ pin_parse (pin_parse_t *parsep)
     bool dns;			/* Element is in a default namespace */
     pin_node_type_t type;
     pin_boolean_t opt_quiet = PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG);
-    pin_boolean_t opt_unescape = 0;
     pin_name_id_t name_id;
     pin_rule_t *rulep = NULL;
     pin_insert_t *pip = parsep->pp_insert;
@@ -3708,15 +3738,17 @@ pin_parse (pin_parse_t *parsep)
 	    return -1;
 
 	case PIN_TYPE_TEXT:	/* Text content */
-	    type = PIN_TYPE_UNESC; /* UNESC (aka CDATA) is unescaped text */
+	case PIN_TYPE_CDATA:	/* CDATA section */
 	    {
-		size_t len;
-		if (opt_unescape && data && rest) {
-		    len = pin_source_unescape(srcp, data, rest - data);
-		    type = PIN_TYPE_TEXT; /* TEXT is escaped */
-		} else {
-		    len = rest - data;
-		}
+		/*
+		 * Text is stored decoded; CDATA content is already.
+		 * Input text is typed UNESC, which the writer drops
+		 * when it's whitespace-only (and escapes otherwise).
+		 */
+		size_t len = (data && rest) ? (size_t) (rest - data) : 0;
+		if (type == PIN_TYPE_TEXT && len > 0)
+		    len = pin_source_unescape(srcp, data, len);
+		type = PIN_TYPE_UNESC;
 		psu_log("text [%.*s] (%u)", (int) len, data, type);
 		{
 		    /*
@@ -4420,10 +4452,6 @@ pin_parse (pin_parse_t *parsep)
 		psu_log("comment [%s] [%s]", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_UNESC:	/* unescaped/cdata */
-	    if (!opt_quiet)
-		psu_log("cdata [%.*s]", (int)(rest - data), data);
-	    break;
 	}
     }
 

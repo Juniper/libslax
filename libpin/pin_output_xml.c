@@ -52,6 +52,32 @@ pin_output_xml_is_ws (const char *data, size_t len)
     return 1;
 }
 
+/*
+ * Write "len" bytes of decoded "data", escaped for text content
+ * (attrib == 0) or for a double-quoted attribute value.  Unescaped
+ * runs are written whole.
+ */
+static void
+pin_output_xml_escape (FILE *out, const char *data, size_t len, int attrib)
+{
+    const char *run = data;
+    const char *endp = data + len;
+
+    for (const char *cp = data; cp < endp; cp++) {
+	const char *esc = pin_output_escape_char((unsigned char) *cp, attrib);
+	if (esc == NULL)
+	    continue;
+
+	if (cp > run)
+	    fwrite(run, 1, cp - run, out);
+	fputs(esc, out);
+	run = cp + 1;
+    }
+
+    if (endp > run)
+	fwrite(run, 1, endp - run, out);
+}
+
 static int
 pin_output_xml_start (PIN_OUTPUT_START_ARGS)
 {
@@ -103,8 +129,10 @@ pin_output_xml_ns (PIN_OUTPUT_NS_ARGS)
     pin_output_xml_t *xp = opaque;
 
     pin_output_xml_debug(xp, PIN_TYPE_NS, NULL);
-    fprintf(xp->pox_out, " xmlns%s%s=\"%s\"",
-	    prefix ? ":" : "", prefix ?: "", uri ?: "");
+    fprintf(xp->pox_out, " xmlns%s%s=\"", prefix ? ":" : "", prefix ?: "");
+    if (uri)
+	pin_output_xml_escape(xp->pox_out, uri, strlen(uri), 1);
+    fputc('"', xp->pox_out);
     xp->pox_last = PIN_TYPE_NS;
     return 0;
 }
@@ -117,16 +145,8 @@ pin_output_xml_attrib (PIN_OUTPUT_ATTRIB_ARGS)
     pin_output_xml_debug(xp, PIN_TYPE_ATTRIB, value);
     fprintf(xp->pox_out, " %s%s%s=\"", prefix ?: "", prefix ? ":" : "", name);
 
-    /* A value from a single-quoted input attribute can hold a '"' */
-    for (const char *cp = value ?: ""; *cp; ) {
-	const char *qp = strchr(cp, '"');
-	if (qp == NULL) {
-	    fputs(cp, xp->pox_out);
-	    break;
-	}
-	fprintf(xp->pox_out, "%.*s&quot;", (int) (qp - cp), cp);
-	cp = qp + 1;
-    }
+    if (value)
+	pin_output_xml_escape(xp->pox_out, value, strlen(value), 1);
     fputc('"', xp->pox_out);
     xp->pox_last = PIN_TYPE_ATTRIB;
     return 0;
@@ -174,14 +194,19 @@ pin_output_xml_text (PIN_OUTPUT_TEXT_ARGS)
 	if (pin_output_xml_is_ws(data, len))
 	    return 0;
 
-	fprintf(xp->pox_out, "%s%.*s%s", xp->pox_debug ? "[unes]" : "",
-		(int) len, data, xp->pox_debug ? "[/unes]": "");
+	if (xp->pox_debug)
+	    fputs("[unes]", xp->pox_out);
+	pin_output_xml_escape(xp->pox_out, data, len, 0);
+	if (xp->pox_debug)
+	    fputs("[/unes]", xp->pox_out);
 	xp->pox_last = PIN_TYPE_UNESC;
 
     } else {
-	/* XXX Text needs to be escaped */
-	fprintf(xp->pox_out, "%s%.*s%s", xp->pox_debug ? "[text]" : "",
-		(int) len, data, xp->pox_debug ? "[/text]": "");
+	if (xp->pox_debug)
+	    fputs("[text]", xp->pox_out);
+	pin_output_xml_escape(xp->pox_out, data, len, 0);
+	if (xp->pox_debug)
+	    fputs("[/text]", xp->pox_out);
 	xp->pox_last = PIN_TYPE_TEXT;
     }
 

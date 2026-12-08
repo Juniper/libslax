@@ -44,6 +44,7 @@
 #include <libpin/pin_rules.h>
 #include <libpin/pin_tree.h>
 #include <libpin/pin_parse.h>
+#include <libpin/pin_source.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_dyn.h>
 #include <libpin/pin_output_store.h>
@@ -420,6 +421,8 @@ pin_filter_data_value_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 	    if (pin_filter_data_value_buf_grow(dp, vlen + 1) < 0)
 		return NULL;
 	    memcpy(dp->xfd_value_buf, vp, vlen);
+	    /* The raw string is escaped; values are seen decoded */
+	    vlen = pin_source_unescape(NULL, dp->xfd_value_buf, vlen);
 	    dp->xfd_value_buf[vlen] = '\0';
 	    return dp->xfd_value_buf;
 	}

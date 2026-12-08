@@ -46,8 +46,12 @@
 
 #define PIN_OUTPUT_FUNCS_VERSION	1
 
-/* Flags for the text callback */
-#define PIN_OUTPUT_TEXT_UNESC	(1<<0) /* Text must not be escaped */
+/*
+ * Flags for the text callback.  Text is always decoded; writers
+ * escape it.  UNESC marks text from the input document, which the
+ * XML writer drops when it is whitespace-only.
+ */
+#define PIN_OUTPUT_TEXT_UNESC	(1<<0) /* Text is input document text */
 
 /* Severity for the error callback */
 typedef enum pin_output_severity_e {
@@ -249,6 +253,12 @@ int pin_output_attrib_raw(pin_output_writer_t *wrp, const char *text);
 int pin_output_end_attribs(pin_output_writer_t *wrp);
 int pin_output_text(pin_output_writer_t *wrp, const char *data, size_t len,
 		    unsigned flags);
+
+/*
+ * Return the XML escape for "ch" in text (attrib == 0) or in an
+ * attribute value (attrib != 0), or NULL if it needs none.
+ */
+const char *pin_output_escape_char(int ch, int attrib);
 int pin_output_comment(pin_output_writer_t *wrp, const char *data);
 int pin_output_pi(pin_output_writer_t *wrp, const char *target,
 		  const char *data);

@@ -169,78 +169,133 @@ pin_source_destroy (pin_source_t *srcp)
 }
 
 /*
- * Unescape XML text data.  This is not done automatically since
- * if the caller is just copying data from input to output, there's
- * no reason to unescape data that will need escaping.
+ * Decode one numeric character reference body ("#65" or "#x41",
+ * without the '&' and ';') into UTF-8 at "out".  Returns the number
+ * of bytes written, or 0 if the reference isn't a valid character.
+ */
+static size_t
+pin_source_unescape_num (const char *cp, size_t len, char *out)
+{
+    unsigned long val = 0;
+    unsigned base = 10;
+
+    cp += 1;			/* Skip '#' */
+    len -= 1;
+    if (len > 0 && *cp == 'x') {
+	base = 16;
+	cp += 1;
+	len -= 1;
+    }
+
+    if (len == 0)
+	return 0;
+
+    for (; len > 0; cp += 1, len -= 1) {
+	int dig;
+
+	if (*cp >= '0' && *cp <= '9')
+	    dig = *cp - '0';
+	else if (base == 16 && *cp >= 'a' && *cp <= 'f')
+	    dig = *cp - 'a' + 10;
+	else if (base == 16 && *cp >= 'A' && *cp <= 'F')
+	    dig = *cp - 'A' + 10;
+	else
+	    return 0;
+
+	val = val * base + dig;
+	if (val > 0x10FFFF)
+	    return 0;
+    }
+
+    if (val == 0 || (val >= 0xD800 && val <= 0xDFFF))
+	return 0;
+
+    if (val < 0x80) {
+	out[0] = val;
+	return 1;
+    }
+
+    if (val < 0x800) {
+	out[0] = 0xC0 | (val >> 6);
+	out[1] = 0x80 | (val & 0x3F);
+	return 2;
+    }
+
+    if (val < 0x10000) {
+	out[0] = 0xE0 | (val >> 12);
+	out[1] = 0x80 | ((val >> 6) & 0x3F);
+	out[2] = 0x80 | (val & 0x3F);
+	return 3;
+    }
+
+    out[0] = 0xF0 | (val >> 18);
+    out[1] = 0x80 | ((val >> 12) & 0x3F);
+    out[2] = 0x80 | ((val >> 6) & 0x3F);
+    out[3] = 0x80 | (val & 0x3F);
+    return 4;
+}
+
+/*
+ * Unescape XML text data in place, decoding the predefined entities
+ * and numeric character references.  The decoded form is never
+ * longer than the reference, so the data only shrinks.  An entity we
+ * can't decode is reported and left as written.  Returns the new
+ * length.  "srcp" (for error reporting) may be NULL.
  */
 size_t
 pin_source_unescape (pin_source_t *srcp, char *start, unsigned len)
 {
-    /* First byte is the unescaped form; the rest is the entity form */
+    /* First byte is the unescaped form; the rest is the entity name */
     static const char *entities[] = {
-	"&amp;", "<lt;", ">gt;", "'&apos;", "\"quot;", NULL
+	"&amp", "<lt", ">gt", "'apos", "\"quot", NULL
     };
 
-    size_t rc = len, elen = 0;
-    char *cur = start, *ins = NULL, *from = cur;
-    const char **ep;
+    char *rp = start, *wp = start, *endp = start + len;
 
-    while (len > 0) {
-	cur = psu_memchr(cur, '&', len);
-	if (cur == NULL)
-	    break;
-
-	len -= cur - from;
-	for (ep = entities; *ep; ep++) {
-	    elen = strlen(*ep + 1);
-	    if (memcmp(*ep + 1, cur + 1, elen) == 0)
-		break;
-	}
-
-	if (*ep == NULL) {
-	    /* We didn't find the entity; bummer */
-	    pin_source_failure(srcp, 0, "could not decode entity");
-
-	    char *xp = psu_memchr(cur + 1, ';', len);
-	    if (xp != NULL) {
-		/*
-		 * Okay, the entity is trash, but at least we found a
-		 * semi-colon.  Move along, discarding the broken entity.
-		 */
-		ins = cur;
-		cur = from = xp;
-	    } else {
-		len -= 1;	/* Skip single character ('&') */
-		cur += 1;
-	    }
+    while (rp < endp) {
+	if (*rp != '&') {
+	    *wp = *rp;
+	    wp += 1;
+	    rp += 1;
 	    continue;
-
 	}
 
-	if (ins == NULL) {
-	    *cur++ = **ep;	/* Replace '&' with unencoded form */
-	    ins = cur;		/* Point where we'll copy data (next time) */
+	char *name = rp + 1;
+	char *semi = psu_memchr(name, ';', endp - name);
+	size_t nlen = semi ? (size_t) (semi - name) : 0;
+	char ubuf[4];
+	size_t ulen = 0;
 
-	} else {
-	    size_t plen = cur - from; /* Length of uncopied data */
-	    memcpy(ins, from, plen);
-	    ins += plen;
-	    *ins++ = **ep;	/* Insert unencoded form */
-	    cur += 1;		/* Skip '&' */
+	if (nlen > 0 && *name == '#') {
+	    ulen = pin_source_unescape_num(name, nlen, ubuf);
+
+	} else if (nlen > 0) {
+	    for (const char **ep = entities; *ep; ep++) {
+		if (strlen(*ep + 1) == nlen
+			&& memcmp(*ep + 1, name, nlen) == 0) {
+		    ubuf[0] = **ep;
+		    ulen = 1;
+		    break;
+		}
+	    }
 	}
 
-	/* Pointer maintenance */
-	cur += elen;		/* Skip over the rest of  */
-	from = cur;		/* Point where we'll copy from */
-	len -= elen + 1;
-	rc -= elen;
+	if (ulen == 0) {
+	    /* Leave the broken entity as written */
+	    pin_source_failure(srcp, 0, "could not decode entity: '%.*s'",
+			       (int) (semi ? semi + 1 - rp : endp - rp), rp);
+	    *wp = *rp;
+	    wp += 1;
+	    rp += 1;
+	    continue;
+	}
+
+	memcpy(wp, ubuf, ulen);
+	wp += ulen;
+	rp = semi + 1;
     }
 
-    /* If there's anything left over, copy it */
-    if (ins != NULL && len > 0)
-	memcpy(ins, from, len);
-
-    return rc;
+    return wp - start;
 }
 
 static void

@@ -627,6 +627,29 @@ pin_output_attrib (pin_output_writer_t *wrp, const char *prefix,
     return pin_output_rc(wrp, rc);
 }
 
+const char *
+pin_output_escape_char (int ch, int attrib)
+{
+    switch (ch) {
+    case '&':
+	return "&amp;";
+    case '<':
+	return "&lt;";
+    case '>':
+	return "&gt;";
+    case '"':
+	return attrib ? "&quot;" : NULL;
+    case '\t':
+	return attrib ? "&#9;" : NULL;
+    case '\n':
+	return attrib ? "&#10;" : NULL;
+    case '\r':
+	return "&#13;";
+    }
+
+    return NULL;
+}
+
 /*
  * Raw text is held whole, unless a name in it is already held; then
  * each pair is placed on its own, so that one replaces the old.

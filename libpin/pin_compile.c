@@ -59,6 +59,7 @@
 #include <libpin/pin_rules.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
+#include <libpin/pin_output.h>
 
 /* Standard XSLT namespace URI */
 #define PIN_XSL_URI "http://www.w3.org/1999/XSL/Transform"
@@ -467,7 +468,8 @@ pin_compile_select_pred (pin_rulebook_t *rb, char *sel)
 
 /*
  * Append name="value" to the attribute string in xbp, as
- * pin_insert_open() parses it.  A '"' in the value is "&quot;".
+ * pin_insert_open() parses it.  The value is escaped (see
+ * pin_output_escape_char); pin_insert_open() decodes it.
  */
 static void
 pin_compile_append_attrib (xo_buffer_t *xbp, const char *name,
@@ -478,16 +480,19 @@ pin_compile_append_attrib (xo_buffer_t *xbp, const char *name,
     xo_buf_append_str(xbp, name);
     xo_buf_append(xbp, "=\"", 2);
 
-    for (const char *cp = value; *cp; ) {
-	const char *qp = strchr(cp, '"');
-	if (qp == NULL) {
-	    xo_buf_append_str(xbp, cp);
-	    break;
-	}
-	xo_buf_append(xbp, cp, qp - cp);
-	xo_buf_append(xbp, "&quot;", 6);
-	cp = qp + 1;
+    const char *run = value;
+    const char *cp;
+
+    for (cp = value; *cp; cp++) {
+	const char *esc = pin_output_escape_char((unsigned char) *cp, 1);
+	if (esc == NULL)
+	    continue;
+
+	xo_buf_append(xbp, run, cp - run);
+	xo_buf_append_str(xbp, esc);
+	run = cp + 1;
     }
+    xo_buf_append(xbp, run, cp - run);
 
     xo_buf_append(xbp, "\"", 1);
 }

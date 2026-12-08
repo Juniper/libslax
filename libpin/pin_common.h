@@ -34,16 +34,23 @@ typedef uint8_t pin_node_type_t;	/* Type of node (PIN_TYPE_*) */
 #define PIN_TYPE_SKIP	2	/* Skip/ignored input */
 #define PIN_TYPE_FAIL	3	/* Failure mode */
 #define PIN_TYPE_ROOT	4	/* Root node (container); not "root element" */
-#define PIN_TYPE_TEXT	5	/* Escaped text content */
-#define PIN_TYPE_UNESC	6	/* Unescaped text content */
+/*
+ * Stored text and attribute values are decoded (entities and
+ * character references resolved); writers escape them.  TEXT is
+ * generated text; UNESC is text from the input document, which the
+ * XML writer drops when whitespace-only.  As tokens, TEXT is raw
+ * (undecoded) input text and CDATA is a CDATA section's content.
+ */
+#define PIN_TYPE_TEXT	5	/* Text content (generated) */
+#define PIN_TYPE_UNESC	6	/* Text content (input document) */
 #define PIN_TYPE_OPEN	7	/* Open tag */
 #define PIN_TYPE_CLOSE	8	/* Close tag */
 #define PIN_TYPE_EMPTY	9	/* Empty tag */
 #define PIN_TYPE_PI	10	/* Processing instruction */
 #define PIN_TYPE_DTD	11	/* <!DTD> nonsense */
 #define PIN_TYPE_COMMENT	12	/* Comment */
-#define PIN_TYPE_ATSTR	13	/* A string of all unparsed XML attributes */
-#define PIN_TYPE_ATTRIB	14	/* A single, parsed, unescaped XML attribute */
+#define PIN_TYPE_ATSTR	13	/* All unparsed XML attributes (escaped) */
+#define PIN_TYPE_ATTRIB	14	/* A single, parsed, decoded XML attribute */
 #define PIN_TYPE_EOL_ATTRIB 15	/* Pseudo-type: end-of-list for attributes */
 #define PIN_TYPE_EOL_EMPTY 16	/* PT: end-of-attributes on empty tag */
 #define PIN_TYPE_NS	17	/* XML namespace */
