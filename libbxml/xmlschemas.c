@@ -25321,6 +25321,10 @@ character_content:
 	    * `valid` with respect to that simple type definition as
 	    * defined by String Valid ($3.14.4)."
 	    */
+            if (inode->decl != NULL && inode->decl->value != NULL
+                    && (inode->decl->flags & XML_SCHEMAS_ELEM_FIXED))
+                inode->flags |= XML_SCHEMA_NODE_INFO_VALUE_NEEDED;
+
             ret = xmlSchemaVCheckINodeDataType(
                 vctxt, inode, inode->typeDef->contentTypeDef, inode->value);
         }
@@ -25393,9 +25397,19 @@ character_content:
 		    * VAL TODO: *actual value* is the normalized value, impl.
 		    *           this.
 		    * VAL TODO: Report invalid & expected values as well.
-		    * VAL TODO: Implement a comparison with the computed values.
 		    */
-                    if (!xmlStrEqual(inode->value, inode->decl->value)) {
+                    if (inode->val != NULL && inode->decl->defVal != NULL) {
+                        if (!xmlSchemaAreValuesEqual(inode->val,
+                                                      inode->decl->defVal)) {
+                            ret = XML_SCHEMAV_CVC_ELT_5_2_2_2_2;
+                            xmlSchemaCustomErr(
+                                ACTXT_CAST vctxt, ret, NULL, NULL,
+                                "The actual value '%s' does not match the "
+                                "fixed value constraint '%s'",
+                                inode->value, inode->decl->value);
+                            goto end_elem;
+                        }
+                    } else if (!xmlStrEqual(inode->value, inode->decl->value)) {
                         ret = XML_SCHEMAV_CVC_ELT_5_2_2_2_2;
                         xmlSchemaCustomErr(
                             ACTXT_CAST vctxt, ret, NULL, NULL,
