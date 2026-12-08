@@ -1,0 +1,19 @@
+version 1.1;
+
+/*
+ * Regression test: a prefix used in a construct's own header
+ * expression ("if"'s test), bound by a "ns" declared inside the
+ * block that follows.  This forward reference used to fail with
+ * "unknown prefix" because the namespace check ran before the
+ * "ns" statement was parsed.
+ */
+match / {
+    <top> {
+	if (e:object-type("x") == "string") {
+	    ns e = "http://exslt.org/common";
+	    <yes>;
+	} else {
+	    <no>;
+	}
+    }
+}
