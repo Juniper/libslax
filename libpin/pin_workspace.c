@@ -211,6 +211,76 @@ pin_ns_open (pa_mmap_t *pmap, const char *basename,
 }
 
 /*
+ * The index key of a string too long for the patricia tree (or one
+ * starting with PIN_NAMEPOOL_LONG): the marker byte, then the
+ * string's FNV-1a hash and length in hex.  Returns the key's length.
+ */
+static size_t
+pin_namepool_keyform (const char *data, size_t len, char *buf, size_t size)
+{
+    uint64_t hash = 0xcbf29ce484222325ULL;
+
+    for (size_t i = 0; i < len; i++) {
+	hash ^= (unsigned char) data[i];
+	hash *= 0x100000001b3ULL;
+    }
+
+    int rc = snprintf(buf, size, "%c%016llx%zx", PIN_NAMEPOOL_LONG,
+		      (unsigned long long) hash, len);
+    return (rc > 0) ? (size_t) rc : 0;
+}
+
+/*
+ * A string the patricia tree can't key directly is stored as
+ * "keyform\0string" and indexed by its keyform.  Two strings can share
+ * a keyform only by a hash collision; then the later one is stored
+ * without an index entry, so a create still gets the right string
+ * (as its own atom) and a find gets nothing.
+ */
+static pin_name_id_t
+pin_namepool_atom_long (pin_workspace_t *pwp, const char *data, size_t len,
+			pin_boolean_t createp)
+{
+    pa_pat_t *ppp = pwp->pw_names_index;
+    char key[PIN_NAMEPOOL_KEYFORM_MAX];
+    size_t klen = pin_namepool_keyform(data, len, key, sizeof(key));
+    pin_boolean_t collided = FALSE;
+
+    pa_pat_data_atom_t datom = pa_pat_get_atom(ppp, klen + 1, key);
+    if (!pa_pat_data_is_null(datom)) {
+	pin_name_id_t id = pin_name_id(pa_pat_data_atom_of(datom));
+	if (strcmp(pin_namepool_string(pwp, id), data) == 0)
+	    return id;
+	collided = TRUE;
+    }
+
+    if (!createp)
+	return pin_name_id(PA_NULL_ATOM);
+
+    size_t blen = klen + 1 + len;
+    char *buf = malloc(blen + 1);
+    if (buf == NULL)
+	return pin_name_id(PA_NULL_ATOM);
+
+    memcpy(buf, key, klen + 1);
+    memcpy(buf + klen + 1, data, len + 1);
+
+    pa_istr_atom_t iatom = pa_istr_nstring(pwp->pw_names, buf, blen);
+    free(buf);
+
+    if (pa_istr_is_null(iatom)) {
+	pa_warning(0, "namepool create failed for a %zu-byte string", len);
+	return pin_name_id(PA_NULL_ATOM);
+    }
+
+    datom = pa_pat_data_atom(pa_istr_atom_of(iatom));
+    if (!collided && !pa_pat_add(ppp, datom, klen + 1))
+	pa_warning(0, "duplicate namepool key: %s", key + 1);
+
+    return pin_name_id(pa_pat_data_atom_of(datom));
+}
+
+/*
  * Return a name atom for a string in the name pool.  Our patricia tree
  * has data atoms that are istr atoms, which we turn into name atoms.
  * It's some ugly "atom smashing" that keeps us type safe.  Think of it
@@ -219,7 +289,13 @@ pin_ns_open (pa_mmap_t *pmap, const char *basename,
 pin_name_id_t
 pin_namepool_atom (pin_workspace_t *pwp, const char *data, pin_boolean_t createp)
 {
-    uint16_t len = strlen(data) + 1;
+    size_t slen = strlen(data);
+
+    if (slen + 1 > PA_PAT_MAXKEY
+	    || (unsigned char) data[0] == PIN_NAMEPOOL_LONG)
+	return pin_namepool_atom_long(pwp, data, slen, createp);
+
+    uint16_t len = slen + 1;
     pa_pat_t *ppp = pwp->pw_names_index;
 
     pa_pat_data_atom_t datom = pa_pat_get_atom(ppp, len, data);

@@ -17,6 +17,12 @@
  * in parrotdb because they are temporary and session-scoped.  The same
  * nodeset table is reused for select results, xsl:variable bindings, and
  * mutable variables.
+ *
+ * A PVT_STRING or PVT_NUMBER made at run time has PVF_RSTR, and its
+ * string is in pin_exec_state_t.pes_strs[], freed like a node-set when
+ * the scope that made it ends.  Without the flag, pv_atom is a name
+ * pool atom (a compiled literal or a global's value).  Either way,
+ * pv_atom 0 is the empty string.
  */
 
 #ifndef LIBSLAX_PIN_VALUE_H
@@ -31,8 +37,8 @@ typedef uint16_t pin_value_type_t;
 
 #define PVT_NULL     0   /* No value / sentinel */
 #define PVT_BOOLEAN  1   /* pv_flags has PVF_TRUE or PVF_FALSE; pv_atom unused */
-#define PVT_STRING   2   /* pv_atom is a namepool (pin_name_id_t) atom */
-#define PVT_NUMBER   3   /* pv_atom is a namepool atom of its XPath string */
+#define PVT_STRING   2   /* pv_atom is a namepool atom, or see PVF_RSTR */
+#define PVT_NUMBER   3   /* Like PVT_STRING, holding its XPath string */
 #define PVT_NODE     4   /* pv_atom is a pin_node_id_t atom (live parrotdb node) */
 #define PVT_NODESET  5   /* pv_atom is index into pes_nodesets[] in exec state */
 
@@ -44,7 +50,7 @@ typedef uint16_t pin_value_flags_t;
 #define PVF_NONE     0
 #define PVF_TRUE     (1 << 0)   /* PVT_BOOLEAN is true */
 #define PVF_FALSE    (1 << 1)   /* PVT_BOOLEAN is false (explicit) */
-#define PVF_OWNED    (1 << 2)   /* pv_atom memory must be freed on pop */
+#define PVF_RSTR     (1 << 2)   /* pv_atom - 1 indexes pes_strs[] */
 
 /*
  * The value type.  Fits in one 64-bit register.
@@ -116,6 +122,15 @@ typedef struct pin_ns_entry_s {
     uint32_t  pne_size;      /* allocated capacity */
     uint32_t  pne_freed;    /* Freed, but below a slot still in use */
 } pin_ns_entry_t;
+
+/*
+ * One slot in the run-time string table (pes_strs[] in
+ * pin_exec_state_t).
+ */
+typedef struct pin_str_entry_s {
+    char     *pse_data;	    /* heap-allocated, NUL-terminated */
+    uint32_t  pse_freed;    /* Freed, but below a slot still in use */
+} pin_str_entry_t;
 
 /*
  * One variable binding (in pes_vars[] in pin_exec_state_t).

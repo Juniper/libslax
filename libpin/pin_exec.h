@@ -221,6 +221,7 @@ typedef struct pin_exec_seq_frame_s {
     pin_node_id_t psf_context;   /* Retained matched element node */
     uint32_t      psf_saved_var_count;     /* Var count when the scope began */
     uint32_t      psf_saved_nodeset_count; /* Nodeset count when the scope began */
+    uint32_t      psf_saved_str_count;     /* String count when the scope began */
     uint32_t      psf_saved_frag_count;    /* Fragment count when the scope began */
     uint32_t      psf_param_base;          /* CALL frame: index of first pending param */
     uint32_t      psf_param_count;         /* CALL frame: number of pending params */
@@ -257,6 +258,11 @@ typedef struct pin_exec_state_s {
     uint32_t        pes_nodeset_count;
     uint32_t        pes_nodeset_size;
 
+    /* Run-time string table: indexed by a PVF_RSTR value's pv_atom - 1 */
+    pin_str_entry_t *pes_strs;
+    uint32_t         pes_str_count;
+    uint32_t         pes_str_size;
+
     /* Variable bindings (xsl:variable / mutable variables) */
     pin_var_binding_t *pes_vars;
     uint32_t           pes_var_count;
@@ -288,13 +294,14 @@ typedef struct pin_exec_state_s {
 } pin_exec_state_t;
 
 /*
- * The sizes of the variable, node-set and param tables, saved before a
+ * The sizes of the variable, node-set, string and param tables, saved before a
  * function's arguments are staged, so they can be put back once its
  * result has been taken.
  */
 typedef struct pin_exec_marks_s {
     uint32_t pem_vars;		/* pes_var_count */
     uint32_t pem_nodesets;	/* pes_nodeset_count */
+    uint32_t pem_strs;		/* pes_str_count */
     uint32_t pem_pending;	/* pes_pending_count */
 } pin_exec_marks_t;
 
@@ -397,7 +404,19 @@ void pin_exec_frag_add (pin_exec_state_t *esp, pin_node_id_t root);
 /* Shared tree-walking utilities called from both pin_exec.c and pin_parse.c */
 #include <libpin/pin_workspace.h>
 
-pin_name_id_t pin_exec_text_of (pin_workspace_t *pwp, pin_node_id_t nid);
+/*
+ * Run-time strings: a value of type "type" (PVT_STRING or PVT_NUMBER)
+ * holding a copy of str, freed when the current scope ends; and the
+ * string of any PVT_STRING or PVT_NUMBER value ("" when empty).
+ */
+pin_value_t pin_exec_str_value (pin_exec_state_t *esp, pin_value_type_t type,
+				 const char *str, size_t len);
+const char *pin_exec_value_str (pin_exec_state_t *esp, pin_workspace_t *pwp,
+				pin_value_t v);
+
+struct xo_buffer_s;
+const char *pin_exec_node_text (pin_workspace_t *pwp, pin_node_id_t nid,
+				struct xo_buffer_s *bufp);
 pin_node_id_t pin_exec_node_at_path (pin_workspace_t *pwp, pin_node_id_t start,
                                      const char *path, size_t plen);
 void pin_exec_emit_node (struct pin_parse_s *parsep, pin_workspace_t *pwp,

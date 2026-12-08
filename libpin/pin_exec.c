@@ -45,6 +45,9 @@
  * Helpers used by multiple op functions
  */
 
+static void pin_exec_str_free (pin_exec_state_t *esp, uint32_t idx);
+static void pin_exec_strs_free (pin_exec_state_t *esp, uint32_t count);
+
 /*
  * Append the text children of nodep to buf, in document order.  With
  * "deep", text in descendant elements is included too.
@@ -74,38 +77,34 @@ pin_exec_text_collect (pin_workspace_t *pwp, pin_node_t *nodep,
 }
 
 /*
- * Collect the string value of the node at nid (all its descendant
- * text, or an attribute's or text node's own text), intern it in the
- * namepool, and return the atom.  Returns the null atom when there is
- * no text.
+ * The string value of the node at nid: an attribute's or text node's
+ * own text, or all its descendant text, which is collected into bufp
+ * (initialized and cleaned up by the caller).  Returns NULL when there
+ * is no text.  Nothing is interned, so the result is good until bufp
+ * changes or the node goes away.
  */
-pin_name_id_t
-pin_exec_text_of (pin_workspace_t *pwp, pin_node_id_t nid)
+const char *
+pin_exec_node_text (pin_workspace_t *pwp, pin_node_id_t nid,
+                    xo_buffer_t *bufp)
 {
     pin_node_t *nodep = pin_node_addr(pwp, nid);
     if (nodep == NULL)
-        return pin_name_id_null_atom();
-
-    xo_buffer_t buf;
-    xo_buf_init(&buf);
+        return NULL;
 
     if (nodep->pn_type == PIN_TYPE_ATTRIB || nodep->pn_type == PIN_TYPE_TEXT
             || nodep->pn_type == PIN_TYPE_UNESC) {
         const char *text = pin_textpool_string(pwp,
                 pa_arb_atom_of(pin_node_text(nodep)));
-        if (text)
-            xo_buf_append(&buf, text, (ssize_t) strlen(text));
-    } else {
-        pin_exec_text_collect(pwp, nodep, &buf, TRUE);
+        return (text && *text) ? text : NULL;
     }
 
-    pin_name_id_t result = pin_name_id_null_atom();
-    if (xo_buf_offset(&buf) > 0) {
-        xo_buf_append(&buf, "", 1);
-        result = pin_namepool_atom(pwp, xo_buf_data(&buf, 0), TRUE);
-    }
-    xo_buf_cleanup(&buf);
-    return result;
+    xo_off_t off = xo_buf_offset(bufp);
+    pin_exec_text_collect(pwp, nodep, bufp, TRUE);
+    if (xo_buf_offset(bufp) == off)
+        return NULL;
+
+    xo_buf_append(bufp, "", 1);
+    return xo_buf_data(bufp, off);
 }
 
 /*
@@ -254,18 +253,19 @@ pin_op_emit_close (PIN_OP_FUNC_ARGS)
 
 /*
  * The string value of any value: a node set's is its first node's, as
- * XPath's string() gives.  The result is interned, or a constant.
+ * XPath's string() gives.  A node's text may be collected into bufp,
+ * so the result is good until bufp changes.
  */
 static const char *
 pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
-                       pin_value_t v)
+                       pin_value_t v, xo_buffer_t *bufp)
 {
     pin_node_id_t nid = pin_node_id_null_atom();
 
     switch (v.pv_type) {
     case PVT_STRING:
     case PVT_NUMBER:
-        return pin_namepool_string(pwp, pin_name_id(v.pv_atom)) ?: "";
+        return pin_exec_value_str(esp, pwp, v);
 
     case PVT_BOOLEAN:
         return (v.pv_flags & PVF_TRUE) ? "true" : "false";
@@ -287,7 +287,7 @@ pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
     if (pin_node_id_is_null(nid))
         return "";
 
-    return pin_namepool_string(pwp, pin_exec_text_of(pwp, nid)) ?: "";
+    return pin_exec_node_text(pwp, nid, bufp) ?: "";
 }
 
 static pin_value_t
@@ -299,9 +299,12 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
         return pin_value_null();
 
     pin_value_t v = pin_exec_pop(esp);
+    xo_buffer_t buf;
+    xo_buf_init(&buf);
     pin_insert_attrib_ns(parsep, pin_namepool_string(pwp, opp->po_prefix),
 			 pin_namepool_string(pwp, opp->po_name2), aname,
-			 pin_exec_value_string(esp, pwp, v));
+			 pin_exec_value_string(esp, pwp, v, &buf));
+    xo_buf_cleanup(&buf);
     return pin_value_null();
 }
 
@@ -322,10 +325,13 @@ pin_op_element_open (PIN_OP_FUNC_ARGS)
         pin_value_t v = pin_exec_pop(esp);
         if (v.pv_type != PVT_STRING)
             return pin_value_null();
-        tag = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
-        if (!tag)
+        tag = pin_exec_value_str(esp, pwp, v);
+        if (*tag == '\0')
             return pin_value_null();
-        tag_id = pin_name_id(v.pv_atom);
+        tag_id = pin_namepool_atom(pwp, tag, TRUE);
+        tag = pin_namepool_string(pwp, tag_id);
+        if (tag == NULL)
+            return pin_value_null();
     }
 
     const char *astr = pin_namepool_string(pwp, opp->po_name2);
@@ -501,7 +507,9 @@ pin_op_number (PIN_OP_FUNC_ARGS)
     if (v.pv_type == PVT_BOOLEAN) {
 	n = (v.pv_flags & PVF_TRUE) ? 1 : 0;
     } else {
-	const char *str = pin_exec_value_string(esp, pwp, v);
+	xo_buffer_t buf;
+	xo_buf_init(&buf);
+	const char *str = pin_exec_value_string(esp, pwp, v, &buf);
 	char *ep;
 	while (*str == ' ' || *str == '\t' || *str == '\n' || *str == '\r')
 	    str += 1;
@@ -510,6 +518,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
 	    ep += 1;
 	if (ep == str || *ep != '\0')
 	    n = NAN;
+	xo_buf_cleanup(&buf);
     }
 
     if (v.pv_type == PVT_NODESET)
@@ -582,15 +591,17 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
             pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
             if (nsp->pne_count > 0) {
                 pin_node_id_t nid = pin_node_id(nsp->pne_nodes[0]);
-                pin_name_id_t tid = pin_exec_text_of(pwp, nid);
-                const char *str = pin_namepool_string(pwp, tid);
+                xo_buffer_t buf;
+                xo_buf_init(&buf);
+                const char *str = pin_exec_node_text(pwp, nid, &buf);
                 if (str)
                     pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
+                xo_buf_cleanup(&buf);
             }
         }
     } else if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER) {
-        const char *str = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
-        if (str && *str)
+        const char *str = pin_exec_value_str(esp, pwp, v);
+        if (*str)
             pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
     } else if (v.pv_type == PVT_BOOLEAN) {
         const char *str = (v.pv_flags & PVF_TRUE) ? "true" : "false";
@@ -632,14 +643,14 @@ pin_op_push_attr (PIN_OP_FUNC_ARGS)
     pin_node_t *nodep = pin_node_addr(pwp,
             esp->pes_seq[esp->pes_seq_top - 1].psf_context);
 
-    pin_name_id_t result = pin_name_id_null_atom();
+    pin_value_t result = pin_value_string(0);
     if (nodep) {
         const char *str = pin_get_attrib_string(pwp, nodep, opp->po_name);
         if (str)
-            result = pin_namepool_atom(pwp, str, TRUE);
+            result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
     }
 
-    pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(result)));
+    pin_exec_push(esp, result);
     return pin_value_null();
 }
 
@@ -716,9 +727,16 @@ pin_op_push_text (PIN_OP_FUNC_ARGS)
     size_t slen = sel ? strlen(sel) : 0;
     pin_node_id_t target = pin_exec_node_at_path(pwp, ctx, sel ? sel : ".",
                                                  slen ? slen : 1);
-    pin_name_id_t result = pin_node_id_is_null(target)
-        ? pin_name_id_null_atom() : pin_exec_text_of(pwp, target);
-    pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(result)));
+    pin_value_t result = pin_value_string(0);
+    if (!pin_node_id_is_null(target)) {
+        xo_buffer_t buf;
+        xo_buf_init(&buf);
+        const char *str = pin_exec_node_text(pwp, target, &buf);
+        if (str)
+            result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
+        xo_buf_cleanup(&buf);
+    }
+    pin_exec_push(esp, result);
     return pin_value_null();
 }
 
@@ -805,7 +823,7 @@ pin_op_push_nodes (PIN_OP_FUNC_ARGS)
 /*
  * XPath boolean() of any value type (XPath section 4.3).
  * For strings: "a string is true if and only if its length is non-zero."
- * Requires pwp to resolve the namepool atom for PVT_STRING.
+ * Requires pwp to resolve a name pool atom for PVT_STRING.
  */
 static int
 pin_exec_value_is_true (pin_exec_state_t *esp, pin_value_t v,
@@ -813,16 +831,11 @@ pin_exec_value_is_true (pin_exec_state_t *esp, pin_value_t v,
 {
     if (v.pv_type == PVT_NODESET)
 	return pin_exec_nodeset_is_true(esp, v);
-    if (v.pv_type == PVT_STRING) {
-	if (v.pv_atom == 0)
-	    return 0;
-	const char *s = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
-	return s != NULL && s[0] != '\0';
-    }
+    if (v.pv_type == PVT_STRING)
+	return pin_exec_value_str(esp, pwp, v)[0] != '\0';
     if (v.pv_type == PVT_NUMBER) {
 	/* Zero and NaN are false */
-	const char *s = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
-	double num = s ? strtod(s, NULL) : 0;
+	double num = strtod(pin_exec_value_str(esp, pwp, v), NULL);
 	return num == num && num != 0;
     }
     return pin_value_is_true(v);
@@ -983,9 +996,12 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
                     pin_var_binding_t *vp = pin_exec_var_find(esp,
                             pin_name_id_atom_of(nid));
                     if (vp) {
+                        xo_buffer_t tbuf;
+                        xo_buf_init(&tbuf);
                         snprintf(vbuf, sizeof(vbuf), "%s",
                                  pin_exec_value_string(esp, pwp,
-                                                       vp->pvb_value));
+                                                       vp->pvb_value, &tbuf));
+                        xo_buf_cleanup(&tbuf);
                     } else {
                         pin_rulebook_t *rb = parsep->pp_rulebook;
                         pin_name_id_t gval = pin_rulebook_global_find(rb, nid);
@@ -1009,16 +1025,13 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
         }
     }
 
-    pin_name_id_t result = pin_name_id_null_atom();
-    if (xo_buf_offset(&buf) > 0) {
-        xo_buf_append(&buf, "", 1);
-        result = pin_namepool_atom(pwp, xo_buf_data(&buf, 0), TRUE);
-    }
+    pin_value_t result = pin_value_null();
+    if (xo_buf_offset(&buf) > 0)
+        result = pin_exec_str_value(esp, PVT_STRING, xo_buf_data(&buf, 0),
+                                    xo_buf_offset(&buf));
     xo_buf_cleanup(&buf);
 
-    pin_exec_push(esp, !pin_name_id_is_null(result)
-                       ? pin_value_string(pin_name_id_atom_of(result))
-                       : pin_value_null());
+    pin_exec_push(esp, result);
     return pin_value_null();
 }
 
@@ -1042,6 +1055,7 @@ pin_exec_push_seq_frame (pin_exec_state_t *esp, pin_op_id_t pc,
     esp->pes_seq[top].psf_is_call = PSF_CALL_NONE;
     esp->pes_seq[top].psf_saved_var_count = esp->pes_var_count;
     esp->pes_seq[top].psf_saved_nodeset_count = esp->pes_nodeset_count;
+    esp->pes_seq[top].psf_saved_str_count = esp->pes_str_count;
     esp->pes_seq[top].psf_saved_frag_count = esp->pes_frag_count;
     esp->pes_seq[top].psf_param_base = 0;
     esp->pes_seq[top].psf_param_count = 0;
@@ -1090,11 +1104,14 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
             pin_node_id_t tgt = pin_exec_node_at_path(pwp, cid, expr, llen);
             if (pin_node_id_is_null(tgt))
                 return 0;
-            pin_name_id_t tid = pin_exec_text_of(pwp, tgt);
-            const char *tx = pin_namepool_string(pwp, tid);
-            if (!tx || !tx[0])
+            xo_buffer_t tbuf;
+            xo_buf_init(&tbuf);
+            const char *tx = pin_exec_node_text(pwp, tgt, &tbuf);
+            if (tx)
+                snprintf(lbuf, sizeof(lbuf), "%s", tx);
+            xo_buf_cleanup(&tbuf);
+            if (!tx)
                 return 0;
-            snprintf(lbuf, sizeof(lbuf), "%s", tx);
             char *endp;
             lval = strtol(lbuf, &endp, 10);
             if (endp == lbuf)
@@ -1108,11 +1125,14 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
             pin_node_id_t tgt = pin_exec_node_at_path(pwp, cid, rhs, rlen);
             if (pin_node_id_is_null(tgt))
                 return 0;
-            pin_name_id_t tid = pin_exec_text_of(pwp, tgt);
-            const char *tx = pin_namepool_string(pwp, tid);
-            if (!tx || !tx[0])
+            xo_buffer_t tbuf;
+            xo_buf_init(&tbuf);
+            const char *tx = pin_exec_node_text(pwp, tgt, &tbuf);
+            if (tx)
+                snprintf(rbuf, sizeof(rbuf), "%s", tx);
+            xo_buf_cleanup(&tbuf);
+            if (!tx)
                 return 0;
-            snprintf(rbuf, sizeof(rbuf), "%s", tx);
             char *endp;
             rval = strtol(rbuf, &endp, 10);
             if (endp == rbuf)
@@ -1196,10 +1216,12 @@ pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
 
     pin_node_id_t target = pin_exec_node_at_path(pwp, ctx_node, expr, elen);
     if (!pin_node_id_is_null(target)) {
-        pin_name_id_t tid = pin_exec_text_of(pwp, target);
-        const char *text = pin_namepool_string(pwp, tid);
+        xo_buffer_t tbuf;
+        xo_buf_init(&tbuf);
+        const char *text = pin_exec_node_text(pwp, target, &tbuf);
         if (text)
             snprintf(buf, bufsz, "%s", text);
+        xo_buf_cleanup(&tbuf);
     }
 }
 
@@ -2282,7 +2304,7 @@ pin_exec_copy_value (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
     case PVT_STRING:
     case PVT_NUMBER:
-        str = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
+        str = pin_exec_value_str(esp, pwp, v);
         break;
 
     case PVT_BOOLEAN:
@@ -2453,6 +2475,7 @@ pin_op_call (PIN_OP_FUNC_ARGS)
     esp->pes_seq[top].psf_is_call = PSF_CALL_TEMPLATE;
     esp->pes_seq[top].psf_saved_var_count = esp->pes_var_count;
     esp->pes_seq[top].psf_saved_nodeset_count = esp->pes_nodeset_count;
+    esp->pes_seq[top].psf_saved_str_count = esp->pes_str_count;
     esp->pes_seq[top].psf_saved_frag_count = esp->pes_frag_count;
     esp->pes_seq[top].psf_param_base = param_base;
     esp->pes_seq[top].psf_param_count = nparams;
@@ -2508,7 +2531,6 @@ pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 static pin_value_t
 pin_op_eval (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
     xo_eval_ctx_t ctx;
     xo_eval_prog_t *prog = pin_exec_eval_setup(esp, parsep, opp, &ctx);
     pin_value_t result = pin_value_null();
@@ -2530,8 +2552,7 @@ pin_op_eval (PIN_OP_FUNC_ARGS)
     } else if (is_boolean) {
 	result = pin_value_bool(bool_value);
     } else if (str != NULL) {
-	pin_name_id_t atom = pin_namepool_atom(pwp, str, TRUE);
-	result = pin_value_string(pin_name_id_atom_of(atom));
+	result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
     }
     if (str != NULL)
 	free(str);
@@ -2548,7 +2569,6 @@ pin_op_eval (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_eval_value (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
     xo_eval_ctx_t ctx;
     xo_eval_prog_t *prog = pin_exec_eval_setup(esp, parsep, opp, &ctx);
     pin_value_t result = pin_value_null();
@@ -2575,14 +2595,14 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
 	result = pin_value_bool(rv.xee_bool);
 	break;
 
-    case XO_EVAL_EXT_STRING:;
-	pin_name_id_t atom = pin_namepool_atom(pwp, str, TRUE);
-	result = pin_value_string(pin_name_id_atom_of(atom));
+    case XO_EVAL_EXT_STRING:
+	result = pin_exec_str_value(esp, PVT_STRING, str ?: "",
+				    str ? strlen(str) : 0);
 	break;
 
     case XO_EVAL_EXT_NUMBER:;
-	pin_name_id_t natom = pin_namepool_atom(pwp, str ?: "NaN", TRUE);
-	result = pin_value_number(pin_name_id_atom_of(natom));
+	const char *num = str ?: "NaN";
+	result = pin_exec_str_value(esp, PVT_NUMBER, num, strlen(num));
 	break;
 
     default:
@@ -2708,10 +2728,11 @@ pin_exec_frag_value (pin_exec_state_t *esp, pin_node_id_t root)
  * for anything else.
  */
 static const char *
-pin_exec_scalar_string (pin_workspace_t *pwp, pin_value_t v)
+pin_exec_scalar_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
+                        pin_value_t v)
 {
     if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER)
-        return pin_namepool_string(pwp, pin_name_id(v.pv_atom)) ?: "";
+        return pin_exec_value_str(esp, pwp, v);
 
     if (v.pv_type == PVT_BOOLEAN)
         return (v.pv_flags & PVF_TRUE) ? "true" : "false";
@@ -2747,7 +2768,7 @@ pin_exec_emit_value (pin_exec_state_t *esp, pin_parse_t *parsep,
         break;
     }
 
-    const char *str = pin_exec_scalar_string(pwp, v);
+    const char *str = pin_exec_scalar_string(esp, pwp, v);
     if (str == NULL || *str == '\0')
         return;
 
@@ -2776,8 +2797,7 @@ pin_op_build_close (PIN_OP_FUNC_ARGS)
     pin_node_id_t root = pin_parse_build_pop(parsep);
 
     if (pin_node_id_is_null(root))
-        pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(
-                pin_namepool_atom(pin_parse_workspace(parsep), "", TRUE))));
+        pin_exec_push(esp, pin_value_string(0));
     else
         pin_exec_push(esp, pin_exec_frag_value(esp, root));
 
@@ -2841,12 +2861,12 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
     if (v.pv_type == PVT_NULL)
         return pin_value_null();
 
-    const char *str = pin_exec_scalar_string(pwp, v);
+    const char *str = pin_exec_scalar_string(esp, pwp, v);
     if (str) {
         pin_var_binding_t *vp = pin_exec_var_find(esp, name_atom);
         pin_value_t old = vp ? vp->pvb_value : pin_value_null();
         const char *ostr = (old.pv_type == PVT_NULL)
-            ? "" : pin_exec_scalar_string(pwp, old);
+            ? "" : pin_exec_scalar_string(esp, pwp, old);
 
         if (ostr) {
             size_t olen = strlen(ostr);
@@ -2857,10 +2877,9 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
             strlcpy(buf + olen, str, len - olen);
 
             vp = pin_exec_var_alloc(esp, name_atom);
-            if (vp) {
-                pin_name_id_t id = pin_namepool_atom(pwp, buf, TRUE);
-                vp->pvb_value = pin_value_string(pin_name_id_atom_of(id));
-            }
+            if (vp)
+                vp->pvb_value = pin_exec_str_value(esp, PVT_STRING, buf,
+                                                   len - 1);
             return pin_value_null();
         }
     }
@@ -3021,9 +3040,17 @@ pin_exec_frag_held (pin_exec_state_t *esp, pin_workspace_t *pwp,
     return false;
 }
 
+/* Does v's string live in pes_strs[idx]? */
+static inline bool
+pin_exec_value_holds_str (pin_value_t v, uint32_t idx)
+{
+    return (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER)
+        && (v.pv_flags & PVF_RSTR) && v.pv_atom == idx + 1;
+}
+
 /*
  * End one item of the loop in frame "top": drop the variables its
- * body declared, and free the node sets and fragments made since the
+ * body declared, and free the node sets, strings and fragments made since the
  * loop began that no remaining variable holds.  A variable that
  * outlives the item (an mvar the body assigned) keeps what it holds,
  * and what it held before an assignment is freed at the next item's
@@ -3063,6 +3090,15 @@ pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
         if (!held)
             pin_exec_nodeset_free(esp, i - 1);
     }
+
+    /* Strings likewise; a function's result also holds its string */
+    for (uint32_t i = esp->pes_str_count; i > sfp->psf_saved_str_count; i--) {
+        bool held = pin_exec_value_holds_str(esp->pes_result, i - 1);
+        for (uint32_t j = 0; !held && j < esp->pes_var_count; j++)
+            held = pin_exec_value_holds_str(esp->pes_vars[j].pvb_value, i - 1);
+        if (!held)
+            pin_exec_str_free(esp, i - 1);
+    }
 }
 
 /*
@@ -3088,6 +3124,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
      */
     uint32_t saved_var_count = esp->pes_var_count;
     uint32_t saved_nodeset_count  = esp->pes_nodeset_count;
+    uint32_t saved_str_count = esp->pes_str_count;
     uint32_t saved_frag_count = esp->pes_frag_count;
 
     if (pin_exec_seq_grow(esp) < 0)
@@ -3104,6 +3141,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     esp->pes_seq[top].psf_is_call = is_call;
     esp->pes_seq[top].psf_saved_var_count = saved_var_count;
     esp->pes_seq[top].psf_saved_nodeset_count = saved_nodeset_count;
+    esp->pes_seq[top].psf_saved_str_count = saved_str_count;
     esp->pes_seq[top].psf_saved_frag_count = saved_frag_count;
     esp->pes_seq[top].psf_param_base = param_base;
     esp->pes_seq[top].psf_param_count = param_count;
@@ -3135,6 +3173,8 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                     pin_exec_nodeset_free(esp, i);
                 esp->pes_var_count = svc;
                 esp->pes_nodeset_count = snc;
+                pin_exec_strs_free(esp,
+                        esp->pes_seq[top].psf_saved_str_count);
                 pin_exec_frags_free(esp, parsep,
                         esp->pes_seq[top].psf_saved_frag_count);
                 esp->pes_pending_count = esp->pes_seq[top].psf_param_base;
@@ -3171,6 +3211,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     }
     esp->pes_var_count = saved_var_count;
     esp->pes_nodeset_count = saved_nodeset_count;
+    pin_exec_strs_free(esp, saved_str_count);
     pin_exec_frags_free(esp, parsep, saved_frag_count);
 
     return 0;
@@ -3238,6 +3279,7 @@ pin_exec_marks_save (pin_exec_state_t *esp, pin_exec_marks_t *pemp)
 {
     pemp->pem_vars = esp->pes_var_count;
     pemp->pem_nodesets = esp->pes_nodeset_count;
+    pemp->pem_strs = esp->pes_str_count;
     pemp->pem_pending = esp->pes_pending_count;
 }
 
@@ -3248,6 +3290,7 @@ pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp)
 	pin_exec_nodeset_free(esp, i);
 
     esp->pes_nodeset_count = pemp->pem_nodesets;
+    pin_exec_strs_free(esp, pemp->pem_strs);
     esp->pes_var_count = pemp->pem_vars;
     esp->pes_pending_count = pemp->pem_pending;
 }
@@ -3455,6 +3498,94 @@ pin_exec_nodeset_alloc (pin_exec_state_t *esp)
     return esp->pes_nodeset_count++;
 }
 
+/* Run-time string table helpers */
+
+/*
+ * A run-time string value holding a copy of str[0..len).  An empty
+ * string (or a failed allocation) gives the unflagged atom 0.
+ */
+pin_value_t
+pin_exec_str_value (pin_exec_state_t *esp, pin_value_type_t type,
+                    const char *str, size_t len)
+{
+    pin_value_t v = { .pv_type = type, .pv_flags = 0, .pv_atom = 0 };
+
+    if (len == 0)
+        return v;
+
+    if (esp->pes_str_count >= esp->pes_str_size) {
+	uint32_t newsize = esp->pes_str_size ? esp->pes_str_size * 2 : 16;
+	pin_str_entry_t *sp = realloc(esp->pes_strs, newsize * sizeof(*sp));
+	if (sp == NULL)
+	    return v;
+
+	esp->pes_strs = sp;
+	esp->pes_str_size = newsize;
+    }
+
+    char *data = malloc(len + 1);
+    if (data == NULL)
+        return v;
+
+    memcpy(data, str, len);
+    data[len] = '\0';
+
+    uint32_t idx = esp->pes_str_count;
+    esp->pes_strs[idx].pse_data = data;
+    esp->pes_strs[idx].pse_freed = 0;
+    esp->pes_str_count += 1;
+
+    v.pv_flags = PVF_RSTR;
+    v.pv_atom = idx + 1;
+    return v;
+}
+
+/*
+ * The string of a PVT_STRING or PVT_NUMBER value: a run-time string
+ * from pes_strs[], or a name pool string.  Never NULL.
+ */
+const char *
+pin_exec_value_str (pin_exec_state_t *esp, pin_workspace_t *pwp,
+                    pin_value_t v)
+{
+    if (v.pv_atom == 0)
+        return "";
+
+    if (v.pv_flags & PVF_RSTR) {
+        uint32_t idx = v.pv_atom - 1;
+        if (esp == NULL || idx >= esp->pes_str_count
+                || esp->pes_strs[idx].pse_data == NULL)
+            return "";
+        return esp->pes_strs[idx].pse_data;
+    }
+
+    return pin_namepool_string(pwp, pin_name_id(v.pv_atom)) ?: "";
+}
+
+static void
+pin_exec_str_free (pin_exec_state_t *esp, uint32_t idx)
+{
+    if (idx >= esp->pes_str_count)
+	return;
+
+    free(esp->pes_strs[idx].pse_data);
+    esp->pes_strs[idx].pse_data = NULL;
+    esp->pes_strs[idx].pse_freed = 1;
+
+    /* As with node-sets, give back the top slot and freed ones below */
+    while (esp->pes_str_count > 0
+	       && esp->pes_strs[esp->pes_str_count - 1].pse_freed)
+	esp->pes_str_count -= 1;
+}
+
+/* Free the strings made since the table held "count" */
+static void
+pin_exec_strs_free (pin_exec_state_t *esp, uint32_t count)
+{
+    for (uint32_t i = esp->pes_str_count; i > count; i--)
+        pin_exec_str_free(esp, i - 1);
+}
+
 /*
  * Free everything esp holds, leaving it zeroed.  The fragments' nodes
  * belong to the workspace, so only the array that lists them is freed
@@ -3469,10 +3600,14 @@ pin_exec_state_cleanup (pin_exec_state_t *esp)
     for (uint32_t i = 0; i < esp->pes_nodeset_count; i++)
         free(esp->pes_nodesets[i].pne_nodes);
 
+    for (uint32_t i = 0; i < esp->pes_str_count; i++)
+        free(esp->pes_strs[i].pse_data);
+
     free(esp->pes_rb);
     free(esp->pes_val);
     free(esp->pes_seq);
     free(esp->pes_nodesets);
+    free(esp->pes_strs);
     free(esp->pes_vars);
     free(esp->pes_frags);
     free(esp->pes_pending);

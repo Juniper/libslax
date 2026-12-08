@@ -16,6 +16,7 @@
 #ifndef LIBSLAX_PIN_WORKSPACE_H
 #define LIBSLAX_PIN_WORKSPACE_H
 
+#include <string.h>
 #include <parrotdb/pafixed.h>
 #include <parrotdb/paarb.h>
 #include <parrotdb/paistr.h>
@@ -64,10 +65,24 @@ pin_ns_find (pin_workspace_t *pwp, const char *prefix, const char *uri,
 pin_name_id_t
 pin_namepool_atom (pin_workspace_t *pwp, const char *data, pin_boolean_t createp);
 
+/*
+ * A string too long for the name index (or one starting with this
+ * byte) is stored behind a short key: "keyform\0string", where the
+ * keyform starts with PIN_NAMEPOOL_LONG (see pin_namepool_atom).
+ */
+#define PIN_NAMEPOOL_LONG	0xff
+#define PIN_NAMEPOOL_KEYFORM_MAX 40 /* Marker, hash and length, in hex */
+
 static inline const char *
 pin_namepool_string (pin_workspace_t *pwp, pin_name_id_t name_id)
 {
-    return pa_istr_atom_string(pwp->pw_names, pa_istr_atom(name_id.pnid_atom));
+    const char *str = pa_istr_atom_string(pwp->pw_names,
+					  pa_istr_atom(name_id.pnid_atom));
+
+    if (str && (unsigned char) str[0] == PIN_NAMEPOOL_LONG)
+	str += strlen(str) + 1;
+
+    return str;
 }
 
 pa_arb_atom_t

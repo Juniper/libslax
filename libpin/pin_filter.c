@@ -83,6 +83,7 @@ struct xo_filter_data_s {
     uint32_t xfd_sets_max;          /* allocated slot count of xfd_sets */
     xo_buffer_t xfd_string_buf;     /* xfdo_string_value result */
     xo_buffer_t xfd_name_buf;       /* xfdo_node_name's "prefix:local" */
+    xo_buffer_t xfd_result_buf;     /* A func:function's string result */
     struct pin_rulebook_s *xfd_rulebook; /* global variables, for $name */
     struct pin_filter_doc_s *xfd_docs; /* Live pin_dyn_copy_nodes docs */
     uint32_t xfd_docs_count;        /* Entries in use in xfd_docs */
@@ -155,9 +156,24 @@ pin_filter_data_destroy (xo_filter_data_t *dp)
     free(dp->xfd_docs);
     xo_buf_cleanup(&dp->xfd_string_buf);
     xo_buf_cleanup(&dp->xfd_name_buf);
+    xo_buf_cleanup(&dp->xfd_result_buf);
     free(dp->xfd_value_buf);
     free(dp->xfd_node_stack);
     free(dp);
+}
+
+static int pin_filter_data_value_buf_grow (xo_filter_data_t *dp, size_t need);
+
+/* Copy str into xfd_value_buf, returning it (NULL on failure) */
+static const char *
+pin_filter_data_value_copy (xo_filter_data_t *dp, const char *str)
+{
+    size_t len = strlen(str);
+    if (pin_filter_data_value_buf_grow(dp, len + 1) < 0)
+	return NULL;
+
+    memcpy(dp->xfd_value_buf, str, len + 1);
+    return dp->xfd_value_buf;
 }
 
 /*
@@ -330,20 +346,16 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
 	if (pin_node_id_is_null(target))
 	    return NULL;
 
-	pin_name_id_t text_id = pin_exec_text_of(pwp, target);
-	if (pin_name_id_is_null(text_id))
-	    return NULL;
-	result = pin_namepool_string(pwp, text_id);
-	if (result == NULL)
-	    return NULL;
+	xo_buffer_t tbuf;
+	xo_buf_init(&tbuf);
+	result = pin_exec_node_text(pwp, target, &tbuf);
+	const char *copy = result ? pin_filter_data_value_copy(dp, result)
+	    : NULL;
+	xo_buf_cleanup(&tbuf);
+	return copy;
     }
 
-    size_t rlen = strlen(result);
-    if (pin_filter_data_value_buf_grow(dp, rlen + 1) < 0)
-	return NULL;
-    memcpy(dp->xfd_value_buf, result, rlen);
-    dp->xfd_value_buf[rlen] = '\0';
-    return dp->xfd_value_buf;
+    return pin_filter_data_value_copy(dp, result);
 }
 
 /*
@@ -469,6 +481,30 @@ pin_filter_data_variable_find (xo_filter_data_t *dp, const char *name,
     return pin_exec_var_find(dp->xfd_esp, pin_name_id_atom_of(var_name));
 }
 
+/*
+ * A node's string value, in storage that lasts until the current scope
+ * ends: a text or attribute node's own text, or the collected text
+ * copied into a run-time string.  NULL when there is no text.
+ */
+static const char *
+pin_filter_node_text_keep (pin_exec_state_t *esp, pin_workspace_t *pwp,
+			   pin_node_id_t nid)
+{
+    xo_buffer_t buf;
+    xo_buf_init(&buf);
+
+    const char *text = pin_exec_node_text(pwp, nid, &buf);
+    if (text && xo_buf_offset(&buf) > 0) {
+	/* Collected into buf; keep a copy */
+	pin_value_t v = pin_exec_str_value(esp, PVT_STRING, text,
+					   strlen(text));
+	text = pin_exec_value_str(esp, pwp, v);
+    }
+
+    xo_buf_cleanup(&buf);
+    return text;
+}
+
 static const char *
 pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 {
@@ -482,8 +518,9 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
     const char *result = NULL;
 
     /*
-     * Every branch below returns storage that outlives this call (an
-     * interned namepool string, or a static string literal) rather than a
+     * Every branch below returns storage that outlives this call (the
+     * variable's own string, a text node's text, a run-time string
+     * made here, or a static string literal) rather than a
      * buffer shared across calls.  xo_eval's multi-argument functions
      * (e.g. concat()) evaluate all of their arguments -- each a separate
      * call into this function -- before combining the results, so a
@@ -493,36 +530,26 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
      */
     switch (v.pv_type) {
     case PVT_STRING:
-	result = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
+    case PVT_NUMBER:
+	result = pin_exec_value_str(esp, pwp, v);
 	break;
 
     case PVT_BOOLEAN:
 	result = (v.pv_flags & PVF_TRUE) ? "true" : "false";
 	break;
 
-    case PVT_NUMBER:
-	result = pin_namepool_string(pwp, pin_name_id(v.pv_atom));
+    case PVT_NODE:
+	result = pin_filter_node_text_keep(esp, pwp, pin_node_id(v.pv_atom));
 	break;
 
-    case PVT_NODE: {
-	pin_name_id_t text_id = pin_exec_text_of(pwp, pin_node_id(v.pv_atom));
-	if (!pin_name_id_is_null(text_id))
-	    result = pin_namepool_string(pwp, text_id);
-	break;
-    }
-
-    case PVT_NODESET: {
+    case PVT_NODESET:
 	if (v.pv_atom < esp->pes_nodeset_count) {
 	    pin_ns_entry_t *ns = &esp->pes_nodesets[v.pv_atom];
-	    if (ns->pne_count > 0) {
-		pin_name_id_t text_id
-		    = pin_exec_text_of(pwp, pin_node_id(ns->pne_nodes[0]));
-		if (!pin_name_id_is_null(text_id))
-		    result = pin_namepool_string(pwp, text_id);
-	    }
+	    if (ns->pne_count > 0)
+		result = pin_filter_node_text_keep(esp, pwp,
+				pin_node_id(ns->pne_nodes[0]));
 	}
 	break;
-    }
 
     case PVT_NULL:
     default:
@@ -1255,7 +1282,7 @@ pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
 
 /*
  * A pin value as libxo's evaluator takes it: nodes become a new
- * node-set, and strings point at interned storage.
+ * node-set, and strings point at the value's own storage.
  */
 static xo_eval_ext_value_t
 pin_filter_value_ext (xo_filter_data_t *dp, pin_exec_state_t *esp,
@@ -1289,17 +1316,15 @@ pin_filter_value_ext (xo_filter_data_t *dp, pin_exec_state_t *esp,
     }
 
     if (v.pv_type == PVT_NUMBER) {
-	const char *num = pin_namepool_string(dp->xfd_workspace,
-					      pin_name_id(v.pv_atom));
+	const char *num = pin_exec_value_str(esp, dp->xfd_workspace, v);
 	rv.xee_type = XO_EVAL_EXT_NUMBER;
-	rv.xee_num = num ? strtod(num, NULL) : NAN;
+	rv.xee_num = *num ? strtod(num, NULL) : NAN;
 	return rv;
     }
 
     if (v.pv_type == PVT_STRING) {
 	rv.xee_type = XO_EVAL_EXT_STRING;
-	rv.xee_str = pin_namepool_string(dp->xfd_workspace,
-					 pin_name_id(v.pv_atom)) ?: "";
+	rv.xee_str = pin_exec_value_str(esp, dp->xfd_workspace, v);
     }
 
     return rv;
@@ -2237,19 +2262,19 @@ static pin_value_t
 pin_filter_value_pin (xo_filter_data_t *dp, pin_exec_state_t *esp,
 		      const xo_eval_ext_value_t *xeep)
 {
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_name_id_t atom;
+    pin_value_t v;
 
     switch (xeep->xee_type) {
     case XO_EVAL_EXT_STRING:
-	atom = pin_namepool_atom(pwp, xeep->xee_str ?: "", TRUE);
-	return pin_value_string(pin_name_id_atom_of(atom));
+	return pin_exec_str_value(esp, PVT_STRING, xeep->xee_str ?: "",
+				  xeep->xee_str ? strlen(xeep->xee_str) : 0);
 
     case XO_EVAL_EXT_NUMBER:;
 	char *num = xo_eval_number_string(xeep->xee_num);
-	atom = pin_namepool_atom(pwp, num ?: "NaN", TRUE);
+	const char *nstr = num ?: "NaN";
+	v = pin_exec_str_value(esp, PVT_NUMBER, nstr, strlen(nstr));
 	xo_free(num);
-	return pin_value_number(pin_name_id_atom_of(atom));
+	return v;
 
     case XO_EVAL_EXT_BOOLEAN:
 	return pin_value_bool(xeep->xee_bool);
@@ -2319,6 +2344,14 @@ pin_filter_function_call (xo_filter_data_t *dp, int argc,
 
     if (result.pv_type != PVT_NULL)
 	rv = pin_filter_value_ext(dp, esp, result);
+
+    /* The marks_restore below may free the result's string */
+    if (rv.xee_type == XO_EVAL_EXT_STRING && rv.xee_str != NULL) {
+	xo_buffer_t *xbp = &dp->xfd_result_buf;
+	xo_buf_reset(xbp);
+	xo_buf_append(xbp, rv.xee_str, (ssize_t) strlen(rv.xee_str) + 1);
+	rv.xee_str = xo_buf_data(xbp, 0);
+    }
 
     pin_exec_marks_restore(esp, &marks);
     return rv;
@@ -2523,6 +2556,7 @@ pin_filter_create_ops (xo_handle_t *xop, pin_workspace_t *pwp,
     dp->xfd_workspace = pwp;
     xo_buf_init(&dp->xfd_string_buf);
     xo_buf_init(&dp->xfd_name_buf);
+    xo_buf_init(&dp->xfd_result_buf);
 
     if (pin_filter_data_node_stack_grow(dp, 1) < 0) {
 	pin_filter_data_destroy(dp);

@@ -2708,11 +2708,14 @@ pin_body_foreach_body (pin_parse_t *parsep, pin_body_instr_id_t head,
 	    } else {
 		/* select=".": get text of context node */
 		if (!pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		    pin_name_id_t tid = pin_exec_text_of(pwp, bfp->pbf_ctx_node);
-		    const char *text = pin_namepool_string(pwp, tid);
+		    xo_buffer_t tbuf;
+		    xo_buf_init(&tbuf);
+		    const char *text = pin_exec_node_text(pwp,
+					    bfp->pbf_ctx_node, &tbuf);
 		    if (text)
 			pin_insert_text(parsep, text, strlen(text),
 					PIN_TYPE_TEXT);
+		    xo_buf_cleanup(&tbuf);
 		}
 	    }
 	    break;
