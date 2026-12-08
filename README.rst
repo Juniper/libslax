@@ -108,6 +108,24 @@ sacrificing XSLT's power.**
 
     var $user = this/user ?: that/user ?: other/user ?: "unknown " _ $type;
 
+* **RTF Avoidance:** RTFs (Result Fragment Trees) are an unfortunate
+  feature of XSLT, preventing the direct manipulation of data until it
+  has been converted to a node-set. SLAX scripts can use the ":="
+  operator to automatically convert an RTF to a node-set::
+
+    var $codes := {     /* ":=" turns the data into a node-set */
+        <map name="fish" code=15>;
+        <map name="deer" code=24>;
+        <map name="bear" code=12>;
+        <map name="duck" code=4>;
+        <map name="lion" code=77>;
+    }
+
+    param $animal = "duck"; /* Command line parameter */
+
+    /* Find the matching code using a mapping lookup */
+    var $code = $codes/map[@name == $animal]/@code;
+
 * **Templates and Arguments:** Template invocations mimic traditional
   function calls, but with named parameters (``call emit($max =
   5);``).  Parameters are pass-by-name, not position, with the value
