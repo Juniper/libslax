@@ -25,6 +25,22 @@ extern const char *slaxTokenNameFancy[];
 #define YYSTYPE slax_string_t *	/* This is our bison stack frame */
 
 /*
+ * A namespace-prefix check that slaxCheckFunction() could not
+ * resolve immediately, because the prefix might be bound by a
+ * "ns" statement that appears later in the same block (e.g. in
+ * "if z:this() { ns z = ...; }", where "z" is used in the "if"'s
+ * own test but declared inside the block that follows it).  These
+ * are queued and resolved once the enclosing element's "ns"
+ * statements have all been parsed (slaxCheckPendingNs()).
+ */
+struct slax_pending_ns_s {
+    struct slax_pending_ns_s *pns_next; /* Next pending check */
+    char *pns_name;		/* Full "prefix:function" name */
+    int pns_plen;		/* Length of the prefix within pns_name */
+    int pns_line;		/* Line number where the name appeared */
+};
+
+/*
  * Our main data structure
  */
 struct slax_data_s {
@@ -54,6 +70,7 @@ struct slax_data_s {
     xmlNodePtr sd_nodep;	/* Node for looking up ternary expressions */
     xmlNodePtr sd_insert;	/* List of nodes to be inserted shortly */
     void *sd_opaque;		/* Additional opaque data */
+    struct slax_pending_ns_s *sd_pending_ns; /* Deferred prefix checks */
 };
 
 /* Flags for sd_flags */
