@@ -1855,8 +1855,9 @@ slaxWriteNamedTemplateParams (slax_writer_t *swp, xmlDocPtr docp,
 	    slaxWrite(swp, "param $%s = {", rname);
 	    slaxWriteNewline(swp, NEWL_INDENT);
 
+	    slaxWriteAllNs(swp, docp, childp);
 	    slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
-	    
+
 	    slaxWrite(swp, "}");
 	    slaxWriteNewline(swp, NEWL_OUTDENT);
 	}
@@ -2535,6 +2536,7 @@ slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	    slaxWrite(swp, "%s $%s %s {", tag, aname, operator);
 	    slaxWriteNewline(swp, NEWL_INDENT);
 
+	    slaxWriteAllNs(swp, docp, vnode);
 	    slaxWriteChildren(swp, docp, vnode, FALSE, FALSE, TRUE);
 
 	    slaxWrite(swp, "}");
@@ -2874,6 +2876,7 @@ slaxWriteApplyTemplates (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 		    if (need_braces) {
 			slaxWrite(swp, "{");
 			slaxWriteNewline(swp, NEWL_INDENT);
+			slaxWriteAllNs(swp, docp, childp);
 		    }
 
 		    slaxWriteChildren(swp, docp, childp, TRUE, FALSE, TRUE);
@@ -2979,6 +2982,8 @@ slaxWriteCallTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
     slaxWrite(swp, " {");
     slaxWriteNewline(swp, NEWL_INDENT);
 
+    slaxWriteAllNs(swp, docp, nodep);
+
     for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 	if (xmlNodeGetType(childp) != XML_ELEMENT_NODE)
 	    continue;
@@ -2996,6 +3001,7 @@ slaxWriteCallTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	slaxWriteNewline(swp, NEWL_INDENT);
 	xmlFreeAndEasy(name);
 
+	slaxWriteAllNs(swp, docp, childp);
 	slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
 
 	slaxWrite(swp, " }");
@@ -3018,6 +3024,7 @@ slaxWriteIf (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     xmlFreeAndEasy(test);
 
+    slaxWriteAllNs(swp, docp, nodep);
     slaxWriteChildren(swp, docp, nodep, FALSE, FALSE, TRUE);
 
     slaxWrite(swp, "}");
@@ -3043,6 +3050,7 @@ slaxWriteForEach (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
     slaxWriteExpression(swp, nodep, sel, parens[2], NEWL_INDENT);
     xmlFreeAndEasy(sel);
 
+    slaxWriteAllNs(swp, docp, nodep);
     slaxWriteChildren(swp, docp, nodep, FALSE, FALSE, TRUE);
 
     slaxWrite(swp, "}");
@@ -3485,6 +3493,7 @@ slaxWriteChoose (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
 	    xmlFreeAndEasy(test);
 
+	    slaxWriteAllNs(swp, docp, childp);
 	    slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
 
 	} else if (streq((const char *) xmlNodeGetName(childp), ELT_OTHERWISE)) {
@@ -3492,6 +3501,7 @@ slaxWriteChoose (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	    slaxWrite(swp, "} else {");
 	    slaxWriteNewline(swp, NEWL_INDENT);
 
+	    slaxWriteAllNs(swp, docp, childp);
 	    slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
 
 	} /* XXX else error */
