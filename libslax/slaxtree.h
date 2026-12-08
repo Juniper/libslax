@@ -229,10 +229,18 @@ slaxFindNs (slax_data_t *sdp, xmlNodePtr nodep,
 	       const char *prefix, int len);
 
 /**
- * Check that we have a known namespace for a function name
+ * Check that we have a known namespace for a function name,
+ * deferring the check if the prefix might be bound by a "ns"
+ * statement that hasn't been parsed yet
  */
 void
-slaxCheckFunction (slax_data_t *sdp, const char *fname);
+slaxCheckFunction (slax_data_t *sdp, const char *fname, int line);
+
+/**
+ * Run any namespace-prefix checks deferred by slaxCheckFunction()
+ */
+void
+slaxCheckPendingNs (slax_data_t *sdp);
 
 /**
  * Simple (casted) version of xmlGetProp
