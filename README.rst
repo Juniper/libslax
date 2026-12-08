@@ -9,7 +9,8 @@ libslax
 .. _Issues: https://github.com/Juniper/libslax/issues
 
 
-**A clean, C- and Perl-inspired syntax for XSLT—giving you the full power of XML transformation without the XML tag soup.**
+**A clean, C- and Perl-inspired syntax for XSLT—giving you the full
+power of XML transformation without the XML tag soup.**
 
 ``libslax`` is an open-source implementation of **SLAX** (Stylesheet
 Language Alternative syntaX), developed by Juniper Networks. Built
@@ -31,31 +32,119 @@ sacrificing XSLT's power.**
 
 * **Human-Readable Syntax:** Replace deeply nested ``<xsl:if>``,
   ``<xsl:choose>``, and ``<xsl:variable>`` tags with clean, C- and
-  Perl-like blocks (``if``, ``else if ``, ``else``, ``for-each``,
+  Perl-like blocks (``if``, ``else if``, ``else``, ``for-each``,
   ``var``, ``while``).  Braces are used for nesting, providing a
   familiar syntax, and simple concepts like XPath expressions are
   natively handled, without annoying escaping.  Iterator variables can
-  be used in the ``for $this in $list { ... }`` statements.  Even the
-  new ``main`` statement helps SLAX script feel more natural.
+  be used in the ``for $this in $list { ... }`` statements::
 
-* **Familiar operators:** SLAX allows the use of normal programming
-  operators like "&&", "||", and "==", and adds "!x" and "?:"
-  operators, leveraging your "finger memory".  Template invocations
-  mimic traditional function calls.
+    if $depth < 10 {
+        <shallow> "definitely";
+    } else if $depth < 20 {
+        <deeper> "sort of";
+    } else {
+        <deep> "very";
+    }
+
+* **Simple Content Creation:** Make XML content using tags, braces,
+  and semicolons::
+
+   <top> {
+       <more> {
+           <name> $variable-reference;
+           <size> some/xpath/reference/size;
+           if $need-lots {
+               <lots> $some + $more - $that;
+           }
+       }
+   }
+
+* **Simple XPath usage:** XPaths is a powerful expression syntax for
+  finding content, and most transformations have a simple pattern:
+  (a) find some XML, (b) do something with it.  SLAX is ideal for
+  this::
+
+    /*
+     * Select <song> elements with a certain criteria: find every song
+     * with a duration under 15 minutes on an album whose title is
+     * less than 6 characters long from a group whose name starts with "a".
+     */ 
+    for-each group[starts-with(name, "a")]/album[length(title) < 6]/song[duration > 15 * 60] {
+        <song> {
+            <group> ../../name;  /* group is the grandparent */
+            <album> ../title;    /* album is the parent */
+            <song> name;         /* song is the current node */
+        }
+    }
+
+* **main Statement:** The ``main`` statement 
+
+  The new ``main`` statement helps SLAX script feel more natural.  It
+  specifies the start of the script, and allows an optional top-level
+  element::
+
+    main {
+        <hello>;
+    }
+
+  Or::
+
+    main <data> {
+        <sample> "value";
+    }
+
+* **Familiar Operators:** SLAX allows the use of normal programming
+  operators like "&&", "||", and "==".  This leverages your "finger
+  memory" and avoid teaching bad behaviors (e.g. testing using "=")::
+
+    if $matched && ($liked || $title == "Angel") {
+        <yup>;
+    }
+
+* **New Operators:** SLAX adds "!x" for negation, as well as the "?:"
+  operator, in both ``$cond : $if-true : $if-false`` and ``$value ?:
+  $default-value``.  The concat operator ("_") allows ``var $full =
+  name/first _ " " _ name/last;``::
+
+    var $user = this/user ?: that/user ?: other/user ?: "unknown " _ $type;
+
+* **Templates and Arguments:** Template invocations mimic traditional
+  function calls, but with named parameters (``call emit($max =
+  5);``).  Parameters are pass-by-name, not position, with the value
+  defaulting to an in-scope variable of the same name.  If you have
+  ``$depth`` in scope, you say ``call tname($count = $count + 1,
+  $depth);`` and $depth is passed with the in-scope variable value::
+
+    template emit ($count = 0, $max = 10) {
+        if $count <= $max {
+            <line count=$count>; /* Emit the line with a count attribute */
+
+            /* Recurse: increment $count but pass the current $max */
+            call emit($max, $count = $count + 1); /* Order doesn't matter */
+        }
+    }
 
 * **100% XSLT Compatible:** SLAX is a direct alternative syntax for
   XSLT. SLAX scripts translate cleanly into standard XSLT, and
-  existing XSLT stylesheets can be converted seemlessly into SLAX.
+  existing XSLT stylesheets can be converted seamlessly into SLAX.
 
 * **Zero Runtime Lock-In:** Use ``slaxproc`` to pre-compile your
   ``.slax`` scripts into standard ``.xsl`` files for deployment
   anywhere an XSLT 1.0 processor runs — or execute them directly via
-  ``libslax``.
+  ``libslax``.  (Many SLAX features use extension functions, which
+  would need to be available in your run-time environment.)
 
-* **Built-In Tooling & Debugging:** Unlike raw XSLT workflows,
-  ``libslax`` ships with a complete developer toolkit, including an
-  interactive debugger (``sdb``), with a profiler, callflow analysis,
-  and flamegraph support.
+* **Optional Mutable Variables:** Use ``mvar`` to declare mutable
+  variables, which can be changed or modified.  Use the ``while``
+  statement when making loops using ``mvar``::
+
+    mvar $this = <this> "one";
+    set $this = <that> "one";
+    append $this += <another> "one";   /* Append to existing value */
+
+* **Built-In Tooling & Debugging:** ``libslax`` ships with a complete
+  developer toolkit, including an interactive debugger (``sdb``), with
+  a profiler, callflow analysis, and flamegraph support.
 
 * **Batteries-Included Extensions:** Go beyond standard XSLT with
   built-in extension libraries for networking (``curl``), databases
@@ -78,27 +167,78 @@ SLAX vs. XSLT at a Glance
 Compare how a simple conditional loop looks in traditional XSLT versus
 SLAX:
 
-**Traditional XSLT:**
-
-.. code-block:: xml
-
-   <xsl:template match="interface">
-     <xsl:if test="status = 'up'">
-       <active-interface name="{name}">
-         <xsl:value-of select="ip-address"/>
-       </active-interface>
-     </xsl:if>
-   </xsl:template>
-
-**The Same Logic in SLAX:**
+**Example Code in SLAX:**
 
 .. code-block::
 
-   match interface {
-       if (status == "up") {
-           <active-interface name=name> ip-address;
-       }
-   }
+    version 1.3;
+    
+    main <data> {
+        apply-templates deep/data/interfaces;
+    }
+    
+    match interface {
+        var $label = name _ " (" _ description _ ")";
+        var $tier = {
+            if status == "up" && speed >= 10000 {
+                expr "high-speed";
+            
+            } else if status == "up" {
+                expr "standard";
+            
+            } else {
+                expr "offline";
+            }
+        }
+        
+        call emit-port($port = name, $label, $tier);
+    }
+    
+    template emit-port ($port, $label, $tier = "unknown") {
+        <port name=$port tier=$tier> $label;
+    }
+
+**The Same Logic in Traditional XSLT:**
+
+.. code-block:: xml
+
+    <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+      <xsl:template match="/">
+        <data>
+          <xsl:apply-templates select="deep/data/interfaces"/>
+        </data>
+      </xsl:template>
+      <xsl:template match="interface">
+        <xsl:variable name="label" select="concat(name, &quot; (&quot;, description, &quot;)&quot;)"/>
+        <xsl:variable name="tier">
+          <xsl:choose>
+            <xsl:when test="status = &quot;up&quot; and speed &gt;= 10000">
+              <xsl:text>high-speed</xsl:text>
+            </xsl:when>
+            <xsl:when test="status = &quot;up&quot;">
+              <xsl:text>standard</xsl:text>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:text>offline</xsl:text>
+            </xsl:otherwise>
+          </xsl:choose>
+        </xsl:variable>
+        <xsl:call-template name="emit-port">
+          <xsl:with-param name="port" select="name"/>
+          <xsl:with-param name="label" select="$label"/>
+          <xsl:with-param name="tier" select="$tier"/>
+        </xsl:call-template>
+      </xsl:template>
+      <xsl:template name="emit-port">
+        <xsl:param name="port"/>
+        <xsl:param name="label"/>
+        <xsl:param name="tier" select="&quot;unknown&quot;"/>
+        <port name="{$port}" tier="{$tier}">
+          <xsl:value-of select="$label"/>
+        </port>
+      </xsl:template>
+    </xsl:stylesheet>
 
 What's Included in ``libslax``
 ==============================
@@ -111,18 +251,18 @@ a suite of command-line tools:
   ``libxslt``) for parsing, converting, and executing SLAX scripts.
   (New library names avoid conflicting with other installed versions.)
 
-* **slaxproc (The SLAX Processor):** Run SLAX scripts directly
-  against XML documents, or convert seamlessly between ``.slax`` and
-  ``.xsl`` formats.  Format full or partial program text.  Convert
-  between XML and slax-style content (braces).
+* **The SLAX Processor (slaxproc):** Run SLAX scripts directly against
+  XML documents, or convert seamlessly between ``.slax`` and ``.xsl``
+  formats.  Format full or partial program text.  Convert between XML
+  and slax-style content (braces).
 
-* **sdb (The SLAX Debugger):** Step through templates, set breakpoints
+* **The SLAX Debugger (sdb):** Step through templates, set breakpoints
   (including conditional ones), inspect variables, watch for changing
   variables, evaluate XPath expressions interactively, and print
   backtraces, local variables and more.
 
-* **slaxprof (The SLAX Profiler):** Identify bottlenecks and
-  measure execution time across templates in complex transformations.
+* **The SLAX Profiler:** Identify bottlenecks and measure execution
+  time across templates in complex transformations.
 
 * **callflow and flamegraphs:** Visualize template execution paths and
   call hierarchies.
@@ -175,6 +315,9 @@ favorites:
                 message "Hidden: " _ $name;
             }
         }
+    }
+
+The Same Code in XSLT:
 
 .. code-block::
 
@@ -185,10 +328,10 @@ favorites:
       <!-- Script parameters with default values -->
       <xsl:variable name="favorites-temp-1">
         <!-- ":=" avoids RTFs -->
-        <name hidden="yes">Spillane</name>
         <name>Doyle</name>
         <!-- Creates elements and attributes -->
         <name>Poe</name>
+        <name hidden="yes">Spillane</name>
       </xsl:variable>
       <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="favorites" select="slax-ext:node-set($favorites-temp-1)"/>
       <xsl:template match="/">
@@ -201,6 +344,7 @@ favorites:
           </xsl:call-template>
         </out>
       </xsl:template>
+      <!-- Default parameter values are set in the template signature -->
       <xsl:template name="test">
         <xsl:param name="name"/>
         <xsl:param name="elt" select="&quot;default&quot;"/>
@@ -245,14 +389,15 @@ Building from Source
 
 .. code-block:: bash
 
-   git clone https://github.com
+   git clone https://github.com/Juniper/libslax
    cd libslax
    sh ./bin/setup.sh
    ./configure
    make
    sudo make install
 
-* (See the `Building libslax documentation <https://readthedocs.io>`_ or platform-specific notes on Linux, macOS, and FreeBSD.)*
+(See the `Building libslax documentation <https://readthedocs.io>`_ or
+platform-specific notes on Linux, macOS, and FreeBSD.)*
 
 Running Your First Script
 -------------------------
