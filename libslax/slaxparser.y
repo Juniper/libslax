@@ -358,12 +358,16 @@
 
 start :
 	M_PARSE_FULL stylesheet
-		{ $$ = STACK_CLEAR($1); }
+		{
+		    slaxCheckPendingNs(slax_data);
+		    $$ = STACK_CLEAR($1);
+		}
 
 	| M_PARSE_XPATH xpath_expression
 		{
 		    slax_data->sd_xpath = $2;
 		    $2 = NULL;	/* Avoid double free */
+		    slaxCheckPendingNs(slax_data);
 		    $$ = STACK_CLEAR($1);
 		}
 
@@ -371,14 +375,21 @@ start :
 		{
 		    slax_data->sd_xpath = $2;
 		    $2 = NULL;	/* Avoid double free */
+		    slaxCheckPendingNs(slax_data);
 		    $$ = STACK_CLEAR($1);
 		}
 
 	| M_PARSE_PARTIAL partial_list
-		{ $$ = STACK_CLEAR($1); }
+		{
+		    slaxCheckPendingNs(slax_data);
+		    $$ = STACK_CLEAR($1);
+		}
 
 	| M_PARSE_INITIAL_VALUE initial_value_entry
-		{ $$ = STACK_CLEAR($1); }
+		{
+		    slaxCheckPendingNs(slax_data);
+		    $$ = STACK_CLEAR($1);
+		}
 
 	| M_JSON json_content
 		{ $$ = STACK_CLEAR($1); }
@@ -1021,7 +1032,7 @@ main_element_optional :
 	;
 
 match_block_contents :
-	match_preamble_list block_preamble_list block_stmt_list
+	match_preamble_list block_preamble_list ns_decl_end block_stmt_list
 		{ $$ = NULL; }
 	;
 
@@ -1217,8 +1228,23 @@ block :
 	;
 
 block_contents :
-	block_preamble_list block_stmt_list
+	block_preamble_list ns_decl_end block_stmt_list
 		{ $$ = NULL; }
+	;
+
+/*
+ * Empty production reduced right after a scope's own "ns" preamble
+ * is fully parsed (and before any of that scope's other statements),
+ * so we can validate any namespace-prefix checks deferred by
+ * slaxCheckFunction() for that scope as soon as possible, rather
+ * than waiting for the scope to close.
+ */
+ns_decl_end :
+	/* empty */
+		{
+		    slaxCheckPendingNs(slax_data);
+		    $$ = NULL;
+		}
 	;
 
 block_preamble_list :
@@ -1831,7 +1857,7 @@ element_xpath_argument :
 	;
 
 element_stmt_contents :
-	element_stmt_preamble_list block_stmt_list
+	element_stmt_preamble_list ns_decl_end block_stmt_list
 		{ $$ = NULL; }
 	;
 
@@ -1895,7 +1921,7 @@ attribute_stmt :
 	;
 
 attribute_stmt_contents :
-	attribute_stmt_preamble_list block_stmt_list
+	attribute_stmt_preamble_list ns_decl_end block_stmt_list
 		{ $$ = NULL; }
 	;
 
@@ -3153,7 +3179,7 @@ xpc_function_call :
 		{
 		    SLAX_KEYWORDS_OFF();
 
-		    slaxCheckFunction(slax_data, $1->ss_token);
+		    slaxCheckFunction(slax_data, $1->ss_token, $1->ss_line);
 
 		    /* If we're turning XPath into SLAX, handle "..." */
 		    if (slaxParseIsXpath(slax_data)) {
