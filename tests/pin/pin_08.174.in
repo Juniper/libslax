@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.174.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:my="http://example.com/my"
+    extension-element-prefixes="func">
+  <!--
+    Strings of 256 bytes or more (todo V7): a 300-byte literal, a
+    280-byte attribute, a 300-byte element name, their concatenations,
+    collected text, and a function's long result.  Compared with
+    xsltproc.
+  -->
+  <xsl:variable name="lit" select="'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'"/>
+  <xsl:template match="/">
+    <xsl:variable name="s" select="concat(doc/@v, doc/@v)"/>
+    <out>
+      <lit><xsl:value-of select="string-length($lit)"/>:<xsl:value-of select="concat($lit, doc/@v)"/></lit>
+      <cat><xsl:value-of select="string-length($s)"/></cat>
+      <xsl:for-each select="doc/*">
+        <n><xsl:value-of select="name()"/>/<xsl:value-of select="string-length(concat(., $s))"/></n>
+      </xsl:for-each>
+      <att><xsl:attribute name="k"><xsl:value-of select="concat(doc/@v, '!')"/></xsl:attribute></att>
+      <xsl:variable name="t" select="doc/deep"/>
+      <txt><xsl:value-of select="string-length($t)"/>:<xsl:value-of select="$t"/></txt>
+      <xsl:for-each select="doc/deep/p">
+        <fn><xsl:value-of select="string-length(my:twice(.))"/>:<xsl:value-of select="substring(my:twice(.), 250)"/></fn>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+  <func:function name="my:twice">
+    <xsl:param name="x"/>
+    <func:result select="concat($lit, $x, $x)"/>
+  </func:function>
+</xsl:stylesheet>
