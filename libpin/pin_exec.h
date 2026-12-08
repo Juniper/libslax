@@ -118,7 +118,8 @@ typedef uint16_t pin_op_type_t;
 #define PIN_OP_EVAL_VALUE    (PIN_OP_MAX_COMPLEX + 42) /* PIN_OP_EVAL, but a node-set result is pushed as PVT_NODESET */
 #define PIN_OP_PUSH_NUMBER   (PIN_OP_MAX_COMPLEX + 43) /* Push number literal (po_name = its string) -> PVT_NUMBER */
 #define PIN_OP_RESULT        (PIN_OP_MAX_COMPLEX + 44) /* Pop top; it's the running function's result */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 45) /* Sentinel: number of defined op codes */
+#define PIN_OP_NOP           (PIN_OP_MAX_COMPLEX + 45) /* Nothing: the body of a streaming loop that does nothing */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 46) /* Sentinel: number of defined op codes */
 
 /* Values for PIN_OP_APPLY's po_count: where the nodes come from */
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */
@@ -423,6 +424,9 @@ void pin_exec_emit_node (struct pin_parse_s *parsep, pin_workspace_t *pwp,
                          pin_node_id_t nid);
 void pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
                      const char *spec, pin_node_id_t *nodes, uint32_t count);
+void pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
+                                const char *expr, size_t elen,
+                                struct xo_buffer_s *bufp);
 void pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
                                 const char *expr, size_t elen,
                                 char *buf, size_t bufsz);

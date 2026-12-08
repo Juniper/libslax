@@ -756,11 +756,25 @@ slaxPinResolvePrefix (const char *prefix)
     return buf;
 }
 
+/*
+ * pdo_find_element: whether an extension element is registered with
+ * libxslt (loading its namespace's extension library first).
+ */
+static int
+slaxPinFindElement (const char *local, const char *uri)
+{
+    slaxDynLoadNamespace(NULL, NULL, uri);
+
+    return xsltExtModuleElementLookup((const xmlChar *) local,
+				      (const xmlChar *) uri) != NULL;
+}
+
 static const pin_dyn_ops_t slaxPinDynOps = {
     .pdo_version = PIN_DYN_OPS_VERSION,
     .pdo_resolve_prefix = slaxPinResolvePrefix,
     .pdo_find_function = slaxPinFindFunction,
     .pdo_find_function2 = slaxPinFindFunction2,
+    .pdo_find_element = slaxPinFindElement,
 };
 
 /*

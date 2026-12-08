@@ -796,6 +796,25 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     pin_parse_set_filter(parsep, xfp);
     pin_parse_set_rulebook(parsep, rb);
 
+    /*
+     * Parameters from -a/--param.  libxslt takes them as quoted
+     * XPath strings, so drop the quotes we added for it.
+     */
+    for (int pi = 0; params && params[pi] && params[pi + 1]; pi += 2) {
+        const char *pval = params[pi + 1];
+        size_t plen = strlen(pval);
+        char *raw = alloca(plen + 1);
+
+        if (plen >= 2) {
+            memcpy(raw, pval + 1, plen - 2);
+            raw[plen - 2] = '\0';
+        } else {
+            memcpy(raw, pval, plen + 1);
+        }
+
+        pin_parse_set_param(parsep, params[pi], raw);
+    }
+
     if (output == NULL || slaxFilenameIsStd(output))
         outfile = stdout;
     else {

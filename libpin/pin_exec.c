@@ -216,6 +216,16 @@ pin_exec_var_bind (pin_exec_state_t *esp, uint32_t name_atom)
  */
 
 /* Stub for ops not yet implemented: logs the op name */
+/*
+ * PIN_OP_NOP: do nothing.  It gives an empty loop body an op id, so
+ * the loop can stream.
+ */
+static pin_value_t
+pin_op_nop (PIN_OP_FUNC_ARGS)
+{
+    return pin_value_null();
+}
+
 static pin_value_t
 pin_op_stub (PIN_OP_FUNC_ARGS)
 {
@@ -290,21 +300,37 @@ pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
     return pin_exec_node_text(pwp, nid, bufp) ?: "";
 }
 
+/*
+ * Pop the value and emit it as attribute po_name.  A null po_name
+ * means the name was computed (an AVT): it was pushed under the value.
+ */
 static pin_value_t
 pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 {
     pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    const char *aname = pin_namepool_string(pwp, opp->po_name);
-    if (!aname)
-        return pin_value_null();
-
     pin_value_t v = pin_exec_pop(esp);
-    xo_buffer_t buf;
+    xo_buffer_t buf, nbuf;
+    const char *aname;
+
+    xo_buf_init(&nbuf);
+    if (pin_name_id_is_null(opp->po_name)) {
+	pin_value_t nv = pin_exec_pop(esp);
+	aname = pin_exec_value_string(esp, pwp, nv, &nbuf);
+    } else {
+	aname = pin_namepool_string(pwp, opp->po_name);
+    }
+
+    if (aname == NULL || *aname == '\0') {
+	xo_buf_cleanup(&nbuf);
+	return pin_value_null();
+    }
+
     xo_buf_init(&buf);
     pin_insert_attrib_ns(parsep, pin_namepool_string(pwp, opp->po_prefix),
 			 pin_namepool_string(pwp, opp->po_name2), aname,
 			 pin_exec_value_string(esp, pwp, v, &buf));
     xo_buf_cleanup(&buf);
+    xo_buf_cleanup(&nbuf);
     return pin_value_null();
 }
 
@@ -987,8 +1013,6 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
             memcpy(expr, p + 1, elen);
             expr[elen] = '\0';
 
-            char vbuf[512];
-            vbuf[0] = '\0';
             if (expr[0] == '$') {
                 /* Variable reference: look up in exec vars then globals */
                 pin_name_id_t nid = pin_namepool_atom(pwp, expr + 1, FALSE);
@@ -998,7 +1022,7 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
                     if (vp) {
                         xo_buffer_t tbuf;
                         xo_buf_init(&tbuf);
-                        snprintf(vbuf, sizeof(vbuf), "%s",
+                        xo_buf_append_str(&buf,
                                  pin_exec_value_string(esp, pwp,
                                                        vp->pvb_value, &tbuf));
                         xo_buf_cleanup(&tbuf);
@@ -1008,16 +1032,13 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
                         if (!pin_name_id_is_null(gval)) {
                             const char *gs = pin_namepool_string(pwp, gval);
                             if (gs)
-                                snprintf(vbuf, sizeof(vbuf), "%s", gs);
+                                xo_buf_append_str(&buf, gs);
                         }
                     }
                 }
             } else {
-                pin_exec_eval_expr_string(pwp, ctx, expr, elen,
-                                          vbuf, sizeof(vbuf));
+                pin_exec_eval_expr_append(pwp, ctx, expr, elen, &buf);
             }
-            if (vbuf[0])
-                xo_buf_append_str(&buf, vbuf);
             p = end + 1;
         } else {
             xo_buf_append(&buf, p, 1);
@@ -1151,22 +1172,22 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
 }
 
 /*
- * Evaluate a general expression (path or arithmetic) against ctx_node.
- * Writes the result as a natural string (no zero-padding) into buf[bufsz].
+ * Evaluate a general expression (path or arithmetic) against ctx_node,
+ * appending the result as a natural string (no zero-padding) to bufp.
  * Used for xsl:variable and attribute-value expressions.
  */
 void
-pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
-                           const char *expr, size_t elen,
-                           char *buf, size_t bufsz)
+pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
+                           const char *expr, size_t elen, xo_buffer_t *bufp)
 {
-    buf[0] = '\0';
-    if (elen == 0 || bufsz == 0 || pin_node_id_is_null(ctx_node))
+    if (elen == 0 || pin_node_id_is_null(ctx_node))
         return;
 
     long arith_result;
     if (pin_eval_arith(pwp, ctx_node, expr, elen, &arith_result)) {
-        snprintf(buf, bufsz, "%ld", arith_result);
+        char nbuf[32];
+        int nlen = snprintf(nbuf, sizeof(nbuf), "%ld", arith_result);
+        xo_buf_append(bufp, nbuf, nlen);
         return;
     }
 
@@ -1180,7 +1201,7 @@ pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
             if (!pin_name_id_is_null(anid)) {
                 const char *val = pin_get_attrib_string(pwp, nodep, anid);
                 if (val)
-                    snprintf(buf, bufsz, "%s", val);
+                    xo_buf_append_str(bufp, val);
             }
         }
         return;
@@ -1208,7 +1229,7 @@ pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
             if (!pin_name_id_is_null(anid)) {
                 const char *val = pin_get_attrib_string(pwp, nodep, anid);
                 if (val)
-                    snprintf(buf, bufsz, "%s", val);
+                    xo_buf_append_str(bufp, val);
             }
         }
         return;
@@ -1216,14 +1237,36 @@ pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
 
     pin_node_id_t target = pin_exec_node_at_path(pwp, ctx_node, expr, elen);
     if (!pin_node_id_is_null(target)) {
-        xo_buffer_t tbuf;
-        xo_buf_init(&tbuf);
-        const char *text = pin_exec_node_text(pwp, target, &tbuf);
-        if (text)
-            snprintf(buf, bufsz, "%s", text);
-        xo_buf_cleanup(&tbuf);
+        /* pin_exec_node_text collects into bufp; a text node's own
+         * string comes back instead, so append that */
+        xo_off_t off = xo_buf_offset(bufp);
+        const char *text = pin_exec_node_text(pwp, target, bufp);
+        if (text && xo_buf_offset(bufp) == off)
+            xo_buf_append_str(bufp, text);
+        else if (text)
+            bufp->xb_curp -= 1;	/* Drop node_text's NUL */
     }
 }
+
+/*
+ * As pin_exec_eval_expr_append, into buf[bufsz] (truncated to fit).
+ */
+void
+pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
+                           const char *expr, size_t elen,
+                           char *buf, size_t bufsz)
+{
+    if (bufsz == 0)
+        return;
+
+    xo_buffer_t tbuf;
+    xo_buf_init(&tbuf);
+    pin_exec_eval_expr_append(pwp, ctx_node, expr, elen, &tbuf);
+    snprintf(buf, bufsz, "%.*s", (int) xo_buf_offset(&tbuf),
+             xo_buf_data(&tbuf, 0));
+    xo_buf_cleanup(&tbuf);
+}
+
 
 /*
  * Parse val as an XPath number (optional whitespace, optional '-',
@@ -2944,6 +2987,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_PI_CLOSE]      = { "pi-close",      pin_op_pi_close,      0 },
     [PIN_OP_NUMBER]        = { "number",        pin_op_number,        0 },
     [PIN_OP_PUSH_AVT]      = { "push-avt",      pin_op_push_avt,      0 },
+    [PIN_OP_NOP]           = { "nop",           pin_op_nop,           0 },
     [PIN_OP_EVAL]          = { "eval",          pin_op_eval,          0 },
     [PIN_OP_NS_PUSH]       = { "ns-push",       pin_op_ns_push,       0 },
     [PIN_OP_NS_POP]        = { "ns-pop",        pin_op_ns_pop,        0 },

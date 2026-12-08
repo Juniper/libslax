@@ -1345,6 +1345,16 @@ pin_set_dyn_ops (const pin_dyn_ops_t *ops)
     pin_dyn_ops = ops;
 }
 
+bool
+pin_filter_has_element (const char *local, const char *uri)
+{
+    if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_version < 4
+	    || pin_dyn_ops->pdo_find_element == NULL)
+	return false;
+
+    return pin_dyn_ops->pdo_find_element(local, uri) != 0;
+}
+
 /*
  * Only the eval filter makes node-sets, so its ops serve every typed
  * argument.

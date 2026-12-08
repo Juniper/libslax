@@ -1700,8 +1700,13 @@ pin_node_exprs_ok (xmlNodePtr node, bool (*check)(const char *, size_t))
 static bool
 pin_expr_item_only (const char *s, size_t len)
 {
+    /*
+     * A relative "//" (as in "a//b" or ".//b") stays below its step,
+     * like the descendant axis; a leading one is caught as an
+     * absolute path below.
+     */
     static const char *bad[] = {
-	"//", "last(", "key(", "document(", "id(", NULL
+	"last(", "key(", "document(", "id(", NULL
     };
     char prev = ' ';
 
@@ -3002,6 +3007,21 @@ pin_strip_node_set (const char *expr)
 }
 
 /*
+ * Return true if expr is "/null", the SLAX idiom for an empty node-set.
+ */
+static bool
+pin_expr_is_null (const char *expr)
+{
+    while (isspace((unsigned char) *expr))
+	expr += 1;
+    if (strncmp(expr, "/null", 5) != 0)
+	return false;
+    for (expr += 5; isspace((unsigned char) *expr); expr++)
+	continue;
+    return (*expr == '\0');
+}
+
+/*
  * Compile expr as a full XPath expression via libxo's XPath parser and
  * xo_eval compiler, store the resulting program on the rulebook, and turn
  * *push (already allocated by the caller) into a PIN_OP_EVAL referencing
@@ -3055,6 +3075,24 @@ pin_op_push_eval_text (pin_op_cursor_t *cur, pin_op_t *push, const char *expr,
 						&cur->poc_level,
 						cur->poc_keep ? &xrn : NULL,
 						&why, NULL, NULL);
+
+    /*
+     * SLAX scripts write "/null" for an empty node-set (a param
+     * default, say).  Where the context's depth is unknown, it would
+     * buffer the whole input, so take it at its word: an empty set,
+     * unless the input's top element is named "null".
+     */
+    if ((reach & XO_REACH_OTHER) && !cur->poc_global
+	    && pin_expr_is_null(expr)) {
+	ssize_t eroot = xo_filter_parse_expr(NULL, xfp, "@*[false()]");
+	if (eroot >= 0) {
+	    root = eroot;
+	    why = NULL;
+	    reach = xo_eval_reach_depth(xdp, root, TRUE, cur->poc_depth,
+					cur->poc_doc_depth, &cur->poc_level,
+					NULL, &why, NULL, NULL);
+	}
+    }
 
     /* A for-each's items are known by the names of the select's path */
     if (cur->poc_keep)
@@ -3210,6 +3248,38 @@ pin_avt_to_xpath (const char *avt, xo_buffer_t *out)
     xo_buf_force_nul(out);
 
     return complex;
+}
+
+/*
+ * Make "push" push the value of the AVT "avt": a plain string, an
+ * XPath program from pin_avt_to_xpath(), or PIN_OP_PUSH_AVT.  Returns
+ * 0, or -1 if the expression won't compile (reported).
+ */
+static int
+pin_op_push_avt_value (pin_op_cursor_t *cur, pin_op_t *push, const char *avt)
+{
+    pin_workspace_t *pwp = cur->poc_rb->prb_workspace;
+    pin_name_id_t avt_id = pin_namepool_atom(pwp, avt, TRUE);
+
+    if (strchr(avt, '{') == NULL) {
+	push->po_type = PIN_OP_PUSH_STRING;
+	push->po_name = avt_id;
+	return 0;
+    }
+
+    xo_buffer_t xbuf;
+    xo_buf_init(&xbuf);
+    int rc = 0;
+
+    if (pin_avt_to_xpath(avt, &xbuf)) {
+	rc = pin_op_push_eval(cur, push, xo_buf_data(&xbuf, 0));
+    } else {
+	push->po_type = PIN_OP_PUSH_AVT;
+	push->po_name2 = avt_id;
+    }
+
+    xo_buf_cleanup(&xbuf);
+    return rc;
 }
 
 /*
@@ -3862,8 +3932,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		continue;
 	    }
 
-	    /* Anything else is an XPath expression, copied from the stack */
-	    if (kind == SELK_COMPLEX) {
+	    /*
+	     * Anything else is an XPath expression, copied from the stack.
+	     * So is an attribute: COPY_OF's own path walk finds only
+	     * child elements.
+	     */
+	    if (kind == SELK_COMPLEX || kind == SELK_ATTR) {
 		pin_op_t *push = pin_op_new(cur, NULL);
 		if (push == NULL || pin_op_push_eval(cur, push, s) < 0) {
 		    xmlFree(sel);
@@ -4652,29 +4726,16 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    }
 	    const char *estr = (const char *) ename;
 	    pin_name_id_t tag_id = pin_name_id_null_atom();
-	    if (estr[0] != '{') {
+	    if (strchr(estr, '{') == NULL) {
 		/* Literal name: store directly in ELEMENT_OPEN, no push needed */
 		tag_id = pin_namepool_atom(pwp, estr, TRUE);
 	    } else {
-		/* AVT name: emit a push op first, ELEMENT_OPEN pops the name */
-		size_t elen = strlen(estr);
-		if (elen >= 4 && estr[1] == '$' && estr[elen - 1] == '}') {
-		    /* {$varname} -- strip braces in-place; ename is freed below */
-		    ename[elen - 1] = '\0';
-		    pin_op_t *lv = pin_op_new(cur, NULL);
-		    if (lv != NULL) {
-			lv->po_type = PIN_OP_LOAD_VAR;
-			lv->po_name = pin_namepool_atom(pwp, estr + 2, TRUE);
-		    }
-		} else {
-		    /* Other AVT expression: push as literal string */
-		    pin_op_t *ps = pin_op_new(cur, NULL);
-		    if (ps != NULL) {
-			ps->po_type = PIN_OP_PUSH_STRING;
-			ps->po_name = pin_namepool_atom(pwp, estr, TRUE);
-		    }
+		/* AVT name: push it; ELEMENT_OPEN (null tag_id) pops it */
+		pin_op_t *ps = pin_op_new(cur, NULL);
+		if (ps == NULL || pin_op_push_avt_value(cur, ps, estr) < 0) {
+		    xmlFree(ename);
+		    return;
 		}
-		/* tag_id remains null -> ELEMENT_OPEN pops name from stack */
 	    }
 	    pin_op_t *open_op = pin_op_new(cur, NULL);
 	    if (open_op == NULL) {
@@ -4701,6 +4762,18 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		pin_warn(child, "xsl:attribute: missing name attribute");
 		continue;
 	    }
+	    /* A computed name (an AVT) is pushed under the value */
+	    bool avt_name = (strchr((const char *) aname, '{') != NULL);
+	    if (avt_name) {
+		pin_op_t *np = pin_op_new(cur, NULL);
+		if (np == NULL
+			|| pin_op_push_avt_value(cur, np,
+						 (const char *) aname) < 0) {
+		    xmlFree(aname);
+		    return;
+		}
+	    }
+
 	    /*
 	     * The value is the string value of the body: text alone is
 	     * pushed as it is, anything else is built as a fragment.
@@ -4719,7 +4792,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		return;
 	    }
 	    ea_op->po_type = PIN_OP_EMIT_ATTRIB;
-	    ea_op->po_name = pin_namepool_atom(pwp, (const char *) aname, TRUE);
+	    ea_op->po_name = avt_name ? pin_name_id_null_atom()
+		: pin_namepool_atom(pwp, (const char *) aname, TRUE);
 	    xmlFree(aname);
 	    continue;
 	}
@@ -4869,6 +4943,26 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
+	/*
+	 * An extension element pin doesn't run (redirect:write, say) is
+	 * an instruction, so copying it as a literal would be silently
+	 * wrong.  One nothing provides is copied, as libxslt does.  A
+	 * trial compile only notes it, and the real compile reports it.
+	 */
+	if (pin_is_extension_element(child)
+		&& pin_filter_has_element((const char *) child->name,
+					  (const char *) child->ns->href)) {
+	    if (cur->poc_report)
+		pin_error(cur->poc_rb, child,
+			  "%s%s%s: extension element not supported",
+			  child->ns->prefix ? (const char *) child->ns->prefix
+			  : "", child->ns->prefix ? ":" : "",
+			  (const char *) child->name);
+	    else
+		cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
+	    continue;
+	}
+
 	/* Literal element: EMIT_OPEN, recurse into children, EMIT_CLOSE */
 	{
 	    pin_name_id_t tag_id = pin_namepool_atom(pwp,
@@ -4929,7 +5023,6 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 			const char *aval = (ap->children && ap->children->content)
 			    ? (const char *) ap->children->content : "";
-			pin_name_id_t avt_id = pin_namepool_atom(pwp, aval, TRUE);
 			pin_name_id_t aname_id = pin_namepool_atom(pwp,
 							(const char *) ap->name, TRUE);
 
@@ -4937,23 +5030,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			if (push_op == NULL)
 			    return;
 
-			xo_buffer_t xbuf;
-			xo_buf_init(&xbuf);
-			if (!strchr(aval, '{')) {
-			    xo_buf_cleanup(&xbuf);
-			    push_op->po_type = PIN_OP_PUSH_STRING;
-			    push_op->po_name = avt_id;
-			} else if (pin_avt_to_xpath(aval, &xbuf)) {
-			    int rc = pin_op_push_eval(cur, push_op,
-						      xo_buf_data(&xbuf, 0));
-			    xo_buf_cleanup(&xbuf);
-			    if (rc < 0)
-				return;
-			} else {
-			    xo_buf_cleanup(&xbuf);
-			    push_op->po_type = PIN_OP_PUSH_AVT;
-			    push_op->po_name2 = avt_id;
-			}
+			if (pin_op_push_avt_value(cur, push_op, aval) < 0)
+			    return;
 
 			pin_op_t *attr_op = pin_op_new(cur, NULL);
 			if (attr_op == NULL)
@@ -6012,6 +6090,19 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	pin_op_id_t fe_ops = pin_compile_ops(stream_fe, rb, src_file_id,
 					     &fe_complexity, &prp->pr_reach,
 					     0, -1, &keep);
+	/*
+	 * An empty body still streams: the items are read and dropped.
+	 * BIA_FOR_EACH takes a null op id as "don't stream", so give it
+	 * a NOP.
+	 */
+	if (pin_op_id_is_null(fe_ops) && fe_complexity == 0) {
+	    pin_op_t *nop = pin_op_alloc(rb, &fe_ops);
+	    if (nop != NULL) {
+		bzero(nop, sizeof(*nop));
+		nop->po_type = PIN_OP_NOP;
+		nop->po_src_file = src_file_id;
+	    }
+	}
 	/* The body's reach is measured from the item, which is all we keep */
 	if (fe_complexity == 0 && !pin_op_id_is_null(fe_ops)
 		&& !(prp->pr_reach & (XO_REACH_SPINE | XO_REACH_OTHER))) {

@@ -719,13 +719,24 @@ extXutilSetsCheckOneNode (xmlNodePtr n1, xmlNodePtr n2, int ignore_ws)
     if (!extXutilEqual(n1->name, n2->name))
 	return FALSE;
 
-    if (n1->type == XML_TEXT_NODE && !extXutilEqual(n1->content, n2->content))
-	return FALSE;
+    switch (n1->type) {
+    case XML_TEXT_NODE:
+    case XML_CDATA_SECTION_NODE:
+    case XML_COMMENT_NODE:
+    case XML_PI_NODE:
+	if (!extXutilEqual(n1->content, n2->content))
+	    return FALSE;
+	break;
+
+    default:
+	break;
+    }
 
     if ((n1->ns == NULL) != (n2->ns == NULL))
 	return FALSE;
 
-    if (n1->type && XML_ELEMENT_NODE) {
+    /* An attribute's value is its children, like an element's content */
+    if (n1->type == XML_ELEMENT_NODE || n1->type == XML_ATTRIBUTE_NODE) {
 	if (n1->ns && !extXutilEqual(n1->ns->href, n2->ns->href))
 	    return FALSE;
     

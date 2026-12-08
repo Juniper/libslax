@@ -1145,6 +1145,29 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_output_writer_t *wrp,
 }
 
 /*
+ * The mode an element is dispatched in, with the precedence
+ * pin_parse_current_filter() uses: an enclosing apply-templates' mode,
+ * then the parse-wide mode; null for the default mode.
+ */
+static pin_name_id_t
+pin_parse_current_mode (pin_parse_t *parsep)
+{
+    pin_body_exec_t *body = &parsep->pp_insert->pin_body;
+
+    if (body->pbe_depth > 0) {
+	pin_body_frame_t *bfp = &body->pbe_stack[body->pbe_depth - 1];
+	if (!pin_name_id_is_null(bfp->pbf_apply_mode_id))
+	    return bfp->pbf_apply_mode_id;
+    }
+
+    const char *ctx_mode = parsep->pp_context.pctx_mode;
+    if (ctx_mode != NULL && ctx_mode[0] != '\0')
+	return pin_namepool_atom(pin_parse_workspace(parsep), ctx_mode, FALSE);
+
+    return pin_name_id_null_atom();
+}
+
+/*
  * Returns the xo_filter_t that should be used for the currently active
  * body frame: if the innermost frame is dispatching apply-templates
  * children under a named mode, that mode's own filter (looked up in
@@ -2245,78 +2268,87 @@ static char *
 pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
 		     const char *tmpl)
 {
-    char buf[4096];
-    size_t pos = 0;
+    xo_buffer_t buf;
     const char *p = tmpl;
 
-    while (*p && pos < sizeof(buf) - 1) {
-	/* Escaped {{ -> single '{' */
-	if (p[0] == '{' && p[1] == '{') {
-	    buf[pos++] = '{';
+    xo_buf_init(&buf);
+
+    while (*p) {
+	/* Escaped {{ or }} -> a single brace */
+	if ((p[0] == '{' && p[1] == '{') || (p[0] == '}' && p[1] == '}')) {
+	    xo_buf_append(&buf, p, 1);
 	    p += 2;
 	    continue;
 	}
-	/* Escaped }} -> single '}' */
-	if (p[0] == '}' && p[1] == '}') {
-	    buf[pos++] = '}';
-	    p += 2;
-	    continue;
-	}
+
 	/* AVT expression: {expr} */
-	if (p[0] == '{') {
-	    const char *close = strchr(p + 1, '}');
-	    if (close) {
-		const char *expr = p + 1;
-		size_t elen = (size_t)(close - expr);
-		if (elen > 0) {
-		    char valbuf[256];
-		    valbuf[0] = '\0';
-		    if (expr[0] == '$') {
-			const char *val = pin_body_var_get(parsep, bfp,
-							   expr + 1, elen - 1);
-			if (val)
-			    snprintf(valbuf, sizeof(valbuf), "%s", val);
-		    } else if (expr[0] == '@'
-			       && pin_node_id_is_null(bfp->pbf_ctx_node)) {
-			/*
-			 * {@name} outside a for-each: the context node is
-			 * the matched element, which may not be retained
-			 * (a streaming for-each), but its attribute string
-			 * is saved in the frame.
-			 */
-			char aname[128];
-			size_t vlen = 0;
-			if (elen - 1 < sizeof(aname)) {
-			    memcpy(aname, expr + 1, elen - 1);
-			    aname[elen - 1] = '\0';
-			    const char *aval = pin_body_find_attrib(
-				bfp->pbf_match_attribs, aname, &vlen);
-			    if (aval && vlen > 0)
-				snprintf(valbuf, sizeof(valbuf), "%.*s",
-					 (int) vlen, aval);
-			}
-		    } else if (!pin_node_id_is_null(bfp->pbf_ctx_node)) {
-			pin_workspace_t *pwp = pin_parse_workspace(parsep);
-			pin_exec_eval_expr_string(pwp, bfp->pbf_ctx_node,
-						  expr, elen,
-						  valbuf, sizeof(valbuf));
-		    }
-		    if (valbuf[0] != '\0') {
-			size_t vlen = strlen(valbuf);
-			if (pos + vlen < sizeof(buf)) {
-			    memcpy(buf + pos, valbuf, vlen);
-			    pos += vlen;
-			}
-		    }
-		}
-		p = close + 1;
-		continue;
-	    }
+	const char *close = (p[0] == '{') ? strchr(p + 1, '}') : NULL;
+	if (close == NULL) {
+	    xo_buf_append(&buf, p, 1);
+	    p += 1;
+	    continue;
 	}
-	buf[pos++] = *p++;
+
+	const char *expr = p + 1;
+	size_t elen = (size_t)(close - expr);
+	p = close + 1;
+	if (elen == 0)
+	    continue;
+
+	if (expr[0] == '$') {
+	    const char *val = pin_body_var_get(parsep, bfp, expr + 1, elen - 1);
+	    if (val)
+		xo_buf_append_str(&buf, val);
+
+	} else if (expr[0] == '@' && pin_node_id_is_null(bfp->pbf_ctx_node)) {
+	    /*
+	     * {@name} outside a for-each: the context node is the matched
+	     * element, which may not be retained (a streaming for-each),
+	     * but its attribute string is saved in the frame.
+	     */
+	    char *aname = strndup(expr + 1, elen - 1);
+	    size_t vlen = 0;
+	    const char *aval = aname
+		? pin_body_find_attrib(bfp->pbf_match_attribs, aname, &vlen)
+		: NULL;
+	    if (aval && vlen > 0)
+		xo_buf_append(&buf, aval, vlen);
+	    free(aname);
+
+	} else if (!pin_node_id_is_null(bfp->pbf_ctx_node)) {
+	    pin_exec_eval_expr_append(pin_parse_workspace(parsep),
+				      bfp->pbf_ctx_node, expr, elen, &buf);
+	}
     }
-    buf[pos] = '\0';
-    return strdup(buf);
+
+    xo_buf_append(&buf, "", 1);
+    char *res = strdup(xo_buf_data(&buf, 0));
+    xo_buf_cleanup(&buf);
+    return res;
+}
+
+/*
+ * BIA_ATTRIB: emit attribute "name" (an AVT) with the value of the
+ * AVT "avt" (or "" if NULL).  bfp may be NULL, leaving both as they
+ * are.
+ */
+static void
+pin_body_emit_attrib (pin_parse_t *parsep, pin_body_frame_t *bfp,
+		      const char *name, const char *avt)
+{
+    char *xname = NULL, *xval = NULL;
+
+    if (bfp && strchr(name, '{'))
+	xname = pin_body_avt_expand(parsep, bfp, name);
+    if (bfp && avt && *avt)
+	xval = pin_body_avt_expand(parsep, bfp, avt);
+
+    const char *aname = xname ? xname : name;
+    if (*aname != '\0')
+	pin_insert_attrib_pair(parsep, aname, xval ? xval : "");
+
+    free(xname);
+    free(xval);
 }
 
 /*
@@ -2802,19 +2834,9 @@ pin_body_foreach_body (pin_parse_t *parsep, pin_body_instr_id_t head,
 	    const char *aname = !pin_name_id_is_null(instr->bi_tag)
 				? pin_namepool_string(pwp, instr->bi_tag) : NULL;
 	    if (aname) {
-		char valbuf[512];
-		valbuf[0] = '\0';
-		if (!pin_name_id_is_null(instr->bi_text)) {
-		    const char *avt = pin_namepool_string(pwp, instr->bi_text);
-		    if (avt && *avt) {
-			char *expanded = pin_body_avt_expand(parsep, bfp, avt);
-			if (expanded) {
-			    snprintf(valbuf, sizeof(valbuf), "%s", expanded);
-			    free(expanded);
-			}
-		    }
-		}
-		pin_insert_attrib_pair(parsep, aname, valbuf);
+		const char *avt = !pin_name_id_is_null(instr->bi_text)
+		    ? pin_namepool_string(pwp, instr->bi_text) : NULL;
+		pin_body_emit_attrib(parsep, bfp, aname, avt);
 	    }
 	    break;
 	}
@@ -3173,23 +3195,11 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	    const char *aname = !pin_name_id_is_null(instr->bi_tag)
 				? pin_parse_namepool_string(parsep, instr->bi_tag) : NULL;
 	    if (aname) {
-		char valbuf[512];
-		valbuf[0] = '\0';
-		if (!pin_name_id_is_null(instr->bi_text)) {
-		    const char *avt = pin_parse_namepool_string(parsep, instr->bi_text);
-		    if (avt && *avt) {
-			pin_body_frame_t *abfp = (body->pbe_depth > 0)
-						 ? &body->pbe_stack[body->pbe_depth - 1] : NULL;
-			if (abfp) {
-			    char *expanded = pin_body_avt_expand(parsep, abfp, avt);
-			    if (expanded) {
-				snprintf(valbuf, sizeof(valbuf), "%s", expanded);
-				free(expanded);
-			    }
-			}
-		    }
-		}
-		pin_insert_attrib_pair(parsep, aname, valbuf);
+		const char *avt = !pin_name_id_is_null(instr->bi_text)
+		    ? pin_parse_namepool_string(parsep, instr->bi_text) : NULL;
+		pin_body_frame_t *abfp = (body->pbe_depth > 0)
+		    ? &body->pbe_stack[body->pbe_depth - 1] : NULL;
+		pin_body_emit_attrib(parsep, abfp, aname, avt);
 	    }
 	    break;
 	}
@@ -4286,6 +4296,19 @@ pin_parse (pin_parse_t *parsep)
 		pin_rstate_t *statep = pin_parse_stack_state(parsep);
 		rulep = pin_rulebook_find(parsep, parsep->pp_rulebook,
 					 statep, name_id, data, localp, rest);
+		if (rulep == NULL && filter && fstatus == XO_STATUS_TRACK
+			&& parsep->pp_rulebook != NULL) {
+		    /*
+		     * The trie keeps one predicate per node, so "item"
+		     * and "item[@n > 3]" share one, and when the
+		     * predicate is false the walk only tracks.  A
+		     * bare-name template, always a structural match,
+		     * still applies.
+		     */
+		    rulep = pin_rulebook_apply_find(parsep->pp_rulebook,
+						    pin_parse_current_mode(parsep),
+						    name_id);
+		}
 		if (rulep == NULL)
 		    rulep = &parsep->pp_default_rule;
 		pin_parse_handle_rule(parsep, name_id, data, localp, rest, rulep);

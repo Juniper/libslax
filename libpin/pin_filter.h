@@ -182,4 +182,13 @@ void
 pin_filter_last_function_help (const char **namep, const char **descp,
 				const char **arghelpp);
 
+/*
+ * Return true if the pin_dyn_ops_t provider runs the extension element
+ * local@uri, so copying it as a literal would be wrong.  False when
+ * there's no provider, as with libxslt, which copies an extension
+ * element it doesn't know.
+ */
+bool
+pin_filter_has_element (const char *local, const char *uri);
+
 #endif /* LIBSLAX_PIN_FILTER_H */

@@ -59,9 +59,17 @@ typedef struct pin_dyn_ops_s {
 					    int *nargsp, int *min_argsp,
 					    const char **descp,
 					    const char **arghelpp);
+
+    /*
+     * pdo_find_element: return non-zero if the provider runs an
+     * extension element 'local' under 'uri' (one libxslt has
+     * registered), which pin can't run.  Read only when pdo_version
+     * is 4 or more.
+     */
+    int (*pdo_find_element)(const char *local, const char *uri);
 } pin_dyn_ops_t;
 
-#define PIN_DYN_OPS_VERSION 3
+#define PIN_DYN_OPS_VERSION 4
 
 /*
  * Register the dynamic-loading provider's callbacks. Call once, at
