@@ -203,9 +203,8 @@ pin_rulebook_setup (pin_workspace_t *pwp,
 	/*
 	 * Ensure PIN_STATE_INITIAL (atom 1) exists and is zeroed on a fresh
 	 * pool.  pin_parse_set_rulebook hard-codes atom 1 as the initial
-	 * parser state; pre-allocating here prevents later callers (e.g.
-	 * pin_rulebook_add_foreach_state) from claiming atom 1 for their
-	 * own state.  On reopen, prsi_initial_state is non-null so we skip.
+	 * parser state; pre-allocating here prevents later callers from
+	 * claiming atom 1 for their own state.  On reopen, prsi_initial_state is non-null so we skip.
 	 */
 	if (pin_rstate_id_is_null(infop->prsi_initial_state)) {
 	    pin_rstate_id_t init_sid;
@@ -273,197 +272,6 @@ pin_rule_bitmap_add (pin_rulebook_t *prbp, pin_rule_t *prp, const char *tag)
 
     /* Finally, we can set the atom's bit in the map */
     pa_bitmap_set(prbp->prb_bitmaps, prp->pr_bitmap, pin_name_id_atom_of(atom));
-}
-
-pin_rstate_id_t
-pin_rulebook_add_foreach_state (pin_rulebook_t *prbp, const char *select_name,
-				pin_action_type_t select_action,
-				pin_action_type_t default_action)
-{
-    pin_rstate_id_t sid;
-    pin_rstate_t *statep = pin_rstate_alloc(prbp, &sid);
-    if (statep == NULL)
-	return pin_rstate_id_null_atom();
-
-    bzero(statep, sizeof(*statep));
-
-    /* Catch-all default rule for unselected elements */
-    if (default_action != PIA_NONE) {
-	pin_rule_id_t def_rid;
-	pin_rule_t *def_prp = pin_rule_alloc(prbp, &def_rid);
-	if (def_prp) {
-	    bzero(def_prp, sizeof(*def_prp));
-	    def_prp->pr_flags = PRF_MATCH_ALL;
-	    def_prp->pr_action = default_action;
-	    statep->prbs_default_rule = def_rid;
-	}
-    }
-
-    /* Explicit rule for the selected element */
-    pin_name_id_t name_id = pin_namepool_atom(prbp->prb_workspace, select_name, TRUE);
-    if (!pin_name_id_is_null(name_id)) {
-	pin_rule_id_t rid;
-	pin_rule_t *prp = pin_rule_alloc(prbp, &rid);
-	if (prp) {
-	    bzero(prp, sizeof(*prp));
-	    prp->pr_action = select_action;
-	    prp->pr_bitmap = pa_bitmap_alloc(prbp->prb_bitmaps);
-	    if (!pa_bitmap_is_null(prp->pr_bitmap))
-		pa_bitmap_set(prbp->prb_bitmaps, prp->pr_bitmap,
-			      pin_name_id_atom_of(name_id));
-	    statep->prbs_first_rule = rid;
-	}
-    }
-
-    return sid;
-}
-
-pin_rstate_id_t
-pin_rulebook_add_foreach_literal_state (pin_rulebook_t *prbp,
-					const char *select_name,
-					const char *literal_tag,
-					const char *literal_text,
-					pin_action_type_t default_action)
-{
-    pin_rstate_id_t sid;
-    pin_rstate_t *statep = pin_rstate_alloc(prbp, &sid);
-    if (statep == NULL)
-	return pin_rstate_id_null_atom();
-
-    bzero(statep, sizeof(*statep));
-
-    /* Catch-all default rule for unselected elements */
-    if (default_action != PIA_NONE) {
-	pin_rule_id_t def_rid;
-	pin_rule_t *def_prp = pin_rule_alloc(prbp, &def_rid);
-	if (def_prp) {
-	    bzero(def_prp, sizeof(*def_prp));
-	    def_prp->pr_flags = PRF_MATCH_ALL;
-	    def_prp->pr_action = default_action;
-	    statep->prbs_default_rule = def_rid;
-	}
-    }
-
-    /* Explicit PIA_LITERAL rule for the selected element */
-    pin_name_id_t name_id = pin_namepool_atom(prbp->prb_workspace, select_name, TRUE);
-    if (!pin_name_id_is_null(name_id)) {
-	pin_rule_id_t rid;
-	pin_rule_t *prp = pin_rule_alloc(prbp, &rid);
-	if (prp) {
-	    bzero(prp, sizeof(*prp));
-	    prp->pr_action = PIA_LITERAL;
-	    prp->pr_use_tag = literal_tag
-		? pin_namepool_atom(prbp->prb_workspace, literal_tag, TRUE)
-		: pin_name_id_null_atom();
-	    prp->pr_literal_text = literal_text
-		? pin_namepool_atom(prbp->prb_workspace, literal_text, TRUE)
-		: pin_name_id_null_atom();
-	    prp->pr_bitmap = pa_bitmap_alloc(prbp->prb_bitmaps);
-	    if (!pa_bitmap_is_null(prp->pr_bitmap))
-		pa_bitmap_set(prbp->prb_bitmaps, prp->pr_bitmap,
-			      pin_name_id_atom_of(name_id));
-	    statep->prbs_first_rule = rid;
-	}
-    }
-
-    return sid;
-}
-
-pin_rstate_id_t
-pin_rulebook_add_foreach_wrap_state (pin_rulebook_t *prbp,
-				     const char *select_name,
-				     const char *wrap_tag,
-				     const char *pre_tag,
-				     const char *pre_text,
-				     pin_action_type_t default_action)
-{
-    pin_rstate_id_t sid;
-    pin_rstate_t *statep = pin_rstate_alloc(prbp, &sid);
-    if (statep == NULL)
-	return pin_rstate_id_null_atom();
-
-    bzero(statep, sizeof(*statep));
-
-    if (default_action != PIA_NONE) {
-	pin_rule_id_t def_rid;
-	pin_rule_t *def_prp = pin_rule_alloc(prbp, &def_rid);
-	if (def_prp) {
-	    bzero(def_prp, sizeof(*def_prp));
-	    def_prp->pr_flags = PRF_MATCH_ALL;
-	    def_prp->pr_action = default_action;
-	    statep->prbs_default_rule = def_rid;
-	}
-    }
-
-    pin_name_id_t name_id = pin_namepool_atom(prbp->prb_workspace, select_name, TRUE);
-    if (!pin_name_id_is_null(name_id)) {
-	pin_rule_id_t rid;
-	pin_rule_t *prp = pin_rule_alloc(prbp, &rid);
-	if (prp) {
-	    bzero(prp, sizeof(*prp));
-	    prp->pr_action = PIA_WRAP;
-	    prp->pr_use_tag = wrap_tag
-		? pin_namepool_atom(prbp->prb_workspace, wrap_tag, TRUE)
-		: pin_name_id_null_atom();
-	    prp->pr_pre_tag = pre_tag
-		? pin_namepool_atom(prbp->prb_workspace, pre_tag, TRUE)
-		: pin_name_id_null_atom();
-	    prp->pr_literal_text = pre_text
-		? pin_namepool_atom(prbp->prb_workspace, pre_text, TRUE)
-		: pin_name_id_null_atom();
-	    prp->pr_bitmap = pa_bitmap_alloc(prbp->prb_bitmaps);
-	    if (!pa_bitmap_is_null(prp->pr_bitmap))
-		pa_bitmap_set(prbp->prb_bitmaps, prp->pr_bitmap,
-			      pin_name_id_atom_of(name_id));
-	    statep->prbs_first_rule = rid;
-	}
-    }
-
-    return sid;
-}
-
-pin_rstate_id_t
-pin_rulebook_add_foreach_body_state (pin_rulebook_t *prbp,
-				     const char *select_name,
-				     pin_body_instr_id_t body_head,
-				     pin_body_retain_t retain,
-				     pin_action_type_t default_action)
-{
-    pin_rstate_id_t sid;
-    pin_rstate_t *statep = pin_rstate_alloc(prbp, &sid);
-    if (statep == NULL)
-	return pin_rstate_id_null_atom();
-
-    bzero(statep, sizeof(*statep));
-
-    if (default_action != PIA_NONE) {
-	pin_rule_id_t def_rid;
-	pin_rule_t *def_prp = pin_rule_alloc(prbp, &def_rid);
-	if (def_prp) {
-	    bzero(def_prp, sizeof(*def_prp));
-	    def_prp->pr_flags = PRF_MATCH_ALL;
-	    def_prp->pr_action = default_action;
-	    statep->prbs_default_rule = def_rid;
-	}
-    }
-
-    pin_name_id_t name_id = pin_namepool_atom(prbp->prb_workspace, select_name, TRUE);
-    if (!pin_name_id_is_null(name_id)) {
-	pin_rule_id_t rid;
-	pin_rule_t *prp = pin_rule_alloc(prbp, &rid);
-	if (prp) {
-	    bzero(prp, sizeof(*prp));
-	    prp->pr_body = body_head;
-	    prp->pr_body_retain = retain;
-	    prp->pr_bitmap = pa_bitmap_alloc(prbp->prb_bitmaps);
-	    if (!pa_bitmap_is_null(prp->pr_bitmap))
-		pa_bitmap_set(prbp->prb_bitmaps, prp->pr_bitmap,
-			      pin_name_id_atom_of(name_id));
-	    statep->prbs_first_rule = rid;
-	}
-    }
-
-    return sid;
 }
 
 /*
@@ -563,8 +371,7 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
 
     /*
      * Register every entry in the Patricia tree, keyed by (mode, name), so
-     * the O(log n) fast path in PBMODE_APPLY works for named modes too, not
-     * just the default mode.
+     * the lookup works for named modes too, not just the default mode.
      */
     {
 	pa_pat_data_atom_t datom = pa_pat_data_atom(
@@ -584,9 +391,7 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
 
 /*
  * Look up the rule registered for (mode_id, name_id) in the apply-templates
- * Patricia tree.  Mirrors the inline lookup pin_parse.c's PBMODE_APPLY
- * dispatch performs for the live-streaming case; this is the retained-tree
- * counterpart used by PIN_OP_APPLY (pin_exec.c).
+ * Patricia tree.  Used by PIN_OP_APPLY (pin_exec.c).
  */
 pin_apply_entry_t *
 pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,

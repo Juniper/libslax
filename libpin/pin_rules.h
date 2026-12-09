@@ -73,13 +73,12 @@ typedef struct pin_rule_s {
     pin_name_id_t pr_src_file;	/* Namepool atom: source XSLT filename (for debugging) */
     uint32_t pr_src_line;	/* Source line number (for debugging) */
 
-    /* BIA_ (body instruction) fields: used by the streaming body executor */
+    /* Fields for the literal, wrap and body actions */
     pin_name_id_t pr_use_tag;	/* For PIA_LITERAL: namepool atom of literal element name */
     pin_rstate_id_t pr_new_state;/* New state to enter on OPEN (for-each containers) */
     pin_name_id_t pr_literal_text; /* For PIA_LITERAL/PIA_WRAP: text of pre-emit literal content */
     pin_name_id_t pr_pre_tag;	/* For PIA_WRAP: pre-emit element name (before the wrap) */
     pin_body_instr_id_t pr_body; /* First body instruction; null = use pr_action */
-    pin_body_retain_t pr_body_retain; /* Retention class for the matched element */
     uint8_t pr_reach;		/* XO_REACH_* mask of the op sequence's XPath */
 } pin_rule_t;
 
@@ -421,66 +420,15 @@ pin_rulebook_t *
 pin_rulebook_prep (pin_parse_t *input, const char *name);
 
 /*
- * Create a new rulebook state suitable for a for-each context:
- *   - One rule with 'select_name' in its bitmap -> select_action (e.g. SAVE)
- *   - A catch-all default rule -> default_action (e.g. DISCARD)
- * Returns the new state's id, or the null id on failure.
- * Uses the workspace namepool in prbp->prb_workspace for atom lookup.
- */
-pin_rstate_id_t
-pin_rulebook_add_foreach_state (pin_rulebook_t *prbp, const char *select_name,
-				pin_action_type_t select_action,
-				pin_action_type_t default_action);
-
-/*
- * Create a foreach state where the selected element emits a static literal
- * node (PIA_LITERAL) with the given tag name and text content.
- */
-pin_rstate_id_t
-pin_rulebook_add_foreach_literal_state (pin_rulebook_t *prbp,
-					const char *select_name,
-					const char *literal_tag,
-					const char *literal_text,
-					pin_action_type_t default_action);
-
-/*
- * Create a foreach state where the selected element is wrapped in a new
- * outer tag (PIA_WRAP).  The matched element is saved as a child of the
- * wrapper.  Optionally, a static pre-emit literal (<pre_tag>pre_text</pre_tag>)
- * is emitted before the wrapper for each matched element.
- */
-pin_rstate_id_t
-pin_rulebook_add_foreach_wrap_state (pin_rulebook_t *prbp,
-				     const char *select_name,
-				     const char *wrap_tag,
-				     const char *pre_tag,
-				     const char *pre_text,
-				     pin_action_type_t default_action);
-
-/*
- * Create a foreach state where the selected element is processed by a
- * compiled body instruction list.  body_head is the first instruction
- * (from pin_compile_body); retain describes how much of the matched
- * element must be buffered.
- */
-pin_rstate_id_t
-pin_rulebook_add_foreach_body_state (pin_rulebook_t *prbp,
-				     const char *select_name,
-				     pin_body_instr_id_t body_head,
-				     pin_body_retain_t retain,
-				     pin_action_type_t default_action);
-
-/*
  * Add one (name, mode, rule) entry to the apply-templates patricia tree,
  * keyed by (mode, name); see pin_apply_key2_t.
  * name_id must already be interned in the workspace namepool.
  * Returns 0 on success, -1 on failure (e.g. tree not open, duplicate name).
  *
  * XXX Is this no longer needed?  pin_compile_template now registers every
- * template with pin_rulebook_mode_register instead, so the mode-scoped
- * apply-templates dispatch in pin_parse.c could look entries up directly
- * from prb_mode_pat rather than via this separate (mode,name) index.  Kept
- * for now because pin_parse.c's PBMODE_APPLY dispatch still calls it.
+ * template with pin_rulebook_mode_register instead, so its users
+ * (pin_rulebook_apply_find()) could look entries up directly from
+ * prb_mode_pat rather than via this separate (mode,name) index.
  */
 int
 pin_rulebook_apply_add (pin_rulebook_t *prbp,
@@ -491,9 +439,8 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
 /*
  * Look up the rule registered for (mode_id, name_id) in the apply-templates
  * Patricia tree (see pin_apply_key2_t).  Used by PIN_OP_APPLY (pin_exec.c)
- * to resolve each retained child against the apply-templates rule index;
- * mirrors the lookup sequence pin_parse.c's PBMODE_APPLY dispatch already
- * performs inline.  Returns NULL if nothing is registered for that pair.
+ * to resolve each retained child against the apply-templates rule index.
+ * Returns NULL if nothing is registered for that pair.
  */
 pin_rule_t *
 pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,

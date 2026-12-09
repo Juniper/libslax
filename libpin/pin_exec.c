@@ -1374,25 +1374,6 @@ pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
     }
 }
 
-/*
- * As pin_exec_eval_expr_append, into buf[bufsz] (truncated to fit).
- */
-void
-pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
-                           const char *expr, size_t elen,
-                           char *buf, size_t bufsz)
-{
-    if (bufsz == 0)
-        return;
-
-    xo_buffer_t tbuf;
-    xo_buf_init(&tbuf);
-    pin_exec_eval_expr_append(pwp, ctx_node, expr, elen, &tbuf);
-    snprintf(buf, bufsz, "%.*s", (int) xo_buf_offset(&tbuf),
-             xo_buf_data(&tbuf, 0));
-    xo_buf_cleanup(&tbuf);
-}
-
 
 /*
  * Parse val as an XPath number (optional whitespace, optional '-',
@@ -2533,9 +2514,8 @@ pin_op_copy_of (PIN_OP_FUNC_ARGS)
 
 /*
  * Append {name_atom, v} to the pending-param staging buffer, growing it
- * as needed.  Shared by PIN_OP_WITH_PARAM and BIA_WITH_PARAM (pin_parse.c)
- * so both xsl:with-param paths stage params identically for the next
- * PIN_OP_CALL / pin_exec_run_call().  Returns 0 on success, -1 on OOM.
+ * as needed, for the next PIN_OP_CALL or pin_exec_run_function().
+ * Returns 0 on success, -1 on OOM.
  */
 int
 pin_exec_stage_pending_param (pin_exec_state_t *esp, uint32_t name_atom,
@@ -3272,12 +3252,12 @@ pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
 }
 
 /*
- * Shared core for pin_exec_run() / pin_exec_run_call(): push one seq frame
- * for 'start' and drain the dispatch loop until that frame (and anything
- * it calls) finishes.  is_call/param_base/param_count mirror what
+ * Shared core for pin_exec_run() and friends: push one seq frame for
+ * 'start' and drain the dispatch loop until that frame (and anything it
+ * calls) finishes.  is_call/param_base/param_count mirror what
  * pin_op_call() stages for an in-sequence PIN_OP_CALL, letting a fresh
- * top-level call (e.g. a BIA_CALL body instruction) hand parameters to
- * the callee's PIN_OP_LOAD_PARAM ops exactly as a nested call would.
+ * top-level call (e.g. pin_exec_run_function()) hand parameters to the
+ * callee's PIN_OP_LOAD_PARAM ops exactly as a nested call would.
  */
 static int
 pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
@@ -3403,26 +3383,6 @@ pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                                 PSF_CALL_NONE, 0, 0, TRUE);
     esp->pes_global_var_count = esp->pes_var_count;
     return rc;
-}
-
-/*
- * Top-level call-template invocation from outside the op-sequence machine
- * (BIA_CALL in the body FSM).  'nparams' is the count of BIA_WITH_PARAM
- * instructions already staged into esp->pes_pending immediately before
- * this call; param_base is derived exactly as pin_op_call() derives it,
- * so the callee's PIN_OP_LOAD_PARAM ops see the same pending-param window
- * they would from a nested PIN_OP_CALL.
- */
-int
-pin_exec_run_call (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-		   pin_op_id_t start, pin_node_id_t context_node,
-		   uint32_t nparams)
-{
-    uint32_t param_base = (esp->pes_pending_count >= nparams)
-	? esp->pes_pending_count - nparams : 0;
-
-    return pin_exec_run_frame(esp, parsep, start, context_node,
-			      PSF_CALL_TEMPLATE, param_base, nparams, FALSE);
 }
 
 int

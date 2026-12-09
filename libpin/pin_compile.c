@@ -23,11 +23,9 @@
  *   - template body expression language (item 17)
  *   - apply-templates body / frame stack (item 16)
  *
- * named templates / call-template (item 15) are handled by both compilers:
- * pin_compile_template()'s named branch, xsl:call-template/xsl:with-param
- * handling in pin_compile_ops_r() (op-dispatch), and the BIA_WITH_PARAM/
- * BIA_CALL branch in pin_compile_body_r() (body-FSM; for-each sub-bodies
- * only -- see build/plans/call-template-real.rst).
+ * named templates / call-template (item 15) are handled by
+ * pin_compile_template()'s named branch, and xsl:call-template/xsl:with-param
+ * handling in pin_compile_ops_r().
  */
 
 #include <stdio.h>
@@ -181,68 +179,6 @@ pin_body_instr_new (pin_rulebook_t *rb, pin_body_instr_id_t **nextp,
 }
 
 /*
- * Try to parse test as a position()-based comparison.
- * Recognises: position() OP N  where OP is <, <=, =, !=, >, >= and N >= 0,
- * as the whole test.
- * Returns 1 and fills op_out/n_out on success; 0 on no match.
- */
-static int
-pin_parse_position_test (const char *test, uint32_t *op_out, uint32_t *n_out)
-{
-    while (isspace((unsigned char) *test))
-	test += 1;
-
-    if (strncmp(test, "position()", 10) != 0)
-	return 0;
-    test += 10;
-
-    while (isspace((unsigned char) *test))
-	test += 1;
-
-    uint32_t op;
-    if (test[0] == '<' && test[1] == '=') {
-	op = PCMP_LE;
-	test += 2;
-    } else if (test[0] == '>' && test[1] == '=') {
-	op = PCMP_GE;
-	test += 2;
-    } else if (test[0] == '!' && test[1] == '=') {
-	op = PCMP_NE;
-	test += 2;
-    } else if (test[0] == '<') {
-	op = PCMP_LT;
-	test += 1;
-    } else if (test[0] == '>') {
-	op = PCMP_GT;
-	test += 1;
-    } else if (test[0] == '=') {
-	op = PCMP_EQ;
-	test += 1;
-    } else
-	return 0;
-
-    while (isspace((unsigned char) *test))
-	test += 1;
-
-    if (!isdigit((unsigned char) *test))
-	return 0;
-
-    char *endp = NULL;
-    unsigned long n = strtoul(test, &endp, 10);
-    if (endp == test)
-	return 0;
-
-    while (isspace((unsigned char) *endp))
-	endp += 1;
-    if (*endp != '\0')
-	return 0;			/* more follows, as in "... and x" */
-
-    *op_out = op;
-    *n_out = (uint32_t) n;
-    return 1;
-}
-
-/*
  * Compile one xsl:sort key as "string(expr)", so the program gives the
  * key's string value: the first node of a node-set, "true" or "false"
  * for a boolean.  A number key is number() of that string, done when
@@ -375,95 +311,6 @@ pin_compile_sort_spec (pin_rulebook_t *rb, xmlNodePtr for_each,
     }
 
     return ok;
-}
-
-/*
- * Compile an xsl:if or xsl:when test in a for-each body as a full XPath
- * program.  The body runs against a retained item, so the test can read
- * its children, which the test's xo_filter (name and attributes only)
- * can't.  Returns the program's index + 1, or 0 if the test doesn't
- * compile, leaving the filter to decide.
- */
-static uint32_t
-pin_compile_body_test (pin_rulebook_t *rb, const char *test)
-{
-    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
-    if (xfp == NULL)
-	return 0;
-
-    ssize_t root = xo_filter_parse_expr(NULL, xfp, test);
-    if (root < 0)
-	return 0;
-
-    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
-    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
-    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
-    pin_filter_set_compile_ns(xfp, NULL, 0);
-    pin_filter_clear_compile_error();
-    xo_eval_prog_t *prog = xo_eval_compile(xdp, root, dp, ops);
-    if (prog == NULL)
-	return 0;
-
-    uint32_t idx = pin_rulebook_eval_prog_add(rb, prog, NULL, 0);
-    if (idx == UINT32_MAX) {
-	xo_eval_prog_destroy(prog);
-	return 0;
-    }
-
-    return idx + 1;
-}
-
-/*
- * If sel's last step ends in one predicate, as in "a/b[c > 1]", compile
- * the predicate with pin_compile_body_test(), cut it from sel, and return
- * the program's index + 1.  A plain number ("b[2]") is left in sel for
- * pin_body_collect_path(), and 0 is returned.  Any other predicate whose
- * value is a number ("b[last()]", "b[last() - 1]") means "position() =",
- * which we know only by its text: it starts with a digit, "(" or
- * "last()" and has no comparison.
- */
-static uint32_t
-pin_compile_select_pred (pin_rulebook_t *rb, char *sel)
-{
-    size_t len = strlen(sel);
-    if (len < 3 || sel[len - 1] != ']')
-	return 0;
-
-    char *open = strchr(sel, '[');
-    if (open == NULL || open == sel || strchr(open, '/') != NULL
-	    || strchr(open + 1, '[') != NULL)
-	return 0;
-
-    char *pred = open + 1;
-    sel[len - 1] = '\0';
-
-    const char *cp = pred;
-    while (isdigit((unsigned char) *cp))
-	cp += 1;
-
-    uint32_t idx = 0;
-    if (cp == pred || *cp != '\0') {
-	bool numeric = (isdigit((unsigned char) *pred) || *pred == '('
-			|| strncmp(pred, "last()", 6) == 0)
-	    && strpbrk(pred, "=<>") == NULL && strstr(pred, " and ") == NULL
-	    && strstr(pred, " or ") == NULL;
-
-	if (numeric) {
-	    size_t plen = strlen(pred) + sizeof("position() = ()");
-	    char buf[plen];
-	    snprintf(buf, plen, "position() = (%s)", pred);
-	    idx = pin_compile_body_test(rb, buf);
-	} else {
-	    idx = pin_compile_body_test(rb, pred);
-	}
-    }
-
-    if (idx != 0)
-	*open = '\0';
-    else
-	sel[len - 1] = ']';
-
-    return idx;
 }
 
 /*
@@ -659,7 +506,7 @@ pin_compile_lre_prefix (pin_workspace_t *pwp, xmlNodePtr node)
  */
 static void
 pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
-		      pin_body_instr_id_t **nextp, int in_foreach)
+		      pin_body_instr_id_t **nextp)
 {
     for (xmlNodePtr child = body_node->children; child; child = child->next) {
 	if (child->type == XML_TEXT_NODE) {
@@ -677,29 +524,14 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	if (child->type != XML_ELEMENT_NODE)
 	    continue;
 
-	/* pin has no trace file, so slax:trace does nothing */
-	if (pin_is_slax(child, "trace"))
-	    continue;
-
-	/* xsl:copy-of -> BIA_COPY (streaming copy of matched input element) */
-	if (pin_is_xsl(child, "copy-of")) {
-	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-	    if (bip == NULL)
-		return;
-	    bip->bi_type = BIA_COPY;
-	    continue;
-	}
-
-	/* xsl:value-of -> BIA_VALUE_OF (emit text content or attribute value) */
+	/*
+	 * xsl:value-of -> BIA_VALUE_OF of "@name", or BIA_EMIT_TEXT of a
+	 * literal; pin_subtree_attrs_only() allows nothing else.
+	 */
 	if (pin_is_xsl(child, "value-of")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
-	    const char *sstr = sel ? (const char *) sel : NULL;
-	    if (sstr == NULL || sstr[0] == '\0' || strcmp(sstr, ".") == 0) {
-		/* select="." -- pause and collect text children */
-		pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-		if (bip != NULL)
-		    bip->bi_type = BIA_VALUE_OF;
-	    } else if (sstr[0] == '@' && sstr[1] != '\0'
+	    const char *sstr = sel ? (const char *) sel : "";
+	    if (sstr[0] == '@' && sstr[1] != '\0'
 		       && strpbrk(sstr + 1, "/@[]()*:") == NULL) {
 		/* select="@attr" -- emit attribute value synchronously */
 		pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
@@ -719,13 +551,6 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 			bip->bi_type = BIA_EMIT_TEXT;
 			bip->bi_text = pin_namepool_atom(rb->prb_workspace, sstr + 1, TRUE);
 		    }
-		}
-	    } else {
-		/* General path or expression: evaluate against context node */
-		pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-		if (bip != NULL) {
-		    bip->bi_type = BIA_VALUE_OF;
-		    bip->bi_text = pin_namepool_atom(rb->prb_workspace, sstr, TRUE);
 		}
 	    }
 	    if (sel)
@@ -754,57 +579,39 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		continue;
 	    }
 
-	    pin_body_instr_id_t bid_if;
-	    pin_body_instr_t *bip_if;
+	    /*
+	     * Build a standalone xo_filter.  The pattern is `*[condition]`
+	     * -- wildcard so the filter fires regardless of which element
+	     * name fires the rule.
+	     */
+	    size_t tlen = strlen((const char *) test);
+	    char xpath_buf[tlen + 4];	/* "*[" + test + "]" + NUL */
+	    snprintf(xpath_buf, sizeof(xpath_buf),
+		     "*[%s]", (const char *) test);
+	    xmlFree(test);
 
-	    uint32_t pcmp_op = 0, pcmp_n = 0;
-	    if (pin_parse_position_test((const char *) test, &pcmp_op, &pcmp_n)) {
-		/* position()-based test: emit BIA_IF_POSITION */
-		xmlFree(test);
-		bip_if = pin_body_instr_new(rb, nextp, &bid_if);
-		if (bip_if == NULL)
-		    return;
-		bip_if->bi_type = BIA_IF_POSITION;
-		bip_if->bi_tag = pin_name_id(pcmp_op); /* operator in tag atom */
-		bip_if->bi_filter_idx = pcmp_n;         /* comparison value N */
-	    } else {
-		/*
-		 * General test: build a standalone xo_filter.  The pattern
-		 * is `*[condition]` -- wildcard so the filter fires regardless
-		 * of which element name fires the rule.
-		 */
-		char xpath_buf[1024];
-		snprintf(xpath_buf, sizeof(xpath_buf),
-			 "*[%s]", (const char *) test);
-		uint32_t eval_idx = in_foreach
-		    ? pin_compile_body_test(rb, (const char *) test) : 0;
-		xmlFree(test);
-
-		uint32_t fidx = 0;
-		if (eval_idx == 0) {
-		    xo_filter_t *cond_filter = xo_filter_create_standalone();
-		    if (cond_filter == NULL)
-			return;
-		    if (xo_filter_walk_add(NULL, cond_filter, xpath_buf) < 0) {
-			xo_filter_destroy_standalone(cond_filter);
-			return;
-		    }
-		    fidx = pin_rulebook_if_filter_add(rb, cond_filter);
-		    if (fidx == UINT32_MAX) {
-			xo_filter_destroy_standalone(cond_filter);
-			return;
-		    }
-		}
-		bip_if = pin_body_instr_new(rb, nextp, &bid_if);
-		if (bip_if == NULL)
-		    return;
-		bip_if->bi_type = BIA_IF;
-		bip_if->bi_filter_idx = fidx;
-		bip_if->bi_eval_idx = eval_idx;
+	    xo_filter_t *cond_filter = xo_filter_create_standalone();
+	    if (cond_filter == NULL)
+		return;
+	    if (xo_filter_walk_add(NULL, cond_filter, xpath_buf) < 0) {
+		xo_filter_destroy_standalone(cond_filter);
+		return;
+	    }
+	    uint32_t fidx = pin_rulebook_if_filter_add(rb, cond_filter);
+	    if (fidx == UINT32_MAX) {
+		xo_filter_destroy_standalone(cond_filter);
+		return;
 	    }
 
+	    pin_body_instr_id_t bid_if;
+	    pin_body_instr_t *bip_if = pin_body_instr_new(rb, nextp, &bid_if);
+	    if (bip_if == NULL)
+		return;
+	    bip_if->bi_type = BIA_IF;
+	    bip_if->bi_filter_idx = fidx;
+
 	    /* Compile the true-body; bi_next of bip_if is filled in here */
-	    pin_compile_body_r(child, rb, nextp, in_foreach);
+	    pin_compile_body_r(child, rb, nextp);
 
 	    /* Create BIA_JUMP join point after the true-body */
 	    pin_body_instr_id_t bid_jump;
@@ -816,27 +623,6 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 
 	    /* Wire the false branch: BIA_IF.bi_else -> BIA_JUMP */
 	    bip_if->bi_else = bid_jump;
-	    continue;
-	}
-
-	/* xsl:apply-templates -> BIA_APPLY (dispatch children through rules) */
-	if (pin_is_xsl(child, "apply-templates")) {
-	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-	    if (bip == NULL)
-		return;
-	    bip->bi_type = BIA_APPLY;
-	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
-	    if (sel) {
-		bip->bi_select = pin_namepool_atom(rb->prb_workspace,
-						   (const char *) sel, TRUE);
-		xmlFree(sel);
-	    }
-	    xmlChar *mode = xmlGetProp(child, (const xmlChar *) "mode");
-	    if (mode) {
-		bip->bi_mode = pin_namepool_atom(rb->prb_workspace,
-						 (const char *) mode, TRUE);
-		xmlFree(mode);
-	    }
 	    continue;
 	}
 
@@ -880,28 +666,23 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		    return;
 		}
 		snprintf(xpath_buf, tlen + 4, "*[%s]", (const char *) test);
-		uint32_t eval_idx = in_foreach
-		    ? pin_compile_body_test(rb, (const char *) test) : 0;
 		xmlFree(test);
 
-		uint32_t fidx = 0;
-		if (eval_idx == 0) {
-		    xo_filter_t *cond_filter = xo_filter_create_standalone();
-		    if (cond_filter == NULL) {
-			xo_free(xpath_buf);
-			return;
-		    }
-		    if (xo_filter_walk_add(NULL, cond_filter, xpath_buf) < 0) {
-			xo_filter_destroy_standalone(cond_filter);
-			xo_free(xpath_buf);
-			return;
-		    }
-		    fidx = pin_rulebook_if_filter_add(rb, cond_filter);
-		    if (fidx == UINT32_MAX) {
-			xo_filter_destroy_standalone(cond_filter);
-			xo_free(xpath_buf);
-			return;
-		    }
+		xo_filter_t *cond_filter = xo_filter_create_standalone();
+		if (cond_filter == NULL) {
+		    xo_free(xpath_buf);
+		    return;
+		}
+		if (xo_filter_walk_add(NULL, cond_filter, xpath_buf) < 0) {
+		    xo_filter_destroy_standalone(cond_filter);
+		    xo_free(xpath_buf);
+		    return;
+		}
+		uint32_t fidx = pin_rulebook_if_filter_add(rb, cond_filter);
+		if (fidx == UINT32_MAX) {
+		    xo_filter_destroy_standalone(cond_filter);
+		    xo_free(xpath_buf);
+		    return;
 		}
 		xo_free(xpath_buf);
 
@@ -912,7 +693,6 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		    return;
 		bip_if->bi_type = BIA_IF;
 		bip_if->bi_filter_idx = fidx;
-		bip_if->bi_eval_idx = eval_idx;
 
 		/* Backpatch previous BIA_IF's bi_else to chain to this one */
 		if (!pin_body_instr_id_is_null(bid_last_if)) {
@@ -923,7 +703,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		}
 		bid_last_if = bid_if;
 
-		pin_compile_body_r(wc, rb, nextp, in_foreach);
+		pin_compile_body_r(wc, rb, nextp);
 
 		if (n_gotos >= gotos_size) {
 		    int newsize = gotos_size ? gotos_size * 2 : 4;
@@ -960,7 +740,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		    if (last_if)
 			last_if->bi_else = bid_oth;
 		}
-		pin_compile_body_r(otherwise_node, rb, nextp, in_foreach);
+		pin_compile_body_r(otherwise_node, rb, nextp);
 	    }
 
 	    pin_body_instr_id_t bid_join;
@@ -987,110 +767,37 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    continue;
 	}
 
-	/* xsl:sort is processed by the enclosing xsl:for-each compiler;
-	 * silently skip it here when encountered during body compilation. */
-	if (pin_is_xsl(child, "sort")) {
-	    continue;
-	}
-
-	/* xsl:variable -> BIA_VARIABLE */
-	if (pin_is_xsl(child, "variable")) {
-	    xmlChar *vname = xmlGetProp(child, (const xmlChar *) "name");
-	    if (vname == NULL || vname[0] == '\0') {
-		pin_error(rb, child, "xsl:variable: missing or empty name attribute");
-		if (vname)
-		    xmlFree(vname);
-		continue;
-	    }
-	    xmlChar *vsel = xmlGetProp(child, (const xmlChar *) "select");
-	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-	    if (bip) {
-		bip->bi_type = BIA_VARIABLE;
-		bip->bi_tag = pin_namepool_atom(rb->prb_workspace,
-					        (const char *) vname, TRUE);
-		if (vsel && vsel[0] != '\0')
-		    bip->bi_select = pin_namepool_atom(rb->prb_workspace,
-						       (const char *) vsel, TRUE);
-	    }
-	    xmlFree(vname);
-	    if (vsel)
-		xmlFree(vsel);
-	    continue;
-	}
-
 	/*
-	 * xsl:for-each -> BIA_FOR_EACH.
+	 * xsl:for-each -> BIA_FOR_EACH: the template's one reader,
+	 * streaming as items arrive.  Its body runs as ops (compiled by
+	 * the caller), so there's no BIA_ sub-list to build;
+	 * pin_subtree_attrs_only() keeps any other for-each out.
 	 *
-	 * bi_select = select path (may be absolute "/a/b" or relative "a/b")
-	 * bi_text   = multi-key sort spec (see pin_compile_sort_spec())
-	 * bi_else   = head of the for-each body sub-list (compiled separately)
-	 * bi_next   = first instruction after the for-each
+	 * bi_select     = select path, a path of child steps
+	 * bi_filter_idx = the per-item ops (prb_stream_ops)
+	 * bi_eval_idx   = the keep-set (prb_stream_keep)
+	 * bi_next       = first instruction after the for-each
 	 */
 	if (pin_is_xsl(child, "for-each")) {
-	    xmlChar *fsel = xmlGetProp(child, (const xmlChar *) "select");
-	    if (fsel == NULL || fsel[0] == '\0') {
-		pin_error(rb, child, "xsl:for-each: missing or empty select attribute");
-		if (fsel)
-		    xmlFree(fsel);
+	    if (child != rb->prb_stream_fe)
 		continue;
-	    }
 
-	    /* Build multi-key sort spec from xsl:sort children */
-	    xo_buffer_t sortbuf;
-	    xo_buf_init(&sortbuf);
-	    pin_compile_sort_spec(rb, child, &sortbuf, true, NULL, 0, NULL);
+	    xmlChar *fsel = xmlGetProp(child, (const xmlChar *) "select");
+	    if (fsel == NULL)
+		continue;
 
-	    pin_body_instr_id_t bid_fe;
-	    pin_body_instr_t *bip_fe = pin_body_instr_new(rb, nextp, &bid_fe);
+	    pin_body_instr_t *bip_fe = pin_body_instr_new(rb, nextp, NULL);
 	    if (bip_fe == NULL) {
 		xmlFree(fsel);
-		xo_buf_cleanup(&sortbuf);
 		return;
 	    }
 	    bip_fe->bi_type = BIA_FOR_EACH;
 	    bip_fe->bi_select = pin_namepool_atom(rb->prb_workspace,
 						   (const char *) fsel, TRUE);
-
-	    /*
-	     * A predicate on the last step becomes a test that each
-	     * collected item must pass, leaving a plain path to collect.
-	     */
-	    if (child != rb->prb_stream_fe) {
-		uint32_t pred_idx = pin_compile_select_pred(rb, (char *) fsel);
-		if (pred_idx != 0) {
-		    bip_fe->bi_select = pin_namepool_atom(rb->prb_workspace,
-							   (const char *) fsel,
-							   TRUE);
-		    bip_fe->bi_eval_idx = pred_idx;
-		}
-	    }
-
-	    /*
-	     * The template's one reader, streaming as items arrive: its
-	     * body runs as ops (compiled by the caller), so there's no
-	     * BIA_ sub-list to build.
-	     */
-	    if (child == rb->prb_stream_fe) {
-		bip_fe->bi_filter_idx
-		    = pa_fixed_atom_of(pin_op_id_atom_of(rb->prb_stream_ops));
-		bip_fe->bi_eval_idx = rb->prb_stream_keep;
-		xo_buf_cleanup(&sortbuf);
-		xmlFree(fsel);
-		continue;
-	    }
-	    if (!xo_buf_is_empty(&sortbuf)) {
-		xo_buf_force_nul(&sortbuf);
-		bip_fe->bi_text = pin_namepool_atom(rb->prb_workspace,
-						     xo_buf_data(&sortbuf, 0), TRUE);
-	    }
-	    xo_buf_cleanup(&sortbuf);
+	    bip_fe->bi_filter_idx
+		= pa_fixed_atom_of(pin_op_id_atom_of(rb->prb_stream_ops));
+	    bip_fe->bi_eval_idx = rb->prb_stream_keep;
 	    xmlFree(fsel);
-
-	    /* Compile for-each body as an independent sub-list via bi_else */
-	    pin_body_instr_id_t body_head = pin_body_instr_id_null_atom();
-	    pin_body_instr_id_t *body_nextp = &body_head;
-	    pin_compile_body_r(child, rb, &body_nextp, 1);
-	    bip_fe->bi_else = body_head;
 	    continue;
 	}
 
@@ -1110,7 +817,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    bip->bi_select = pin_namepool_atom(rb->prb_workspace,
 					      (const char *) ename, TRUE);
 	    xmlFree(ename);
-	    pin_compile_body_r(child, rb, nextp, in_foreach);
+	    pin_compile_body_r(child, rb, nextp);
 	    pin_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
 	    if (cbip == NULL)
 		return;
@@ -1181,27 +888,13 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    continue;
 	}
 
-	/* xsl:copy -> BIA_COPY_OPEN + children + BIA_ELEMENT_CLOSE */
-	if (pin_is_xsl(child, "copy")) {
-	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-	    if (bip == NULL)
-		continue;
-	    bip->bi_type = BIA_COPY_OPEN;
-	    pin_compile_body_r(child, rb, nextp, in_foreach);
-	    pin_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
-	    if (cbip == NULL)
-		continue;
-	    cbip->bi_type = BIA_ELEMENT_CLOSE;
-	    continue;
-	}
-
 	/* xsl:message -> BIA_MESSAGE_OPEN + children + BIA_MESSAGE_CLOSE */
 	if (pin_is_xsl(child, "message")) {
 	    xmlChar *term = xmlGetProp(child, (const xmlChar *) "terminate");
 	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
 	    if (bip != NULL)
 		bip->bi_type = BIA_MESSAGE_OPEN;
-	    pin_compile_body_r(child, rb, nextp, in_foreach);
+	    pin_compile_body_r(child, rb, nextp);
 	    pin_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
 	    if (cbip != NULL) {
 		cbip->bi_type = BIA_MESSAGE_CLOSE;
@@ -1218,142 +911,10 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
 	    if (bip != NULL)
 		bip->bi_type = BIA_COMMENT_OPEN;
-	    pin_compile_body_r(child, rb, nextp, in_foreach);
+	    pin_compile_body_r(child, rb, nextp);
 	    pin_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
 	    if (cbip != NULL)
 		cbip->bi_type = BIA_COMMENT_CLOSE;
-	    continue;
-	}
-
-	/* xsl:processing-instruction -> BIA_PI_OPEN + children + BIA_PI_CLOSE */
-	if (pin_is_xsl(child, "processing-instruction")) {
-	    xmlChar *piname = xmlGetProp(child, (const xmlChar *) "name");
-	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-	    if (bip != NULL) {
-		bip->bi_type = BIA_PI_OPEN;
-		if (piname && piname[0])
-		    bip->bi_tag = pin_namepool_atom(rb->prb_workspace,
-						    (const char *) piname, TRUE);
-	    }
-	    if (piname)
-		xmlFree(piname);
-	    pin_compile_body_r(child, rb, nextp, in_foreach);
-	    pin_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
-	    if (cbip != NULL)
-		cbip->bi_type = BIA_PI_CLOSE;
-	    continue;
-	}
-
-	/* xsl:number -> BIA_NUMBER */
-	if (pin_is_xsl(child, "number")) {
-	    xmlChar *val = xmlGetProp(child, (const xmlChar *) "value");
-	    xmlChar *fmt = xmlGetProp(child, (const xmlChar *) "format");
-	    if (val && val[0]) {
-		pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
-		if (bip != NULL) {
-		    bip->bi_type = BIA_NUMBER;
-		    bip->bi_select = pin_namepool_atom(rb->prb_workspace,
-						       (const char *) val, TRUE);
-		    if (fmt && fmt[0])
-			bip->bi_text = pin_namepool_atom(rb->prb_workspace,
-							 (const char *) fmt, TRUE);
-		}
-	    }
-	    if (val)
-		xmlFree(val);
-	    if (fmt)
-		xmlFree(fmt);
-	    continue;
-	}
-
-	/*
-	 * xsl:call-template name="x" -- possibly with xsl:with-param children.
-	 * Compile each with-param as BIA_WITH_PARAM(name, raw value-expr text),
-	 * then BIA_CALL(name, with-param count); bi_select holds the raw
-	 * expression text (evaluated at runtime via pin_exec_eval_expr_string)
-	 * rather than classifying it at compile time, per Open Question 3 in
-	 * build/plans/call-template-real.rst.
-	 *
-	 * Only supported inside a for-each sub-body (in_foreach): there
-	 * pin_body_foreach_body() always supplies a fully-closed, retained
-	 * context node for the callee's PUSH_ATTR/PUSH_TEXT/PUSH_NODES ops to
-	 * walk (see pin_exec_run_call()).  Outside a for-each, the main body
-	 * FSM's "current node" can be a still-open element with an incomplete
-	 * retained subtree (Open Question 1), so warn and skip rather than
-	 * risk silent wrong output.
-	 */
-	if (pin_is_xsl(child, "call-template")) {
-	    xmlChar *tname = xmlGetProp(child, (const xmlChar *) "name");
-	    if (tname == NULL || tname[0] == '\0') {
-		pin_error(rb, child,
-			  "xsl:call-template: missing or empty name attribute");
-		if (tname)
-		    xmlFree(tname);
-		continue;
-	    }
-
-	    if (!in_foreach) {
-		pin_warn(child, "xsl:call-template name=\"%s\": not supported "
-			 "here; only supported inside xsl:for-each in the "
-			 "streaming compiler", (const char *) tname);
-		xmlFree(tname);
-		continue;
-	    }
-
-	    uint32_t nparam = 0;
-	    for (xmlNodePtr wpc = child->children; wpc; wpc = wpc->next) {
-		if (!pin_is_xsl(wpc, "with-param"))
-		    continue;
-		xmlChar *wpname = xmlGetProp(wpc, (const xmlChar *) "name");
-		xmlChar *wpsel  = xmlGetProp(wpc, (const xmlChar *) "select");
-		if (wpname == NULL || wpname[0] == '\0') {
-		    pin_error(rb, wpc,
-			      "xsl:with-param: missing or empty name attribute");
-		    if (wpname)
-			xmlFree(wpname);
-		    if (wpsel)
-			xmlFree(wpsel);
-		    continue;
-		}
-
-		pin_body_instr_t *wbip = pin_body_instr_new(rb, nextp, NULL);
-		if (wbip == NULL) {
-		    xmlFree(wpname);
-		    if (wpsel)
-			xmlFree(wpsel);
-		    xmlFree(tname);
-		    return;
-		}
-		wbip->bi_type = BIA_WITH_PARAM;
-		wbip->bi_tag = pin_namepool_atom(rb->prb_workspace,
-						 (const char *) wpname, TRUE);
-		const char *s = wpsel ? (const char *) wpsel : "''";
-		wbip->bi_select = pin_namepool_atom(rb->prb_workspace, s, TRUE);
-		nparam += 1;
-
-		xmlFree(wpname);
-		if (wpsel)
-		    xmlFree(wpsel);
-	    }
-
-	    pin_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
-	    if (cbip == NULL) {
-		xmlFree(tname);
-		return;
-	    }
-	    cbip->bi_type = BIA_CALL;
-	    cbip->bi_select = pin_namepool_atom(rb->prb_workspace,
-						(const char *) tname, TRUE);
-	    cbip->bi_filter_idx = nparam;
-
-	    const char *url = (child->doc && child->doc->URL)
-			      ? (const char *) child->doc->URL : "(unknown)";
-	    pin_name_id_t src_file = pin_namepool_atom(rb->prb_workspace,
-						       url, TRUE);
-	    pin_rulebook_pending_call_add(rb, cbip->bi_select, src_file,
-					  (uint32_t) xmlGetLineNo(child));
-
-	    xmlFree(tname);
 	    continue;
 	}
 
@@ -1425,7 +986,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		xo_buf_cleanup(&avtbuf);
 	    }
 	}
-	pin_compile_body_r(child, rb, nextp, in_foreach);
+	pin_compile_body_r(child, rb, nextp);
 	{
 	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
 	    if (bip == NULL)
@@ -1442,54 +1003,18 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
  * or the null id for an empty body.
  */
 static pin_body_instr_id_t
-pin_compile_body (xmlNodePtr body_node, pin_rulebook_t *rb, int in_foreach)
+pin_compile_body (xmlNodePtr body_node, pin_rulebook_t *rb)
 {
     pin_body_instr_id_t head = pin_body_instr_id_null_atom();
     pin_body_instr_id_t *nextp = &head;
-    pin_compile_body_r(body_node, rb, &nextp, in_foreach);
+    pin_compile_body_r(body_node, rb, &nextp);
     return head;
 }
 
 /*
- * Scan a compiled body instruction list and determine how much of the
- * matched input element must be retained in memory.
- */
-static pin_body_retain_t
-pin_body_retain (pin_body_instr_id_t head, pin_rulebook_t *rb)
-{
-    pin_body_retain_t retain = BRETAIN_DISCARD;
-    for (pin_body_instr_id_t cur = head; !pin_body_instr_id_is_null(cur); ) {
-	pin_body_instr_t *bip = pin_body_instr_addr(rb, cur);
-	if (bip == NULL)
-	    break;
-
-	pin_body_retain_t level = BRETAIN_DISCARD;
-	if (bip->bi_type == BIA_COPY || bip->bi_type == BIA_COPY_SELECT
-		|| bip->bi_type == BIA_APPLY || bip->bi_type == BIA_VALUE_OF)
-	    level = BRETAIN_NONE;
-	if (bip->bi_type == BIA_FOR_EACH)
-	    level = BRETAIN_DOCUMENT;
-	/*
-	 * BIA_CALL hands the matched element to pin_exec_run_call(), whose
-	 * ops (PUSH_ATTR/PUSH_TEXT/PUSH_NODES) require a fully-closed
-	 * retained subtree; a single BIA_COPY-style stream isn't enough.
-	 */
-	if (bip->bi_type == BIA_CALL && level < BRETAIN_ELEMENT)
-	    level = BRETAIN_ELEMENT;
-	if (level > retain)
-	    retain = level;
-
-	cur = bip->bi_next;
-    }
-    return retain;
-}
-
-/*
  * Return true if node's body holds an xsl:call-template outside any
- * xsl:for-each (whose sub-body BIA_ can already run a call from).
- * Such a call needs the whole context element, and BIA_ can't wait
- * for it at the top level, so the template must buffer and run as
- * ops at the element's close.
+ * xsl:for-each.  Such a call needs the whole context element, so the
+ * template must buffer and run as ops at the element's close.
  */
 static bool
 pin_has_toplevel_call (xmlNodePtr node)
@@ -6111,8 +5636,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	xo_eval_reach_t tree_reach;
 	prp->pr_tree_ops = pin_compile_ops(child, rb, src_file_id, NULL,
 					   &tree_reach, 1, -1, NULL);
-	prp->pr_body = pin_compile_body(child, rb, 0);
-	prp->pr_body_retain = pin_body_retain(prp->pr_body, rb);
+	prp->pr_body = pin_compile_body(child, rb);
 	rb->prb_stream_fe = NULL;
 
     } else {

@@ -71,8 +71,6 @@ static pin_ns_map_id_t pin_insert_find_ns(pin_parse_t *parsep,
 					  struct pin_output_writer_s *wrp,
 					  pin_node_t *nodep,
 					  const char *prefix);
-static void pin_body_foreach_body(pin_parse_t *parsep, pin_body_instr_id_t head,
-				  pin_body_frame_t *bfp);
 
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
@@ -1145,21 +1143,12 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_output_writer_t *wrp,
 }
 
 /*
- * The mode an element is dispatched in, with the precedence
- * pin_parse_current_filter() uses: an enclosing apply-templates' mode,
- * then the parse-wide mode; null for the default mode.
+ * The mode an element is dispatched in: the parse-wide mode, or null
+ * for the default mode.
  */
 static pin_name_id_t
 pin_parse_current_mode (pin_parse_t *parsep)
 {
-    pin_body_exec_t *body = &parsep->pp_insert->pin_body;
-
-    if (body->pbe_depth > 0) {
-	pin_body_frame_t *bfp = &body->pbe_stack[body->pbe_depth - 1];
-	if (!pin_name_id_is_null(bfp->pbf_apply_mode_id))
-	    return bfp->pbf_apply_mode_id;
-    }
-
     const char *ctx_mode = parsep->pp_context.pctx_mode;
     if (ctx_mode != NULL && ctx_mode[0] != '\0')
 	return pin_namepool_atom(pin_parse_workspace(parsep), ctx_mode, FALSE);
@@ -1168,28 +1157,13 @@ pin_parse_current_mode (pin_parse_t *parsep)
 }
 
 /*
- * Returns the xo_filter_t that should be used for the currently active
- * body frame: if the innermost frame is dispatching apply-templates
- * children under a named mode, that mode's own filter (looked up in
- * pp_rulebook); else if a parse-wide mode was set via pin_parse_set_mode(),
- * that mode's filter; otherwise parsep->pp_filter, the default-mode filter.
+ * Returns the xo_filter_t for the current mode: if a parse-wide mode
+ * was set via pin_parse_set_mode(), that mode's filter; otherwise
+ * parsep->pp_filter, the default-mode filter.
  */
 static xo_filter_t *
 pin_parse_current_filter (pin_parse_t *parsep)
 {
-    pin_insert_t *pip = parsep->pp_insert;
-    pin_body_exec_t *body = &pip->pin_body;
-
-    if (body->pbe_depth > 0) {
-	pin_body_frame_t *bfp = &body->pbe_stack[body->pbe_depth - 1];
-	if (!pin_name_id_is_null(bfp->pbf_apply_mode_id) && parsep->pp_rulebook) {
-	    xo_filter_t *xfp = pin_rulebook_get_mode_filter(parsep->pp_rulebook,
-							    bfp->pbf_apply_mode_id);
-	    if (xfp)
-		return xfp;
-	}
-    }
-
     const char *ctx_mode = parsep->pp_context.pctx_mode;
     if (ctx_mode != NULL && ctx_mode[0] != '\0' && parsep->pp_rulebook) {
 	pin_name_id_t mode_id = pin_namepool_atom(pin_parse_workspace(parsep),
@@ -1878,66 +1852,13 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
     }
 
     /*
-     * Body FSM: detect when the matched element (opened by BIA_COPY or
-     * BIA_APPLY) closes.  pbf_copy_depth is the input depth set when
-     * pin_insert_open(match_name) was called; after the pop above it is
-     * pbf_copy_depth - 1.
+     * Body FSM: a streaming for-each's item has closed.  pbf_copy_depth
+     * is the input depth of the matched element.
      */
     pin_body_exec_t *body = &pip->pin_body;
     if (body->pbe_depth > 0) {
 	pin_body_frame_t *bfp = &body->pbe_stack[body->pbe_depth - 1];
-	if ((bfp->pbf_mode == PBMODE_COPY
-		    || bfp->pbf_mode == PBMODE_FOR_EACH_WAIT)
-		&& pip->pin_depth == (pin_depth_t)(bfp->pbf_copy_depth - 1)) {
-	    bfp->pbf_mode = PBMODE_EXEC;
-	    pin_body_exec_advance(parsep);
-	} else if (bfp->pbf_mode == PBMODE_APPLY_WAIT
-		&& pip->pin_depth == (pin_depth_t)(bfp->pbf_copy_depth - 1)) {
-	    /*
-	     * The apply-templates child whose dispatch was pending on a
-	     * predicate has just closed; its retained subtree is complete.
-	     * Prefer the winner latched while its descendants were walked
-	     * (see the PBMODE_APPLY_WAIT bypass): FULL is only "live" in the
-	     * filter FSM while inside the matched subtree, so by the time we
-	     * get here the FSM has already popped back out (typically to
-	     * TRACK) and a fresh status check can no longer see it.  Fall back
-	     * to the remembered Patricia rule (predicate resolved false, or no
-	     * predicate ever went FULL) otherwise.
-	     */
-	    pin_rulebook_t *rb = parsep->pp_rulebook;
-	    pin_rule_t *winner = NULL;
-
-	    if (rb != NULL && bfp->pbf_apply_winner_rid != PA_NULL_ATOM) {
-		winner = pin_rulebook_rule(rb,
-		    pin_rule_id(bfp->pbf_apply_winner_rid));
-	    }
-	    if (winner == NULL && rb != NULL
-		    && bfp->pbf_apply_fallback_rid != PA_NULL_ATOM) {
-		winner = pin_rulebook_rule(rb,
-		    pin_rule_id(bfp->pbf_apply_fallback_rid));
-	    }
-
-	    /*
-	     * The wait is over; the winner's body or copy only writes
-	     * output, whose closes don't come back here.
-	     */
-	    bfp->pbf_apply_winner_rid = PA_NULL_ATOM;
-	    bfp->pbf_apply_fallback_rid = PA_NULL_ATOM;
-	    bfp->pbf_copy_depth = pip->pin_depth;
-	    bfp->pbf_mode = PBMODE_APPLY;
-
-	    if (winner != NULL) {
-		pin_workspace_t *pwp = pin_parse_workspace(parsep);
-		if (!pin_body_instr_id_is_null(winner->pr_body)) {
-		    pin_body_frame_t tmp_bfp;
-		    bzero(&tmp_bfp, sizeof(tmp_bfp));
-		    tmp_bfp.pbf_ctx_node = context_node;
-		    pin_body_foreach_body(parsep, winner->pr_body, &tmp_bfp);
-		} else if (winner->pr_action != PIA_DISCARD) {
-		    pin_exec_emit_node(parsep, pwp, context_node);
-		}
-	    }
-	} else if (bfp->pbf_mode == PBMODE_FOR_EACH_ITEM
+	if (bfp->pbf_mode == PBMODE_FOR_EACH_ITEM
 		&& pip->pin_depth
 		   == bfp->pbf_copy_depth + bfp->pbf_stream_steps - 1) {
 	    /*
@@ -2078,114 +1999,11 @@ pin_capture_flush (pin_parse_t *parsep)
  */
 
 /*
- * Append one node id to a dynamically-grown array.
- */
-static void
-pin_body_collect_append (pin_node_id_t nid,
-			 pin_node_id_t **outp, int *cntp, int *capp)
-{
-    if (*cntp >= *capp) {
-	int newsize = *capp ? *capp * 2 : 8;
-	pin_node_id_t *nd = realloc(*outp, (size_t) newsize * sizeof(**outp));
-	if (nd == NULL)
-	    return;
-	*outp = nd;
-	*capp = newsize;
-    }
-    (*outp)[(*cntp)++] = nid;
-}
-
-/*
- * Collect all terminal nodes reachable from start by walking slash-separated
- * path steps.  Each step descends to ALL direct children with that name,
- * or to every child element for "*"; "name[N]" takes only the Nth.  Any
- * other predicate matches nothing, so pin_compile_select_pred() must
- * have cut it out.
- * Results are appended to *outp / *cntp / *capp (caller must free *outp).
- */
-static void
-pin_body_collect_path (pin_workspace_t *pwp, pin_node_id_t start,
-		       const char *path, size_t plen,
-		       pin_node_id_t **outp, int *cntp, int *capp)
-{
-    const char *slash = memchr(path, '/', plen);
-    size_t step_len = slash ? (size_t)(slash - path) : plen;
-    int last_step = (slash == NULL);
-    const char *rest = slash ? slash + 1 : NULL;
-    size_t rest_len = slash ? plen - step_len - 1 : 0;
-
-    if (step_len == 0 || (step_len == 1 && path[0] == '.')) {
-	if (last_step)
-	    pin_body_collect_append(start, outp, cntp, capp);
-	else
-	    pin_body_collect_path(pwp, start, rest, rest_len, outp, cntp, capp);
-	return;
-    }
-
-    /* "name[N]" keeps only the Nth match under each parent */
-    unsigned nth = 0;
-    const char *open = memchr(path, '[', step_len);
-    if (open && path[step_len - 1] == ']' && open + 1 < path + step_len - 1) {
-	for (const char *cp = open + 1; cp < path + step_len - 1; cp++) {
-	    if (!isdigit((unsigned char) *cp))
-		return;
-	    nth = nth * 10 + (unsigned) (*cp - '0');
-	}
-	if (nth == 0)
-	    return;
-	step_len = (size_t) (open - path);
-    }
-
-    bool any = (step_len == 1 && path[0] == '*');
-    pin_name_id_t step_name = pin_name_id_null_atom();
-    if (!any) {
-	char stepbuf[step_len + 1];
-	memcpy(stepbuf, path, step_len);
-	stepbuf[step_len] = '\0';
-
-	step_name = pin_namepool_atom(pwp, stepbuf, FALSE);
-	if (pin_name_id_is_null(step_name))
-	    return;
-    }
-
-    pin_node_t *node = pin_node_addr(pwp, start);
-    if (node == NULL)
-	return;
-
-    pin_depth_t target_depth = node->pn_depth + 1;
-    unsigned seen = 0;
-    for (pin_node_id_t cid = pin_node_child(node);
-	    !pin_node_id_is_null(cid); ) {
-	pin_node_t *child = pin_node_addr(pwp, cid);
-	if (child == NULL || child->pn_depth < target_depth)
-	    break;
-	if (child->pn_depth == target_depth
-		&& child->pn_type == PIN_TYPE_ELT
-		&& (any || (child->pn_ns_map == PA_NULL_ATOM
-			    && pin_name_id_equal(child->pn_name, step_name)))) {
-	    seen += 1;
-	    if (nth != 0 && seen != nth) {
-		cid = child->pn_next;
-		continue;
-	    }
-	    if (last_step)
-		pin_body_collect_append(cid, outp, cntp, capp);
-	    else
-		pin_body_collect_path(pwp, cid, rest, rest_len,
-				      outp, cntp, capp);
-	}
-	cid = child->pn_next;
-    }
-}
-
-/*
- * Look up a variable value (as a namepool string atom) from a body frame.
- * name/nlen are the variable name (without leading '$').
- * Returns a string or NULL if not found.
+ * Look up a global variable's value.  name/nlen are the variable name
+ * (without leading '$').  Returns a string or NULL if not found.
  */
 static const char *
-pin_body_var_get (pin_parse_t *parsep, pin_body_frame_t *bfp,
-		  const char *name, size_t nlen)
+pin_body_var_get (pin_parse_t *parsep, const char *name, size_t nlen)
 {
     char nbuf[nlen + 1];
     memcpy(nbuf, name, nlen);
@@ -2196,11 +2014,6 @@ pin_body_var_get (pin_parse_t *parsep, pin_body_frame_t *bfp,
     if (pin_name_id_is_null(nid))
 	return NULL;
 
-    for (int i = 0; i < bfp->pbf_var_count; i++) {
-	if (pin_name_id_equal(bfp->pbf_var_names[i], nid))
-	    return pin_namepool_string(pwp, bfp->pbf_var_values[i]);
-    }
-    /* Fall back to global variables registered in the rulebook */
     pin_rulebook_t *rb = parsep->pp_rulebook;
     if (rb) {
 	pin_name_id_t gval = pin_rulebook_global_find(rb, nid);
@@ -2217,52 +2030,16 @@ pin_body_var_get (pin_parse_t *parsep, pin_body_frame_t *bfp,
 static void
 pin_body_frame_cleanup (pin_body_frame_t *bfp)
 {
-    xo_buf_cleanup(&bfp->pbf_value_cache);
     free(bfp->pbf_attribs_owned);
     bfp->pbf_attribs_owned = NULL;
-    xo_free(bfp->pbf_var_names);
-    xo_free(bfp->pbf_var_values);
-    bfp->pbf_var_names = NULL;
-    bfp->pbf_var_values = NULL;
-    bfp->pbf_var_count = 0;
-    bfp->pbf_var_size = 0;
-}
-
-/*
- * Store a variable binding in the body frame, growing the arrays as needed.
- */
-static void
-pin_body_var_set (pin_body_frame_t *bfp, pin_name_id_t name, pin_name_id_t value)
-{
-    for (int i = 0; i < bfp->pbf_var_count; i++) {
-	if (pin_name_id_equal(bfp->pbf_var_names[i], name)) {
-	    bfp->pbf_var_values[i] = value;
-	    return;
-	}
-    }
-    if (bfp->pbf_var_count >= bfp->pbf_var_size) {
-	int newsize = bfp->pbf_var_size ? bfp->pbf_var_size * 2 : 4;
-	pin_name_id_t *nn = xo_realloc(bfp->pbf_var_names,
-				       newsize * sizeof(*bfp->pbf_var_names));
-	pin_name_id_t *nv = xo_realloc(bfp->pbf_var_values,
-				       newsize * sizeof(*bfp->pbf_var_values));
-	if (nn)
-	    bfp->pbf_var_names = nn;
-	if (nv)
-	    bfp->pbf_var_values = nv;
-	if (nn == NULL || nv == NULL)
-	    return;
-	bfp->pbf_var_size = newsize;
-    }
-    bfp->pbf_var_names[bfp->pbf_var_count] = name;
-    bfp->pbf_var_values[bfp->pbf_var_count] = value;
-    bfp->pbf_var_count += 1;
 }
 
 /*
  * Expand an attribute value template (AVT) string, substituting {$var}
- * with the bound variable's value.  Returns a newly-allocated string
- * (caller must free), or NULL on allocation failure.
+ * with the global variable's value and {@name} with the matched
+ * element's attribute (pin_subtree_attrs_only() allows nothing else).
+ * Returns a newly-allocated string (caller must free), or NULL on
+ * allocation failure.
  */
 static char *
 pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
@@ -2296,15 +2073,14 @@ pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
 	    continue;
 
 	if (expr[0] == '$') {
-	    const char *val = pin_body_var_get(parsep, bfp, expr + 1, elen - 1);
+	    const char *val = pin_body_var_get(parsep, expr + 1, elen - 1);
 	    if (val)
 		xo_buf_append_str(&buf, val);
 
-	} else if (expr[0] == '@' && pin_node_id_is_null(bfp->pbf_ctx_node)) {
+	} else if (expr[0] == '@') {
 	    /*
-	     * {@name} outside a for-each: the context node is the matched
-	     * element, which may not be retained (a streaming for-each),
-	     * but its attribute string is saved in the frame.
+	     * {@name}: the matched element isn't retained (a streaming
+	     * for-each), but its attribute string is saved in the frame.
 	     */
 	    char *aname = strndup(expr + 1, elen - 1);
 	    size_t vlen = 0;
@@ -2314,10 +2090,6 @@ pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
 	    if (aval && vlen > 0)
 		xo_buf_append(&buf, aval, vlen);
 	    free(aname);
-
-	} else if (!pin_node_id_is_null(bfp->pbf_ctx_node)) {
-	    pin_exec_eval_expr_append(pin_parse_workspace(parsep),
-				      bfp->pbf_ctx_node, expr, elen, &buf);
 	}
     }
 
@@ -2349,189 +2121,6 @@ pin_body_emit_attrib (pin_parse_t *parsep, pin_body_frame_t *bfp,
 
     free(xname);
     free(xval);
-}
-
-/*
- * Run a for-each body's compiled test (prb_eval_progs[idx]) against
- * ctx_node, an item in the retained tree.  Truth follows xsl:if: a
- * boolean is itself, and a string or node set is true when non-empty.
- * The body's variables (bfp's, or none when bfp is NULL) are lent to
- * the program as an exec state's bindings, the only part of the state
- * that variable lookup reads.
- */
-static int
-pin_body_eval_test (pin_parse_t *parsep, pin_body_frame_t *bfp,
-		    uint32_t idx, pin_node_id_t ctx_node, uint32_t position,
-		    uint32_t last)
-{
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-    if (idx >= rb->prb_eval_prog_count || rb->prb_eval_xfp == NULL
-	    || pin_node_id_is_null(ctx_node))
-	return 0;
-
-    int nvars = bfp ? bfp->pbf_var_count : 0;
-    pin_var_binding_t vars[nvars > 0 ? nvars : 1];
-    for (int i = 0; i < nvars; i++) {
-	vars[i].pvb_name = pin_name_id_atom_of(bfp->pbf_var_names[i]);
-	vars[i].pvb_value
-	    = pin_value_string(pin_name_id_atom_of(bfp->pbf_var_values[i]));
-    }
-
-    pin_exec_state_t vstate;
-    memset(&vstate, 0, sizeof(vstate));
-    vstate.pes_vars = vars;
-    vstate.pes_var_count = (uint32_t) nvars;
-
-    xo_filter_t *xfp = rb->prb_eval_xfp;
-    pin_filter_set_esp(xfp, &vstate);
-
-    xo_eval_ctx_t ctx = {
-	.xec_node = pin_filter_eval_node(ctx_node),
-	.xec_position = position ? position : 1,
-	.xec_size = position ? last : 1,
-    };
-
-    uint32_t ns_count = 0;
-    const pin_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
-								   &ns_count);
-    pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
-
-    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
-    int is_boolean = 0, bool_value = 0, is_missing = 0;
-    char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp, rb->prb_eval_progs[idx],
-				      &ctx, &is_boolean, &bool_value,
-				      &is_missing);
-
-    int truth;
-    if (is_missing)
-	truth = 0;
-    else if (is_boolean)
-	truth = bool_value;
-    else
-	truth = (str != NULL && str[0] != '\0');
-    free(str);
-    pin_filter_set_esp(xfp, NULL);
-
-    return truth;
-}
-
-/*
- * Evaluate a BIA_IF condition against a specific context node rather than
- * the matched element stored in the body frame.  A for-each body's
- * test comes here only when it won't compile as a full program, and
- * then it may hold a name test, so the element gets the same name
- * as in the other live filters: "prefix:local", ":local" in a
- * default namespace, else the local name.
- */
-static int
-pin_body_eval_if_ctx (pin_parse_t *parsep, pin_body_instr_t *instr,
-		      pin_node_id_t ctx_node)
-{
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-    if (rb == NULL || instr->bi_filter_idx >= rb->prb_if_filter_count)
-	return 0;
-
-    xo_filter_t *xfp = rb->prb_if_filters[instr->bi_filter_idx];
-    if (xfp == NULL)
-	return 0;
-
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_t *nodep = pin_node_addr(pwp, ctx_node);
-    if (nodep == NULL)
-	return 0;
-
-    const char *local = pin_namepool_string(pwp, nodep->pn_name);
-    if (local == NULL)
-	return 0;
-
-    const char *prefix = NULL;
-    bool dns = false;
-    pin_ns_map_t *mp = (nodep->pn_ns_map == PA_NULL_ATOM) ? NULL
-	: pin_ns_map_addr(pwp, pin_ns_map_id(nodep->pn_ns_map));
-    if (mp && !pin_name_id_is_null(mp->pnm_uri)) {
-	prefix = pin_namepool_string(pwp, mp->pnm_prefix);
-	if (prefix && *prefix == '\0')
-	    prefix = NULL;
-	dns = (prefix == NULL);
-    }
-
-    /*
-     * The name and attribute string go in stack buffers, or on the
-     * heap when they won't fit.
-     */
-    char qbuf[256];
-    char *qp = qbuf;
-    size_t qsize = sizeof(qbuf);
-    if (prefix != NULL || dns) {
-	size_t need = (prefix ? strlen(prefix) : 0) + 1 + strlen(local) + 1;
-	if (need > qsize) {
-	    qp = xo_realloc(NULL, need);
-	    if (qp == NULL)
-		return 0;
-	    qsize = need;
-	}
-    }
-
-    const char *elt = pin_parse_filter_name(qp, qsize, prefix, local, dns);
-
-    /* Build attribute string from ctx_node's extracted attributes */
-    char abuf[4096];
-    char *ap_buf = abuf;
-    size_t asize = sizeof(abuf);
-    size_t apos = 0;
-    pin_depth_t elt_depth = nodep->pn_depth;
-    int result = 0;
-
-    for (pin_node_id_t aid = pin_node_child(nodep);
-	    !pin_node_id_is_null(aid); ) {
-	pin_node_t *ap = pin_node_addr(pwp, aid);
-	if (ap == NULL || ap->pn_depth <= elt_depth)
-	    break;
-	if (ap->pn_type == PIN_TYPE_ATTRIB) {
-	    const char *aname = pin_namepool_string(pwp, ap->pn_name);
-	    const char *aval = pin_textpool_string(pwp,
-					pa_arb_atom_of(pin_node_text(ap)));
-	    if (aname && aval) {
-		size_t npos = pin_parse_format_attrib(ap_buf, asize, apos,
-						      aname, aval);
-		if (npos == apos) {
-		    /*
-		     * Didn't fit (it returns apos for that).  Grow to
-		     * hold it: a space, name, '="', the value with each
-		     * byte at most 6 ("&quot;"), '"' and the NUL.
-		     */
-		    size_t need = apos + 1 + strlen(aname) + 2
-			+ 6 * strlen(aval) + 2;
-		    char *nb = xo_realloc(ap_buf == abuf ? NULL : ap_buf,
-					  need);
-		    if (nb == NULL)
-			goto done;
-		    if (ap_buf == abuf)
-			memcpy(nb, abuf, apos);
-		    ap_buf = nb;
-		    asize = need;
-		    npos = pin_parse_format_attrib(ap_buf, asize, apos,
-						   aname, aval);
-		}
-		apos = npos;
-	    }
-	}
-	aid = ap->pn_next;
-    }
-    ap_buf[apos] = '\0';
-
-    xo_filter_walk_open(NULL, xfp, elt, -1);
-    pin_body_feed_attribs(xfp, apos > 0 ? ap_buf : NULL);
-    result = (xo_filter_walk_status(NULL, xfp) == XO_STATUS_FULL);
-    xo_filter_walk_close(NULL, xfp, elt, -1);
-
- done:
-    if (ap_buf != abuf)
-	xo_free(ap_buf);
-    if (qp != qbuf)
-	xo_free(qp);
-
-    return result;
 }
 
 /*
@@ -2639,337 +2228,9 @@ pin_insert_ns_prefix (pin_parse_t *parsep, const char *uri,
 }
 
 /*
- * Evaluate a value expression used inside a for-each body (xsl:variable
- * select= or xsl:with-param select=): a quoted string literal is unquoted,
- * a $name reference resolves against the frame's variable bindings (falling
- * back to rulebook globals via pin_body_var_get), and anything else is
- * evaluated as a path/arithmetic expression against the frame's current
- * for-each context node.
- */
-static void
-pin_body_eval_foreach_value (pin_parse_t *parsep, pin_body_frame_t *bfp,
-			     const char *sel, size_t slen,
-			     char *vbuf, size_t vcap)
-{
-    vbuf[0] = '\0';
-    if (sel == NULL || slen == 0 || vcap == 0)
-	return;
-
-    if (slen >= 2
-	    && ((sel[0] == '\'' && sel[slen - 1] == '\'')
-		|| (sel[0] == '"' && sel[slen - 1] == '"'))) {
-	size_t n = slen - 2;
-	if (n >= vcap)
-	    n = vcap - 1;
-	memcpy(vbuf, sel + 1, n);
-	vbuf[n] = '\0';
-	return;
-    }
-
-    if (sel[0] == '$') {
-	const char *val = pin_body_var_get(parsep, bfp, sel + 1, slen - 1);
-	if (val)
-	    snprintf(vbuf, vcap, "%s", val);
-	return;
-    }
-
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_exec_eval_expr_string(pwp, bfp->pbf_ctx_node, sel, slen, vbuf, vcap);
-}
-
-/*
- * Execute a for-each body instruction sub-list synchronously.
- * All data is read from the retained tree; this function never pauses for
- * streaming events.  bfp->pbf_ctx_node / pbf_position / pbf_last must be
- * set by the caller before each invocation.
- */
-static void
-pin_body_foreach_body (pin_parse_t *parsep, pin_body_instr_id_t head,
-		       pin_body_frame_t *bfp)
-{
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-
-    for (pin_body_instr_id_t pc = head; !pin_body_instr_id_is_null(pc); ) {
-	pin_body_instr_t *instr = pin_body_instr_addr(rb, pc);
-	if (instr == NULL)
-	    break;
-
-	pc = instr->bi_next;
-
-	switch (instr->bi_type) {
-	case BIA_EMIT_OPEN: {
-	    const char *tag = pin_namepool_string(pwp, instr->bi_tag);
-	    if (tag) {
-		char *attribs = NULL;
-		pin_action_type_t act = PIA_SAVE;
-
-		if (!pin_name_id_is_null(instr->bi_text)) {
-		    /* AVT template: expand {$var} references */
-		    const char *avt = pin_namepool_string(pwp, instr->bi_text);
-		    if (avt && *avt) {
-			attribs = pin_body_avt_expand(parsep, bfp, avt);
-			act = PIA_SAVE_ATTRIB;
-		    }
-		} else if (!pin_name_id_is_null(instr->bi_select)) {
-		    const char *astr = pin_namepool_string(pwp, instr->bi_select);
-		    if (astr && *astr) {
-			attribs = strdup(astr);
-			act = PIA_SAVE_ATTRIB;
-		    }
-		}
-		pin_insert_open(parsep, instr->bi_tag,
-				pin_namepool_string(pwp, instr->bi_prefix),
-				tag, attribs, act);
-		free(attribs);
-	    }
-	    break;
-	}
-	case BIA_EMIT_TEXT: {
-	    const char *text = pin_namepool_string(pwp, instr->bi_text);
-	    if (text)
-		pin_insert_text(parsep, text, strlen(text), PIN_TYPE_TEXT);
-	    break;
-	}
-	case BIA_EMIT_CLOSE: {
-	    const char *tag = pin_namepool_string(pwp, instr->bi_tag);
-	    if (tag)
-		pin_insert_close(parsep, NULL, tag);
-	    break;
-	}
-	case BIA_COPY: {
-	    /* Emit the context node from the retained tree (no streaming) */
-	    if (!pin_node_id_is_null(bfp->pbf_ctx_node))
-		pin_exec_emit_node(parsep, pwp, bfp->pbf_ctx_node);
-	    break;
-	}
-	case BIA_VALUE_OF: {
-	    if (!pin_name_id_is_null(instr->bi_text)) {
-		/* select="path/or/expr" -- evaluate against context node */
-		const char *path = pin_namepool_string(pwp, instr->bi_text);
-		if (path && !pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		    char vbuf[512];
-		    pin_exec_eval_expr_string(pwp, bfp->pbf_ctx_node,
-					     path, strlen(path),
-					     vbuf, sizeof(vbuf));
-		    if (vbuf[0])
-			pin_insert_text(parsep, vbuf, strlen(vbuf), PIN_TYPE_TEXT);
-		}
-	    } else if (!pin_name_id_is_null(instr->bi_select)) {
-		/* select="@attr": get attribute from context node */
-		const char *aname = pin_namepool_string(pwp, instr->bi_select);
-		if (aname && !pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		    pin_node_t *ctx = pin_node_addr(pwp, bfp->pbf_ctx_node);
-		    pin_name_id_t aid = pin_namepool_atom(pwp, aname, FALSE);
-		    if (ctx && !pin_name_id_is_null(aid)) {
-			const char *val = pin_get_attrib_string(pwp, ctx, aid);
-			if (val)
-			    pin_insert_text(parsep, val, strlen(val),
-					    PIN_TYPE_TEXT);
-		    }
-		}
-	    } else {
-		/* select=".": get text of context node */
-		if (!pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		    xo_buffer_t tbuf;
-		    xo_buf_init(&tbuf);
-		    const char *text = pin_exec_node_text(pwp,
-					    bfp->pbf_ctx_node, &tbuf);
-		    if (text)
-			pin_insert_text(parsep, text, strlen(text),
-					PIN_TYPE_TEXT);
-		    xo_buf_cleanup(&tbuf);
-		}
-	    }
-	    break;
-	}
-	case BIA_IF: {
-	    int truth = (instr->bi_eval_idx != 0)
-		? pin_body_eval_test(parsep, bfp, instr->bi_eval_idx - 1,
-				     bfp->pbf_ctx_node, bfp->pbf_position,
-				     bfp->pbf_last)
-		: pin_body_eval_if_ctx(parsep, instr, bfp->pbf_ctx_node);
-	    if (!truth)
-		pc = instr->bi_else;
-	    break;
-	}
-	case BIA_IF_POSITION: {
-	    uint32_t N = instr->bi_filter_idx;
-	    uint32_t op = pin_name_id_atom_of(instr->bi_tag);
-	    uint32_t pos = bfp->pbf_position;
-	    int truth;
-	    switch (op) {
-	    case PCMP_LT: truth = (pos <  N); break;
-	    case PCMP_LE: truth = (pos <= N); break;
-	    case PCMP_EQ: truth = (pos == N); break;
-	    case PCMP_NE: truth = (pos != N); break;
-	    case PCMP_GT: truth = (pos >  N); break;
-	    case PCMP_GE: truth = (pos >= N); break;
-	    default:      truth = 0;
-	    }
-	    if (!truth)
-		pc = instr->bi_else;
-	    break;
-	}
-	case BIA_VARIABLE: {
-	    /* Evaluate select (literal, $var, path, or arithmetic) and store */
-	    const char *sel = !pin_name_id_is_null(instr->bi_select)
-			      ? pin_namepool_string(pwp, instr->bi_select) : NULL;
-	    pin_name_id_t val = pin_name_id_null_atom();
-
-	    if (sel && sel[0] != '\0') {
-		char vbuf[128];
-		pin_body_eval_foreach_value(parsep, bfp, sel, strlen(sel),
-					    vbuf, sizeof(vbuf));
-		if (vbuf[0] != '\0')
-		    val = pin_namepool_atom(pwp, vbuf, TRUE);
-	    }
-
-	    if (!pin_name_id_is_null(instr->bi_tag))
-		pin_body_var_set(bfp, instr->bi_tag, val);
-	    break;
-	}
-	case BIA_ELEMENT_OPEN: {
-	    const char *name_expr = !pin_name_id_is_null(instr->bi_select)
-				    ? pin_namepool_string(pwp, instr->bi_select) : NULL;
-	    if (name_expr) {
-		char *tagname = pin_body_avt_expand(parsep, bfp, name_expr);
-		const char *tag = tagname ? tagname : name_expr;
-		pin_name_id_t tag_id = pin_namepool_atom(pwp, tag, TRUE);
-		char *attribs = NULL;
-		pin_action_type_t act = PIA_SAVE;
-		if (!pin_name_id_is_null(instr->bi_text)) {
-		    const char *avt = pin_namepool_string(pwp, instr->bi_text);
-		    if (avt && *avt) {
-			attribs = pin_body_avt_expand(parsep, bfp, avt);
-			act = PIA_SAVE_ATTRIB;
-		    }
-		}
-		pin_insert_open(parsep, tag_id, NULL, tag, attribs, act);
-		free(attribs);
-		free(tagname);
-	    }
-	    break;
-	}
-	case BIA_ELEMENT_CLOSE: {
-	    pin_insert_t *pip = parsep->pp_insert;
-	    pin_name_id_t top_name = pin_insert_top_name(pip);
-	    if (!pin_name_id_is_null(top_name)) {
-		const char *tag = pin_namepool_string(pwp, top_name);
-		if (tag)
-		    pin_insert_close(parsep, NULL, tag);
-	    }
-	    break;
-	}
-	case BIA_ATTRIB: {
-	    const char *aname = !pin_name_id_is_null(instr->bi_tag)
-				? pin_namepool_string(pwp, instr->bi_tag) : NULL;
-	    if (aname) {
-		const char *avt = !pin_name_id_is_null(instr->bi_text)
-		    ? pin_namepool_string(pwp, instr->bi_text) : NULL;
-		pin_body_emit_attrib(parsep, bfp, aname, avt);
-	    }
-	    break;
-	}
-	case BIA_FOR_EACH:
-	    /* Nested for-each: not yet supported in foreach body */
-	    break;
-	case BIA_COPY_OPEN: {
-	    /* Shallow copy: emit open tag of context node */
-	    if (!pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		pin_node_t *ctx = pin_node_addr(pwp, bfp->pbf_ctx_node);
-		if (ctx != NULL) {
-		    const char *tag = pin_namepool_string(pwp, ctx->pn_name);
-		    if (tag)
-			pin_insert_open(parsep, ctx->pn_name, NULL, tag, NULL, PIA_SAVE);
-		}
-	    }
-	    break;
-	}
-	case BIA_MESSAGE_OPEN:
-	    pin_capture_start(parsep, 1, 0);
-	    break;
-	case BIA_MESSAGE_CLOSE:
-	    pin_capture_flush(parsep);
-	    if (!pin_name_id_is_null(instr->bi_tag))
-		exit(1);
-	    break;
-	case BIA_COMMENT_OPEN:
-	    pin_capture_start(parsep, 2, 0);
-	    break;
-	case BIA_COMMENT_CLOSE:
-	    pin_capture_flush(parsep);
-	    break;
-	case BIA_PI_OPEN:
-	    pin_capture_start(parsep, 3,
-			      (unsigned) pin_name_id_atom_of(instr->bi_tag));
-	    break;
-	case BIA_PI_CLOSE:
-	    pin_capture_flush(parsep);
-	    break;
-	case BIA_NUMBER: {
-	    const char *expr = !pin_name_id_is_null(instr->bi_select)
-			       ? pin_namepool_string(pwp, instr->bi_select) : NULL;
-	    if (expr && !pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		char vbuf[64];
-		pin_exec_eval_expr_string(pwp, bfp->pbf_ctx_node,
-					  expr, strlen(expr), vbuf, sizeof(vbuf));
-		if (vbuf[0]) {
-		    long n = strtol(vbuf, NULL, 10);
-		    char nbuf[32];
-		    snprintf(nbuf, sizeof(nbuf), "%ld", n);
-		    pin_insert_text(parsep, nbuf, strlen(nbuf), PIN_TYPE_TEXT);
-		}
-	    }
-	    break;
-	}
-	case BIA_WITH_PARAM: {
-	    /* Evaluate the value expression and stage it for the next BIA_CALL */
-	    const char *sel = !pin_name_id_is_null(instr->bi_select)
-			      ? pin_namepool_string(pwp, instr->bi_select) : NULL;
-	    if (sel && !pin_name_id_is_null(instr->bi_tag)) {
-		char vbuf[512];
-		pin_body_eval_foreach_value(parsep, bfp, sel, strlen(sel),
-					    vbuf, sizeof(vbuf));
-		pin_name_id_t val_atom = pin_namepool_atom(pwp, vbuf, TRUE);
-		uint32_t name_atom = pin_name_id_atom_of(instr->bi_tag);
-		pin_exec_stage_pending_param(&parsep->pp_exec, name_atom,
-					     pin_value_string(pin_name_id_atom_of(val_atom)));
-	    }
-	    break;
-	}
-	case BIA_CALL: {
-	    /* Invoke the named template's compiled op-sequence against the
-	     * fully-retained for-each context node; see pin_exec_run_call(). */
-	    if (!pin_name_id_is_null(instr->bi_select)
-		    && !pin_node_id_is_null(bfp->pbf_ctx_node)) {
-		pin_op_id_t callee_ops = pin_rulebook_named_find(rb, instr->bi_select);
-		pin_exec_state_t *esp = &parsep->pp_exec;
-		if (!pin_op_id_is_null(callee_ops))
-		    pin_exec_run_call(esp, parsep, callee_ops,
-				      bfp->pbf_ctx_node, instr->bi_filter_idx);
-		else if (esp->pes_pending_count >= instr->bi_filter_idx)
-		    esp->pes_pending_count -= instr->bi_filter_idx;
-		else
-		    esp->pes_pending_count = 0;
-	    }
-	    break;
-	}
-	case BIA_JUMP:
-	    break;
-	case BIA_GOTO:
-	    pc = instr->bi_else;
-	    break;
-	default:
-	    break;
-	}
-    }
-}
-
-/*
  * Execute body instructions while in PBMODE_EXEC mode.
  * Returns when the instruction list is exhausted (body frame popped) or
- * when a BIA_COPY instruction is reached (mode switches to PBMODE_COPY).
+ * when a BIA_FOR_EACH is reached (mode switches to PBMODE_FOR_EACH_STREAM).
  */
 static void
 pin_body_exec_advance (pin_parse_t *parsep)
@@ -3041,78 +2302,21 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		pin_insert_close(parsep, NULL, tag);
 	    break;
 	}
-	case BIA_COPY: {
-	    /* Open the matched element in the output now */
-	    const char *match_str = pin_parse_namepool_string(parsep,
-							      bfp->pbf_match_name);
-	    if (match_str) {
-		pin_insert_open_flags(parsep, bfp->pbf_match_name,
-				      bfp->pbf_match_prefix, match_str,
-				      bfp->pbf_match_attribs, PIA_SAVE_ATTRIB,
-				      PIN_IOF_INPUT);
-		/* Null out the state so children use the parser default (PIA_SAVE) */
-		pip->pin_stack[pip->pin_depth].ps_statep = NULL;
-		bfp->pbf_copy_depth = pip->pin_depth;
-	    }
-	    bfp->pbf_mode = PBMODE_COPY;
-	    return;		/* Pause; resume on matched element CLOSE */
-	}
-	case BIA_APPLY: {
-	    /*
-	     * xsl:apply-templates dispatches the CHILDREN of the current
-	     * element, not the element itself.  Do NOT open the matched element
-	     * in the output.  Record the current input depth so the CLOSE
-	     * bypass in pin_parse can detect when the element closes.
-	     *
-	     * If bi_mode is set, record the mode atom for mode-aware dispatch.
-	     */
-	    pin_body_open_match(parsep, bfp);
-	    bfp->pbf_copy_depth = pip->pin_depth;
-	    bfp->pbf_mode = PBMODE_APPLY;
-	    bfp->pbf_apply_mode_id = instr->bi_mode;
-	    return;		/* Pause; resume on matched element CLOSE */
-	}
 	case BIA_VALUE_OF: {
-	    if (!pin_name_id_is_null(instr->bi_select)) {
-		/*
-		 * select="@attr": emit the named attribute value from the
-		 * matched element as text.  No streaming pause needed.
-		 */
-		const char *aname = pin_parse_namepool_string(parsep,
-							      instr->bi_select);
-		if (aname) {
-		    size_t vlen = 0;
-		    const char *aval = pin_body_find_attrib(bfp->pbf_match_attribs,
-							    aname, &vlen);
-		    if (aval && vlen > 0)
-			pin_insert_text(parsep, aval, vlen, PIN_TYPE_TEXT);
-		}
-		break;		/* Synchronous: no pause */
-	    }
 	    /*
-	     * select=".": if this is not the first use in this body frame,
-	     * the matched element's content was already consumed and cached.
-	     * Emit the cache synchronously rather than re-streaming.
+	     * select="@attr": emit the named attribute value from the
+	     * matched element as text.
 	     */
-	    if (xo_buf_data(&bfp->pbf_value_cache, 0) != NULL) {
-		if (!xo_buf_is_empty(&bfp->pbf_value_cache))
-		    pin_insert_text(parsep,
-				    xo_buf_data(&bfp->pbf_value_cache, 0),
-				    xo_buf_offset(&bfp->pbf_value_cache),
-				    PIN_TYPE_TEXT);
-		break;		/* Synchronous: no pause */
+	    const char *aname = pin_parse_namepool_string(parsep,
+							  instr->bi_select);
+	    if (aname) {
+		size_t vlen = 0;
+		const char *aval = pin_body_find_attrib(bfp->pbf_match_attribs,
+							aname, &vlen);
+		if (aval && vlen > 0)
+		    pin_insert_text(parsep, aval, vlen, PIN_TYPE_TEXT);
 	    }
-	    /*
-	     * First use of select=".": collect text content of the matched
-	     * element and emit it in place.  Its child elements pass their
-	     * text through, and its close at pbf_copy_depth ends the mode.
-	     * Text is also accumulated into pbf_value_cache for later reuse.
-	     */
-	    xo_buf_init(&bfp->pbf_value_cache);
-	    pin_body_open_match(parsep, bfp);
-	    bfp->pbf_copy_depth = pip->pin_depth;
-	    bfp->pbf_mode = PBMODE_VALUE_OF;
-	    return;		/* Pause; resume on matched element CLOSE */
+	    break;
 	}
 	case BIA_JUMP:
 	    /* Unconditional join point; PC already set to bi_next above. */
@@ -3129,62 +2333,6 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	     */
 	    if (!pin_body_eval_if(parsep, instr, bfp))
 		bfp->pbf_pc = instr->bi_else;
-	    break;
-	}
-	case BIA_IF_POSITION: {
-	    uint32_t N = instr->bi_filter_idx;
-	    uint32_t op = pin_name_id_atom_of(instr->bi_tag);
-	    uint32_t pos = bfp->pbf_position;
-	    int truth;
-	    switch (op) {
-	    case PCMP_LT: truth = (pos <  N); break;
-	    case PCMP_LE: truth = (pos <= N); break;
-	    case PCMP_EQ: truth = (pos == N); break;
-	    case PCMP_NE: truth = (pos != N); break;
-	    case PCMP_GT: truth = (pos >  N); break;
-	    case PCMP_GE: truth = (pos >= N); break;
-	    default:      truth = 0;
-	    }
-	    if (!truth)
-		bfp->pbf_pc = instr->bi_else;
-	    break;
-	}
-	case BIA_VARIABLE: {
-	    /*
-	     * Local variable in a streaming template body.  Only constant
-	     * select= values can be evaluated here (no context node).
-	     * $var references within the same body will find this binding
-	     * via pin_body_var_get on the current body frame (bfp).
-	     */
-	    if (!pin_name_id_is_null(instr->bi_tag)
-		    && !pin_name_id_is_null(instr->bi_select)) {
-		pin_workspace_t *swp = pin_parse_workspace(parsep);
-		const char *sel = pin_parse_namepool_string(parsep,
-							    instr->bi_select);
-		pin_name_id_t val = pin_name_id_null_atom();
-		if (sel && sel[0]) {
-		    size_t slen = strlen(sel);
-		    /* String literal: 'x' or "x" */
-		    if (slen >= 2
-			    && ((sel[0] == '\'' && sel[slen - 1] == '\'')
-				|| (sel[0] == '"' && sel[slen - 1] == '"'))) {
-			char *inner = strndup(sel + 1, slen - 2);
-			if (inner) {
-			    val = pin_namepool_atom(swp, inner, TRUE);
-			    free(inner);
-			}
-		    } else {
-			/* Arithmetic expression (no context node needed) */
-				pin_node_id_t ctx = pin_insert_input_frame(pip)->ps_atom;
-			char vbuf[128];
-			pin_exec_eval_expr_string(swp, ctx, sel, slen,
-						  vbuf, sizeof(vbuf));
-			if (vbuf[0])
-			    val = pin_namepool_atom(swp, vbuf, TRUE);
-		    }
-		}
-		pin_body_var_set(bfp, instr->bi_tag, val);
-	    }
 	    break;
 	}
 	case BIA_ELEMENT_OPEN: {
@@ -3236,206 +2384,36 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	}
 	case BIA_FOR_EACH: {
 	    /*
-	     * Phase 1 (pbf_depth_counter == 0): The matched element hasn't
-	     * been retained yet.  Open it in the tree (to capture children)
-	     * and switch to PBMODE_FOR_EACH_WAIT.  Children flow through the
-	     * PBMODE_FOR_EACH_WAIT open-bypass and are saved as PIA_SAVE_ATTRIB.
-	     * When the matched element closes, pin_insert_close resumes here.
-	     *
-	     * Phase 2 (pbf_depth_counter == 1): Matched element and all its
-	     * children are now in the retained tree; execute the for-each.
-	     *
-	     * Streaming (bi_filter_idx set at compile time, for an unsorted
-	     * select of one child name): don't retain the matched element's
-	     * content.
-	     * Switch to PBMODE_FOR_EACH_STREAM, which keeps one selected
-	     * child at a time and runs the body as each one closes.  The
-	     * PC already points past the for-each, so the matched element's
-	     * close resumes with what follows it.
+	     * The template's streaming for-each (see pin_compile_body_r):
+	     * don't retain the matched element's content.  Switch to
+	     * PBMODE_FOR_EACH_STREAM, which keeps one selected child at a
+	     * time and runs the body's ops (bi_filter_idx) as each one
+	     * closes.  The PC already points past the for-each, so the
+	     * matched element's close resumes with what follows it.
 	     */
-	    if (instr->bi_filter_idx != 0 && !bfp->pbf_is_root_match) {
-		pin_body_open_match(parsep, bfp);
-		bfp->pbf_copy_depth = pip->pin_depth;
-		bfp->pbf_position = 0;
-		bfp->pbf_last = 0;
-		bfp->pbf_stream_ops = instr->bi_filter_idx;
-		bfp->pbf_keep_root = instr->bi_eval_idx;
-		bfp->pbf_stream_select = instr->bi_select;
-		bfp->pbf_stream_steps = 1;
-		const char *ssel = pin_parse_namepool_string(parsep,
-							     instr->bi_select);
-		for (const char *cp = ssel; cp && *cp; cp++) {
-		    if (*cp == '/')
-			bfp->pbf_stream_steps += 1;
-		}
-		/*
-		 * Instructions after the loop run at the matched element's
-		 * close, when the parser's attribute string is long gone.
-		 */
-		if (bfp->pbf_match_attribs && bfp->pbf_attribs_owned == NULL) {
-		    bfp->pbf_attribs_owned = strdup(bfp->pbf_match_attribs);
-		    bfp->pbf_match_attribs = bfp->pbf_attribs_owned;
-		}
-		bfp->pbf_mode = PBMODE_FOR_EACH_STREAM;
-		return;		/* Pause; resume on matched element CLOSE */
+	    pin_body_open_match(parsep, bfp);
+	    bfp->pbf_copy_depth = pip->pin_depth;
+	    bfp->pbf_position = 0;
+	    bfp->pbf_stream_ops = instr->bi_filter_idx;
+	    bfp->pbf_keep_root = instr->bi_eval_idx;
+	    bfp->pbf_stream_select = instr->bi_select;
+	    bfp->pbf_stream_steps = 1;
+	    const char *ssel = pin_parse_namepool_string(parsep,
+							 instr->bi_select);
+	    for (const char *cp = ssel; cp && *cp; cp++) {
+		if (*cp == '/')
+		    bfp->pbf_stream_steps += 1;
 	    }
 	    /*
-	     * A later for-each in the same body finds the matched element
-	     * already retained and closed, so it runs Phase 2 at once.
+	     * Instructions after the loop run at the matched element's
+	     * close, when the parser's attribute string is long gone.
 	     */
-	    if (bfp->pbf_depth_counter == 0
-		    && pin_node_id_is_null(bfp->pbf_match_node)) {
-		/* Save the current output node so Phase 2 can use it as the
-		 * navigation root for absolute paths.  For /authors/author the
-		 * retained <authors> is a child of this node, so navigating
-		 * authors/author from here finds the right nodes. */
-		bfp->pbf_match_root = pin_insert_input_frame(pip)->ps_atom;
-		bfp->pbf_ctx_node = bfp->pbf_match_root;
-		const char *match_str = pin_parse_namepool_string(parsep,
-							      bfp->pbf_match_name);
-		if (match_str) {
-		    pin_insert_open_flags(parsep, bfp->pbf_match_name,
-					  bfp->pbf_match_prefix, match_str,
-					  bfp->pbf_match_attribs,
-					  PIA_SAVE_ATTRIB, PIN_IOF_RETAIN);
-		    pip->pin_stack[pip->pin_depth].ps_statep = NULL;
-		    bfp->pbf_copy_depth = pip->pin_depth;
-		    bfp->pbf_match_node = pip->pin_stack[pip->pin_depth].ps_atom;
-		}
-		bfp->pbf_depth_counter = 1;
-		bfp->pbf_pc = pc;		/* Re-run BIA_FOR_EACH on resume */
-		bfp->pbf_mode = PBMODE_FOR_EACH_WAIT;
-		return;
+	    if (bfp->pbf_match_attribs && bfp->pbf_attribs_owned == NULL) {
+		bfp->pbf_attribs_owned = strdup(bfp->pbf_match_attribs);
+		bfp->pbf_match_attribs = bfp->pbf_attribs_owned;
 	    }
-	    bfp->pbf_depth_counter = 0;
-	    /* fe_root: the output node that contains the retained matched element;
-	     * used as the navigation root for absolute paths in Phase 2. */
-	    pin_node_id_t fe_root = bfp->pbf_match_root;
-
-	    /*
-	     * Collect all nodes matching the select path, sort them, then
-	     * execute the body sub-list synchronously for each node.
-	     */
-	    const char *sel = !pin_name_id_is_null(instr->bi_select)
-			      ? pin_parse_namepool_string(parsep, instr->bi_select) : NULL;
-	    if (sel == NULL || sel[0] == '\0' || pin_body_instr_id_is_null(instr->bi_else))
-		break;
-
-	    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-	    pin_tree_t *ptp = pip->pin_tree;
-
-	    /* Determine start node for path navigation.
-	     * Absolute paths: the retained matched element was opened inside
-	     * fe_root (the output node current when Phase 1 ran), so navigating
-	     * the stripped path from fe_root finds the right subtree.
-	     * Relative paths: start from the current output stack top. */
-	    pin_node_id_t start;
-	    const char *path = sel;
-	    if (sel[0] == '/') {
-		start = !pin_node_id_is_null(fe_root) ? fe_root : ptp->pt_root;
-		path = sel + 1;		/* strip leading '/' */
-	    } else if (bfp->pbf_is_root_match) {
-		/* match="/": the context node is the document root, and the
-		 * retained element (the first document child) sits directly
-		 * under fe_root -- same navigation root as an absolute path. */
-		start = !pin_node_id_is_null(fe_root) ? fe_root : ptp->pt_root;
-	    } else {
-		start = !pin_node_id_is_null(bfp->pbf_match_node)
-			? bfp->pbf_match_node
-			: pin_insert_input_frame(pip)->ps_atom;
-	    }
-
-	    /* Collect matching nodes */
-	    pin_node_id_t *nodes = NULL;
-	    int node_count = 0, node_size = 0;
-	    if (path[0] != '\0')
-		pin_body_collect_path(pwp, start, path, strlen(path),
-				      &nodes, &node_count, &node_size);
-
-	    /*
-	     * The predicate's position() counts the item among its parent's
-	     * matches.  Those are adjacent in nodes[], since the last step
-	     * collects each parent's children together.
-	     */
-	    if (instr->bi_eval_idx != 0) {
-		int kept = 0;
-		for (int i = 0; i < node_count; ) {
-		    pin_node_t *first = pin_node_addr(pwp, nodes[i]);
-		    pin_node_id_t parent = first ? first->pn_parent
-			: pin_node_id_null_atom();
-		    int end = i + 1;
-		    while (end < node_count) {
-			pin_node_t *np = pin_node_addr(pwp, nodes[end]);
-			if (np == NULL
-				|| np->pn_parent.pnid_atom.pfa_atom
-				!= parent.pnid_atom.pfa_atom)
-			    break;
-			end += 1;
-		    }
-
-		    for (int j = i; j < end; j++) {
-			if (pin_body_eval_test(parsep, bfp,
-					       instr->bi_eval_idx - 1, nodes[j],
-					       (uint32_t) (j - i + 1),
-					       (uint32_t) (end - i)))
-			    nodes[kept++] = nodes[j];
-		    }
-		    i = end;
-		}
-		node_count = kept;
-	    }
-
-	    /* Sort if a sort spec is present */
-	    const char *sort_spec = !pin_name_id_is_null(instr->bi_text)
-				    ? pin_parse_namepool_string(parsep, instr->bi_text) : NULL;
-
-	    if (sort_spec && *sort_spec && node_count > 1) {
-		/* The keys see this body's variables, as a test does */
-		int nvars = bfp->pbf_var_count;
-		pin_var_binding_t vars[nvars > 0 ? nvars : 1];
-		for (int i = 0; i < nvars; i++) {
-		    vars[i].pvb_name = pin_name_id_atom_of(bfp->pbf_var_names[i]);
-		    vars[i].pvb_value = pin_value_string(
-			pin_name_id_atom_of(bfp->pbf_var_values[i]));
-		}
-
-		pin_exec_state_t vstate;
-		memset(&vstate, 0, sizeof(vstate));
-		vstate.pes_vars = vars;
-		vstate.pes_var_count = (uint32_t) nvars;
-
-		pin_sort_nodes(parsep, &vstate, sort_spec, nodes,
-			       (uint32_t) node_count);
-		if (parsep->pp_rulebook->prb_eval_xfp)
-		    pin_filter_set_esp(parsep->pp_rulebook->prb_eval_xfp, NULL);
-	    }
-
-	    /* Execute body for each node with updated context */
-	    uint32_t save_pos = bfp->pbf_position;
-	    uint32_t save_last = bfp->pbf_last;
-	    int save_var_count = bfp->pbf_var_count;
-
-	    bfp->pbf_last = (uint32_t) node_count;
-	    for (int i = 0; i < node_count; i++) {
-		bfp->pbf_ctx_node = nodes[i];
-		bfp->pbf_position = (uint32_t)(i + 1);
-		bfp->pbf_var_count = save_var_count;
-		pin_body_foreach_body(parsep, instr->bi_else, bfp);
-	    }
-
-	    bfp->pbf_ctx_node = pin_node_id_null_atom();
-	    bfp->pbf_position = save_pos;
-	    bfp->pbf_last = save_last;
-	    bfp->pbf_var_count = save_var_count;
-	    free(nodes);
-	    break;
-	}
-	case BIA_COPY_OPEN: {
-	    const char *match_str = pin_parse_namepool_string(parsep, bfp->pbf_match_name);
-	    if (match_str)
-		pin_insert_open(parsep, bfp->pbf_match_name,
-				bfp->pbf_match_prefix, match_str, NULL, PIA_SAVE);
-	    break;
+	    bfp->pbf_mode = PBMODE_FOR_EACH_STREAM;
+	    return;		/* Pause; resume on matched element CLOSE */
 	}
 	case BIA_MESSAGE_OPEN:
 	    pin_capture_start(parsep, 1, 0);
@@ -3451,33 +2429,6 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	case BIA_COMMENT_CLOSE:
 	    pin_capture_flush(parsep);
 	    break;
-	case BIA_PI_OPEN:
-	    pin_capture_start(parsep, 3,
-			      (unsigned) pin_name_id_atom_of(instr->bi_tag));
-	    break;
-	case BIA_PI_CLOSE:
-	    pin_capture_flush(parsep);
-	    break;
-	case BIA_NUMBER: {
-	    const char *expr = !pin_name_id_is_null(instr->bi_select)
-			       ? pin_parse_namepool_string(parsep, instr->bi_select) : NULL;
-	    if (expr) {
-		pin_node_id_t ctx = pin_insert_input_frame(pip)->ps_atom;
-		if (!pin_node_id_is_null(ctx)) {
-		    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-		    char vbuf[64];
-		    pin_exec_eval_expr_string(pwp, ctx, expr, strlen(expr),
-					     vbuf, sizeof(vbuf));
-		    if (vbuf[0]) {
-			long n = strtol(vbuf, NULL, 10);
-			char nbuf[32];
-			snprintf(nbuf, sizeof(nbuf), "%ld", n);
-			pin_insert_text(parsep, nbuf, strlen(nbuf), PIN_TYPE_TEXT);
-		    }
-		}
-	    }
-	    break;
-	}
 	default:
 	    break;
 	}
@@ -3581,10 +2532,6 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
 	    bfp->pbf_match_name = name_id;
 	    bfp->pbf_match_prefix = prefix;
 	    bfp->pbf_match_attribs = attribs;
-	    pin_rulebook_t *hrb = parsep->pp_rulebook;
-	    bfp->pbf_is_root_match = (hrb != NULL
-		    && !pin_rule_id_is_null(hrb->prb_root_rule)
-		    && prp == pin_rulebook_rule(hrb, hrb->prb_root_rule));
 	    bfp->pbf_at_open = 1;
 	    body->pbe_depth += 1;
 	}
@@ -3595,8 +2542,8 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
 	    body->pbe_stack[initial_depth].pbf_at_open = 0;
 
 	/*
-	 * If the body completed without hitting BIA_COPY (e.g. pure
-	 * EMIT_* literal body), push a phantom DISCARD frame so the
+	 * If the body completed without reaching its for-each (an
+	 * xsl:if skipped it), push a phantom DISCARD frame so the
 	 * matched element's content and close tag are absorbed.
 	 */
 	if (body->pbe_depth == initial_depth)
@@ -3838,16 +2785,6 @@ pin_parse (pin_parse_t *parsep)
 		    }
 		}
 		pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT);
-		/* If in VALUE_OF mode, also cache text for subsequent select="." reuse */
-		{
-		    pin_body_exec_t *vbody = &pip->pin_body;
-		    if (vbody->pbe_depth > 0) {
-			pin_body_frame_t *vbfp =
-			    &vbody->pbe_stack[vbody->pbe_depth - 1];
-			if (vbfp->pbf_mode == PBMODE_VALUE_OF)
-			    xo_buf_append(&vbfp->pbf_value_cache, data, (ssize_t) len);
-		    }
-		}
 	    }
 	    break;
 
@@ -3907,223 +2844,6 @@ pin_parse (pin_parse_t *parsep)
 	    rulep = NULL;		/* Reset for each element */
 
 	    /*
-	     * PBMODE_COPY bypass: while a BIA_COPY is consuming a matched
-	     * element, all incoming children must be copied to output.
-	     * Skip filter/rulebook dispatch; use a local PIA_SAVE_ATTRIB rule.
-	     * Still advance the filter FSM to keep its depth counter in sync.
-	     */
-	    {
-		pin_body_exec_t *body = &pip->pin_body;
-		if (body->pbe_depth > 0
-			&& body->pbe_stack[body->pbe_depth - 1].pbf_mode
-			   == PBMODE_COPY) {
-		    xo_filter_t *cpy_filter = pin_parse_current_filter(parsep);
-		    if (cpy_filter) {
-			pin_filter_set_attribs(cpy_filter, rest);
-			xo_filter_walk_open(NULL, cpy_filter, filtp, -1);
-		    }
-		    pin_rule_t copy_rule;
-		    bzero(&copy_rule, sizeof(copy_rule));
-		    copy_rule.pr_action = PIA_SAVE_ATTRIB;
-		    pin_parse_handle_rule(parsep, name_id, data, localp,
-					 rest, &copy_rule);
-		    if (type == PIN_TYPE_EMPTY) {
-			pin_insert_close(parsep, data, localp);
-			if (cpy_filter)
-			    xo_filter_walk_close(NULL, cpy_filter, filtp, -1);
-		    }
-		    break;
-		}
-	    }
-
-	    /*
-	     * PBMODE_VALUE_OF bypass: collecting text from the matched element.
-	     * Child elements aren't output; only their text flows through.
-	     * Advance the filter to keep its depth counter in sync.
-	     */
-	    {
-		pin_body_exec_t *body = &pip->pin_body;
-		if (body->pbe_depth > 0
-			&& body->pbe_stack[body->pbe_depth - 1].pbf_mode
-			   == PBMODE_VALUE_OF) {
-		    xo_filter_t *vof_filter = pin_parse_current_filter(parsep);
-		    if (vof_filter) {
-			pin_filter_set_attribs(vof_filter, rest);
-			xo_filter_walk_open(NULL, vof_filter, filtp, -1);
-		    }
-		    pin_insert_open_pass(parsep, name_id, data, localp, rest);
-		    if (type == PIN_TYPE_EMPTY) {
-			pin_insert_close(parsep, data, localp);
-			if (vof_filter)
-			    xo_filter_walk_close(NULL, vof_filter, filtp, -1);
-		    }
-		    break;
-		}
-	    }
-
-	    /*
-	     * PBMODE_APPLY bypass: while a BIA_APPLY is waiting for its element
-	     * to close, dispatch each child through the apply-templates patricia
-	     * tree rather than through the normal filter+rulebook path.  The
-	     * patricia tree maps element name atoms directly to template rules.
-	     */
-	    {
-		pin_body_exec_t *body = &pip->pin_body;
-		if (body->pbe_depth > 0
-			&& body->pbe_stack[body->pbe_depth - 1].pbf_mode
-			   == PBMODE_APPLY) {
-		    xo_filter_t *apl_filter = pin_parse_current_filter(parsep);
-		    if (apl_filter) {
-			pin_filter_set_attribs(apl_filter, rest);
-			xo_filter_walk_open(NULL, apl_filter, filtp, -1);
-		    }
-		    pin_rule_t *apl_rule = NULL;
-		    pin_rule_t discard_rule;
-		    pin_rule_id_t apl_rid = pin_rule_id_null_atom();
-		    pin_rulebook_t *rb = parsep->pp_rulebook;
-		    pin_body_frame_t *abfp = &body->pbe_stack[body->pbe_depth - 1];
-		    pin_name_id_t apply_mode = abfp->pbf_apply_mode_id;
-		    if (rb && rb->prb_apply_pat) {
-			/* (mode, name) Patricia lookup -- covers every mode */
-			pin_apply_key2_t apply_key;
-			pin_apply_key2_build(&apply_key, apply_mode, name_id);
-			pa_pat_node_t *pat_node = pa_pat_get(rb->prb_apply_pat,
-							     sizeof(apply_key),
-							     &apply_key);
-			if (pat_node) {
-			    pa_pat_data_atom_t datom =
-				pa_pat_node_data(rb->prb_apply_pat, pat_node);
-			    if (!pa_pat_data_is_null(datom)) {
-				pin_apply_id_t aid = pin_apply_id(
-				    pa_pat_data_atom_of(datom));
-				pin_apply_entry_t *ep = pin_apply_addr(rb, aid);
-				if (ep) {
-				    apl_rid = ep->pae_rule;
-				    apl_rule = pin_rulebook_rule(rb, apl_rid);
-				}
-			    }
-			}
-		    }
-
-		    /*
-		     * Remember the Patricia-resolved rule as the fallback to use
-		     * if a pending predicate (below) resolves false, and prefer
-		     * the filter's own resolved action when it has one: predicate
-		     * patterns are always higher default-priority than the bare
-		     * element names the Patricia tree indexes.
-		     */
-		    uint32_t apl_fallback_rid = !pin_rule_id_is_null(apl_rid)
-			? pa_fixed_atom_of(pin_rule_id_atom_of(apl_rid))
-			: PA_NULL_ATOM;
-
-		    xo_filter_status_t apl_fstatus = apl_filter
-			? xo_filter_walk_status(NULL, apl_filter)
-			: XO_STATUS_ZERO;
-
-		    if (apl_filter && apl_fstatus == XO_STATUS_PRED) {
-			/*
-			 * A predicate-bearing apply-templates candidate might
-			 * match, but its predicate needs data (e.g. a child
-			 * element) that hasn't streamed in yet.  Retain the
-			 * whole subtree, transiently, and defer the dispatch
-			 * decision to close time, when xo_filter_walk_close's
-			 * internal force-resolve can consult the completed
-			 * retained tree (see pin_filter_data_value_of_tree).
-			 */
-			pin_insert_open_flags(parsep, name_id, data, localp,
-					      rest, PIA_SAVE_ATTRIB,
-					      PIN_IOF_RETAIN);
-			abfp->pbf_copy_depth = pip->pin_depth;
-			abfp->pbf_apply_fallback_rid = apl_fallback_rid;
-			abfp->pbf_apply_winner_rid = PA_NULL_ATOM;
-			abfp->pbf_mode = PBMODE_APPLY_WAIT;
-			if (type == PIN_TYPE_EMPTY) {
-			    /* No children at all: force-resolve now rather
-			     * than waiting, since none is coming. */
-			    pin_insert_close(parsep, data, localp);
-			    xo_filter_walk_close(NULL, apl_filter, filtp, -1);
-			}
-			break;
-		    }
-
-		    if (apl_filter && apl_fstatus == XO_STATUS_FULL) {
-			uint32_t action_id = xo_filter_walk_get_action(NULL, apl_filter);
-			if (action_id != PA_NULL_ATOM && rb != NULL) {
-			    pin_rule_t *candidate =
-				pin_rulebook_rule(rb, pin_rule_id(action_id));
-			    if (candidate != NULL)
-				apl_rule = candidate;
-			}
-		    }
-
-		    if (apl_rule == NULL) {
-			bzero(&discard_rule, sizeof(discard_rule));
-			discard_rule.pr_action = PIA_DISCARD;
-			apl_rule = &discard_rule;
-		    }
-		    pin_parse_handle_rule(parsep, name_id, data, localp,
-					 rest, apl_rule);
-		    if (type == PIN_TYPE_EMPTY) {
-			pin_insert_close(parsep, data, localp);
-			if (apl_filter)
-			    xo_filter_walk_close(NULL, apl_filter, filtp, -1);
-		    }
-		    break;
-		}
-	    }
-
-	    /*
-	     * PBMODE_APPLY_WAIT bypass: an apply-templates child's dispatch
-	     * decision is pending on a predicate (see the PBMODE_APPLY bypass
-	     * above).  Save all of its descendants to the tree unconditionally,
-	     * exactly like PBMODE_FOR_EACH_WAIT does, so the retained subtree
-	     * is complete by the time the element closes.  The filter is still
-	     * walked (open/close must stay balanced with the unconditional
-	     * xo_filter_walk_close in the CLOSE case below), but its status is
-	     * ignored here.
-	     */
-	    {
-		pin_body_exec_t *body = &pip->pin_body;
-		if (body->pbe_depth > 0
-			&& body->pbe_stack[body->pbe_depth - 1].pbf_mode
-			   == PBMODE_APPLY_WAIT) {
-		    pin_body_frame_t *awbfp = &body->pbe_stack[body->pbe_depth - 1];
-		    xo_filter_t *aw_filter = pin_parse_current_filter(parsep);
-		    if (aw_filter) {
-			pin_filter_set_attribs(aw_filter, rest);
-			xo_filter_walk_open(NULL, aw_filter, filtp, -1);
-
-			/*
-			 * The predicate may resolve to FULL transiently, right
-			 * here while its last required descendant opens; the FSM
-			 * pops back to TRACK once that descendant closes (FULL is
-			 * only "live" while inside the matched subtree), so latch
-			 * the winning action now or it will be lost by the time
-			 * the WAIT element itself closes.
-			 */
-			if (awbfp->pbf_apply_winner_rid == PA_NULL_ATOM
-				&& xo_filter_walk_status(NULL, aw_filter)
-				   == XO_STATUS_FULL) {
-			    uint32_t won = xo_filter_walk_get_action(NULL, aw_filter);
-			    if (won != PA_NULL_ATOM)
-				awbfp->pbf_apply_winner_rid = won;
-			}
-		    }
-		    pin_rule_t save_rule;
-		    bzero(&save_rule, sizeof(save_rule));
-		    save_rule.pr_action = PIA_SAVE_ATTRIB;
-		    pin_parse_handle_rule(parsep, name_id, data, localp,
-					 rest, &save_rule);
-		    if (type == PIN_TYPE_EMPTY) {
-			pin_insert_close(parsep, data, localp);
-			if (aw_filter)
-			    xo_filter_walk_close(NULL, aw_filter, filtp, -1);
-		    }
-		    break;
-		}
-	    }
-
-	    /*
 	     * PBMODE_FOR_EACH_STREAM bypass: a streaming for-each is reading
 	     * the matched element's content.  An element that matches the
 	     * select's last step is retained (transiently) as the next
@@ -4176,35 +2896,6 @@ pin_parse (pin_parse_t *parsep)
 			pin_insert_close(parsep, data, localp);
 			if (fs_filter)
 			    xo_filter_walk_close(NULL, fs_filter, filtp, -1);
-		    }
-		    break;
-		}
-	    }
-
-	    /*
-	     * PBMODE_FOR_EACH_WAIT bypass: BIA_FOR_EACH is waiting for the
-	     * matched element to be fully retained before executing.  Save all
-	     * children to the tree, exactly like PBMODE_COPY.
-	     */
-	    {
-		pin_body_exec_t *body = &pip->pin_body;
-		if (body->pbe_depth > 0
-			&& body->pbe_stack[body->pbe_depth - 1].pbf_mode
-			   == PBMODE_FOR_EACH_WAIT) {
-		    xo_filter_t *fe_filter = parsep->pp_filter;
-		    if (fe_filter) {
-			pin_filter_set_attribs(fe_filter, rest);
-			xo_filter_walk_open(NULL, fe_filter, filtp, -1);
-		    }
-		    pin_rule_t save_rule;
-		    bzero(&save_rule, sizeof(save_rule));
-		    save_rule.pr_action = PIA_SAVE_ATTRIB;
-		    pin_parse_handle_rule(parsep, name_id, data, localp,
-					 rest, &save_rule);
-		    if (type == PIN_TYPE_EMPTY) {
-			pin_insert_close(parsep, data, localp);
-			if (fe_filter)
-			    xo_filter_walk_close(NULL, fe_filter, filtp, -1);
 		    }
 		    break;
 		}
@@ -4384,62 +3075,11 @@ pin_parse (pin_parse_t *parsep)
 	    filtp = pin_parse_filter_name(qbuf, sizeof(qbuf), data, localp,
 					  dns);
 
-	    /*
-	     * Pop the filter frame before popping the tree frame.
-	     *
-	     * xo_filter_walk_close force-resolves any predicate still
-	     * pending (XO_STATUS_PRED) on the frame being closed, using the
-	     * completed retained subtree (see pin_filter_data_value_of_tree).
-	     * That resolution -- and the resulting FULL status -- is only
-	     * visible in this call's return value: xo_filter_close pops the
-	     * trie frame in the same call, and the FSM's status reverts to
-	     * whatever the parent frame implies (typically TRACK) once the
-	     * pop completes.  If we're inside a PBMODE_APPLY_WAIT frame
-	     * (an apply-templates child whose dispatch was pending on this
-	     * predicate) and haven't already latched a winner, latch it now
-	     * or it's lost by the time the WAIT element's own close runs the
-	     * dispatch decision.
-	     */
+	    /* Pop the filter frame before popping the tree frame */
 	    {
 		xo_filter_t *close_filter = pin_parse_current_filter(parsep);
-		if (close_filter) {
-		    xo_filter_status_t wstat =
-			xo_filter_walk_close(NULL, close_filter, filtp, -1);
-
-		    pin_body_exec_t *wbody = &pip->pin_body;
-		    if (wbody->pbe_depth > 0) {
-			pin_body_frame_t *wbfp =
-			    &wbody->pbe_stack[wbody->pbe_depth - 1];
-			if (wbfp->pbf_mode == PBMODE_APPLY_WAIT
-				&& wbfp->pbf_apply_winner_rid == PA_NULL_ATOM
-				&& wstat == XO_STATUS_FULL) {
-			    uint32_t won =
-				xo_filter_walk_get_action(NULL, close_filter);
-			    if (won != PA_NULL_ATOM)
-				wbfp->pbf_apply_winner_rid = won;
-			}
-		    }
-		}
-	    }
-
-	    /*
-	     * PBMODE_VALUE_OF bypass: at pbf_copy_depth the matched element
-	     * itself is closing, so we exit the mode and resume body
-	     * execution.  It was never opened in the output.
-	     */
-	    {
-		pin_body_exec_t *vbody = &pip->pin_body;
-		if (vbody->pbe_depth > 0) {
-		    pin_body_frame_t *vbfp =
-			&vbody->pbe_stack[vbody->pbe_depth - 1];
-		    if (vbfp->pbf_mode == PBMODE_VALUE_OF
-			    && pip->pin_depth == vbfp->pbf_copy_depth) {
-			pin_body_close_match(parsep, vbfp, data, localp);
-			vbfp->pbf_mode = PBMODE_EXEC;
-			pin_body_exec_advance(parsep);
-			break;
-		    }
-		}
+		if (close_filter)
+		    xo_filter_walk_close(NULL, close_filter, filtp, -1);
 	    }
 
 	    /*
@@ -4465,32 +3105,6 @@ pin_parse (pin_parse_t *parsep)
 		}
 	    }
 
-	    /*
-	     * PBMODE_APPLY bypass: the element that triggered apply-templates
-	     * was never opened in the output, so its close must be
-	     * intercepted here.  We match on name and input depth (which
-	     * returns to pbf_copy_depth after all children are processed).
-	     */
-	    {
-		pin_body_exec_t *abody = &pip->pin_body;
-		if (abody->pbe_depth > 0) {
-		    pin_body_frame_t *abfp =
-			&abody->pbe_stack[abody->pbe_depth - 1];
-		    if (abfp->pbf_mode == PBMODE_APPLY) {
-			pin_name_id_t close_id = pin_namepool_atom(
-			    pip->pin_tree->pt_workspace, localp, FALSE);
-			if (!pin_name_id_is_null(close_id)
-				&& pin_name_id_equal(close_id,
-						     abfp->pbf_match_name)
-				&& pip->pin_depth == abfp->pbf_copy_depth) {
-			    pin_body_close_match(parsep, abfp, data, localp);
-			    abfp->pbf_mode = PBMODE_EXEC;
-			    pin_body_exec_advance(parsep);
-			    break;
-			}
-		    }
-		}
-	    }
 	    pin_insert_close(parsep, data, localp);
 	    break;
 

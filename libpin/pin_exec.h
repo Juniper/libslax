@@ -322,15 +322,6 @@ pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 	      pin_op_id_t start, pin_node_id_t context_node);
 
 /*
- * Top-level call-template invocation from outside the op-sequence machine
- * (used by BIA_CALL in pin_parse.c).  See pin_exec.c for details.
- */
-int
-pin_exec_run_call (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-		   pin_op_id_t start, pin_node_id_t context_node,
-		   uint32_t nparams);
-
-/*
  * Run a func:function body, with 'nparams' params staged, from inside
  * an XPath evaluation.  'context_node' is the caller's context node.
  * The body's output is thrown away, and its func:result is put in
@@ -365,8 +356,8 @@ int
 pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 		      pin_op_id_t start, pin_node_id_t doc_node);
 
-/* Stage one {name, value} pending param; shared by PIN_OP_WITH_PARAM and
- * BIA_WITH_PARAM.  Returns 0 on success, -1 on OOM.                      */
+/* Stage one {name, value} pending param for the next call.  Returns 0
+ * on success, -1 on OOM. */
 int
 pin_exec_stage_pending_param (pin_exec_state_t *esp, uint32_t name_atom,
 			      pin_value_t v);
@@ -434,8 +425,5 @@ void pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
 void pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
                                 const char *expr, size_t elen,
                                 struct xo_buffer_s *bufp);
-void pin_exec_eval_expr_string (pin_workspace_t *pwp, pin_node_id_t ctx_node,
-                                const char *expr, size_t elen,
-                                char *buf, size_t bufsz);
 
 #endif /* LIBSLAX_PIN_EXEC_H */
