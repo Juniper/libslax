@@ -347,6 +347,9 @@ typedef struct pin_rulebook_s {
     pin_op_id_t prb_apply_builtin; /* The built-in template for an element:
 				     apply templates to its children, in
 				     the mode of the loop that reached it */
+    pin_op_id_t prb_apply_self;	  /* Apply templates to the context node
+				     itself; run at the close of an element
+				     whose match waits for its content */
     pin_match_pat_t *prb_match_pats; /* Non-name match patterns, in
 				     document order */
     uint32_t prb_match_pat_count;

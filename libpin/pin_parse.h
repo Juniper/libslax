@@ -227,6 +227,13 @@ pin_parse_workspace (pin_parse_t *parsep)
 pin_name_id_t
 pin_parse_namepool_atom (pin_parse_t *parsep, const char *name);
 
+/*
+ * The mode an element is dispatched in: the parse-wide mode, or null
+ * for the default mode.
+ */
+pin_name_id_t
+pin_parse_current_mode (pin_parse_t *parsep);
+
 const char *
 pin_parse_namepool_string (pin_parse_t *parsep, pin_name_id_t name_id);
 

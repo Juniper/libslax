@@ -131,6 +131,7 @@ typedef uint16_t pin_op_type_t;
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */
 #define PIN_APPLY_POP       1   /* A node-set popped from the value stack */
 #define PIN_APPLY_BUILTIN   2   /* Children, in the mode of the enclosing loop */
+#define PIN_APPLY_SELF      3   /* The context node itself, in the parse's mode */
 #define PIN_APPLY_KIND_MASK 0x3 /* po_count's PIN_APPLY_* bits */
 #define PIN_APPLY_PARAM_SHIFT 2 /* po_count above it: number of WITH_PARAMs */
 

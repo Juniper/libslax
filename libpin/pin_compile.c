@@ -1837,6 +1837,32 @@ pin_compile_apply_builtin (pin_rulebook_t *rb)
 }
 
 /*
+ * Make the rulebook's apply-to-self op, once.  When the live filter
+ * can't decide an element's match until its close (a predicate that
+ * reads its content), the element is retained and this op runs at
+ * the close, so the retained-tree matcher picks its template, or the
+ * built-in one, with the whole element in hand.
+ */
+static void
+pin_compile_apply_self (pin_rulebook_t *rb)
+{
+    if (!pin_op_id_is_null(rb->prb_apply_self))
+        return;
+
+    pin_op_id_t oid;
+    pin_op_t *opp = pin_op_alloc(rb, &oid);
+    if (opp == NULL)
+        return;
+
+    bzero(opp, sizeof(*opp));
+    opp->po_type = PIN_OP_APPLY;
+    opp->po_count = PIN_APPLY_SELF;
+    rb->prb_apply_self = oid;
+
+    pin_compile_apply_builtin(rb);
+}
+
+/*
  * Push one prefix/uri binding: emit a real PIN_OP_NS_PUSH op (so the
  * runtime pes_ns stack stays in sync for future output-side namespace
  * work) and record the same binding on cur's compile-time stack (used by
@@ -6336,6 +6362,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	return -1;
 
     pin_compile_validate_calls(rb);
+    pin_compile_apply_self(rb);
     rb->prb_builtin = true;
 
     if (rb->prb_globals_late)

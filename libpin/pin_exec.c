@@ -2126,6 +2126,18 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
             return pin_value_null();
         }
 
+    } else if (kind == PIN_APPLY_SELF) {
+        mode = pin_parse_current_mode(parsep);
+
+        ns = pin_exec_nodeset_alloc(esp);
+        if (ns == UINT32_MAX) {
+            esp->pes_pending_count = param_base;
+            return pin_value_null();
+        }
+
+        pin_exec_nodeset_append(esp, ns,
+                pa_fixed_atom_of(pin_node_id_atom_of(parent_id)));
+
     } else {
         if (kind == PIN_APPLY_BUILTIN && frame->psf_iter != NULL)
             mode = frame->psf_iter->pei_name;

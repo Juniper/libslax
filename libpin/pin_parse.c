@@ -1146,7 +1146,7 @@ pin_insert_attribs_extract (pin_parse_t *parsep, pin_output_writer_t *wrp,
  * The mode an element is dispatched in: the parse-wide mode, or null
  * for the default mode.
  */
-static pin_name_id_t
+pin_name_id_t
 pin_parse_current_mode (pin_parse_t *parsep)
 {
     const char *ctx_mode = parsep->pp_context.pctx_mode;
@@ -3016,8 +3016,23 @@ pin_parse (pin_parse_t *parsep)
 		 * TRACK/PRED or no filter: walk the rulebook state machine.
 		 */
 		pin_rstate_t *statep = pin_parse_stack_state(parsep);
+		pin_rule_t pred_rule;
 		rulep = pin_rulebook_find(parsep, parsep->pp_rulebook,
 					 statep, name_id, data, localp, rest);
+		if (rulep == NULL && filter && fstatus == XO_STATUS_PRED
+			&& parsep->pp_rulebook != NULL
+			&& !pin_op_id_is_null(parsep->pp_rulebook->prb_apply_self)) {
+		    /*
+		     * A pattern's predicate reads the element's content,
+		     * so the filter can't decide until its close.  Keep
+		     * the element, and at its close apply templates to
+		     * it from the retained tree, which picks the winner,
+		     * or the built-in rule, as apply-templates does.
+		     */
+		    bzero(&pred_rule, sizeof(pred_rule));
+		    pred_rule.pr_close_ops = parsep->pp_rulebook->prb_apply_self;
+		    rulep = &pred_rule;
+		}
 		if (rulep == NULL && filter && fstatus == XO_STATUS_TRACK
 			&& parsep->pp_rulebook != NULL) {
 		    /*
