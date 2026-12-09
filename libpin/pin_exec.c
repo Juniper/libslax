@@ -301,18 +301,86 @@ pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
 }
 
 /*
+ * The URI "prefix" (NULL for the default namespace) is bound to in the
+ * stylesheet where the running op is, or NULL if it isn't bound.
+ */
+static const char *
+pin_exec_ns_uri (pin_exec_state_t *esp, pin_workspace_t *pwp,
+		 const char *prefix)
+{
+    for (uint32_t i = esp->pes_ns_cur; i > 0; i--) {
+	pin_ns_map_t *np = &esp->pes_ns[i - 1];
+	const char *cp = pin_namepool_string(pwp, np->pnm_prefix);
+	if (cp == NULL)
+	    cp = "";
+	if (strcmp(cp, prefix ? prefix : "") == 0)
+	    return pin_namepool_string(pwp, np->pnm_uri);
+    }
+
+    return NULL;
+}
+
+/*
+ * Find the namespace of the name "qname" of xsl:element ("elt") or
+ * xsl:attribute: "ns" (its namespace=) if not NULL, else the
+ * stylesheet's binding for its prefix (for an element, with no prefix,
+ * the default namespace).  Returns the local name, with the prefix in
+ * *prefixp (copied into "pbp") and the URI in *urip.  With no binding,
+ * the name is used whole, as written, in no namespace; with an empty
+ * namespace=, the prefix is dropped.
+ */
+static const char *
+pin_exec_qname_ns (pin_exec_state_t *esp, pin_workspace_t *pwp,
+		   const char *qname, const char *ns, bool elt,
+		   xo_buffer_t *pbp, const char **prefixp, const char **urip)
+{
+    const char *colon = strchr(qname, ':');
+    const char *local = colon ? colon + 1 : qname;
+
+    *prefixp = *urip = NULL;
+    if (colon) {
+	xo_buf_append(pbp, qname, colon - qname);
+	xo_buf_force_nul(pbp);
+	*prefixp = xo_buf_data(pbp, 0);
+    }
+
+    if (ns == NULL && (colon || elt))
+	ns = pin_exec_ns_uri(esp, pwp, *prefixp);
+
+    if (ns == NULL) {
+	*prefixp = NULL;
+	return qname;
+    }
+
+    if (*ns == '\0') {
+	*prefixp = NULL;
+	return local;
+    }
+
+    *urip = ns;
+    return local;
+}
+
+/*
  * Pop the value and emit it as attribute po_name.  A null po_name
  * means the name was computed (an AVT): it was pushed under the value.
+ * With PIN_NS_PUSHED, a namespace= value is between them.  A name from
+ * xsl:attribute ("prefix:local", no po_name2) takes its namespace as
+ * pin_exec_qname_ns says; a literal element's has its own.
  */
 static pin_value_t
 pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 {
     pin_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
-    xo_buffer_t buf, nbuf;
-    const char *aname;
+    xo_buffer_t buf, nbuf, nsbuf, pbuf, gbuf;
+    const char *aname, *prefix, *uri, *ns = NULL;
 
     xo_buf_init(&nbuf);
+    xo_buf_init(&nsbuf);
+    if (opp->po_count & PIN_NS_PUSHED)
+	ns = pin_exec_value_string(esp, pwp, pin_exec_pop(esp), &nsbuf);
+
     if (pin_name_id_is_null(opp->po_name)) {
 	pin_value_t nv = pin_exec_pop(esp);
 	aname = pin_exec_value_string(esp, pwp, nv, &nbuf);
@@ -322,51 +390,109 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 
     if (aname == NULL || *aname == '\0') {
 	xo_buf_cleanup(&nbuf);
+	xo_buf_cleanup(&nsbuf);
 	return pin_value_null();
     }
 
+    xo_buf_init(&pbuf);
+    xo_buf_init(&gbuf);
+    if (!pin_name_id_is_null(opp->po_name2)) {
+	prefix = pin_namepool_string(pwp, opp->po_prefix);
+	uri = pin_namepool_string(pwp, opp->po_name2);
+    } else {
+	aname = pin_exec_qname_ns(esp, pwp, aname, ns, false, &pbuf,
+				  &prefix, &uri);
+	if (uri && prefix == NULL)
+	    prefix = pin_insert_ns_prefix(parsep, uri, &gbuf);
+    }
+
     xo_buf_init(&buf);
-    pin_insert_attrib_ns(parsep, pin_namepool_string(pwp, opp->po_prefix),
-			 pin_namepool_string(pwp, opp->po_name2), aname,
+    pin_insert_attrib_ns(parsep, prefix, uri, aname,
 			 pin_exec_value_string(esp, pwp, v, &buf));
     xo_buf_cleanup(&buf);
+    xo_buf_cleanup(&gbuf);
+    xo_buf_cleanup(&pbuf);
+    xo_buf_cleanup(&nsbuf);
     xo_buf_cleanup(&nbuf);
     return pin_value_null();
 }
 
+/*
+ * Open an element from xsl:element: po_name, or a computed name
+ * popped from the stack.  With PIN_NS_PUSHED, a namespace= value was
+ * pushed over it.  The namespace (pin_exec_qname_ns) is declared in
+ * the element's attribute string; the output drops it if it is
+ * already in scope.
+ */
 static pin_value_t
 pin_op_element_open (PIN_OP_FUNC_ARGS)
 {
     pin_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_insert_t *pip = parsep->pp_insert;
-    const char *tag;
-    pin_name_id_t tag_id;
+    xo_buffer_t nsbuf, pbuf, abuf;
+    const char *tag, *prefix, *uri, *ns = NULL;
+
+    xo_buf_init(&nsbuf);
+    if (opp->po_count & PIN_NS_PUSHED)
+	ns = pin_exec_value_string(esp, pwp, pin_exec_pop(esp), &nsbuf);
 
     if (!pin_name_id_is_null(opp->po_name)) {
         /* Static element name */
         tag = pin_namepool_string(pwp, opp->po_name);
-        tag_id = opp->po_name;
     } else {
         /* Computed element name: pop string from value stack */
         pin_value_t v = pin_exec_pop(esp);
-        if (v.pv_type != PVT_STRING)
-            return pin_value_null();
-        tag = pin_exec_value_str(esp, pwp, v);
-        if (*tag == '\0')
-            return pin_value_null();
-        tag_id = pin_namepool_atom(pwp, tag, TRUE);
-        tag = pin_namepool_string(pwp, tag_id);
-        if (tag == NULL)
-            return pin_value_null();
+        tag = (v.pv_type == PVT_STRING) ? pin_exec_value_str(esp, pwp, v)
+	    : NULL;
+    }
+
+    if (tag == NULL || *tag == '\0') {
+	xo_buf_cleanup(&nsbuf);
+	return pin_value_null();
+    }
+
+    xo_buf_init(&pbuf);
+    xo_buf_init(&abuf);
+    tag = pin_exec_qname_ns(esp, pwp, tag, ns, true, &pbuf, &prefix, &uri);
+
+    pin_name_id_t tag_id = pin_namepool_atom(pwp, tag, TRUE);
+    tag = pin_namepool_string(pwp, tag_id);
+
+    if (uri) {
+	xo_buffer_t dbuf;
+	xo_buf_init(&dbuf);
+	xo_buf_append_str(&dbuf, "xmlns");
+	if (prefix) {
+	    xo_buf_append(&dbuf, ":", 1);
+	    xo_buf_append_str(&dbuf, prefix);
+	}
+	xo_buf_force_nul(&dbuf);
+	pin_output_append_attrib(&abuf, xo_buf_data(&dbuf, 0), uri);
+	xo_buf_cleanup(&dbuf);
     }
 
     const char *astr = pin_namepool_string(pwp, opp->po_name2);
-    char *attribs = astr ? strdup(astr) : NULL;
+    if (astr) {
+	if (!xo_buf_is_empty(&abuf))
+	    xo_buf_append(&abuf, " ", 1);
+	xo_buf_append_str(&abuf, astr);
+    }
+
+    char *attribs = NULL;
+    if (!xo_buf_is_empty(&abuf)) {
+	xo_buf_force_nul(&abuf);
+	attribs = xo_buf_data(&abuf, 0);
+    }
+
     pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
     if (attribs)
         act = PIA_SAVE_ATTRIB;
-    pin_insert_open(parsep, tag_id, NULL, tag, attribs, act);
-    free(attribs);
+    if (tag)
+	pin_insert_open(parsep, tag_id, prefix, tag, attribs, act);
+
+    xo_buf_cleanup(&abuf);
+    xo_buf_cleanup(&pbuf);
+    xo_buf_cleanup(&nsbuf);
     return pin_value_null();
 }
 

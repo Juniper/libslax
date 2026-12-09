@@ -651,6 +651,37 @@ pin_output_escape_char (int ch, int attrib)
 }
 
 /*
+ * Append name="value" to the attribute string in xbp, as
+ * pin_insert_open() parses it.  The value is escaped (see
+ * pin_output_escape_char); pin_insert_open() decodes it.
+ */
+void
+pin_output_append_attrib (xo_buffer_t *xbp, const char *name,
+			  const char *value)
+{
+    if (!xo_buf_is_empty(xbp))
+	xo_buf_append(xbp, " ", 1);
+    xo_buf_append_str(xbp, name);
+    xo_buf_append(xbp, "=\"", 2);
+
+    const char *run = value;
+    const char *cp;
+
+    for (cp = value; *cp; cp++) {
+	const char *esc = pin_output_escape_char((unsigned char) *cp, 1);
+	if (esc == NULL)
+	    continue;
+
+	xo_buf_append(xbp, run, cp - run);
+	xo_buf_append_str(xbp, esc);
+	run = cp + 1;
+    }
+    xo_buf_append(xbp, run, cp - run);
+
+    xo_buf_append(xbp, "\"", 1);
+}
+
+/*
  * Raw text is held whole, unless a name in it is already held; then
  * each pair is placed on its own, so that one replaces the old.
  */

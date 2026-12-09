@@ -2608,6 +2608,37 @@ pin_insert_attrib_ns (pin_parse_t *parsep, const char *prefix,
 }
 
 /*
+ * Pick a prefix for an attribute in namespace "uri" whose name has
+ * none, as libxslt does: "ns_1", or if that is bound to another URI,
+ * the first of "ns_1_1", "ns_1_2", ... that isn't.  It is declared at
+ * once, so another on the same element doesn't take it too.  The
+ * prefix is put in "xbp", which is returned as a string.
+ */
+const char *
+pin_insert_ns_prefix (pin_parse_t *parsep, const char *uri,
+		      xo_buffer_t *xbp)
+{
+    pin_output_writer_t *wrp = pin_parse_emit_writer(parsep,
+				    pin_insert_top_frame(parsep->pp_insert));
+    char name[32] = "ns_1";
+
+    for (unsigned n = 1; wrp; n++) {
+	const char *cp = pin_output_ns_lookup(wrp, name);
+	if (cp == NULL || strcmp(cp, uri) == 0)
+	    break;
+	snprintf(name, sizeof(name), "ns_1_%u", n);
+    }
+
+    if (wrp && wrp->pw_attribs_open)
+	pin_output_ns(wrp, name, uri);
+
+    xo_buf_reset(xbp);
+    xo_buf_append_str(xbp, name);
+    xo_buf_force_nul(xbp);
+    return xo_buf_data(xbp, 0);
+}
+
+/*
  * Evaluate a value expression used inside a for-each body (xsl:variable
  * select= or xsl:with-param select=): a quoted string literal is unquoted,
  * a $name reference resolves against the frame's variable bindings (falling

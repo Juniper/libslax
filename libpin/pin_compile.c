@@ -467,37 +467,6 @@ pin_compile_select_pred (pin_rulebook_t *rb, char *sel)
 }
 
 /*
- * Append name="value" to the attribute string in xbp, as
- * pin_insert_open() parses it.  The value is escaped (see
- * pin_output_escape_char); pin_insert_open() decodes it.
- */
-static void
-pin_compile_append_attrib (xo_buffer_t *xbp, const char *name,
-			   const char *value)
-{
-    if (!xo_buf_is_empty(xbp))
-	xo_buf_append(xbp, " ", 1);
-    xo_buf_append_str(xbp, name);
-    xo_buf_append(xbp, "=\"", 2);
-
-    const char *run = value;
-    const char *cp;
-
-    for (cp = value; *cp; cp++) {
-	const char *esc = pin_output_escape_char((unsigned char) *cp, 1);
-	if (esc == NULL)
-	    continue;
-
-	xo_buf_append(xbp, run, cp - run);
-	xo_buf_append_str(xbp, esc);
-	run = cp + 1;
-    }
-    xo_buf_append(xbp, run, cp - run);
-
-    xo_buf_append(xbp, "\"", 1);
-}
-
-/*
  * Return true if the namespace "ns" is named by the prefix-list
  * attribute "attr" (such as extension-element-prefixes) on node or an
  * enclosing element: unqualified on an xsl: element, xsl:-qualified
@@ -611,7 +580,7 @@ pin_compile_lre_ns_add (xo_buffer_t *xbp, xmlNsPtr *seen, unsigned count,
 	     >= (int) sizeof(name))
 	return count;
 
-    pin_compile_append_attrib(xbp, name, (const char *) ns->href);
+    pin_output_append_attrib(xbp, name, (const char *) ns->href);
 
     if (count < PIN_LRE_NS_MAX)
 	seen[count++] = ns;
@@ -1436,11 +1405,11 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 			has_avt = true;
 
 		    /* Always add to AVT buffer */
-		    pin_compile_append_attrib(&avtbuf, aname, aval);
+		    pin_output_append_attrib(&avtbuf, aname, aval);
 
 		    /* Only add pure-static attributes to static buffer */
 		    if (!strchr(aval, '{'))
-			pin_compile_append_attrib(&abuf, aname, aval);
+			pin_output_append_attrib(&abuf, aname, aval);
 		}
 
 		if (has_avt && !xo_buf_is_empty(&avtbuf)) {
@@ -3283,6 +3252,25 @@ pin_op_push_avt_value (pin_op_cursor_t *cur, pin_op_t *push, const char *avt)
 }
 
 /*
+ * Push the namespace= of xsl:element or xsl:attribute "node", if it
+ * has one.  Returns PIN_NS_PUSHED, 0 for none, or -1 on failure.
+ */
+static int
+pin_compile_push_ns (xmlNodePtr node, pin_op_cursor_t *cur)
+{
+    xmlChar *ns = xmlGetProp(node, (const xmlChar *) "namespace");
+    if (ns == NULL)
+	return 0;
+
+    pin_op_t *push = pin_op_new(cur, NULL);
+    int rc = (push == NULL
+	      || pin_op_push_avt_value(cur, push, (const char *) ns) < 0)
+	? -1 : PIN_NS_PUSHED;
+    xmlFree(ns);
+    return rc;
+}
+
+/*
  * Make "push" push the number literal "s".  The atom is its XPath
  * string value ("-2.50" is "-2.5").  A value that C would write with
  * an exponent is left to the evaluator, which writes it out in full.
@@ -4737,13 +4725,15 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    return;
 		}
 	    }
-	    pin_op_t *open_op = pin_op_new(cur, NULL);
+	    int ns = pin_compile_push_ns(child, cur);
+	    pin_op_t *open_op = (ns < 0) ? NULL : pin_op_new(cur, NULL);
 	    if (open_op == NULL) {
 		xmlFree(ename);
 		return;
 	    }
 	    open_op->po_type = PIN_OP_ELEMENT_OPEN;
 	    open_op->po_name = tag_id;
+	    open_op->po_count = ns;
 	    pin_compile_ops_r(child, cur);
 	    pin_op_t *close_op = pin_op_new(cur, NULL);
 	    if (close_op == NULL) {
@@ -4774,11 +4764,13 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		}
 	    }
 
+	    int ns = pin_compile_push_ns(child, cur);
+
 	    /*
 	     * The value is the string value of the body: text alone is
 	     * pushed as it is, anything else is built as a fragment.
 	     */
-	    int rc = pin_has_element_child(child)
+	    int rc = (ns < 0) ? -1 : pin_has_element_child(child)
 		    ? pin_compile_build(child, cur)
 		    : pin_compile_push_text(child, cur);
 	    if (rc < 0) {
@@ -4792,6 +4784,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		return;
 	    }
 	    ea_op->po_type = PIN_OP_EMIT_ATTRIB;
+	    ea_op->po_count = ns;
 	    ea_op->po_name = avt_name ? pin_name_id_null_atom()
 		: pin_namepool_atom(pwp, (const char *) aname, TRUE);
 	    xmlFree(aname);
@@ -5003,7 +4996,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			first_avt = ap;
 			break;
 		    }
-		    pin_compile_append_attrib(&abuf, pin_namepool_string(pwp,
+		    pin_output_append_attrib(&abuf, pin_namepool_string(pwp,
 					pin_compile_attrib_name(pwp, ap)), aval);
 		}
 		if (!xo_buf_is_empty(&abuf)) {

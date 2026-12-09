@@ -275,6 +275,14 @@ void
 pin_insert_attrib_ns (pin_parse_t *parsep, const char *prefix,
 		      const char *uri, const char *name, const char *value);
 
+/*
+ * Pick a prefix for an attribute in namespace "uri" whose name has
+ * none: "ns_1", or the first free "ns_1_N".  Returns it, in "xbp".
+ */
+const char *
+pin_insert_ns_prefix (pin_parse_t *parsep, const char *uri,
+		      xo_buffer_t *xbp);
+
 void
 pin_insert_text (pin_parse_t *parsep, const char *data, size_t len,
 		 pin_node_type_t type);

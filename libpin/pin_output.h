@@ -43,6 +43,7 @@
 #include <stddef.h>
 
 #include <libpsu/psucommon.h>
+#include <libxo/xo_buf.h>
 
 #define PIN_OUTPUT_FUNCS_VERSION	1
 
@@ -259,6 +260,15 @@ int pin_output_text(pin_output_writer_t *wrp, const char *data, size_t len,
  * attribute value (attrib != 0), or NULL if it needs none.
  */
 const char *pin_output_escape_char(int ch, int attrib);
+
+/*
+ * Append name="value" to the attribute string in "xbp", as
+ * pin_insert_open() parses it, with the value escaped.
+ */
+void
+pin_output_append_attrib (xo_buffer_t *xbp, const char *name,
+			  const char *value);
+
 int pin_output_comment(pin_output_writer_t *wrp, const char *data);
 int pin_output_pi(pin_output_writer_t *wrp, const char *target,
 		  const char *data);

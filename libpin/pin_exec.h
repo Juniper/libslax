@@ -121,6 +121,12 @@ typedef uint16_t pin_op_type_t;
 #define PIN_OP_NOP           (PIN_OP_MAX_COMPLEX + 45) /* Nothing: the body of a streaming loop that does nothing */
 #define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 46) /* Sentinel: number of defined op codes */
 
+/*
+ * ELEMENT_OPEN's and EMIT_ATTRIB's po_count: a namespace= value was
+ * pushed, over the computed name if there is one
+ */
+#define PIN_NS_PUSHED	1
+
 /* Values for PIN_OP_APPLY's po_count: where the nodes come from */
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */
 #define PIN_APPLY_POP       1   /* A node-set popped from the value stack */
@@ -138,7 +144,8 @@ typedef struct pin_op_s {
     pin_op_type_t  po_type;      /* Opcode -- index into pin_op_table[] */
     uint16_t       po_count;     /* CALL: number of preceding WITH_PARAM ops;
 				    FOR_EACH, COPY_OF: 1 = pop the selection;
-				    APPLY: PIN_APPLY_* and param count */
+				    APPLY: PIN_APPLY_* and param count;
+				    ELEMENT_OPEN, EMIT_ATTRIB: PIN_NS_PUSHED */
     pin_name_id_t  po_name;      /* Primary operand: tag / attr / string atom */
     pin_name_id_t  po_name2;     /* Secondary operand (e.g. attribute value);
 				    EMIT_ATTRIB: the prefix's uri */
