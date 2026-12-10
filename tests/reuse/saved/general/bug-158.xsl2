@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:dsl="http://www.decisionsoft.com/website" xmlns:html="http://www.w3.org/1999/xhtml" xmlns:layout="http://www.decisionsoft.com/website-layout" xmlns="http://www.w3.org/1999/xhtml" version="1.0">
-  <xsl:variable name="myPath" select="/dsl:page/@path"/>
-  <xsl:variable name="layout" select="document(&quot;bug-158.doc&quot;)"/>
-  <xsl:variable name="root">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:dsl="http://www.decisionsoft.com/website" xmlns:html="http://www.w3.org/1999/xhtml" xmlns:layout="http://www.decisionsoft.com/website-layout" xmlns="http://www.w3.org/1999/xhtml" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="myPath" select="slax-ext:no-rtf(/dsl:page/@path)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="layout" select="slax-ext:no-rtf(document(&quot;bug-158.doc&quot;))"/>
+  <xsl:variable name="root-temp-1">
     <xsl:value-of select="$layout//layout:page[@path = $myPath]"/>
   </xsl:variable>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="root" select="slax-ext:no-rtf($root-temp-1)"/>
   <xsl:template match="/">
     <xsl:text>
 myPath is </xsl:text>

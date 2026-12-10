@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:output method="html" encoding="utf-8"/>
   <xsl:template match="salesdata">
     <xsl:variable name="max" select="50"/>
@@ -15,7 +15,7 @@
                 <table border="0" cellpadding="2" cellspacing="0">
                   <tr>
                     <xsl:for-each select="region">
-                      <xsl:variable name="color">
+                      <xsl:variable name="color-temp-1">
                         <xsl:choose>
                           <xsl:when test="name = &quot;west&quot;">
                             <xsl:text>#0000ff</xsl:text>
@@ -28,6 +28,7 @@
                           </xsl:when>
                         </xsl:choose>
                       </xsl:variable>
+                      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="color" select="slax-ext:no-rtf($color-temp-1)"/>
                       <td valign="top">
                         <table border="0" cellpadding="0" cellspacing="0">
                           <tr height="{5 * ($max - sales)}">

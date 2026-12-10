@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <!-- * ============================================================
 This is a stylesheet that will create, for each input <fruit> element,
 two output elements - <new-fruit1> and <new-fruit2> , each of
@@ -17,12 +17,13 @@ in a CDATA block.
       <xsl:value-of select="./site"/>
     </new-fruit1>
     <new-fruit2 type="{@type}">
-      <xsl:call-template name="wrap-cdata">
-        <xsl:with-param name="content">
-          <xsl:text>
+      <xsl:variable name="content-temp-1">
+        <xsl:text>
 	  The site is at </xsl:text>
-          <xsl:value-of select="./site"/>
-        </xsl:with-param>
+        <xsl:value-of select="./site"/>
+      </xsl:variable>
+      <xsl:call-template name="wrap-cdata">
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="content" select="slax-ext:no-rtf($content-temp-1)"/>
       </xsl:call-template>
     </new-fruit2>
   </xsl:template>

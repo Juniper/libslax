@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
-  <xsl:variable name="a">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+  <xsl:variable name="a-temp-1">
     <xsl:variable name="b" select="&quot;SUCCESS&quot;"/>
     <xsl:value-of select="$b"/>
   </xsl:variable>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="a" select="slax-ext:no-rtf($a-temp-1)"/>
   <xsl:template match="/">
     <xsl:value-of select="$a"/>
   </xsl:template>

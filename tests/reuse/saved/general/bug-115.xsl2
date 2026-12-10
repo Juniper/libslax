@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" version="1.0" exclude-result-prefixes="exsl" extension-element-prefixes="exsl">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="exsl" extension-element-prefixes="exsl slax-ext">
   <xsl:template match="/">
     <root>
-      <xsl:variable name="pkglist">
+      <xsl:variable name="pkglist-temp-1">
         <sqltable name="F9670" datasource="System - B7333">
           <colset xmlns:o="http://www.jdedwards.com/OLAF" column-count="18">
             <col p="1">SUPKGNAME</col>
@@ -56,6 +56,7 @@
           </results>
         </sqltable>
       </xsl:variable>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="pkglist" select="slax-ext:no-rtf($pkglist-temp-1)"/>
       <xsl:for-each select="exsl:node-set($pkglist)/sqltable/results/r">
         <update name="{col[1]}" release="{col[2]}" from-release="{col[3]}" to-release="{col[4]}" description="{col[5]}" type="{col[6]}" date="{col[7]}"/>
       </xsl:for-each>

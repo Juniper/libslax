@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns="http://www.w3.org/TR/REC-html40" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns="http://www.w3.org/TR/REC-html40" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:import href="./bug-130-imp1.imp"/>
   <xsl:import href="./bug-130-imp2.imp"/>
   <xsl:import href="./bug-130-imp3.imp"/>
   <xsl:import href="./bug-130-imp4.imp"/>
   <xsl:output method="html" indent="no"/>
-  <xsl:variable name="g.doc.root" select="document(&quot;bug-130.doc&quot;)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="g.doc.root" select="slax-ext:no-rtf(document(&quot;bug-130.doc&quot;))"/>
   <xsl:template match="/">
     <html>
       <head/>

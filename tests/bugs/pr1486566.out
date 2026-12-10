@@ -1,5 +1,6 @@
  element 'stylesheet' line 0
      attr 'version'
+     attr 'extension-element-prefixes'
    element 'comment' line 0
    element 'variable' line 52
        attr 'name'
@@ -17,6 +18,9 @@
          element 'text' line 60
        element 'description' line 61
          element 'text' line 61
+   element 'variable' line 54
+       attr 'name'
+       attr 'select'
    element 'param' line 64
        attr 'name'
    element 'param' line 65

@@ -17,7 +17,11 @@ EXTRA_DIST = \
     ${addprefix saved/, ${TEST_CASES:.slax=.xsl}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.slax2}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.err}} \
-    ${addprefix saved/, ${TEST_CASES:.slax=.out}}
+    ${addprefix saved/, ${TEST_CASES:.slax=.out}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.xsl3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.slax3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.err3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.out3}}
 
 WIDTH = 80
 WIDTH_ARG = --width ${WIDTH}
@@ -33,6 +37,14 @@ SPDEBUG=
 S2X = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt
 X2S = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --xslt-to-slax ${VERSION_ARG12}
 SRUN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --run --indent --exslt
+
+# The "--rtfs" variants, exercising the classic shadow/temp-variable
+# hoisting and "exsl:node-set()" wrap (see build/plans/rtf-wrap-opt-in.rst).
+# Golden files for these use the same basename with a "3" suffix added
+# (saved/$base.xsl3, saved/$base.slax3, saved/$base.out3, saved/$base.err3).
+S2X_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --slax-to-xslt
+X2S_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --xslt-to-slax ${VERSION_ARG12}
+SRUN_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --run --indent --exslt
 
 # Remove the line numbers that libxslt emits, which breaks our tests
 CLEANLINES = sed -i.bak 's/\(Unimplemented block at\).*\(preproc.c\):.*/\1 \2/'
@@ -79,6 +91,18 @@ TEST_ONE = \
  ${CLEANLINES} out/$$base.err ; \
  ${CHECK_DIFFS} ${srcdir}/saved/$$base out/$$base
 
+TEST_ONE_RTFS = \
+ base=`${BASENAME} $$test .slax` ; \
+ ${S2X_RTFS} ${srcdir}/$$test out/$$base.xsl3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.xsl3 out/$$base.xsl3 ; \
+ ${X2S_RTFS} out/$$base.xsl3 out/$$base.slax3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.slax3 out/$$base.slax3 ; \
+ ${SRUN_RTFS} ${srcdir}/$$test ${srcdir}/$$data \
+   > out/$$base.out3 2> out/$$base.err3 ; \
+ ${CLEANLINES} out/$$base.err3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.out3 out/$$base.out3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.err3 out/$$base.err3
+
 TEST_TWO = \
  ${F13} out/$$base.slax2 out/$$base.slax3 ; \
  ${F12} out/$$base.slax3 out/$$base.slax4 ; \
@@ -96,6 +120,7 @@ tests-run: ${SLAXPROC}
 	    (for test in $$cases ; do \
 	      echo "... $$test ..."; \
 	      ${TEST_ONE}; \
+	      ${TEST_ONE_RTFS}; \
               true; \
 	    done); \
 	done)
@@ -114,7 +139,7 @@ two: ${SLAXPROC}
 	done)
 
 one:
-	-@(test=${TEST_CASE}; data=${TEST_DATA}; ${TEST_ONE} ; true)
+	-@(test=${TEST_CASE}; data=${TEST_DATA}; ${TEST_ONE} ; ${TEST_ONE_RTFS} ; true)
 
 accept:
 	-@(for data in ${TEST_XML} ; do \
@@ -127,5 +152,9 @@ accept:
 	      ${CP} out/$$base.slax2 ${srcdir}/saved/$$base.slax2 ; \
 	      ${CP} out/$$base.out ${srcdir}/saved/$$base.out ; \
 	      ${CP} out/$$base.err ${srcdir}/saved/$$base.err ; \
+	      ${CP} out/$$base.xsl3 ${srcdir}/saved/$$base.xsl3 ; \
+	      ${CP} out/$$base.slax3 ${srcdir}/saved/$$base.slax3 ; \
+	      ${CP} out/$$base.out3 ${srcdir}/saved/$$base.out3 ; \
+	      ${CP} out/$$base.err3 ${srcdir}/saved/$$base.err3 ; \
 	    done); \
 	done)

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <!-- bottles of beer by Cyrus Dolph May 16, 2000 -->
   <!-- input template of form: <bottles>99</bottles> -->
   <xsl:output method="text" encoding="utf-8"/>
@@ -37,20 +37,20 @@ Get some more bottles of beer on the wall!
 Take one down, pass it around;
 </xsl:text>
         <xsl:call-template name="bottles">
-          <xsl:with-param name="bottles" select="$bottles - 1"/>
+          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bottles" select="slax-ext:no-rtf($bottles - 1)"/>
         </xsl:call-template>
         <xsl:text> of beer on the wall.
 
 </xsl:text>
         <xsl:call-template name="verse">
-          <xsl:with-param name="bottles" select="$bottles - 1"/>
+          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bottles" select="slax-ext:no-rtf($bottles - 1)"/>
         </xsl:call-template>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
   <xsl:template match="/">
     <xsl:call-template name="verse">
-      <xsl:with-param name="bottles" select="/bottles"/>
+      <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bottles" select="slax-ext:no-rtf(/bottles)"/>
     </xsl:call-template>
   </xsl:template>
 </xsl:stylesheet>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" version="1.0" exclude-result-prefixes="exsl" extension-element-prefixes="exsl">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="exsl" extension-element-prefixes="exsl slax-ext">
   <xsl:template match="/">
-    <xsl:variable name="tds">
+    <xsl:variable name="tds-temp-1">
       <row>
         <cell>a</cell>
         <cell>b</cell>
@@ -9,6 +9,7 @@
         <cell>d</cell>
       </row>
     </xsl:variable>
+    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="tds" select="slax-ext:no-rtf($tds-temp-1)"/>
     <xsl:for-each select="exsl:node-set($tds)/row/cell">
       <xsl:value-of select="."/>
     </xsl:for-each>

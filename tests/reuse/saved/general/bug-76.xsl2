@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:template match="/">
-    <xsl:variable name="first" select="/doc/*[1]"/>
-    <xsl:variable name="last" select="/doc/*[last()]"/>
+    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="first" select="slax-ext:no-rtf(/doc/*[1])"/>
+    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="last" select="slax-ext:no-rtf(/doc/*[last()])"/>
     <xsl:text>Count1 :</xsl:text>
     <xsl:value-of select="count($first/ancestor::* | $last/ancestor::*)"/>
     <xsl:text>
 </xsl:text>
-    <xsl:variable name="both" select="/doc/child2 |/doc/child1"/>
+    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="both" select="slax-ext:no-rtf(/doc/child2 |/doc/child1)"/>
     <xsl:text>Count2 :</xsl:text>
     <xsl:value-of select="count($both/ancestor::*)"/>
     <xsl:text>

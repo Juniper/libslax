@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:output encoding="utf-8"/>
   <xsl:template match="PLAY">
     <html>
@@ -14,7 +14,7 @@
         </h1>
         <table>
           <xsl:for-each select="//ACT">
-            <xsl:variable name="act" select="TITLE"/>
+            <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="act" select="slax-ext:no-rtf(TITLE)"/>
             <xsl:for-each select="SCENE">
               <xsl:value-of select="concat($act, &quot; - &quot;, TITLE, &quot;   &quot;)"/>
               <xsl:text>

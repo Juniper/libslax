@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" version="1.0" exclude-result-prefixes="exsl" extension-element-prefixes="exsl">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="exsl" extension-element-prefixes="exsl slax-ext">
   <xsl:template match="/">
     <root>
-      <xsl:variable name="dtree">
+      <xsl:variable name="dtree-temp-1">
         <DIRTREE dirpath="c:\file" dirname="file">
           <f n="AdditionalInfo.bmp" s="1999194" m="03/06/2002 11:21" a=" A"/>
           <f n="AdditionalInfo.jpg" s="65835" m="03/15/2002 13:43" a=" A"/>
@@ -19,6 +19,7 @@
           <d name="utils"/>
         </DIRTREE>
       </xsl:variable>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="dtree" select="slax-ext:no-rtf($dtree-temp-1)"/>
       <xsl:text>
  Test 1
  </xsl:text>

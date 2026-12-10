@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:libxslt="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="libxslt">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:libxslt="http://xmlsoft.org/XSLT/namespace" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="libxslt" extension-element-prefixes="slax-ext">
   <xsl:output method="xml" indent="yes"/>
-  <xsl:variable name="one">
+  <xsl:variable name="one-temp-1">
     <xsl:copy-of select="."/>
   </xsl:variable>
-  <xsl:variable name="two" select="document(&quot;bug-65.ent&quot;)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="one" select="slax-ext:no-rtf($one-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="two" select="slax-ext:no-rtf(document(&quot;bug-65.ent&quot;))"/>
   <xsl:template match="/">
     <xsl:apply-templates select="$two" mode="two"/>
   </xsl:template>

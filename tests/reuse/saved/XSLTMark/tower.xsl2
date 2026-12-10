@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:output encoding="utf-8"/>
   <xsl:template match="towerheight">
     <towersequence>
       <xsl:call-template name="print">
-        <xsl:with-param name="height1" select="."/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height1" select="slax-ext:no-rtf(.)"/>
         <xsl:with-param name="height2" select="0"/>
         <xsl:with-param name="height3" select="0"/>
       </xsl:call-template>
@@ -12,10 +12,10 @@
         <xsl:with-param name="source" select="1"/>
         <xsl:with-param name="target" select="2"/>
         <xsl:with-param name="spare" select="3"/>
-        <xsl:with-param name="height1" select="."/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height1" select="slax-ext:no-rtf(.)"/>
         <xsl:with-param name="height2" select="0"/>
         <xsl:with-param name="height3" select="0"/>
-        <xsl:with-param name="howmany" select="."/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="howmany" select="slax-ext:no-rtf(.)"/>
       </xsl:call-template>
     </towersequence>
   </xsl:template>
@@ -30,26 +30,26 @@
     <xsl:if test="$howmany &gt; 0">
       <xsl:call-template name="transferstack">
         <xsl:with-param name="source" select="$source"/>
-        <xsl:with-param name="target" select="$spare"/>
-        <xsl:with-param name="spare" select="$target"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf($spare)"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="spare" select="slax-ext:no-rtf($target)"/>
         <xsl:with-param name="height1" select="$height1"/>
         <xsl:with-param name="height2" select="$height2"/>
         <xsl:with-param name="height3" select="$height3"/>
-        <xsl:with-param name="howmany" select="$howmany - 1"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="howmany" select="slax-ext:no-rtf($howmany - 1)"/>
       </xsl:call-template>
       <xsl:call-template name="print">
-        <xsl:with-param name="height1" select="($source = 1) * ($height1 - $howmany) + ($target = 1) * ($height1 + 1) + ($spare = 1) * ($height1 + $howmany - 1)"/>
-        <xsl:with-param name="height2" select="($source = 2) * ($height2 - $howmany) + ($target = 2) * ($height2 + 1) + ($spare = 2) * ($height2 + $howmany - 1)"/>
-        <xsl:with-param name="height3" select="($source = 3) * ($height3 - $howmany) + ($target = 3) * ($height3 + 1) + ($spare = 3) * ($height3 + $howmany - 1)"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height1" select="slax-ext:no-rtf(($source = 1) * ($height1 - $howmany) + ($target = 1) * ($height1 + 1) + ($spare = 1) * ($height1 + $howmany - 1))"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height2" select="slax-ext:no-rtf(($source = 2) * ($height2 - $howmany) + ($target = 2) * ($height2 + 1) + ($spare = 2) * ($height2 + $howmany - 1))"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height3" select="slax-ext:no-rtf(($source = 3) * ($height3 - $howmany) + ($target = 3) * ($height3 + 1) + ($spare = 3) * ($height3 + $howmany - 1))"/>
       </xsl:call-template>
       <xsl:call-template name="transferstack">
-        <xsl:with-param name="source" select="$spare"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="source" select="slax-ext:no-rtf($spare)"/>
         <xsl:with-param name="target" select="$target"/>
-        <xsl:with-param name="spare" select="$source"/>
-        <xsl:with-param name="height1" select="($source = 1) * ($height1 - $howmany) + ($target = 1) * ($height1 + 1) + ($spare = 1) * ($height1 + $howmany - 1)"/>
-        <xsl:with-param name="height2" select="($source = 2) * ($height2 - $howmany) + ($target = 2) * ($height2 + 1) + ($spare = 2) * ($height2 + $howmany - 1)"/>
-        <xsl:with-param name="height3" select="($source = 3) * ($height3 - $howmany) + ($target = 3) * ($height3 + 1) + ($spare = 3) * ($height3 + $howmany - 1)"/>
-        <xsl:with-param name="howmany" select="$howmany - 1"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="spare" select="slax-ext:no-rtf($source)"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height1" select="slax-ext:no-rtf(($source = 1) * ($height1 - $howmany) + ($target = 1) * ($height1 + 1) + ($spare = 1) * ($height1 + $howmany - 1))"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height2" select="slax-ext:no-rtf(($source = 2) * ($height2 - $howmany) + ($target = 2) * ($height2 + 1) + ($spare = 2) * ($height2 + $howmany - 1))"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height3" select="slax-ext:no-rtf(($source = 3) * ($height3 - $howmany) + ($target = 3) * ($height3 + 1) + ($spare = 3) * ($height3 + $howmany - 1))"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="howmany" select="slax-ext:no-rtf($howmany - 1)"/>
       </xsl:call-template>
     </xsl:if>
   </xsl:template>

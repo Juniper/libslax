@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:output method="xml" indent="yes"/>
   <xsl:template match="/">
     <result>
@@ -9,7 +9,7 @@
   <xsl:key name="k1" match="entry" use="@cat1"/>
   <xsl:key name="k2" match="entry" use="@cat2"/>
   <xsl:template match="list">
-    <xsl:variable name="k">
+    <xsl:variable name="k-temp-1">
       <xsl:choose>
         <xsl:when test="@type = &quot;one&quot;">
           <xsl:text>k1</xsl:text>
@@ -19,6 +19,7 @@
         </xsl:otherwise>
       </xsl:choose>
     </xsl:variable>
+    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="k" select="slax-ext:no-rtf($k-temp-1)"/>
     <total>
       <type>
         <xsl:value-of select="@type"/>

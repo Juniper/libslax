@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
-  <xsl:variable name="ACTIONgrid" select="//GROUP[@type = &quot;REC&quot; and not((@name = preceding::GROUP[@type = &quot;REC&quot;]/@name))]/@name"/>
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="ACTIONgrid" select="slax-ext:no-rtf(//GROUP[@type = &quot;REC&quot; and not((@name = preceding::GROUP[@type = &quot;REC&quot;]/@name))]/@name)"/>
   <xsl:template match="/">
     <html>
       <head>
@@ -89,7 +89,7 @@ PROD
     </tr>
   </xsl:template>
   <xsl:template match="GROUP[@type = &quot;ACTION&quot;]">
-    <xsl:variable name="grp" select="."/>
+    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="grp" select="slax-ext:no-rtf(.)"/>
     <tr>
       <xsl:attribute name="class">
         <xsl:text>
