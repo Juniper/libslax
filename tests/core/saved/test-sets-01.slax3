@@ -2,7 +2,7 @@ version 1.2;
 
 ns xutil extension = "http://xml.libslax.org/xutil";
 
-var $list = {
+var $list := {
     <item> 5;
     <item> 6;
     <item> "seven";
@@ -56,8 +56,8 @@ main <top> {
         }
     }
     <more> {
-        var $s1 = $top/test[1]/first/*;
-        var $s2 = $top/test[1]/second/*;
+        var $s1 := $top/test[1]/first/*;
+        var $s2 := $top/test[1]/second/*;
         
         <common> {
             copy-of xutil:common($s1, $s2);

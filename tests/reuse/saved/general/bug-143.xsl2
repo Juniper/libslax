@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
   <xsl:variable name="foo" select="&quot;foo&quot;"/>
-  <xsl:variable name="bar-temp-1">
+  <xsl:variable name="bar">
     <foo bar="0{$foo}1">foo1</foo>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bar" select="slax-ext:no-rtf($bar-temp-1)"/>
   <xsl:template match="/">
     <xsl:copy-of select="$bar"/>
   </xsl:template>

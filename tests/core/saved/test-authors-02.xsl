@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <xsl:variable name="errors" mutable="yes"/>
   <xsl:template match="/">
     <top>
@@ -13,7 +13,7 @@
   </xsl:template>
   <xsl:template match="text()"/>
   <xsl:template match="author">
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="age" select="slax-ext:no-rtf(life-span/died - life-span/born)"/>
+    <xsl:variable name="age" select="life-span/died - life-span/born"/>
     <xsl:variable name="problem" mutable="yes"/>
     <xsl:variable name="tag" select="concat(&quot; (&quot;, $age, &quot; years old)&quot;)" mutable="yes"/>
     <xsl:choose>

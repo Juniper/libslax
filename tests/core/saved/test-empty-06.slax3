@@ -16,7 +16,7 @@ main <out> {
     <c> {
         copy-of my:one("test");
     }
-    var $d = my:one("one", "two");
+    var $d := my:one("one", "two");
     <d> exsl:object-type($d);
 }
 

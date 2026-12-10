@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://my.example.com" xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax-func="http://exslt.org/functions" version="1.0" extension-element-prefixes="slax slax-ext slax-func">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://my.example.com" xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-func="http://exslt.org/functions" version="1.0" extension-element-prefixes="slax slax-func">
   <xsl:variable name="key" select="1"/>
-  <xsl:variable name="new-temp-1">
+  <xsl:variable name="new">
     <slax:trace xmlns:slax="http://xml.libslax.org/slax">
       <xsl:choose>
         <xsl:when test="$key">
@@ -13,13 +13,11 @@
       </xsl:choose>
     </slax:trace>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="new" select="slax-ext:no-rtf($new-temp-1)"/>
   <xsl:variable name="min" select="1"/>
-  <xsl:variable name="max-temp-2">
+  <xsl:variable name="max">
     <slax:trace xmlns:slax="http://xml.libslax.org/slax" select="concat(&quot;min: &quot;, $min)"/>
     <xsl:value-of select="10"/>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="max" select="slax-ext:no-rtf($max-temp-2)"/>
   <xsl:template match="/list">
     <top>
       <slax:trace xmlns:slax="http://xml.libslax.org/slax" select="my:test(10)"/>

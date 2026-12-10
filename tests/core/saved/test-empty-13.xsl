@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <xsl:output indent="yes"/>
   <xsl:variable name="indent" select="&quot;aaa&quot;" mutable="yes"/>
   <xsl:param name="test" select="1"/>
@@ -29,7 +29,7 @@
       <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="var">
         <two>two</two>
       </slax:append-to-variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="save" select="slax-ext:no-rtf($var)"/>
+      <xsl:variable name="save" select="$var"/>
       <var>
         <xsl:copy-of select="$var"/>
       </var>
@@ -57,7 +57,7 @@
         <xsl:copy-of select="$var"/>
       </var>
       <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="var" select="&quot;two&quot;"/>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="save" select="slax-ext:no-rtf($var)"/>
+      <xsl:variable name="save" select="$var"/>
       <var>
         <xsl:copy-of select="$var"/>
       </var>
@@ -87,7 +87,7 @@
       <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="var">
         <two>two</two>
       </slax:append-to-variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="save" select="slax-ext:no-rtf($var)"/>
+      <xsl:variable name="save" select="$var"/>
       <var>
         <xsl:copy-of select="$var"/>
       </var>
@@ -111,7 +111,7 @@
   <xsl:template name="scalars">
     <scalar>
       <xsl:variable name="var" select="&quot;one&quot;" mutable="yes"/>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="save" select="slax-ext:no-rtf($var)"/>
+      <xsl:variable name="save" select="$var"/>
       <var>
         <xsl:copy-of select="$var"/>
       </var>
@@ -195,7 +195,7 @@
           <xsl:value-of select="concat($one, $one, $one)"/>
         </one>
         <xsl:variable name="three" select="&quot;three3&quot;" mutable="yes"/>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="four" select="slax-ext:no-rtf($three)"/>
+        <xsl:variable name="four" select="$three"/>
         <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="three" select="&quot;Third&quot;"/>
         <check three="{$three}" four="{$four}"/>
       </xsl:if>
@@ -251,8 +251,8 @@
   <xsl:template name="other">
     <xsl:param name="depth" select="0"/>
     <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="indent" select="&quot;ddd&quot;"/>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="tmp" select="slax-ext:no-rtf(&quot;this&quot; + &quot;that&quot;)"/>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="save" select="slax-ext:no-rtf($indent)"/>
+    <xsl:variable name="tmp" select="&quot;this&quot; + &quot;that&quot;"/>
+    <xsl:variable name="save" select="$indent"/>
     <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="indent" select="&quot;eee&quot;"/>
     <sample>
       <indent>
@@ -271,12 +271,12 @@
     <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="indent" select="$save"/>
     <xsl:if test="$depth &lt; 3">
       <xsl:call-template name="other">
-        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="depth" select="slax-ext:no-rtf($depth + 1)"/>
+        <xsl:with-param name="depth" select="$depth + 1"/>
       </xsl:call-template>
     </xsl:if>
   </xsl:template>
   <xsl:template match="*">
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="save" select="slax-ext:no-rtf($indent)"/>
+    <xsl:variable name="save" select="$indent"/>
     <line length="{string-length($indent)}">
       <xsl:value-of select="concat(name(), &quot; {&quot;)"/>
     </line>

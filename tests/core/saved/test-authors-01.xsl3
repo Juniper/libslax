@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
   <xsl:key name="year-born" match="author" use="life-span/born"/>
   <xsl:key name="first-name" match="author" use="name/first"/>
   <xsl:variable name="this-year" select="2010"/>
@@ -19,12 +19,12 @@
       <xsl:value-of select="concat(life-span/born, &quot; - &quot;, life-span/died)"/>
     </xsl:attribute>
   </xsl:attribute-set>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="authors" select="slax-ext:no-rtf(/authors)"/>
+  <xsl:variable name="authors" select="/authors"/>
   <xsl:template match="/">
     <doc>
       <xsl:for-each select="$authors/author">
         <xsl:sort select="name/first"/>
-        <xsl:variable name="type-temp-1">
+        <xsl:variable name="type">
           <xsl:choose>
             <xsl:when test="life-span/died">
               <xsl:text>dead</xsl:text>
@@ -37,7 +37,6 @@
             </xsl:otherwise>
           </xsl:choose>
         </xsl:variable>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="type" select="slax-ext:no-rtf($type-temp-1)"/>
         <xsl:choose>
           <xsl:when test="life-span/born and life-span/died">
             <xsl:element name="author-{$type}" use-attribute-sets="names age">
@@ -115,8 +114,8 @@
         <xsl:value-of select="."/>
       </xsl:copy>
     </xsl:for-each>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="born" select="slax-ext:no-rtf(life-span/born)"/>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="name" select="slax-ext:no-rtf(name)"/>
+    <xsl:variable name="born" select="life-span/born"/>
+    <xsl:variable name="name" select="name"/>
     <xsl:for-each select="$authors">
       <xsl:for-each select="key(&quot;year-born&quot;, $born)">
         <xsl:if test="name/first != $name/first and name/last != $name/last">

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
   <xsl:output method="html" encoding="utf-8"/>
   <xsl:template match="measurement">
-    <xsl:variable name="m-temp-1">
+    <xsl:variable name="m">
       <xsl:choose>
         <xsl:when test="@fromunit = &quot;km&quot;">
           <xsl:value-of select=". * 1000"/>
@@ -18,7 +18,6 @@
         </xsl:when>
       </xsl:choose>
     </xsl:variable>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="m" select="slax-ext:no-rtf($m-temp-1)"/>
     <measurement unit="{@tounit}">
       <xsl:choose>
         <xsl:when test="@tounit = &quot;mi&quot;">

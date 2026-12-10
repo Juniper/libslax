@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
   <xsl:template name="test">
     <xsl:text>SUCCESS</xsl:text>
   </xsl:template>
   <xsl:template match="/">
-    <xsl:variable name="foo-temp-1">
+    <xsl:variable name="foo">
       <xsl:call-template name="test"/>
     </xsl:variable>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="foo" select="slax-ext:no-rtf($foo-temp-1)"/>
     <xsl:if test="1">
       <xsl:value-of select="$foo"/>
     </xsl:if>

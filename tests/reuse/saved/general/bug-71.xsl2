@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:rdf="urn:test:rdf" xmlns:pa="urn:test:pa" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:rdf="urn:test:rdf" xmlns:pa="urn:test:pa" version="1.0">
   <xsl:template match="address">
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="id" select="slax-ext:no-rtf(@id)"/>
+    <xsl:variable name="id" select="@id"/>
     <pa:Contact rdf:about="hello">
       <pa:primaryPhone>
         <xsl:attribute name="rdf:about">

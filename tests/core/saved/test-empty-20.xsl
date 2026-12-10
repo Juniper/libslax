@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <xsl:variable name="content" select="&quot;&#13;&#10;line one&#13;&#10;line two&#13;&#10;line three&#13;&#10;line four&#13;&#10;line five&#13;&#10;se-ix&#13;&#10;se-ven&#13;&#10;eh-it&#13;&#10;ny-en&#13;&#10;te-en&#13;&#10;el-e-ven&#13;&#10;twiel-ve&#13;&#10;t'ir-teeen&#13;&#10;four-teen&#13;&#10;fift-teen&#13;&#10;se-ix-teen&#13;&#10;&quot;"/>
-  <xsl:variable name="content2-temp-1">
+  <xsl:variable name="content2">
     <this>
       <xsl:value-of select="$content"/>
     </this>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="content2" select="slax-ext:no-rtf($content2-temp-1)"/>
   <xsl:template match="/">
     <top>
-      <xsl:variable xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="lines" select="slax-ext:no-rtf(slax:break-lines($content))"/>
+      <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="lines" select="slax:break-lines($content)"/>
       <xsl:message>
         <xsl:value-of select="concat(&quot;done: &quot;, count($lines))"/>
       </xsl:message>
@@ -20,7 +19,7 @@
           <xsl:copy-of select="$line"/>
         </xsl:for-each>
       </xsl:for-each>
-      <xsl:variable xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="lines2" select="slax-ext:no-rtf(slax:break-lines($content2))"/>
+      <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="lines2" select="slax:break-lines($content2)"/>
       <xsl:message>
         <xsl:value-of select="concat(&quot;done: &quot;, count($lines2))"/>
       </xsl:message>
@@ -31,8 +30,8 @@
           <xsl:copy-of select="$line2"/>
         </xsl:for-each>
       </xsl:for-each>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="content3" select="slax-ext:no-rtf(translate($content, &quot;&#13;&quot;, &quot;&quot;))"/>
-      <xsl:variable xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="lines3" select="slax-ext:no-rtf(slax:break-lines($content3))"/>
+      <xsl:variable name="content3" select="translate($content, &quot;&#13;&quot;, &quot;&quot;)"/>
+      <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="lines3" select="slax:break-lines($content3)"/>
       <xsl:message>
         <xsl:value-of select="concat(&quot;done: &quot;, count($lines3))"/>
       </xsl:message>

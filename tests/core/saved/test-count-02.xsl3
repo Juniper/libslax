@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" xmlns:exsl="http://exslt.org/common" version="1.0" extension-element-prefixes="slax exsl">
   <xsl:output indent="yes"/>
   <xsl:template match="/">
     <out>
@@ -71,7 +71,7 @@
   </xsl:template>
   <xsl:template name="test4">
     <xsl:param name="line" select="0"/>
-    <xsl:variable name="z-temp-1">
+    <xsl:variable name="z">
       <error>
         <line>
           <xsl:value-of select="$line"/>
@@ -97,7 +97,6 @@
         <message>fake</message>
       </error>
     </xsl:variable>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="z" select="slax-ext:no-rtf($z-temp-1)"/>
     <slax:trace xmlns:slax="http://xml.libslax.org/slax" select="$z"/>
     <xsl:copy-of select="$z"/>
   </xsl:template>
@@ -138,7 +137,7 @@
     <xsl:for-each xmlns:slax="http://xml.libslax.org/slax" select="slax:build-sequence(1, 20)">
       <xsl:variable name="i" select="."/>
       <xsl:for-each select="$slax-dot-2">
-        <xsl:variable name="x-temp-2">
+        <xsl:variable name="x-temp-1">
           <error>
             <line>
               <xsl:value-of select="$i"/>
@@ -146,7 +145,7 @@
             <message>Shut 'er down Clancey!  She's a-pumping mud!</message>
           </error>
         </xsl:variable>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="x" select="slax-ext:no-rtf($x-temp-2)"/>
+        <xsl:variable xmlns:exsl="http://exslt.org/common" name="x" select="exsl:node-set($x-temp-1)"/>
         <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="errors" select="$x"/>
         <slax:trace xmlns:slax="http://xml.libslax.org/slax" select="$errors"/>
       </xsl:for-each>

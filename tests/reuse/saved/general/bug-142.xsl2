@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns="http://www.w3.org/1999/xhtml" xmlns:g="http://glandium.org/" xmlns:日本語="http://glandium.org/nihongo/" xmlns:date="http://exslt.org/dates-and-times" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="g 日本語 date" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns="http://www.w3.org/1999/xhtml" xmlns:g="http://glandium.org/" xmlns:日本語="http://glandium.org/nihongo/" xmlns:date="http://exslt.org/dates-and-times" version="1.0" exclude-result-prefixes="g 日本語 date">
   <xsl:template match="g:posts">
     <html xml:lang="fr">
       <body>
@@ -8,8 +8,8 @@
     </html>
   </xsl:template>
   <xsl:template match="g:posts/g:post[g:date]">
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="id" select="slax-ext:no-rtf(@id)"/>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="date" select="slax-ext:no-rtf(concat(substring(g:date, 1, 4), &quot;/&quot;, substring(g:date, 5, 2), &quot;/&quot;, substring(g:date, 7, 2)))"/>
+    <xsl:variable name="id" select="@id"/>
+    <xsl:variable name="date" select="concat(substring(g:date, 1, 4), &quot;/&quot;, substring(g:date, 5, 2), &quot;/&quot;, substring(g:date, 7, 2))"/>
     <div id="post{$id}">
       <xsl:if test="lang(ja)">
         <xsl:attribute name="xml:lang">

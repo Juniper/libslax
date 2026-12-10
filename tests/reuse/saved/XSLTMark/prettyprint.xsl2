@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
   <xsl:output method="html" encoding="utf-8"/>
   <xsl:template name="element">
     <xsl:param name="indent" select="0"/>
@@ -18,11 +18,10 @@
           <xsl:value-of select="concat(&quot;&lt;&quot;, name(.), &quot;&gt;&quot;)"/>
         </span>
         <xsl:for-each select="node()">
-          <xsl:variable name="indent-temp-1">
-            <xsl:value-of select="$indent + 1"/>
-          </xsl:variable>
           <xsl:call-template name="element">
-            <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="indent" select="slax-ext:no-rtf($indent-temp-1)"/>
+            <xsl:with-param name="indent">
+              <xsl:value-of select="$indent + 1"/>
+            </xsl:with-param>
           </xsl:call-template>
         </xsl:for-each>
         <xsl:text>
@@ -46,13 +45,12 @@ body      { background-color: #ffffff; }
       <body>
         <pre>
           <xsl:for-each select="node()">
-            <xsl:variable name="indent-temp-2">
-              <xsl:text>
+            <xsl:call-template name="element">
+              <xsl:with-param name="indent">
+                <xsl:text>
                 1
               </xsl:text>
-            </xsl:variable>
-            <xsl:call-template name="element">
-              <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="indent" select="slax-ext:no-rtf($indent-temp-2)"/>
+              </xsl:with-param>
             </xsl:call-template>
           </xsl:for-each>
         </pre>

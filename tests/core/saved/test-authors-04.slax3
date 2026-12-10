@@ -1,7 +1,7 @@
 version 1.2;
 
 param $name = "Poe";
-var $favorites = {
+var $favorites := {
     <name hidden="yes"> "Spillane";
     <name> "Doyle";
     <name> "Poe";

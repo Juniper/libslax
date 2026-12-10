@@ -4,7 +4,7 @@ output-method xml {
     indent "yes";
 }
 
-var $test = {
+var $test := {
     <one> {
         <xml> {
             <my-top> {

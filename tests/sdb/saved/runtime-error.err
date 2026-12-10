@@ -26,11 +26,5 @@ var $a = [node-set] (1) rtf-doc
 <item>3</item>
 <item>4</item>
 
-var $a-temp-1 = [node-set] (1) rtf-doc
-<item>1</item>
-<item>2</item>
-<item>3</item>
-<item>4</item>
-
 (sdb) quit
 The script is running.  Exit anyway? (y or n) y

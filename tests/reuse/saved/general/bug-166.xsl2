@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="exsl slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" version="1.0" extension-element-prefixes="exsl">
   <!-- This stylesheet will:
 - reorder, indent and normalize a comps file,
 - merge duplicate groups and categories,
@@ -25,21 +25,19 @@ However without DTD there is no way to check the files completely.
   <xsl:key name="unique-group-entries" match="/comps/category/grouplist/groupid" use="concat(../../id/text(), &quot;/&quot;, text())"/>
   <xsl:variable name="lcletters" select="&quot;abcdefghijklmnopqrstuvwxyz&quot;"/>
   <xsl:variable name="ucletters" select="&quot;ABCDEFGHIJKLMNOPQRSTUVWXYZ&quot;"/>
-  <xsl:variable name="type-sort-order-temp-1">
+  <xsl:variable name="type-sort-order">
     <unknown/>
     <mandatory/>
     <conditional/>
     <default/>
     <optional/>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="type-sort-order" select="slax-ext:no-rtf($type-sort-order-temp-1)"/>
-  <xsl:variable name="attribute-sort-order-temp-2">
+  <xsl:variable name="attribute-sort-order">
     <unknown/>
     <type/>
     <requires/>
     <basearch/>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="attribute-sort-order" select="slax-ext:no-rtf($attribute-sort-order-temp-2)"/>
   <!-- Preserve most nodes -->
   <xsl:template match="*" priority="0">
     <xsl:apply-templates select="." mode="normalize"/>

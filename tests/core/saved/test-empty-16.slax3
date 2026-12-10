@@ -83,7 +83,7 @@ main <top> {
     }
     <is-empty> {
         var $e1;
-        var $e2 = <test>;
+        var $e2 := <test>;
         var $ne1 = "test";
         var $ne2 = <test>;
         mvar $ne3;
@@ -143,7 +143,7 @@ main <top> {
             message "after";
         }
         <sysctl> {
-            var $names = {
+            var $names := {
                 <v> "kern.ostype";
                 <v> "kern.osrelease";
                 <v> "kern.hostname";

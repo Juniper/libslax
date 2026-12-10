@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns="http://www.w3.org/Graphics/SVG/SVG-19990812.dtd" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns="http://www.w3.org/Graphics/SVG/SVG-19990812.dtd" version="1.0">
   <xsl:output method="xml" indent="yes" media-type="image/svg"/>
   <xsl:template match="/">
     <svg version="1" width="3in" height="3in">
@@ -12,9 +12,9 @@
         <xsl:for-each select="sales/division">
           <!-- define some useful variables -->
           <!-- the bar's x position -->
-          <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="pos" select="slax-ext:no-rtf((position() * 40) - 30)"/>
+          <xsl:variable name="pos" select="(position() * 40) - 30"/>
           <!-- the bar's height -->
-          <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="height" select="slax-ext:no-rtf(revenue * 10)"/>
+          <xsl:variable name="height" select="revenue * 10"/>
           <!-- the rectangle -->
           <rect x="{$pos}" y="{150 - $height}" width="20" height="{$height}"/>
           <!-- the text label -->

@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
-  <xsl:variable name="x-temp-1">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+  <xsl:variable name="x">
     <message>
       <xsl:value-of select="concat(&quot;Down rev PIC in &quot;, ../name, &quot;, &quot;, name, &quot;: &quot;, description)"/>
     </message>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="x" select="slax-ext:no-rtf($x-temp-1)"/>
-  <xsl:variable name="message-temp-2">
+  <xsl:variable name="message">
     <x>
       <xsl:value-of select="concat(_name/text(), &quot; (&quot;, id/text(), &quot;)&quot;)"/>
     </x>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="message" select="slax-ext:no-rtf($message-temp-2)"/>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="count" select="slax-ext:no-rtf(concat(/in/one, &quot;-2-&quot;, /in/three, &quot;-4-&quot;, /in/five))"/>
+  <xsl:variable name="count" select="concat(/in/one, &quot;-2-&quot;, /in/three, &quot;-4-&quot;, /in/five)"/>
   <xsl:variable name="sp_one" select="&quot;uno, Man&quot;"/>
   <xsl:variable name="sp_two" select="&quot;dos&quot;"/>
   <xsl:variable name="sp_three" select="&quot;tres&quot;"/>
@@ -26,11 +24,11 @@
         <xsl:value-of select="$count"/>
       </count>
       <xsl:variable name="variable" select="&quot;this&quot;"/>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test" select="slax-ext:no-rtf(($variable = (&quot;this&quot;)))"/>
+      <xsl:variable name="test" select="($variable = (&quot;this&quot;))"/>
       <test>
         <xsl:value-of select="$test"/>
       </test>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test2" select="slax-ext:no-rtf(($variable = (concat(&quot;th&quot;, $is))))"/>
+      <xsl:variable name="test2" select="($variable = (concat(&quot;th&quot;, $is)))"/>
       <test>
         <xsl:value-of select="$test2"/>
       </test>

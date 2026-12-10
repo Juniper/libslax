@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:saxon="http://icl.com/saxon" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="saxon" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:saxon="http://icl.com/saxon" version="1.0" exclude-result-prefixes="saxon">
   <!-- Version: $Id$ -->
   <!-- Stylesheet for XMLspec -->
   <!-- Author: Norman Walsh (Norman.Walsh@East.Sun.COM) -->
@@ -229,7 +229,7 @@ the bibl's ID -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@ref))"/>
+          <xsl:with-param name="target" select="id(@ref)"/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:text>[</xsl:text>
@@ -397,7 +397,7 @@ spending enough time to figure out how -->
           <a>
             <xsl:attribute name="href">
               <xsl:call-template name="href.target">
-                <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+                <xsl:with-param name="target" select="id(@def)"/>
               </xsl:call-template>
             </xsl:attribute>
             <xsl:text>[Constraint: </xsl:text>
@@ -422,7 +422,7 @@ spending enough time to figure out how -->
             <a>
               <xsl:attribute name="href">
                 <xsl:call-template name="href.target">
-                  <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+                  <xsl:with-param name="target" select="id(@def)"/>
                 </xsl:call-template>
               </xsl:attribute>
               <xsl:text>[Constraint: </xsl:text>
@@ -593,7 +593,7 @@ emphasis, but that would not be kind -->
   <!-- IDL stuff isn't handled yet -->
   <!-- footnote: format as endnote, actually -->
   <xsl:template match="footnote">
-    <xsl:variable name="this-note-id-temp-1">
+    <xsl:variable name="this-note-id">
       <xsl:choose>
         <xsl:when test="@id">
           <xsl:value-of select="@id"/>
@@ -603,7 +603,6 @@ emphasis, but that would not be kind -->
         </xsl:otherwise>
       </xsl:choose>
     </xsl:variable>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="this-note-id" select="slax-ext:no-rtf($this-note-id-temp-1)"/>
     <a name="FN-ANCH-{$this-note-id}" href="#{$this-note-id}">
       <xsl:number level="any" format="[1]"/>
     </a>
@@ -1072,7 +1071,7 @@ pieces in this crazy mixed-up content model -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+          <xsl:with-param name="target" select="id(@def)"/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates/>
@@ -1333,11 +1332,11 @@ works -->
   </xsl:template>
   <!-- specref: reference to another part of teh current specification -->
   <xsl:template match="specref">
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@ref)[1])"/>
+    <xsl:variable name="target" select="id(@ref)[1]"/>
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@ref))"/>
+          <xsl:with-param name="target" select="id(@ref)"/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:choose>
@@ -1450,7 +1449,7 @@ works -->
     <a title="{id(@def)/@term}">
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+          <xsl:with-param name="target" select="id(@def)"/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates/>
@@ -1512,7 +1511,7 @@ works -->
           <a>
             <xsl:attribute name="href">
               <xsl:call-template name="href.target">
-                <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+                <xsl:with-param name="target" select="id(@def)"/>
               </xsl:call-template>
             </xsl:attribute>
             <xsl:text>[VC: </xsl:text>
@@ -1537,7 +1536,7 @@ works -->
             <a>
               <xsl:attribute name="href">
                 <xsl:call-template name="href.target">
-                  <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+                  <xsl:with-param name="target" select="id(@def)"/>
                 </xsl:call-template>
               </xsl:attribute>
               <xsl:text>[VC: </xsl:text>
@@ -1576,7 +1575,7 @@ HTML -->
           <a>
             <xsl:attribute name="href">
               <xsl:call-template name="href.target">
-                <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+                <xsl:with-param name="target" select="id(@def)"/>
               </xsl:call-template>
             </xsl:attribute>
             <xsl:text>[WFC: </xsl:text>
@@ -1601,7 +1600,7 @@ HTML -->
             <a>
               <xsl:attribute name="href">
                 <xsl:call-template name="href.target">
-                  <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(id(@def))"/>
+                  <xsl:with-param name="target" select="id(@def)"/>
                 </xsl:call-template>
               </xsl:attribute>
               <xsl:text>[WFC: </xsl:text>
@@ -1729,7 +1728,7 @@ never know. -->
   </xsl:template>
   <!-- mode: notes -->
   <xsl:template match="footnote" mode="notes">
-    <xsl:variable name="this-note-id-temp-2">
+    <xsl:variable name="this-note-id">
       <xsl:choose>
         <xsl:when test="@id">
           <xsl:value-of select="@id"/>
@@ -1739,7 +1738,6 @@ never know. -->
         </xsl:otherwise>
       </xsl:choose>
     </xsl:variable>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="this-note-id" select="slax-ext:no-rtf($this-note-id-temp-2)"/>
     <dt>
       <a name="{$this-note-id}" href="#FN-ANCH-{$this-note-id}">
         <xsl:number level="any" format="[1]"/>
@@ -1813,7 +1811,7 @@ be hidden -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(.)"/>
+          <xsl:with-param name="target" select="."/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates select="head" mode="text"/>
@@ -1827,7 +1825,7 @@ be hidden -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(.)"/>
+          <xsl:with-param name="target" select="."/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates select="head" mode="text"/>
@@ -1841,7 +1839,7 @@ be hidden -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(.)"/>
+          <xsl:with-param name="target" select="."/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates select="head" mode="text"/>
@@ -1855,7 +1853,7 @@ be hidden -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(.)"/>
+          <xsl:with-param name="target" select="."/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates select="head" mode="text"/>
@@ -1869,7 +1867,7 @@ be hidden -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(.)"/>
+          <xsl:with-param name="target" select="."/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates select="head" mode="text"/>
@@ -1881,7 +1879,7 @@ be hidden -->
     <a>
       <xsl:attribute name="href">
         <xsl:call-template name="href.target">
-          <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="target" select="slax-ext:no-rtf(.)"/>
+          <xsl:with-param name="target" select="."/>
         </xsl:call-template>
       </xsl:attribute>
       <xsl:apply-templates select="head" mode="text"/>

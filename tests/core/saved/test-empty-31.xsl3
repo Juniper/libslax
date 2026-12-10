@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:exsl="http://exslt.org/common" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="exsl slax">
   <xsl:variable name="v1-temp-1">
     <a>a</a>
     <b>b</b>
     <c>c</c>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="v1" select="slax-ext:no-rtf($v1-temp-1)"/>
+  <xsl:variable xmlns:exsl="http://exslt.org/common" name="v1" select="exsl:node-set($v1-temp-1)"/>
   <xsl:variable name="v2" mutable="yes">
     <a>a</a>
     <b>b</b>

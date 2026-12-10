@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:bit="http://xml.libslax.org/bit" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="bit slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:bit="http://xml.libslax.org/bit" version="1.0" extension-element-prefixes="bit">
   <xsl:variable name="a" select="63"/>
-  <xsl:variable name="b-temp-1">
+  <xsl:variable name="b">
     <xsl:text>10111</xsl:text>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="b" select="slax-ext:no-rtf($b-temp-1)"/>
   <xsl:template match="/">
     <out>
       <bit-set>

@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:l="http://docbook.sourceforge.net/xmlns/l10n/1.0" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="l" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:l="http://docbook.sourceforge.net/xmlns/l10n/1.0" version="1.0" exclude-result-prefixes="l">
   <xsl:output method="xml"/>
-  <xsl:param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="local.l10n.xml" select="slax-ext:no-rtf(document(&quot;&quot;))"/>
+  <xsl:param name="local.l10n.xml" select="document(&quot;&quot;)"/>
   <xsl:template match="doc">
     <xsl:variable name="lang" select="&quot;en&quot;"/>
     <xsl:variable name="dingbat" select="&quot;nestedstartquote&quot;"/>
     <xsl:text>LOCALES: </xsl:text>
     <xsl:value-of select="count(($local.l10n.xml//l:i18n/l:l10n[@language = $lang]/l:dingbat[@key = $dingbat])[1])"/>
-    <xsl:variable name="local.l10n.dingbat-temp-1">
+    <xsl:variable name="local.l10n.dingbat">
       <xsl:value-of select="($local.l10n.xml//l:i18n/l:l10n[@language = $lang]/l:dingbat[@key = $dingbat])[1]"/>
     </xsl:variable>
-    <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="local.l10n.dingbat" select="slax-ext:no-rtf($local.l10n.dingbat-temp-1)"/>
     <xsl:text>
 LOCALES2: </xsl:text>
     <xsl:value-of select="count($local.l10n.dingbat)"/>

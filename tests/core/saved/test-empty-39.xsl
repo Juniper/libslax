@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <xsl:param name="first" select="123123123123"/>
-  <xsl:variable name="data-temp-1">
+  <xsl:variable name="data">
     <n>
       <xsl:value-of select="$first"/>
     </n>
@@ -21,10 +21,9 @@
       <xsl:value-of select="8760000"/>
     </n>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="data" select="slax-ext:no-rtf($data-temp-1)"/>
   <xsl:template match="/">
     <data>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="x" select="slax-ext:no-rtf(concat(&quot;a&quot;, &quot;b&quot;))"/>
+      <xsl:variable name="x" select="concat(&quot;a&quot;, &quot;b&quot;)"/>
       <xsl:for-each select="$data/*">
         <test n="{.}">
           <out>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:n="http://xmlsoft.org/" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" exclude-result-prefixes="n" extension-element-prefixes="slax-ext">
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="var" select="slax-ext:no-rtf(/n:x)"/>
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:n="http://xmlsoft.org/" version="1.0" exclude-result-prefixes="n">
+  <xsl:variable name="var" select="/n:x"/>
   <xsl:template match="/">
     <root>
       <xsl:value-of select="$var"/>
