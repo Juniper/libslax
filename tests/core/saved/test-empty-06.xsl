@@ -2,8 +2,8 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://example.com" xmlns:exsl="http://exslt.org/common" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax-func="http://exslt.org/functions" version="1.0" extension-element-prefixes="my exsl slax-ext slax-func">
   <xsl:template match="/">
     <out>
-      <xsl:variable name="a" select="my:test()"/>
-      <xsl:variable name="b" select="my:test(1, 2)"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="a" select="slax-ext:no-rtf(my:test())"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="b" select="slax-ext:no-rtf(my:test(1, 2))"/>
       <a>
         <xsl:copy-of select="$a"/>
       </a>
@@ -13,7 +13,7 @@
       <c>
         <xsl:copy-of select="my:one(&quot;test&quot;)"/>
       </c>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="d" select="slax-ext:node-set(my:one(&quot;one&quot;, &quot;two&quot;))"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="d" select="slax-ext:no-rtf(my:one(&quot;one&quot;, &quot;two&quot;))"/>
       <d>
         <xsl:value-of select="exsl:object-type($d)"/>
       </d>

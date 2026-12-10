@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
   <xsl:template match="/">
     <xsl:param name="z" select="&quot;param to /&quot;"/>
     <xsl:variable name="a" select="1"/>
@@ -29,7 +29,7 @@
     <xsl:param name="d"/>
     <xsl:if test="$a &lt; 10">
       <xsl:call-template name="three">
-        <xsl:with-param name="a" select="$a + 1"/>
+        <xsl:with-param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="a" select="slax-ext:no-rtf($a + 1)"/>
       </xsl:call-template>
     </xsl:if>
   </xsl:template>

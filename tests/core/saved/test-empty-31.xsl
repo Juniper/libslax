@@ -5,7 +5,7 @@
     <b>b</b>
     <c>c</c>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="v1" select="slax-ext:node-set($v1-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="v1" select="slax-ext:no-rtf($v1-temp-1)"/>
   <xsl:variable name="v2" mutable="yes">
     <a>a</a>
     <b>b</b>

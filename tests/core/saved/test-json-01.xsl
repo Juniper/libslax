@@ -56,8 +56,8 @@
             }</nine>
     <ten>{ "the	end": 1, "moment of truth": 2.5e-5, "3com": "dead" }</ten>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="tests" select="slax-ext:node-set($tests-temp-1)"/>
-  <xsl:variable name="testing2">
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="tests" select="slax-ext:no-rtf($tests-temp-1)"/>
+  <xsl:variable name="testing2-temp-2">
     <something>
       <is-true type="true">true</is-true>
       <is-false type="false">false</is-false>
@@ -65,12 +65,13 @@
       <boring type="number">42</boring>
     </something>
   </xsl:variable>
-  <xsl:param name="testing" select="true/false/null"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="testing2" select="slax-ext:no-rtf($testing2-temp-2)"/>
+  <xsl:param xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="testing" select="slax-ext:no-rtf(true/false/null)"/>
   <xsl:param name="root" select="&quot;my-top&quot;"/>
   <xsl:param name="types"/>
   <xsl:param name="pretty"/>
   <xsl:param name="quotes"/>
-  <xsl:variable name="j2x-opts">
+  <xsl:variable name="j2x-opts-temp-3">
     <xsl:if test="$root">
       <root>
         <xsl:value-of select="$root"/>
@@ -82,7 +83,8 @@
       </types>
     </xsl:if>
   </xsl:variable>
-  <xsl:variable name="x2j-opts">
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="j2x-opts" select="slax-ext:no-rtf($j2x-opts-temp-3)"/>
+  <xsl:variable name="x2j-opts-temp-4">
     <xsl:if test="$pretty">
       <pretty/>
     </xsl:if>
@@ -92,6 +94,7 @@
       </quotes>
     </xsl:if>
   </xsl:variable>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="x2j-opts" select="slax-ext:no-rtf($x2j-opts-temp-4)"/>
   <xsl:template match="/">
     <top>
       <xsl:for-each select="$tests/node()">
@@ -99,7 +102,7 @@
           <input>
             <xsl:value-of select="."/>
           </input>
-          <xsl:variable name="x" select="xutil:json-to-xml(., $j2x-opts)"/>
+          <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="x" select="slax-ext:no-rtf(xutil:json-to-xml(., $j2x-opts))"/>
           <xml>
             <xsl:copy-of select="$x"/>
           </xml>

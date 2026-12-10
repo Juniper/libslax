@@ -9,7 +9,7 @@
     </item>
     <item>seven</item>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="list" select="slax-ext:node-set($list-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="list" select="slax-ext:no-rtf($list-temp-1)"/>
   <xsl:template match="/">
     <top>
       <one>
@@ -28,7 +28,7 @@
           <xsl:copy-of select="xutil:distinct($list/*, 5, &quot;seven&quot;)"/>
         </distinct>
       </two>
-      <xsl:variable name="top" select="/data"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="top" select="slax-ext:no-rtf(/data)"/>
       <xsl:for-each select="/data/test">
         <results>
           <xsl:choose>
@@ -60,8 +60,8 @@
         </results>
       </xsl:for-each>
       <more>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s1" select="slax-ext:node-set($top/test[1]/first/*)"/>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s2" select="slax-ext:node-set($top/test[1]/second/*)"/>
+        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s1" select="slax-ext:no-rtf($top/test[1]/first/*)"/>
+        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s2" select="slax-ext:no-rtf($top/test[1]/second/*)"/>
         <common>
           <xsl:copy-of select="xutil:common($s1, $s2)"/>
         </common>
@@ -70,12 +70,14 @@
         </distinct>
       </more>
       <even-more>
-        <xsl:variable name="s1">
+        <xsl:variable name="s1-temp-2">
           <xsl:call-template name="build-first"/>
         </xsl:variable>
-        <xsl:variable name="s2">
+        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s1" select="slax-ext:no-rtf($s1-temp-2)"/>
+        <xsl:variable name="s2-temp-3">
           <xsl:call-template name="build-second"/>
         </xsl:variable>
+        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s2" select="slax-ext:no-rtf($s2-temp-3)"/>
         <common>
           <xsl:copy-of select="xutil:common($s1, $s2)"/>
         </common>

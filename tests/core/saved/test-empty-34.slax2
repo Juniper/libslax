@@ -1,7 +1,7 @@
 version 1.2;
 
 main <op-script-results> {
-    var $xml := <config> {
+    var $xml = <config> {
         <system> {
             <hostname> "abc";
         }

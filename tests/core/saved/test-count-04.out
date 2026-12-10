@@ -27,7 +27,7 @@
         <scope>
           <var>
             <name>local-star</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string>one</string>
           </var>
         </scope>
@@ -41,7 +41,7 @@
         <scope>
           <var>
             <name>local-inner</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -74,7 +74,7 @@
         <scope>
           <var>
             <name>local-outer</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -141,7 +141,7 @@
         <scope>
           <var>
             <name>local-star</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string>two</string>
           </var>
         </scope>
@@ -155,7 +155,7 @@
         <scope>
           <var>
             <name>local-inner</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -188,7 +188,7 @@
         <scope>
           <var>
             <name>local-outer</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -255,7 +255,7 @@
         <scope>
           <var>
             <name>local-star</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string>three</string>
           </var>
         </scope>
@@ -269,7 +269,7 @@
         <scope>
           <var>
             <name>local-inner</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -302,7 +302,7 @@
         <scope>
           <var>
             <name>local-outer</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -369,7 +369,7 @@
         <scope>
           <var>
             <name>local-star</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string>four</string>
           </var>
         </scope>
@@ -383,7 +383,7 @@
         <scope>
           <var>
             <name>local-inner</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -416,7 +416,7 @@
         <scope>
           <var>
             <name>local-outer</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -483,7 +483,7 @@
         <scope>
           <var>
             <name>local-star</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string>five</string>
           </var>
         </scope>
@@ -497,7 +497,7 @@
         <scope>
           <var>
             <name>local-inner</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>
@@ -530,7 +530,7 @@
         <scope>
           <var>
             <name>local-outer</name>
-            <select>name()</select>
+            <select>slax-ext:no-rtf(name())</select>
             <string></string>
           </var>
         </scope>

@@ -1,0 +1,27 @@
+version 1.2;
+
+param $name = "Poe";
+var $favorites = {
+    <name hidden="yes"> "Spillane";
+    <name> "Doyle";
+    <name> "Poe";
+}
+
+main <out> {
+    /* Parameters are passed by name */
+    call test($elt = "author", $name);
+}
+
+template test ($name, $elt = "default") {
+    for $this ($favorites/name) {
+        if ($name == $this && !$this/@hidden) {
+            element $elt {
+                copy-of .//author[name/last == $this];
+            }
+        
+        } else if ($name == $this) {
+            message "Hidden: " _ $name;
+        }
+    }
+    
+}

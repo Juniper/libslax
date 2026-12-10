@@ -9,7 +9,7 @@
           </system>
         </config>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="xml" select="slax-ext:node-set($xml-temp-1)"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="xml" select="slax-ext:no-rtf($xml-temp-1)"/>
       <xsl:choose>
         <xsl:when test="$xml/config/system/hostname = &quot;abc&quot;">
           <xsl:value-of xmlns:slax="http://xml.libslax.org/slax" select="slax:output(&quot;work&quot;)"/>

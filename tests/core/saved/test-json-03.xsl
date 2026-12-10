@@ -139,7 +139,7 @@
       </xml>
     </ten>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test" select="slax-ext:node-set($test-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test" select="slax-ext:no-rtf($test-temp-1)"/>
   <xsl:template match="/">
     <results>
       <xsl:copy-of select="$test"/>

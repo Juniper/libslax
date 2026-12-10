@@ -25,7 +25,7 @@
       </sandwich>
     </order>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="input" select="slax-ext:node-set($input-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="input" select="slax-ext:no-rtf($input-temp-1)"/>
   <xsl:template match="/">
     <top>
       <xsl:variable name="full-temp-2">
@@ -35,7 +35,7 @@
           </xsl:for-each>
         </full>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="full" select="slax-ext:node-set($full-temp-2)"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="full" select="slax-ext:no-rtf($full-temp-2)"/>
       <input>
         <xsl:copy-of select="$input"/>
       </input>

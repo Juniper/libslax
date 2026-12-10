@@ -1,0 +1,16 @@
+version 1.2;
+
+main <op-script-results> {
+    var $xml = <config> {
+        <system> {
+            <hostname> "abc";
+        }
+    }
+    
+    if ($xml/config/system/hostname == "abc") {
+        expr slax:output("work");
+    
+    } else {
+        expr slax:output("non-work");
+    }
+}

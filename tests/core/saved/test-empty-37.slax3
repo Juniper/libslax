@@ -1,0 +1,31 @@
+version 1.2;
+
+main <top> {
+    var $tag = "tag";
+    var $indent = "indent";
+    
+    apply-templates {
+        mode "line";
+        with $tag;
+        with $x = @x;
+        sort @order;
+        with $y = @y;
+        with $indent;
+    }
+}
+
+match something {
+    for-each (something/else) {
+        sort @name/last;
+        sort @name/first;
+        sort @iq {
+            order "descending";
+            data-type "number";
+        }
+        sort @age {
+            order "descending";
+            data-type "number";
+        }
+        copy-of .;
+    }
+}

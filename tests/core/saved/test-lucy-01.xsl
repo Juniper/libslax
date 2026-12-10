@@ -42,7 +42,7 @@
       <xsl:value-of select="5"/>
     </verse>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="verses" select="slax-ext:node-set($verses-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="verses" select="slax-ext:no-rtf($verses-temp-1)"/>
   <xsl:template match="/">
     <top>
       <xsl:variable name="miss-lucy-temp-2">
@@ -51,13 +51,13 @@
           <xsl:with-param name="name" select="&quot;Tiny Tim&quot;"/>
         </xsl:call-template>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="miss-lucy" select="slax-ext:node-set($miss-lucy-temp-2)"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="miss-lucy" select="slax-ext:no-rtf($miss-lucy-temp-2)"/>
       <xsl:variable name="bathtub-temp-3">
         <xsl:call-template name="swim">
           <xsl:with-param name="miss-lucy" select="$miss-lucy"/>
         </xsl:call-template>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bathtub" select="slax-ext:node-set($bathtub-temp-3)"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bathtub" select="slax-ext:no-rtf($bathtub-temp-3)"/>
       <xsl:variable name="baby-temp-4">
         <water>drank</water>
         <soap>
@@ -67,8 +67,8 @@
           <epic-fail>throat</epic-fail>
         </bathtub>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="baby" select="slax-ext:node-set($baby-temp-4)"/>
-      <xsl:variable name="who" select="top/resources"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="baby" select="slax-ext:no-rtf($baby-temp-4)"/>
+      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="who" select="slax-ext:no-rtf(top/resources)"/>
       <xsl:for-each select="$verses">
         <xsl:apply-templates>
           <xsl:with-param name="who" select="$who"/>

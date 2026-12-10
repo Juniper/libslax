@@ -6,7 +6,7 @@
     <name>Doyle</name>
     <name>Poe</name>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="favorites" select="slax-ext:node-set($favorites-temp-1)"/>
+  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="favorites" select="slax-ext:no-rtf($favorites-temp-1)"/>
   <xsl:template match="/">
     <out>
       <!-- Parameters are passed by name -->
