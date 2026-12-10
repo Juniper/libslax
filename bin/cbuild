@@ -54,7 +54,11 @@ rc=$?
 
 if [ $rc -eq 0 ]; then
     if [ ! -z "$test" ]; then
-        make test $dir
+        # Pass SPDEBUG on the command line, not just the environment;
+        # the per-directory Makefiles set "SPDEBUG =", and a plain
+        # Makefile assignment overrides a same-named environment
+        # variable, silently dropping it otherwise.
+        make test $dir SPDEBUG="$SPDEBUG"
         rc=$?
     fi
 else

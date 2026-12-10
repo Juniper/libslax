@@ -65,6 +65,8 @@
 
 #include <libxslt/xsltutils.h>
 #include <libxslt/transform.h>
+#include <libxslt/extra.h>
+#include <libexslt/exslt.h>
 #include <libxml/xpathInternals.h>
 #include <libxml/parserInternals.h>
 #include <libxml/uri.h>
@@ -3814,6 +3816,38 @@ slaxExtRegisterOther (const char *namespace)
     return 0;
 }
 
+/*
+ * Return the argument unchanged, unless it's a Result Tree Fragment, in
+ * which case retype it as a node-set, exactly as node-set() does.  This
+ * is what the compiler's own RTF-avoidance wrap ("=" and ":=", and the
+ * with-param/argument content hoists in slaxHandleEltArg()) uses
+ * instead of node-set(): unlike node-set(), it leaves a scalar (string,
+ * number, boolean) or an existing node-set untouched, so it's safe to
+ * wrap any select expression, not just ones actually at risk of being
+ * an RTF.  (Wrapping a scalar in a real node-set() either errors or,
+ * worse, turns it into a one-node node-set, which is never empty even
+ * when the scalar's string value is "" -- silently breaking boolean
+ * tests like "not($x)" on whatever used to be a plain string.)
+ *
+ * Usage:  slax-ext:no-rtf($value)
+ */
+static void
+slaxExtNoRtf (xmlXPathParserContext *ctxt, int nargs)
+{
+    xmlXPathObjectPtr xop;
+
+    if (nargs != 1) {
+	xmlXPathSetArityError(ctxt);
+	return;
+    }
+
+    xop = valuePop(ctxt);
+    if (xop && xmlXPathObjectGetType(xop) == XPATH_XSLT_TREE)
+	xmlXPathObjectSetType(xop, XPATH_NODESET);
+
+    valuePush(ctxt, xop);
+}
+
 /* ---------------------------------------------------------------------- */
 
 /**
@@ -3845,4 +3879,19 @@ slaxExtRegister (void)
     slaxExtRegisterOther(NULL);
 
     slaxMvarRegister();
+
+    /*
+     * "exsl:node-set" shares its implementation with "slax-ext:node-set"
+     * (registered via xsltRegisterAllExtras()), so that code compiled
+     * with the "exsl" prefix by default (see slaxAvoidRtf()) resolves
+     * without requiring libexslt's own, more restrictive node-set().
+     */
+    slaxRegisterFunction((const char *) EXSL_URI, "node-set", xsltFunctionNodeSet);
+
+    /*
+     * The compiler's own RTF-avoidance wrap uses this instead of
+     * node-set() (see slaxAvoidRtf()/slaxHandleEltArg() in
+     * slaxloader.c and slaxExtNoRtf()'s comment above).
+     */
+    slaxRegisterFunction((const char *) EXT_URI, "no-rtf", slaxExtNoRtf);
 }

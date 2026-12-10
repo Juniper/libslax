@@ -21,6 +21,9 @@
 #define FUNC_URI EXSLT_FUNCTIONS_NAMESPACE
 #define FUNC_PREFIX "slax-func"
 
+#define EXSL_URI EXSLT_COMMON_NAMESPACE
+#define EXSL_PREFIX "exsl"
+
 #define SLAX_URI "http://xml.libslax.org/slax"
 #define SLAX_PREFIX "slax"
 

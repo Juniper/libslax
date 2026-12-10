@@ -202,34 +202,100 @@ slaxCommentAdd (slax_data_t *sdp, slax_string_t *value)
 }
 
 /*
- * If we know we're about to assign a result tree fragment (RTF)
- * to a variable, punt and do The Right Thing.
+ * By default, we avoid result tree fragments (RTFs) completely: the
+ * engine already treats a freshly-built RTF as a node-set
+ * (XPATH_NODESET; see "no-rtfs.rst"), so there's no need for the
+ * compiler to wrap anything or hoist content into shadow/temp
+ * variables.  "var"/"param"/"with-param" compile straight from the
+ * parsed tree, so the developer sees exactly what their code
+ * generates under the covers.
  *
- * When we're called, the variable statement has ended, so the
- * <xsl:variable> should be the node on the top of the stack.
- * If there's something inside the element (as opposed to a
- * "select" attribute or no content), then this must be building
- * an RTF, which we dislike.  Instead we convert the current variable
- * into a temporary variable, and build the real variable using a
- * call to "ext:node-set()".  We'll need define the "ext" namespace
- * on the same (new) element, so we can ensure that it's been created.
+ * "--rtfs" asks for the opposite: real RTFs at the engine level, and
+ * (via slaxSetUseRtfs() below) the old shadow/temp-variable hoisting,
+ * wrapped in "exsl:node-set()".  Only ":=" triggers this; plain "="
+ * never wraps, in either mode.
  */
+static int slaxUseRtfs = FALSE;
+
+void
+slaxSetUseRtfs (int enable)
+{
+    slaxUseRtfs = enable;
+}
+
+/*
+ * Return TRUE if "sel" is already a node-set()/no-rtf() call under the
+ * legacy "slax-ext" prefix, the "exsl" prefix, or the legacy
+ * "slax-ext:no-rtf(" wrap.  Lets slaxAvoidRtf() stay safe to call
+ * unconditionally on a select that something else (e.g.
+ * slaxHandleEltArg(), or a hand-written/previously-compiled script)
+ * may have already wrapped, without double-wrapping it.
+ */
+static int
+slaxSelectIsNodeSet (const char *sel)
+{
+    static const char ext_call[] = EXT_PREFIX ":node-set(";
+    static const char exsl_call[] = EXSL_PREFIX ":node-set(";
+    static const char no_rtf_call[] = EXT_PREFIX ":no-rtf(";
+
+    return (strncmp(sel, ext_call, sizeof(ext_call) - 1) == 0
+	    || strncmp(sel, exsl_call, sizeof(exsl_call) - 1) == 0
+	    || strncmp(sel, no_rtf_call, sizeof(no_rtf_call) - 1) == 0);
+}
+
+/*
+ * Return TRUE if "sel" is a single XPath scalar literal (a quoted
+ * string, or a plain number) with nothing else around it.  A literal
+ * like this can never be or produce a Result Tree Fragment, so
+ * wrapping it in a node-set() call (see slaxAvoidRtf()) is pointless
+ * noise -- "var $x = 2010;" has no business becoming
+ * "exsl:node-set(2010)".
+ */
+static int
+slaxSelectIsLiteral (const char *sel)
+{
+    size_t len = strlen(sel);
+    const char *cp;
+    int saw_digit = FALSE, saw_dot = FALSE;
+
+    if (len >= 2 && (sel[0] == '"' || sel[0] == '\'')
+	    && sel[len - 1] == sel[0]
+	    && memchr(sel + 1, sel[0], len - 2) == NULL)
+	return TRUE;
+
+    for (cp = sel; *cp; cp++) {
+	if (isdigit((unsigned char) *cp))
+	    saw_digit = TRUE;
+	else if (*cp == '.' && !saw_dot)
+	    saw_dot = TRUE;
+	else
+	    return FALSE;
+    }
+
+    return saw_digit;
+}
+
 void
 slaxAvoidRtf (slax_data_t *sdp)
 {
-    static const char new_value_format[] = EXT_PREFIX ":node-set($%s)";
-    static const char node_value_format[] = EXT_PREFIX ":node-set(%s)";
+    static const char new_value_format[] = "%s:node-set($%s)";
+    static const char node_value_format[] = "%s:node-set(%s)";
     static const char temp_name_format[] = "%s-temp-%u";
 
     static unsigned temp_count;
 
-    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
+    xmlNodePtr nodep;
     xmlNodePtr newp;
     xmlChar *name;
     char *temp_name, *value, *old_value;
-    const char *format;
+    const char *format, *prefix;
     int clen, vlen;
     xmlChar *sel;
+
+    if (!slaxUseRtfs)
+	return;
+
+    nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
 
     /*
      * Parameters and variables can be assigned values in two ways,
@@ -243,6 +309,18 @@ slaxAvoidRtf (slax_data_t *sdp)
      */
     sel = xmlGetProp(nodep, (const xmlChar *) ATT_SELECT);
     if (sel) {
+	if (slaxSelectIsNodeSet((const char *) sel)) {
+	    /* Already wrapped (e.g. by slaxHandleEltArg()); leave it be */
+	    xmlFreeAndEasy(sel);
+	    return;
+	}
+
+	if (slaxSelectIsLiteral((const char *) sel)) {
+	    /* A plain literal can't be/produce an RTF; nothing to do */
+	    xmlFreeAndEasy(sel);
+	    return;
+	}
+
 	if (xmlNodeGetChildren(nodep) != NULL) {
 	    xmlParserError(sdp->sd_ctxt,
 			   "%s:%d: %s cannot have both select and children\n",
@@ -254,6 +332,59 @@ slaxAvoidRtf (slax_data_t *sdp)
 	format = node_value_format;
 	old_value = (char *) sel;
 	vlen = strlen(old_value);
+
+    } else if (streq((const char *) xmlNodeGetName(nodep), ELT_WITH_PARAM)) {
+	/*
+	 * A with-param's value, unlike a variable's or a top-level
+	 * param's, can't be referenced by a sibling with-param: XSLT
+	 * 1.0 scopes each with-param's value to the calling context
+	 * only, not to its with-param siblings. So instead of leaving
+	 * the real content on this node and adding a sibling with the
+	 * node-set() select (which is what the var/param branch below
+	 * does, and which would silently produce a with-param that
+	 * fails at runtime with "variable not declared"), hoist the
+	 * content out into a real <xsl:variable>, inserted just before
+	 * the enclosing call-template/apply-templates (reusing the same
+	 * safe-insertion-point climb slaxHandleEltArg() uses, for the
+	 * same reason), and leave this with-param with just a select
+	 * referencing it.
+	 */
+	xmlNodePtr insert, children;
+
+	name = xmlGetProp(nodep, (const xmlChar *) ATT_NAME);
+	clen = name ? xmlStrlen(name) + 1 : 0;
+
+	vlen = clen + strlen(temp_name_format) + 10 + 1; /* 10 is max %u */
+	temp_name = alloca(vlen);
+	snprintf(temp_name, vlen, temp_name_format, name, ++temp_count);
+
+	newp = xmlNewDocNode(sdp->sd_docp, sdp->sd_xsl_ns,
+			      (const xmlChar *) ELT_VARIABLE, NULL);
+	if (newp == NULL) {
+	    fprintf(stderr, "could not make node: %s\n", ELT_VARIABLE);
+	    xmlFreeAndEasy(name);
+	    return;
+	}
+
+	xmlNodeSetLine(newp, xmlNodeGetLine(nodep));
+	xmlNewProp(newp, (const xmlChar *) ATT_NAME, (const xmlChar *) temp_name);
+
+	/* Move the real content off the with-param onto the new variable */
+	while ((children = xmlNodeGetChildren(nodep)) != NULL) {
+	    xmlUnlinkNode(children);
+	    xmlAddChild(newp, children);
+	}
+
+	insert = slaxHandleEltArgSafeInsert(nodep);
+	if (insert)
+	    xmlAddPrevSibling(insert, newp);
+	else
+	    slaxAddInsert(sdp, newp);
+
+	format = new_value_format;
+	old_value = temp_name;
+	/* nodep is left alone; it gets the select attribute, below */
+	xmlFreeAndEasy(name);
 
     } else {
 
@@ -297,16 +428,17 @@ slaxAvoidRtf (slax_data_t *sdp)
     }
 
     /* Build the value for the new variable */
-    vlen += strlen(format) + 1;
+    prefix = EXSL_PREFIX;
+    vlen += strlen(format) + strlen(prefix) + 1;
     value = alloca(vlen);
-    snprintf(value, vlen, format, old_value);
+    snprintf(value, vlen, format, prefix, old_value);
 
     slaxLog("AvoidRTF: '%s'", value);
 
     xmlSetNsProp(nodep, NULL, (const xmlChar *) ATT_SELECT, (xmlChar *) value);
 
-    /* Add the namespace for 'slax' */
-    slaxSetExtNs(sdp, nodep, FALSE);
+    /* Add the namespace for the node-set() wrap */
+    slaxSetExslNs(sdp, nodep, FALSE);
 
     xmlFreeAndEasy(sel);
 }
@@ -553,7 +685,7 @@ slaxPrintNode (const char *txt, xmlNodePtr nodep)
 slax_string_t *
 slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
 {
-    static const char new_value_format[] = EXT_PREFIX ":node-set($%s)";
+    static const char new_value_format[] = "%s:node-set($%s)";
     char str[BUFSIZ];
     char *varname;
     xmlNodePtr nodep = NULL;
@@ -597,7 +729,8 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
 
     if (insert) {
 	slaxPrintNode("slaxHandleEltArg: insert", insert);
-	slaxSetExtNs(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), FALSE);
+	if (slaxUseRtfs)
+	    slaxSetExslNs(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), FALSE);
 	xmlAddPrevSibling(insert, varp);
 
     } else {
@@ -611,7 +744,16 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
     /* Use the line number from the original node */
     xmlNodeSetLine(varp, xmlNodeGetLine(nodep));
 
-    snprintf(str, sizeof(str), new_value_format, varname);
+    /*
+     * The hoist above is structurally required either way (an
+     * attribute can't hold element content), but only "--rtfs"
+     * wraps the resulting reference; natively we just reference
+     * the hoisted variable directly.
+     */
+    if (slaxUseRtfs)
+	snprintf(str, sizeof(str), new_value_format, EXSL_PREFIX, varname);
+    else
+	snprintf(str, sizeof(str), "$%s", varname);
     ssp = slaxStringLiteral(str, T_BARE);
 
     return ssp;

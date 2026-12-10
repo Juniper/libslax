@@ -491,6 +491,15 @@ slaxSetExtNs (slax_data_t *sdp, xmlNodePtr nodep, int local)
     slaxSetNs(sdp, nodep, prefix, uri, local, TRUE);
 }
 
+void
+slaxSetExslNs (slax_data_t *sdp, xmlNodePtr nodep, int local)
+{
+    const char *prefix = EXSL_PREFIX;
+    const xmlChar *uri = (const xmlChar *) EXSL_URI;
+
+    slaxSetNs(sdp, nodep, prefix, uri, local, TRUE);
+}
+
 /*
  * Look upward thru the stack to find a namespace that's the
  * default (one with no prefix).

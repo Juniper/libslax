@@ -1560,6 +1560,27 @@ call_argument_member :
 		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($3);
 		}
+
+	| T_VAR L_ASSIGN
+		{
+		    xmlNodePtr nodep;
+
+		    SLAX_KEYWORDS_OFF();
+		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $1->ss_token + 1);
+		    if (nodep)
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
+		    $$ = NULL;
+		}
+	    initial_argument_value
+		{
+		    ALL_KEYWORDS_ON();
+
+		    slaxAvoidRtf(slax_data);
+		    xmlParserPopNode(slax_data->sd_ctxt);
+		    $$ = STACK_CLEAR($1);
+		    STACK_UNUSED($3);
+		}
 	;
 
 call_arguments_braces_style :
@@ -1627,6 +1648,27 @@ call_argument_braces_member :
 		}
 	    initial_value
 		{
+		    xmlParserPopNode(slax_data->sd_ctxt);
+
+		    $$ = STACK_CLEAR($1);
+		    STACK_UNUSED($4);
+		}
+
+	| K_WITH T_VAR L_ASSIGN
+		{
+		    xmlNodePtr nodep;
+
+		    SLAX_KEYWORDS_OFF();
+		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $2->ss_token + 1);
+		    if (nodep)
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
+
+		    $$ = NULL;
+		}
+	    initial_value
+		{
+		    slaxAvoidRtf(slax_data);
 		    xmlParserPopNode(slax_data->sd_ctxt);
 
 		    $$ = STACK_CLEAR($1);

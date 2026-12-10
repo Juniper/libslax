@@ -53,6 +53,11 @@ typedef unsigned long slaxWriterFlags_t;
 /* Flags for slaxWriterFlags_t */
 #define SWDF_PARTIAL	(1<<0)	/* Partial SLAX document */
 #define SWDF_WANT_PARENS (1<<1)	/* Want parens even for version 1.3+ */
+#define SWDF_RTFS	(1<<4)	/* Decompile node-set() wrap pairs as
+				   ":=" instead of "=" (--rtfs); bit
+				   4 to avoid colliding with the internal
+				   SWF_* bits in slaxwriter.c, which share
+				   this flags word */
 
 /**
  * slaxWriteDocFlags:
