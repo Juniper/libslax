@@ -1,0 +1,8 @@
+compiled 1 pattern
+<out>
+   <l v="say &quot;hi&quot;" w="it's"/>
+   <t v="say &quot;hi&quot;" w="it's"/>
+   <e v="say &quot;hi&quot;" w="&quot;q&quot;"/>
+   <a n="say &quot;hi&quot;" m="it's"/>
+   <f v="say &quot;hi&quot;" w="&quot;"/>
+</out>

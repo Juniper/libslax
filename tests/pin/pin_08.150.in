@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.150.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A path below an mvar, below a variable bound to ext:node-set(), and
+    below an inline ext:node-set() call, in value-of, count(),
+    for-each and if.  The inline call is compiled as the bare variable.
+    Matches slaxproc.
+    Expected (one line):
+      <out><m>mb</m><mc>1</mc><ns>vb</ns><ns2>vb2</ns2><ns3>2</ns3><g>gb</g><s>$v/a</s><e>vb</e><e>vb2</e><yes/></out>
+  -->
+
+  <xsl:variable name="g">
+    <a>
+      <b>gb</b>
+    </a>
+  </xsl:variable>
+  <xsl:template match="top">
+    <xsl:variable name="slax-m" mvarname="m"/>
+    <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-m" mvarname="m">
+      <a>
+        <b>mb</b>
+      </a>
+    </xsl:variable>
+    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="m" mutable="yes" select="slax:mvar-init(&quot;m&quot;, &quot;slax-m&quot;, $slax-init-m)" svarname="slax-m" ivarname="slax-init-m"/>
+    <xsl:variable name="v">
+      <a>
+        <b>vb</b>
+        <b>vb2</b>
+      </a>
+    </xsl:variable>
+    <xsl:variable name="ns" select="ext:node-set($v)"/>
+    <out>
+      <m>
+        <xsl:value-of select="$m/a/b"/>
+      </m>
+      <mc>
+        <xsl:value-of select="count($m//b)"/>
+      </mc>
+      <ns>
+        <xsl:value-of select="$ns/a/b"/>
+      </ns>
+      <ns2>
+        <xsl:value-of select="ext:node-set($v)/a/b[2]"/>
+      </ns2>
+      <ns3>
+        <xsl:value-of select="count(ext:node-set($v)//b)"/>
+      </ns3>
+      <g>
+        <xsl:value-of select="ext:node-set($g)/a/b"/>
+      </g>
+      <s>$v/a</s>
+      <xsl:for-each select="ext:node-set($v)/a/b">
+        <e>
+          <xsl:value-of select="."/>
+        </e>
+      </xsl:for-each>
+      <xsl:if test="ext:node-set($v)/a/b = &quot;vb2&quot;">
+        <yes/>
+      </xsl:if>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

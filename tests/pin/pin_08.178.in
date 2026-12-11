@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.178.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    xsl:element with a name from an AVT (todo A9): "{name()}", text
+    around expressions, and "{$var}".  Compared with xsltproc.
+  -->
+<xsl:variable name="g" select="'gee'"/>
+<xsl:template match="top">
+<out><xsl:for-each select="*"><xsl:element name="{name()}"><xsl:value-of select="."/></xsl:element><xsl:element name="x-{name()}-{@k}"/><xsl:element name="{$g}"/><xsl:element name="lit"/></xsl:for-each></out>
+</xsl:template>
+</xsl:stylesheet>

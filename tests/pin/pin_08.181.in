@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.181.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    A template with a failed attribute predicate falls to a bare-name
+    one (todo V16), in a named mode and the default mode.  Compared
+    with xsltproc.
+  -->
+<xsl:template match="top"><r><xsl:apply-templates mode="m"/><xsl:apply-templates/></r></xsl:template>
+<xsl:template match="item[@n > 3]" mode="m"><B m="1"/></xsl:template>
+<xsl:template match="item" mode="m"><S m="1"/></xsl:template>
+<xsl:template match="top/item[@n > 3]"><big><xsl:apply-templates/></big></xsl:template>
+<xsl:template match="item"><small><xsl:apply-templates/></small></xsl:template>
+<xsl:template match="b"><bb/></xsl:template>
+</xsl:stylesheet>

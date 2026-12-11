@@ -1,0 +1,9 @@
+compiled 3 patterns
+<out xmlns:my="http://example.com/my">
+   <a>7</a>
+   <b>10</b>
+   <c x="Hello, pin"/>
+   <d>100</d>
+   <e>Hello, two</e>
+   <f>-2</f>
+</out>

@@ -1,0 +1,7 @@
+compiled 1 pattern
+<out t="T">
+   <f v="x" m="y" n="x"/>
+   <g m="y"/>
+   <f v="p" m="q" n="p" z="r"/>
+   <g m="q"/>
+</out>

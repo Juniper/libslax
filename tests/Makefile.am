@@ -15,7 +15,7 @@ SUBDIRS= \
     reuse \
     errors \
     pa \
-    xi
+    pin
 
 if WITH_SLAX_DEBUGGER
 SUBDIRS += sdb

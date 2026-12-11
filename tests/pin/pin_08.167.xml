@@ -1,0 +1,1 @@
+<top xmlns:c="urn:c" xmlns:b="u"><a b:foo="x" plain="y"><b:k b:y="1"><c:m/></b:k></a><c:d c:z="1"><c:e/></c:d><g xmlns:c="urn:other"><c:h c:q="2"/></g></top>

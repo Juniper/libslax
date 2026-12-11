@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.182.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:p="urn:p">
+  <!--
+    namespace= on xsl:element and xsl:attribute, literal and AVT, and
+    the stylesheet's binding for a computed name's prefix; a generated
+    attribute prefix (ns_1, ns_1_1); xml:lang; namespace=""; inside a
+    variable.  Compared with xsltproc.
+  -->
+<xsl:template match="top">
+<out>
+<a1><xsl:element name="q:z" namespace="urn:q"/></a1>
+<a2><xsl:element name="p:z"/></a2>
+<a3><xsl:element name="z" namespace="urn:d"/></a3>
+<a4><xsl:element name="p:z" namespace="urn:other"/></a4>
+<a5><xsl:element name="{concat('q', ':z')}" namespace="urn:q"/></a5>
+<a6><xsl:element name="{concat('p', ':y')}"/></a6>
+<a7><xsl:element name="p:z" namespace=""/></a7>
+<a8><xsl:element name="d" xmlns="urn:dd"/></a8>
+<b1><x><xsl:attribute name="r:k" namespace="urn:r">1</xsl:attribute></x></b1>
+<b2><x><xsl:attribute name="p:k">1</xsl:attribute></x></b2>
+<b3><x><xsl:attribute name="k" namespace="urn:r">1</xsl:attribute></x></b3>
+<b4><x><xsl:attribute name="k" namespace="urn:r">1</xsl:attribute><xsl:attribute name="j" namespace="urn:s">2</xsl:attribute></x></b4>
+<b5><w xmlns:m="urn:m"><xsl:attribute name="k" namespace="urn:m">1</xsl:attribute></w></b5>
+<b6><x><xsl:attribute name="xml:lang">en</xsl:attribute></x></b6>
+<f1><xsl:for-each select="item"><xsl:element name="q:i" namespace="urn:q"><xsl:attribute name="r:k" namespace="urn:r"><xsl:value-of select="@id"/></xsl:attribute></xsl:element></xsl:for-each></f1>
+<f2><xsl:for-each select="item"><xsl:element name="e" namespace="{@ns}"><xsl:attribute name="a:b" namespace="{@ns}">v</xsl:attribute></xsl:element></xsl:for-each></f2>
+<v1><xsl:variable name="v"><xsl:element name="q:f" namespace="urn:q"><xsl:attribute name="p:g">1</xsl:attribute></xsl:element></xsl:variable><xsl:copy-of select="$v"/></v1>
+</out>
+</xsl:template>
+</xsl:stylesheet>

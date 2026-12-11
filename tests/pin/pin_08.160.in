@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.160.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Pattern predicates that read an ancestor (SPINE), which the
+    streaming filter can't decide.  pin warns and keeps the whole
+    input, and the patterns match over the retained tree.
+    Expected (xsltproc, one line):
+      <a>one</a><a>two</a><b>b1</b><b>b2</b>
+  -->
+
+  <xsl:template match="foo[../@a = 7]">
+    <a><xsl:value-of select="."/></a>
+  </xsl:template>
+
+  <xsl:template match="bar[../../@id = 'T1']">
+    <b><xsl:value-of select="."/></b>
+  </xsl:template>
+
+  <xsl:template match="text()"/>
+</xsl:stylesheet>

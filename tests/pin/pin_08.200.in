@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.200.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A template reading preceding- and following-sibling: the t
+    children of each g are kept and run at g's close.
+
+    Expected (xsltproc, one line):
+      <out><g>x<t v="1" before="0" after="2"/><t v="2" before="1" after="1"/>y<t v="3" before="2" after="0"/></g><g><t v="4" before="0" after="0"/></g></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates select="g"/></out></xsl:template>
+<xsl:template match="g"><g><xsl:apply-templates/></g></xsl:template>
+<xsl:template match="t"><t v="{.}" before="{count(preceding-sibling::t)}" after="{count(following-sibling::t)}"/></xsl:template>
+</xsl:stylesheet>

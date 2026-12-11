@@ -1,0 +1,14 @@
+compiled 2 patterns
+h
+<l id="L1">
+   <i n="1">a</i>
+   <i n="2">b</i>
+w<i n="3">c</i></l>
+<after id="L1"/>
+tail
+<l id="L2"/>
+<after id="L2"/>
+<l id="L3">
+   <i n="4">d</i>
+</l>
+<after id="L3"/>

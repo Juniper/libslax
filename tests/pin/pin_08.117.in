@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.117.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    with-param values with no select: empty (the empty string), a
+    plain text body, an xsl:text body, an element body, and a param not
+    passed at all (its default).
+    Expected (one line):
+      <out><r><e>|0</e><s>abc</s><x>def</x><b><i>one</i></b><d>dd</d></r><r><e>|0</e><s>abc</s><x>def</x><b><i>two</i></b><d>dd</d></r></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="a">
+        <xsl:call-template name="t">
+          <xsl:with-param name="e"/>
+          <xsl:with-param name="s">abc</xsl:with-param>
+          <xsl:with-param name="x"><xsl:text>def</xsl:text></xsl:with-param>
+          <xsl:with-param name="b"><i><xsl:value-of select="n"/></i></xsl:with-param>
+        </xsl:call-template>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="t">
+    <xsl:param name="e" select="'dflt'"/>
+    <xsl:param name="s"/>
+    <xsl:param name="x"/>
+    <xsl:param name="b"/>
+    <xsl:param name="d" select="'dd'"/>
+    <r>
+      <e><xsl:value-of select="$e"/>|<xsl:value-of select="string-length($e)"/></e>
+      <s><xsl:value-of select="$s"/></s>
+      <x><xsl:value-of select="$x"/></x>
+      <b><xsl:copy-of select="$b"/></b>
+      <d><xsl:value-of select="$d"/></d>
+    </r>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,30 @@
+compiled 1 pattern
+<out>
+   <r1 n="3">
+      <text>a</text>
+      <text>b</text>
+      <text>c</text>
+   </r1>
+   <r2 n="2">
+      <this>x</this>
+      <this>y</this>
+   </r2>
+   <r3 n="3">
+      <match>Ex</match>
+      <match>E</match>
+      <match>x</match>
+   </r3>
+   <r4 n="3">
+      <split>a</split>
+      <split>b</split>
+      <split>c</split>
+   </r4>
+   <r5 n="4" sum="10"/>
+   <r6 n="1" name="text"/>
+   <r7 n="2">
+      <item>one</item>
+      <item>two</item>
+   </r7>
+   <r8 n="1" q="z"/>
+   <r9 len="20" n="1" name="r"/>
+</out>

@@ -46,6 +46,7 @@ struct slax_writer_s {
 #define SWF_FORLOOP	(1<<1)	/* Just wrote a "for" loop */
 #define SWF_LINENO	(1<<2)	/* Show line numbers */
 #define SWF_WANT_PARENS	(1<<3)	/* Don't do the no-parens style (1.3) */
+#define SWF_DOTDOTDOT	(1<<4)	/* Expression is a for/for-each select */
 
 /* Values for sw_vers */
 #define SWF_VERS_10	10	/* Version 1.0 features only */
@@ -935,6 +936,51 @@ slaxRewriteEltArg (slax_writer_t *swp, xmlNodePtr nodep,
 }
 
 /*
+ * Return TRUE if xpath is one slax:build-sequence() call and nothing
+ * else (no other call to it inside), so it can be written as "...".
+ */
+static int
+slaxWriteIsSequence (const char *xpath)
+{
+    static const char fname[] = SLAX_PREFIX ":" FUNC_BUILD_SEQUENCE "(";
+    const char *cp = xpath;
+    int depth = 0;
+
+    while (isspace((int) *cp))
+	cp += 1;
+
+    if (strncmp(cp, fname, sizeof(fname) - 1) != 0)
+	return FALSE;
+
+    cp += sizeof(fname) - 2;	/* Point at the '(' */
+    if (strstr(cp, FUNC_BUILD_SEQUENCE "(") != NULL)
+	return FALSE;
+
+    for ( ; *cp; cp++) {
+	if (*cp == '\'' || *cp == '"') {
+	    const char *ep = strchr(cp + 1, *cp);
+	    if (ep == NULL)
+		return FALSE;
+	    cp = ep;
+	} else if (*cp == '(') {
+	    depth += 1;
+	} else if (*cp == ')') {
+	    depth -= 1;
+	    if (depth == 0)
+		break;
+	}
+    }
+
+    if (*cp != ')')
+	return FALSE;
+
+    for (cp += 1; isspace((int) *cp); cp++)
+	continue;
+
+    return (*cp == '\0');
+}
+
+/*
  * Turn an XPath expression into a SLAX one.  Returns a freshly
  * allocated string, or NULL.
  */
@@ -959,6 +1005,13 @@ slaxMakeExpressionString (slax_writer_t *swp, xmlNodePtr nodep,
     sd.sd_parse = sd.sd_ttype = M_PARSE_XPATH; /* We want to parse XPath */
     sd.sd_ctxt = ctxt;
     sd.sd_flags |= SDF_NO_SLAX_KEYWORDS;
+
+    /*
+     * The parser takes "..." only as the whole select of a for or
+     * for-each, so only there can build-sequence() be written as one.
+     */
+    if ((swp->sw_flags & SWF_DOTDOTDOT) && slaxWriteIsSequence(xpath))
+	sd.sd_flags |= SDF_DOTDOTDOT;
 
     /* sd_nodep is used for ternary expression, which aren't in SLAX-1.0 */
     if (slaxV11(swp))
@@ -2355,6 +2408,7 @@ slaxWriteForLoop (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr outer_var,
     expr = slaxGetAttrib(outer_for, ATT_SELECT);
 
     slaxWriteBlankline(swp);
+    swp->sw_flags |= SWF_DOTDOTDOT;
     if (!slaxWantParens(swp)) {
 	slaxWrite(swp, "for $%s in ", cp);
 	slaxWriteExpression(swp, outer_for, expr, " {", NEWL_INDENT);
@@ -2362,6 +2416,7 @@ slaxWriteForLoop (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr outer_var,
 	slaxWrite(swp, "for $%s (", cp);
 	slaxWriteExpression(swp, outer_for, expr, ") {", NEWL_INDENT);
     }
+    swp->sw_flags &= ~SWF_DOTDOTDOT;
 
     xmlFree(cp);
     xmlFree(expr);
@@ -3512,7 +3567,9 @@ slaxWriteForEach (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     slaxWriteBlankline(swp);
     slaxWrite(swp, "for-each %s", parens[0]);
+    swp->sw_flags |= SWF_DOTDOTDOT;
     slaxWriteExpression(swp, nodep, sel, parens[2], NEWL_INDENT);
+    swp->sw_flags &= ~SWF_DOTDOTDOT;
     xmlFreeAndEasy(sel);
 
     slaxWriteAllNs(swp, docp, nodep);
@@ -4664,7 +4721,7 @@ slaxWriteNode (slaxWriterFunc_t func, void *data, xmlNodePtr nodep,
  * The only current case is "..."/slax:build-sequnce.
  */
 int
-slaxWriteRedoFunction (slax_data_t *sdp UNUSED, const char *func,
+slaxWriteRedoFunction (slax_data_t *sdp, const char *func,
 		       slax_string_t *xpath)
 {
     slax_string_t *cur, *prev;
@@ -4672,7 +4729,8 @@ slaxWriteRedoFunction (slax_data_t *sdp UNUSED, const char *func,
 
     slaxLog("slaxWriteFunction: function %s", func);
 
-    if (xpath && streq(func, SLAX_PREFIX ":" FUNC_BUILD_SEQUENCE)) {
+    if (xpath && (sdp->sd_flags & SDF_DOTDOTDOT)
+	    && streq(func, SLAX_PREFIX ":" FUNC_BUILD_SEQUENCE)) {
 	slaxLog("slaxWriteFunction: %s ... ??? ",
 		  xpath ? xpath->ss_token : "");
 

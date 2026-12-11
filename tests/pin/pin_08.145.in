@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.145.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A global that counts every item in the input is read by the first
+    template that runs.  The global is built once the root element has
+    closed, so the whole input is kept.
+    Expected (one line):
+      <i n="3">a</i><i n="3">b</i><i n="3">c</i>
+  -->
+
+<xsl:variable name="n" select="count(//item)"/>
+
+<xsl:template match="item"><i n="{$n}"><xsl:value-of select="."/></i></xsl:template>
+
+<xsl:template match="config"/>
+</xsl:stylesheet>

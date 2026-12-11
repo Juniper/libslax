@@ -15,8 +15,8 @@ SUBDIRS = \
     parrotdb \
     libbxml \
     libbxslt \
+    libpin \
     libslax \
-    libxi \
     extensions \
     slaxproc \
     tests \
@@ -113,3 +113,23 @@ packages:
 			&& git commit -m 'new packaging data' \
                                ${GH_PACKAGING_DIR} \
 			&& git push origin gh-pages ) ; true
+
+ENT_PLIST = ${top_srcdir}/packaging/macos.entitlement.plist
+
+LEAK_ENV = DYLD_LIBRARY_PATH=${top_builddir}/libpsu/.libs:${top_builddir}/libpin/.libs:${top_builddir}/parrotdb/.libs
+
+LEAK_TEST = pin_08.test
+LEAK_TARGET = ${top_builddir}/tests/pin/.libs/${LEAK_TEST}
+LEAK_BASE = pin_08.150
+LEAK_INPUT = ${LEAK_BASE}.in
+LEAK_XML = ${LEAK_BASE}.xml
+LEAK_ARGS = \
+quiet dump clean xml \
+${top_srcdir}/tests/pin/${LEAK_XML} \
+input ${top_srcdir}/tests/pin/${LEAK_INPUT}
+
+codesign:
+	codesign -s - -f --entitlements ${ENT_PLIST} ${LEAK_TARGET}
+
+leak-test:
+	${LEAK_ENV} leaks --atExit -- ${LEAK_TARGET} ${LEAK_ARGS}

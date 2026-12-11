@@ -244,6 +244,7 @@ pa_pat_root_init (pa_pat_t *root, pa_pat_info_t *ppip, pa_mmap_t *pmp,
 	root->pp_nodes = nodes;
 	root->pp_data = data_store;
 	root->pp_key_func = key_func;
+	root->pp_flags = 0;
     }
 
     return root;
@@ -286,12 +287,27 @@ pa_pat_open (pa_mmap_t *pmp, const char *name,
 	return NULL;
 
     pa_config_name(namebuf, sizeof(namebuf), name, "root");
-    return pa_pat_open_nodes(pmp, namebuf, pfp, data_store, key_func, klen);
+    pa_pat_t *ppp = pa_pat_open_nodes(pmp, namebuf, pfp, data_store,
+				      key_func, klen);
+    if (ppp == NULL) {
+	pa_fixed_close(pfp);
+	return NULL;
+    }
+
+    /* We made the node table, so we're responsible for freeing it */
+    ppp->pp_flags |= PPF_OWN_NODES;
+    return ppp;
 }
 
 void
 pa_pat_close (pa_pat_t *ppp)
 {
+    if (ppp == NULL)
+	return;
+
+    if (ppp->pp_flags & PPF_OWN_NODES)
+	pa_fixed_close(ppp->pp_nodes);
+
     pa_pat_root_free(ppp);
 }
 

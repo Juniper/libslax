@@ -1,0 +1,13 @@
+compiled 7 patterns
+<out xmlns:my="http://example.com/my">
+   <a>3</a>
+   <b>
+      <w>x</w>
+      <w>y</w>
+   </b>
+   <s>xy</s>
+   <c>5050</c>
+   <d>3628800</d>
+   <e>5</e>
+   <f>one</f>
+</out>

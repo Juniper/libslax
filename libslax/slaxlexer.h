@@ -8,6 +8,7 @@
  */
 
 #include <ctype.h>		/* isalnum() */
+#include <stdint.h>
 
 /*
  * This is a should-not-occur error string if you ever see it, we've
@@ -55,8 +56,11 @@ struct slax_data_s {
     char sd_filename[MAXPATHLEN]; /* Path of current file */
     int sd_line;		/* Line number */
     int sd_comment_line;	/* Line where the current comment started */
-    int sd_col;			/* Column number */
-    int sd_line_offset;	/* sd_buf offset of the start of sd_line */
+    int sd_comment_col;		/* Column where the current comment started */
+    int sd_col;			/* Column number (of the token at sd_start) */
+    int sd_line_offset;		/* Offset in sd_buf of start of sd_line */
+    int sd_uline;		/* Line number of start of unterminated string */
+    int sd_ucol;		/* Column number of start of unterminated string */
     int sd_start;		/* Next valid byte in sd_buf */
     int sd_cur;			/* Current byte in sd_buf */
     int sd_len;			/* Last valid byte in sd_buf (+1) */
@@ -70,6 +74,9 @@ struct slax_data_s {
     xmlNodePtr sd_nodep;	/* Node for looking up ternary expressions */
     xmlNodePtr sd_insert;	/* List of nodes to be inserted shortly */
     void *sd_opaque;		/* Additional opaque data */
+    int16_t *sd_snapshot_stack;		/* Parser state stack, saved at each yylex */
+    uint32_t sd_snapshot_stack_count;	/* Entries in sd_snapshot_stack[] */
+    uint32_t sd_snapshot_stack_max;	/* Size of sd_snapshot_stack[] */
     struct slax_pending_ns_s *sd_pending_ns; /* Deferred prefix checks */
 };
 
@@ -88,6 +95,7 @@ struct slax_data_s {
 #define SDF_SLSH_OPEN		(1<<9) /* C++ style comments is open */
 #define SDF_STRING		(1<<10) /* Parse a YANG string argument */
 #define SDF_HANDLING_ATTRIB	(1<<11) /* Currently in attribute context */
+#define SDF_DOTDOTDOT		(1<<12) /* Write build-sequence() as "..." */
 
 #define SDF_NO_KEYWORDS (SDF_NO_SLAX_KEYWORDS | SDF_NO_XPATH_KEYWORDS)
 
@@ -131,7 +139,31 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *yylval,
  * Return a better class of error message
  */
 char *
-slaxExpectingError (const char *token, int yystate, int yychar);
+slaxExpectingError (slax_data_t *sdp, const char *token,
+		    int yystate, int yychar);
+
+/*
+ * Report a clang-style diagnostic (file:line:col, severity, message,
+ * echoed source line, caret, optional "consider" hint) against sdp's
+ * current position (sd_filename/sd_line/sd_col, i.e. the most recently
+ * lexed token).  'iserr' selects "error" (non-zero) vs "warning" (zero)
+ * and, for an error, increments sd_errors the same way slaxYyerror does.
+ */
+int
+#ifdef HAVE_PRINTFLIKE
+__printflike(3, 4)
+#endif /* HAVE_PRINTFLIKE */
+slaxComplain (slax_data_t *sdp, int iserr, const char *fmt, ...);
+
+/*
+ * Record a "consider" (hint) line to be appended to the *next*
+ * slaxComplain() call; see psu_complain_consider()'s doc comment.
+ */
+void
+#ifdef HAVE_PRINTFLIKE
+__printflike(2, 3)
+#endif /* HAVE_PRINTFLIKE */
+slaxComplainConsider (slax_data_t *sdp, const char *fmt, ...);
 
 /**
  * Make a child node and assign it proper file/line number info.
@@ -182,10 +214,26 @@ int
 slaxYylex (slax_data_t *sdp, YYSTYPE *yylvalp);
 
 /*
- * We redefine yylex to give our parser a specific name, avoiding
- * conflicts with other yacc/bison based parsers.
+ * Wrapper around slaxYylex() that first saves a copy of the parser's
+ * state stack (yyss through yyssp) in sd_snapshot_stack[], so a syntax error
+ * can work out which tokens would have been accepted.
  */
-#define yylex(sp, v) slaxYylex(slax_data, sp)
+int
+slaxYylexSnap (slax_data_t *sdp, YYSTYPE *yylvalp,
+	       const int16_t *ss_base, const int16_t *ss_top);
+
+/*
+ * Turns off slaxYylexSnap()'s stack copy, so the "expected" list in
+ * syntax errors falls back to looking at the error state alone
+ */
+extern int slaxParserSnapStack;
+
+/*
+ * We redefine yylex to give our parser a specific name, avoiding
+ * conflicts with other yacc/bison based parsers.  It's only used
+ * inside yyparse(), where yyss and yyssp are the state stack.
+ */
+#define yylex(sp, v) slaxYylexSnap(slax_data, sp, yyss, yyssp)
 
 /* ----------------------------------------------------------------------
  * Functions exposed in slaxparser.y (no better place than here)

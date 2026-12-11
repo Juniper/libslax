@@ -1,0 +1,14 @@
+compiled 1 pattern
+<out xmlns:x="http://xmlsoft.org/XSLT/namespace" xmlns:exsl="http://exslt.org/common">
+   <bare>vb1vb2</bare>
+   <path>vb2</path>
+   <count>2</count>
+   <each>[vb1][vb2]</each>
+   <copy>
+      <a>
+         <b>vb1</b>
+         <b>vb2</b>
+      </a>
+   </copy>
+   <g>gb</g>
+</out>

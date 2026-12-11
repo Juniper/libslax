@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.166.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:p="urn:a" xmlns:q="urn:b" exclude-result-prefixes="p q">
+
+  <!--
+    Unprefixed patterns on the live path (no root rule, todo N1):
+    "foo" and "top/foo" take only the foo in no namespace; the
+    others get "*".
+    Expected (xsltproc, one line):
+      [*top][*foo]A[*foo]B[nC][*bar][*foo]D
+  -->
+
+  <xsl:template match="top/foo">[n<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="foo">[f<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*">[*<xsl:value-of select="local-name()"/>]<xsl:apply-templates/></xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.131.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    apply-templates with a multi-step select= (g/t) in a retained
+    template.
+    Expected (one line):
+      <top><x>a1</x><x>a2</x><x>a3</x><x>b1</x></top>
+  -->
+
+<xsl:template match="top"><top><xsl:apply-templates select="g/t"/></top></xsl:template>
+
+<xsl:template match="t"><x><xsl:value-of select="."/></x></xsl:template>
+</xsl:stylesheet>

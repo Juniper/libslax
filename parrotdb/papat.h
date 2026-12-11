@@ -83,7 +83,10 @@ typedef struct pa_pat_s {
     pa_fixed_t *pp_nodes;	/* Fixed paged array of nodes */
     void *pp_data;		/* Opaque data tree */
     pa_pat_key_func_t pp_key_func; /* Find the key for a node */
+    uint32_t pp_flags;		/* Flags for this tree (PPF_*) */
 } pa_pat_t;
+
+#define PPF_OWN_NODES	(1<<0)	/* pp_nodes is freed by pa_pat_close */
 
 /* Shorthand for fields */
 #define pp_root pp_infop->ppi_root

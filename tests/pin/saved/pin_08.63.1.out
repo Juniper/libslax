@@ -1,0 +1,7 @@
+compiled 3 patterns
+<out>
+   <field>alpha: one</field>
+   <field>beta: two</field>
+   <field>gamma: three</field>
+   <note-out>a note</note-out>
+</out>

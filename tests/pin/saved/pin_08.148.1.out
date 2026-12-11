@@ -1,0 +1,13 @@
+compiled 1 pattern
+<out>
+   <x>
+      <a>one</a>
+   </x>
+   <y>
+      <a>one</a>
+      <b>two</b>
+   </y>
+   <z>
+      <c>three</c>
+   </z>
+</out>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.115.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    match="/": the context is the document node, so paths start with
+    the root element's name.
+    Expected (one line):
+      <out><c>4</c><n>|1</n><v>a1</v><i>T</i><f>a1</f><f>b1</f><g id="G2"><t n="5">b1</t></g></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <c><xsl:value-of select="count(top/g/t)"/></c>
+      <n><xsl:value-of select="name(.)"/>|<xsl:value-of select="count(*)"/></n>
+      <v><xsl:value-of select="top/g/t"/></v>
+      <i><xsl:value-of select="top/@id"/></i>
+      <xsl:for-each select="top/g/t[1]"><f><xsl:value-of select="."/></f></xsl:for-each>
+      <xsl:copy-of select="top/g[2]"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.156.in:21: warning: xsl:template match "foo[concat(../../id/text(), "/", text())]": a predicate reaches outside the element's subtree and ancestors (a step down from an ancestor); the whole input will be buffered

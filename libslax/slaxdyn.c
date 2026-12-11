@@ -38,12 +38,18 @@
 
 #include <libxml/uri.h>
 #include <libxml/tree.h>
+#include <libxml/xpathInternals.h>
+#include <libxslt/xsltInternals.h>
+#include <libxslt/transform.h>
 
 #include "slaxinternals.h"
 #include <libslax/slax.h>
 #include "slaxdata.h"
 
 #include "slaxdyn.h"
+
+#include <libxo/xo.h>
+#include <libpin/pin_dyn.h>
 
 #ifdef HAVE_DLFCN_H
 #include <dlfcn.h>
@@ -66,6 +72,13 @@ typedef TAILQ_HEAD(slax_dyn_list_s, slax_dyn_node_s) slax_dyn_list_t;
 static slax_data_list_t slaxDynDirList;
 static slax_data_list_t slaxDynLoaded;
 static slax_dyn_list_t slaxDynLibraries;
+
+/*
+ * The bit: extension's URI, duplicated here (rather than shared via a
+ * header) because extensions/bit is a separately built module; keep
+ * this in sync with ext_bit.c's private URI_BIT.
+ */
+#define SLAXDYN_BIT_URI "http://xml.libslax.org/bit"
 
 static int slaxDynInited;
 
@@ -335,6 +348,447 @@ slaxDynMarkExslt (void)
 }
 
 /*
+ * A single, generic adapter that lets libpin's xo_filter-based
+ * evaluator call an xmlXPathFunction -- the calling convention shared
+ * by libxslt's builtin functions and dynamically loaded extension
+ * functions -- through the xo_eval_ext_fn_t signature.  Each call is
+ * scalar in, scalar out: string arguments go in, and a single number,
+ * boolean, or string comes back.
+ *
+ * slaxPinFindFunction() resolves a name to an xmlXPathFunction and
+ * stashes it here immediately before handing back this adapter, so
+ * the same adapter can be reused for every function it resolves.
+ */
+static xmlXPathFunction slaxPinScalarFunc;
+
+/*
+ * A single buffer, reused (and grown as needed) across calls, used to
+ * hand back XO_EVAL_EXT_STRING results.  The caller consumes the
+ * returned xee_str before this adapter is called again, so reusing
+ * one buffer rather than allocating a fresh one per call is safe.
+ */
+static char *slaxPinScalarBuf;
+static size_t slaxPinScalarBufMax;
+
+static const char *
+slaxPinScalarSaveString (const char *str)
+{
+    size_t len = strlen(str) + 1;
+
+    if (len > slaxPinScalarBufMax) {
+	slaxPinScalarBuf = xmlRealloc(slaxPinScalarBuf, len);
+	slaxPinScalarBufMax = len;
+    }
+
+    memcpy(slaxPinScalarBuf, str, len);
+    return slaxPinScalarBuf;
+}
+
+/*
+ * The transform context that functions see under pin.  Functions
+ * build their RTFs in it, and some read the stylesheet through it.
+ * The script's doc is kept until a function is first called, and
+ * parsed only then, so a script that calls none pays nothing.  The
+ * "input" document is empty: pin's input is never a libxml2 tree.
+ */
+static xmlDocPtr slaxPinScriptDoc;
+static xsltStylesheetPtr slaxPinStyle;
+static xmlDocPtr slaxPinInputDoc;
+static xsltTransformContextPtr slaxPinTctxt;
+
+void
+slaxDynSetPinScript (xmlDocPtr docp)
+{
+    if (slaxPinTctxt) {
+	xsltFreeTransformContext(slaxPinTctxt);
+	slaxPinTctxt = NULL;
+    }
+
+    if (slaxPinInputDoc) {
+	xmlFreeDoc(slaxPinInputDoc);
+	slaxPinInputDoc = NULL;
+    }
+
+    /* The stylesheet owns the script's doc, once parsed */
+    if (slaxPinStyle) {
+	xsltFreeStylesheet(slaxPinStyle);
+	slaxPinStyle = NULL;
+    }
+
+    if (slaxPinScriptDoc)
+	xmlFreeDoc(slaxPinScriptDoc);
+
+    slaxPinScriptDoc = docp;
+}
+
+static xsltTransformContextPtr
+slaxPinGetContext (void)
+{
+    if (slaxPinTctxt != NULL || slaxPinScriptDoc == NULL)
+	return slaxPinTctxt;
+
+    /* On failure, the doc is still ours */
+    slaxPinStyle = xsltParseStylesheetDoc(slaxPinScriptDoc);
+    if (slaxPinStyle == NULL) {
+	xmlFreeDoc(slaxPinScriptDoc);
+	slaxPinScriptDoc = NULL;
+	return NULL;
+    }
+
+    slaxPinScriptDoc = NULL;
+
+    slaxPinInputDoc = xmlNewDoc((const xmlChar *) XML_DEFAULT_VERSION);
+    if (slaxPinInputDoc == NULL)
+	return NULL;
+
+    slaxPinTctxt = xsltNewTransformContext(slaxPinStyle, slaxPinInputDoc);
+    return slaxPinTctxt;
+}
+
+/*
+ * Call slaxPinScalarFunc with 'objs' as its arguments, taking them
+ * over.  'docp', if set, is the doc the node-set arguments point
+ * into, for functions that look at the context's doc.  A node-set or
+ * RTF result goes into pin's store; it's made into a string only if
+ * pin can't hold it.
+ */
+static xo_eval_ext_value_t
+slaxPinCallObjects (xo_filter_data_t *dp, int argc, xmlXPathObjectPtr *objs,
+		    xmlDocPtr docp)
+{
+    xo_eval_ext_value_t rv;
+    xmlXPathContext *ctxt = NULL;
+    xmlXPathParserContext *pctxt = NULL;
+    xmlXPathObject *obj;
+    int i;
+
+    bzero(&rv, sizeof(rv));
+    rv.xee_type = XO_EVAL_EXT_MISSING;
+
+    if (slaxPinScalarFunc == NULL)
+	goto done;
+
+    ctxt = xmlXPathNewContext(docp);
+    if (ctxt == NULL)
+	goto done;
+
+    /* xsltXPathGetTransformContext() finds it here */
+    ctxt->extra = slaxPinGetContext();
+
+    pctxt = xmlXPathNewParserContext(NULL, ctxt);
+    if (pctxt == NULL)
+	goto done;
+
+    /*
+     * xmlXPathNewParserContext() leaves valueTab/valueMax at zero,
+     * and valuePush()'s grow-from-zero path does not preserve the
+     * entries already on the stack when it reallocates (confirmed
+     * against libxml2 2.13.5: each push after the first silently
+     * drops everything pushed before it).  Extension functions are
+     * normally only ever invoked by libxml2's own compiled-expression
+     * evaluator, which pre-sizes this stack itself, so this path is
+     * never exercised there.  Preallocating enough room up front
+     * (every argument, plus headroom for the function's own return
+     * push) keeps every push inside valuePush()'s "already have
+     * room" fast path, avoiding the buggy growth path entirely.
+     */
+    pctxt->valueTab = (xmlXPathObject **)
+	xmlMalloc(sizeof(xmlXPathObject *) * (argc + 4));
+    if (pctxt->valueTab == NULL)
+	goto done;
+    pctxt->valueMax = argc + 4;
+
+    for (i = 0; i < argc; i++) {
+	valuePush(pctxt, objs[i]);
+	objs[i] = NULL;
+    }
+
+    (*slaxPinScalarFunc)(pctxt, argc);
+
+    if (pctxt->error == XPATH_EXPRESSION_OK) {
+	obj = valuePop(pctxt);
+	if (obj) {
+	    switch (obj->type) {
+	    case XPATH_NUMBER:
+		rv.xee_type = XO_EVAL_EXT_NUMBER;
+		rv.xee_num = obj->floatval;
+		break;
+
+	    case XPATH_BOOLEAN:
+		rv.xee_type = XO_EVAL_EXT_BOOLEAN;
+		rv.xee_bool = obj->boolval;
+		break;
+
+	    case XPATH_NODESET:
+	    case XPATH_XSLT_TREE:
+		rv = pin_dyn_store_nodes(dp, obj->nodesetval);
+		if (rv.xee_type == XO_EVAL_EXT_NODESET)
+		    break;
+		/* fall through */
+
+	    default:;
+		xmlChar *str = xmlXPathCastToString(obj);
+		if (str) {
+		    rv.xee_type = XO_EVAL_EXT_STRING;
+		    rv.xee_str = slaxPinScalarSaveString((const char *) str);
+		    if (str != obj->stringval)
+			xmlFree(str);
+		}
+		break;
+	    }
+
+	    xmlXPathFreeObject(obj);
+	}
+    }
+
+    /* A function that fails can leave its arguments on the stack */
+    while (pctxt->valueNr > 0)
+	xmlXPathFreeObject(valuePop(pctxt));
+
+ done:
+    for (i = 0; i < argc; i++) {
+	if (objs[i])
+	    xmlXPathFreeObject(objs[i]);
+    }
+
+    if (pctxt)
+	xmlXPathFreeParserContext(pctxt);
+    if (ctxt)
+	xmlXPathFreeContext(ctxt);
+
+    /* The result is in the store now, so the call's RTFs can go */
+    if (slaxPinTctxt)
+	xsltFreeRVTs(slaxPinTctxt);
+
+    return rv;
+}
+
+static xo_eval_ext_value_t
+slaxPinScalarCall (xo_filter_data_t *dp, int argc, const char **argv)
+{
+    xmlXPathObjectPtr *objs = alloca(argc * sizeof(*objs));
+
+    for (int i = 0; i < argc; i++)
+	objs[i] = xmlXPathNewCString(argv[i]);
+
+    return slaxPinCallObjects(dp, argc, objs, NULL);
+}
+
+/*
+ * The typed adapter.  Each argument becomes the XPath object of its
+ * type; the node-set arguments' nodes are copied into one doc, freed
+ * once the result is in the store.
+ */
+static xo_eval_ext_value_t
+slaxPinTypedCall (xo_filter_data_t *dp, int argc,
+		  const xo_eval_ext_value_t *argv)
+{
+    xmlXPathObjectPtr *objs = alloca(argc * sizeof(*objs));
+    xmlNodeSetPtr *sets = alloca(argc * sizeof(*sets));
+    xmlDocPtr docp;
+    xo_eval_ext_value_t rv;
+    int i;
+
+    for (i = 0; i < argc; i++) {
+	sets[i] = NULL;
+
+	switch (argv[i].xee_type) {
+	case XO_EVAL_EXT_STRING:
+	    objs[i] = xmlXPathNewCString(argv[i].xee_str ?: "");
+	    break;
+
+	case XO_EVAL_EXT_NUMBER:
+	    objs[i] = xmlXPathNewFloat(argv[i].xee_num);
+	    break;
+
+	case XO_EVAL_EXT_BOOLEAN:
+	    objs[i] = xmlXPathNewBoolean(argv[i].xee_bool);
+	    break;
+
+	case XO_EVAL_EXT_NODESET:
+	    objs[i] = xmlXPathNewNodeSet(NULL);
+	    if (objs[i] != NULL)
+		sets[i] = objs[i]->nodesetval;
+	    break;
+
+	default:
+	    objs[i] = xmlXPathNewCString("");
+	    break;
+	}
+    }
+
+    docp = pin_dyn_copy_nodes(dp, argc, argv, sets);
+    rv = slaxPinCallObjects(dp, argc, objs, docp);
+
+    if (docp)
+	pin_dyn_free_doc(dp, docp);
+
+    return rv;
+}
+
+/*
+ * Scan the retained slax_function_table_t for the dynamically loaded
+ * module registered under "uri" (if any) for "name", returning its
+ * recorded arity.  Returns 0 and fills nargsp/min_argsp when found,
+ * -1 (untouched) otherwise.
+ */
+static int
+slaxDynFindArity (const char *uri, const char *name,
+		   int *nargsp, int *min_argsp,
+		   const char **descp, const char **arghelpp)
+{
+    slax_dyn_node_t *dnp;
+    slax_function_table_t *ftp;
+
+    TAILQ_FOREACH(dnp, &slaxDynLibraries, dn_link) {
+	slax_dyn_arg_t *dap = &dnp->dn_da;
+
+	if (dap->da_uri == NULL || !streq(dap->da_uri, uri))
+	    continue;
+
+	for (ftp = dap->da_functions; ftp && ftp->ft_name; ftp++) {
+	    if (streq(ftp->ft_name, name)) {
+		*nargsp = ftp->ft_nargs;
+		*min_argsp = ftp->ft_min_args;
+		if (descp)
+		    *descp = ftp->ft_desc;
+		if (arghelpp)
+		    *arghelpp = ftp->ft_arghelp;
+		return 0;
+	    }
+	}
+    }
+
+    return -1;
+}
+
+/*
+ * Look up the recorded arity for "local" under "uri", for the subset
+ * of namespaces we have real arity data for (slax: and bit:).  Every
+ * other namespace -- including the other dynamically loaded modules
+ * (os:, db:, curl:, xutil:), whose tables don't yet carry real
+ * ft_nargs/ft_min_args values -- falls through to "not found", which
+ * slaxPinFindFunction() turns into the unchecked -1/-1.
+ */
+static int
+slaxPinFindArity (const char *local, const char *uri,
+		   int *nargsp, int *min_argsp,
+		   const char **descp, const char **arghelpp)
+{
+    if (streq(uri, SLAX_URI))
+	return slaxExtFindArity(local, nargsp, min_argsp, descp, arghelpp);
+
+    if (streq(uri, SLAXDYN_BIT_URI))
+	return slaxDynFindArity(uri, local, nargsp, min_argsp,
+				 descp, arghelpp);
+
+    return -1;
+}
+
+/*
+ * pdo_find_function: resolve "local" under "uri" to an xmlXPathFunction
+ * (loading the extension module for "uri" if needed) and hand back the
+ * scalar-call adapter in its place.  Arity is consulted for slax: and
+ * bit:, via slaxPinFindArity(); every other namespace gets the
+ * unchecked -1/-1 (not checked).
+ */
+static xo_eval_ext_fn_t
+slaxPinFindFunction (const char *local, const char *uri,
+		      int *nargsp, int *min_argsp,
+		      const char **descp, const char **arghelpp)
+{
+    xmlXPathFunction func;
+
+    /*
+     * slax:debug() reports the running transform's templates and
+     * variables; under pin there are none to see, so it's refused
+     * rather than reporting an empty list.
+     */
+    if (uri && streq(uri, SLAX_URI) && streq(local, "debug"))
+	return NULL;
+
+    slaxDynLoadNamespace(NULL, NULL, uri);
+
+    func = xsltExtModuleFunctionLookup((const xmlChar *) local,
+					(const xmlChar *) uri);
+    if (func == NULL)
+	return NULL;
+
+    slaxPinScalarFunc = func;
+
+    if (slaxPinFindArity(local, uri, nargsp, min_argsp,
+			  descp, arghelpp) < 0) {
+	*nargsp = -1;
+	*min_argsp = -1;
+	if (descp)
+	    *descp = NULL;
+	if (arghelpp)
+	    *arghelpp = NULL;
+    }
+
+    return slaxPinScalarCall;
+}
+
+/* pdo_find_function2: the same lookup, handing back the typed adapter */
+static xo_eval_ext_fn2_t
+slaxPinFindFunction2 (const char *local, const char *uri,
+		       int *nargsp, int *min_argsp,
+		       const char **descp, const char **arghelpp)
+{
+    if (slaxPinFindFunction(local, uri, nargsp, min_argsp,
+			     descp, arghelpp) == NULL)
+	return NULL;
+
+    return slaxPinTypedCall;
+}
+
+/*
+ * pdo_resolve_prefix: resolve a "well-known" prefix (one of the
+ * extension directory's ".prefix" symlinks) to its URI.
+ */
+static const char *
+slaxPinResolvePrefix (const char *prefix)
+{
+    static char buf[MAXPATHLEN];
+
+    if (slaxDynFindPrefix(buf, sizeof(buf), prefix) < 0)
+	return NULL;
+
+    return buf;
+}
+
+/*
+ * pdo_find_element: whether an extension element is registered with
+ * libxslt (loading its namespace's extension library first).
+ */
+static int
+slaxPinFindElement (const char *local, const char *uri)
+{
+    slaxDynLoadNamespace(NULL, NULL, uri);
+
+    return xsltExtModuleElementLookup((const xmlChar *) local,
+				      (const xmlChar *) uri) != NULL;
+}
+
+static const pin_dyn_ops_t slaxPinDynOps = {
+    .pdo_version = PIN_DYN_OPS_VERSION,
+    .pdo_resolve_prefix = slaxPinResolvePrefix,
+    .pdo_find_function = slaxPinFindFunction,
+    .pdo_find_function2 = slaxPinFindFunction2,
+    .pdo_find_element = slaxPinFindElement,
+};
+
+/*
+ * Register (or, with 'enable' FALSE, unregister) libpin's dynamic
+ * function-lookup provider.  Called from slaxEnable().
+ */
+void
+slaxDynSetPinOps (int enable)
+{
+    pin_set_dyn_ops(enable ? &slaxPinDynOps : NULL);
+}
+
+/*
  * Initialize the entire dynamic extension loading mechanism.
  */
 void
@@ -364,6 +818,9 @@ void
 slaxDynClean (void)
 {
     slax_dyn_node_t *dnp;
+
+    /* The transform context can hold the libraries' data */
+    slaxDynSetPinScript(NULL);
 
     if (slaxDynInited)
 	slaxDataListClean(&slaxDynDirList);

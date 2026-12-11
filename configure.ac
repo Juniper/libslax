@@ -27,6 +27,12 @@ LIBXSLT_REQUIRED_VERSION=1.1.26
 LIBCURL_REQUIRED_VERSION=7.21.3
 SQLITE3_REQUIRED_VERSION=3.7.13
 
+#
+# macOS still ships bison 2.3 in /usr/bin; require a modern one (e.g.
+# from macports or homebrew) instead.
+#
+BISON_REQUIRED_VERSION=3.8
+
 AC_PROG_CC
 AM_PROG_AR
 AC_PROG_INSTALL
@@ -1966,9 +1972,59 @@ if test "$BISON_VERSION_NUMBER" -ge 3000000 ; then
 fi
 AC_MSG_RESULT($BISON_VERSION)
 
+if test "$BISON_VERSION_NUMBER" -lt VERSION_TO_NUMBER(echo $BISON_REQUIRED_VERSION) ; then
+    AC_MSG_ERROR([Version $BISON_VERSION found ($BISON). You need at least bison $BISON_REQUIRED_VERSION for this version of libslax])
+fi
+
 #
 # ---- end of noise
 #
+
+AC_ARG_WITH(libxo,
+        [  --with-libxo=[PFX]           Specify location of libxo],
+        LIBXO_PREFIX=$withval
+)
+
+AC_ARG_WITH(libxo-prefix,
+        [  --with-libxo-prefix=[PFX]     Specify location of libxo],
+        LIBXO_PREFIX=$withval
+)
+
+AC_MSG_CHECKING(for libxo)
+if test "x$LIBXO_PREFIX" != "x"
+then
+        LIBXO_CONFIG=${LIBXO_PREFIX}/bin/libxo-config
+else
+        LIBXO_CONFIG=libxo-config
+fi
+
+dnl
+dnl make sure libxo-config is executable,
+dnl check for filter support and init our variables
+dnl
+
+if ${LIBXO_CONFIG} --libs > /dev/null 2>&1
+then
+        XOVERS=`$LIBXO_CONFIG --version`
+        if test "`$LIBXO_CONFIG --filters`" != "yes"
+        then
+                AC_MSG_ERROR(libxo $XOVERS found, but it was built without --enable-filters, which libslax needs)
+        fi
+
+        # Our sources include "xo_filter.h", which lives in
+        # ${includedir}/libxo, so add that to libxo's own cflags
+        LIBXO_CFLAGS="`$LIBXO_CONFIG --cflags` -I`$LIBXO_CONFIG --includedir`/libxo"
+
+        # libxo_filter lives in the filter directory, not the libdir
+        LIBXO_LIBS="-L`$LIBXO_CONFIG --filterdir` -lxo_filter `$LIBXO_CONFIG --libs`"
+        AC_MSG_RESULT($XOVERS found)
+else
+        AC_MSG_ERROR([Could not find libxo-config; use --with-libxo=PFX to give libxo's install prefix])
+fi
+
+AC_SUBST(LIBXO_CONFIG)
+AC_SUBST(LIBXO_CFLAGS)
+AC_SUBST(LIBXO_LIBS)
 
 # Cygwin lacks the modern st_mtimespec field in struct stat
 AC_MSG_CHECKING([for stat.st_mtimespec])
@@ -2194,7 +2250,7 @@ AC_CONFIG_FILES([
   slax-config
   libpsu/Makefile
   parrotdb/Makefile
-  libxi/Makefile
+  libpin/Makefile
   libslax/Makefile
   extensions/Makefile
   extensions/bit/Makefile
@@ -2212,8 +2268,8 @@ AC_CONFIG_FILES([
   tests/core/Makefile
   tests/errors/Makefile
   tests/pa/Makefile
+  tests/pin/Makefile
   tests/reuse/Makefile
-  tests/xi/Makefile
   tests/sdb/Makefile
   bin/Makefile
   doc/Makefile
@@ -2291,6 +2347,9 @@ AC_MSG_NOTICE([summary of build options:
   libcurl version:  ${CURLVERS}
   libcurl cflags:   ${LIBCURL_CFLAGS}
   libcurl libs:     ${LIBCURL_LIBS}
+  libxo version:    ${XOVERS}
+  libxo cflags:     ${LIBXO_CFLAGS}
+  libxo libs:       ${LIBXO_LIBS}
   isocline cflags:  ${ISOCLINE_CFLAGS}
   bison version:    ${BISON_VERSION}
   sqlite3 version:  ${SQLITE3_VERSION}

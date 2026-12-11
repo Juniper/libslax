@@ -1,0 +1,13 @@
+compiled 1 pattern
+<out xmlns:ext="http://xmlsoft.org/XSLT/namespace">
+   <m>mb</m>
+   <mc>1</mc>
+   <ns>vb</ns>
+   <ns2>vb2</ns2>
+   <ns3>2</ns3>
+   <g>gb</g>
+   <s>$v/a</s>
+   <e>vb</e>
+   <e>vb2</e>
+   <yes/>
+</out>

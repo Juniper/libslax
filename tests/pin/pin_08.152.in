@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.152.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    The comment() node test compiles and passes the reach check, on
+    the self axis and the child axis.  The input's comments are not
+    kept, so the child count is 0 here (xsltproc gives 1).
+    Expected (xsltproc, one line):
+      <out><r a="0" b="1" c="0" d="1"/></out>
+  -->
+
+  <xsl:template match="top">
+    <out><xsl:apply-templates select="item"/></out>
+  </xsl:template>
+
+  <xsl:template match="item">
+    <r a="{count(self::comment())}" b="{count(comment())}"
+       c="{count(self::text())}" d="{count(self::*)}"/>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.195.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Nested streaming apply-templates: /, list, wrap and item each
+    dispatch their children live, so their bodies pause one above the
+    other.  What follows wrap's apply (aw) runs at wrap's close.
+
+    Expected (xsltproc):
+      <out>h<l id="L1"><i n="1">a</i><w><i n="2">b</i>w</w><aw/><i n="3">c</i></l>tail<l id="L2"/><l id="L3"><i n="4">d</i></l></out>
+  -->
+
+<xsl:template match="/"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="list"><l id="{@id}"><xsl:apply-templates/></l></xsl:template>
+<xsl:template match="wrap"><w><xsl:apply-templates/></w><aw/></xsl:template>
+<xsl:template match="item"><i n="{@n}"><xsl:apply-templates/></i></xsl:template>
+</xsl:stylesheet>

@@ -311,6 +311,21 @@ slaxExtRegisterOther (const char *namespace);
  */
 void slaxExtRegister (void);
 
+/*
+ * Look up the arity of a slax: extension function by name, as
+ * recorded in its slax_function_table_t entry.  Returns 0 and
+ * fills nargsp/min_argsp if found; returns -1 (leaving them
+ * untouched) if "name" is not a known slax: function.
+ *
+ * descp/arghelpp are optional (pass NULL if not wanted); when found,
+ * they're filled with the entry's ft_desc/ft_arghelp (may themselves
+ * be NULL if the table entry doesn't set them), for use as a
+ * diagnostic "consider" hint.
+ */
+int
+slaxExtFindArity (const char *name, int *nargsp, int *min_argsp,
+		   const char **descp, const char **arghelpp);
+
 /**
  * Initial the randomizer
  */
@@ -374,5 +389,13 @@ slaxDynMarkLoaded (const char *);
 
 void
 slaxDynMarkExslt (void);
+
+/*
+ * Give the script's doc to the extension functions called under pin,
+ * which parse it into the stylesheet behind their transform context.
+ * The doc is taken over; NULL frees the current one.
+ */
+void
+slaxDynSetPinScript (xmlDocPtr docp);
 
 #endif /* LIBSLAX_SLAX_H */

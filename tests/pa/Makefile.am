@@ -90,7 +90,7 @@ RUN_TESTS = ${srcdir}/../run-tests.sh -d ${srcdir}
 
 tests-run: ${bin_PROGRAMS}
 	@${MKDIR} -p out
-	@${BASH} ${RUN_TESTS} run ${TEST_FILES}
+	@${BASH} ${RUN_TESTS} $(if $(CHECKER),-C "$(CHECKER)") run ${TEST_FILES}
 
 one:
 

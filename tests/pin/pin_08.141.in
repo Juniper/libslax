@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.141.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    position() and last() in the target of apply-templates
+    select="t".
+    Expected (one line):
+      x7.1R1.4y<g><p a="1" b="3"/><p a="2" b="3"/><p a="3" b="3"/></g><g><p a="1" b="1"/></g>
+  -->
+
+<xsl:template match="g"><g><xsl:apply-templates select="t"/></g></xsl:template>
+
+<xsl:template match="t"><p a="{position()}" b="{last()}"/></xsl:template>
+</xsl:stylesheet>

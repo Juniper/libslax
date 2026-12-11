@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.162.in:20: warning: xsl:template match "*[1]": a positional predicate needs the element's siblings; the whole input will be buffered

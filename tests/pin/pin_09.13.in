@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.13.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A repeated attribute name on one element: the later value wins,
+    in the place of the first, whether either came from a literal
+    attribute, xsl:attribute, or a copy of input attributes.
+    Expected:
+      a x="2"; b y="2"; c n="9"; d n="5"; e z="3" w="2";
+      f n="1" kind="z"; g n="7" kind="a"; h id="4" k="1";
+      i k="1" n="5" kind="b"
+  -->
+  <xsl:template match="top">
+    <out>
+      <a x="1"><xsl:attribute name="x">2</xsl:attribute></a>
+      <b><xsl:attribute name="y">1</xsl:attribute><xsl:attribute name="y">2</xsl:attribute></b>
+      <c><xsl:copy-of select="item[1]/@n"/><xsl:attribute name="n">9</xsl:attribute></c>
+      <d n="0"><xsl:copy-of select="item/@n"/></d>
+      <e><xsl:attribute name="z">1</xsl:attribute><xsl:attribute name="w">2</xsl:attribute><xsl:attribute name="z">3</xsl:attribute></e>
+      <f><xsl:copy-of select="item[1]/@*"/><xsl:attribute name="kind">z</xsl:attribute></f>
+      <g n="7"><xsl:copy-of select="item[1]/@*"/><xsl:attribute name="n">7</xsl:attribute></g>
+      <h id="3" k="1"><xsl:attribute name="id">4</xsl:attribute></h>
+      <i k="0"><xsl:copy-of select="item[2]/@*"/><xsl:attribute name="k">1</xsl:attribute></i>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.137.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A priority tie: t (0) and g/t with priority="0".  The later
+    rule in the document wins.
+    Expected (one line):
+      <out><b>a1</b><b>a2</b><b>a3</b><b>b1</b></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates select="g/t"/></out></xsl:template>
+
+<xsl:template match="t"><a><xsl:value-of select="."/></a></xsl:template>
+
+<xsl:template match="g/t" priority="0"><b><xsl:value-of select="."/></b></xsl:template>
+</xsl:stylesheet>

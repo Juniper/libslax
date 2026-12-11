@@ -1,0 +1,17 @@
+compiled 1 pattern
+<out>
+   <n name="top" local="top" uri="urn:d"/>
+   <n name="p:foo" local="foo" uri="urn:p"/>
+   <n name="p:id" local="id" uri="urn:p"/>
+   <n name="id" local="id" uri=""/>
+   <n name="bar" local="bar" uri="urn:d"/>
+   <n name="plain" local="plain" uri=""/>
+   <n name="q:k" local="k" uri="urn:q"/>
+   <n name="q:a" local="a" uri="urn:q"/>
+   <a>p:id</a>
+   <b>urn:p</b>
+   <c/>
+   <d/>
+   <e>2</e>
+   <f>|</f>
+</out>

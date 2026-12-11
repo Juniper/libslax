@@ -1,6 +1,11 @@
 # Object files
 *.o
 
+\#*
+.#*
+*.orig
+*.rej
+
 # Libraries
 *.lib
 *.a

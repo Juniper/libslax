@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.158.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Template expressions that read outside the context node's subtree
+    and ancestors: a parent's sibling, a grandparent's child, and the
+    sibling axes.  pin warns and keeps the whole input.
+    Expected (xsltproc, one line):
+      <out><f n="2" s="b1" x="xx" p="" q="0" l="" f="foo" g="2"/><f n="2" s="b1" x="xx" p="foo" q="1" l="foo" f="bar" g="1"/><f n="2" s="b2" x="xx" p="" q="0" l="" f="bar" g="1"/></out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="top/grp/foo"/></out>
+  </xsl:template>
+
+  <xsl:template match="foo">
+    <f n="{count(../../grp)}" s="{../bar}" x="{../../x}"
+       p="{name(preceding-sibling::*[1])}" q="{count(preceding-sibling::*)}"
+       l="{name(preceding-sibling::*[last()])}"
+       f="{name(following-sibling::*[1])}" g="{count(following-sibling::*)}"/>
+  </xsl:template>
+</xsl:stylesheet>

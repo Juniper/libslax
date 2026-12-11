@@ -1,0 +1,7 @@
+<top>
+<grp><foo x="1">alpha</foo><foo>beta</foo></grp>
+<grp><bar>gamma</bar><foo>beta</foo></grp>
+<item n="1"><b>1</b></item>
+<item n="5"><b>5</b></item>
+<item n="2"><b>2</b>x</item>
+</top>

@@ -25,11 +25,13 @@ slaxincdir = ${includedir}/libslax
 
 AM_CFLAGS = \
     -I${top_builddir} \
+    -I${top_builddir}/libpin \
     -I${top_srcdir} \
     -I${top_srcdir}/libbxml/include \
     -I${top_srcdir}/libbxslt \
     ${LIBXSLT_CFLAGS} \
     ${LIBXML_CFLAGS} \
+    ${LIBXO_CFLAGS} \
     ${WARNINGS}
 
 AM_CFLAGS += \
@@ -41,6 +43,8 @@ lib_LTLIBRARIES = libslax.la
 libslax_la_LDFLAGS = $(LTO_LDFLAGS)
 libslax_la_LIBADD = $(top_builddir)/libpsu/libpsu.la
 libslax_la_LIBADD += $(top_builddir)/parrotdb/libparrotdb.la
+libslax_la_LIBADD += $(top_builddir)/libpin/libpin.la
+libslax_la_LIBADD += ${LIBXO_LIBS}
 libslax_la_LIBADD += ${LIBXSLT_LIBS} ${LIBXML_LIBS}
 
 slaxinc_HEADERS = \

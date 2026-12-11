@@ -1,0 +1,21 @@
+compiled 1 pattern
+<out xmlns:b="u" b:foo="x">
+   <a xmlns:c="urn:c" b:foo="x" plain="y">
+      <b:k b:y="1">
+         <c:m/>
+      </b:k>
+   </a>
+   <c:d xmlns:c="urn:c" c:z="1">
+      <c:e/>
+   </c:d>
+   <g xmlns:c="urn:other">
+      <c:h c:q="2"/>
+   </g>
+   <w b:foo="x">
+      <a xmlns:c="urn:c" b:foo="x" plain="y">
+         <b:k b:y="1">
+            <c:m/>
+         </b:k>
+      </a>
+   </w>
+</out>

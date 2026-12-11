@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.190.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streaming apply-templates in an anchored match="/doc".
+
+    Expected (xsltproc):
+      <top id="D"><i>1</i><i>2</i>w<i>3</i>tail<i>4</i></top>
+  -->
+
+<xsl:template match="/doc"><top id="{@id}"><xsl:apply-templates/></top></xsl:template>
+<xsl:template match="item"><i><xsl:value-of select="@n"/></i></xsl:template>
+<xsl:template match="head"/>
+</xsl:stylesheet>

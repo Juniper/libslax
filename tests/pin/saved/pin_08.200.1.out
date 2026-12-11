@@ -1,0 +1,7 @@
+compiled 3 patterns
+<out>
+   <g>x<t v="1" before="0" after="2"/><t v="2" before="1" after="1"/>y<t v="3" before="2" after="0"/></g>
+   <g>
+      <t v="4" before="0" after="0"/>
+   </g>
+</out>

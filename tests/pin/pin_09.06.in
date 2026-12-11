@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.06.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:set="http://exslt.org/sets"
+    xmlns:math="http://exslt.org/math"
+    extension-element-prefixes="set math">
+
+  <!--
+    Extension functions that return node-sets: a node the function
+    was given comes back as the input node itself, so its parent,
+    attributes and identity in a union are the input's, and a node
+    passed in two arguments is the same node in both.  Expected, from
+    slaxproc without pin:
+      c1 3, c2 a b c (each on a <k>), c3 item, c4 i2, c5 4, c6 2,
+      c7 the items i2 and i4, c8 0, c9 1, c10 'a:i1 b:i2 c:i4 '
+  -->
+  <xsl:template match="top">
+    <out>
+      <c1><xsl:value-of select="count(set:distinct(item/@kind))"/></c1>
+      <c2>
+        <xsl:for-each select="set:distinct(item/@kind)">
+          <k><xsl:copy-of select="."/></k>
+        </xsl:for-each>
+      </c2>
+      <c3><xsl:value-of select="name(math:highest(item/@n)/..)"/></c3>
+      <c4><xsl:value-of select="math:highest(item/@n)/../@id"/></c4>
+      <c5><xsl:value-of select="count(set:distinct(item) | item)"/></c5>
+      <c6><xsl:value-of select="count(set:leading(item, item[3]) | item[1])"/></c6>
+      <c7><xsl:copy-of select="set:difference(item, item[@kind='a'])"/></c7>
+      <c8><xsl:value-of select="count(set:distinct(nothing))"/></c8>
+      <c9><xsl:value-of select="count(math:lowest(item/@n)/../node())"/></c9>
+      <c10>
+        <xsl:for-each select="set:distinct(item/@kind)">
+          <xsl:value-of select="concat(., ':', ../@id, ' ')"/>
+        </xsl:for-each>
+      </c10>
+    </out>
+  </xsl:template>
+
+</xsl:stylesheet>

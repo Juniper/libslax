@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.81.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A sorted for-each must buffer, never take the streaming path.  A
+    function-call key ("string(@n)") goes through the evaluator, like
+    any other key, with data-type="number": NaN first, then numbers.
+    Expected (xsltproc):
+      <asc>notnum negtwo zero negzero nine nine2 ten hundred thousand </asc>
+  -->
+
+  <xsl:template match="asc">
+    <asc><xsl:for-each select="g/i">
+      <xsl:sort select="string(@n)" data-type="number"/>
+      <xsl:value-of select="."/><xsl:text> </xsl:text>
+    </xsl:for-each></asc>
+  </xsl:template>
+
+</xsl:stylesheet>

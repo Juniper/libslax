@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.130.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    apply-templates select= with an xsl:sort, run by op dispatch.
+    position() in the target is the sorted position.
+    Expected (one line):
+      <out><x p="1">b1</x><x p="2">a3</x><x p="3">a2</x><x p="4">a1</x></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates select="g/t"><xsl:sort select="@n" data-type="number" order="descending"/></xsl:apply-templates></out></xsl:template>
+
+<xsl:template match="t"><x p="{position()}"><xsl:value-of select="."/></x></xsl:template>
+</xsl:stylesheet>

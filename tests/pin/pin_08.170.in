@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.170.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A default namespace on the input (todo N4), with no prefixes in
+    the stylesheet, so the input streams: the live filters and a
+    streaming for-each see top and foo under xmlns="urn:d" as
+    namespaced, so only the foo under xmlns="" matches "foo", while
+    "*" matches them all.
+    Expected (xsltproc, one line):
+      <out><i>foo</i><i>bar</i><i>plain</i><t><nfoo>y</nfoo></t></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:for-each select="*/*"><i><xsl:value-of select="local-name()"/></i></xsl:for-each>
+      <xsl:for-each select="top/foo"><j/></xsl:for-each>
+      <t><xsl:apply-templates/></t>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="foo"><nfoo><xsl:value-of select="."/></nfoo></xsl:template>
+  <xsl:template match="text()"/>
+</xsl:stylesheet>

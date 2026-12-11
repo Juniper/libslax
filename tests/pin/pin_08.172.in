@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.172.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+  <!-- Input text and attributes are decoded; output is escaped -->
+  <xsl:template match="/">
+    <out>
+      <len t="{string-length(top/t)}" v="{string-length(top/u/@v)}"
+	   w="{string-length(top/w)}" c="{string-length(top/c)}"
+	   m="{string-length(top/m)}"/>
+      <eq>
+	<xsl:value-of select="top/t = 'a&amp;b&lt;c'"/>
+	<xsl:text>,</xsl:text>
+	<xsl:value-of select="top/u/@v = concat('x&amp;y&lt;z&quot;qA', &quot;'&quot;)"/>
+	<xsl:text>,</xsl:text>
+	<xsl:value-of select="top/c = 'p&amp;q&lt;r'"/>
+	<xsl:text>,</xsl:text>
+	<xsl:value-of select="top/m = 'm1&amp;m2'"/>
+      </eq>
+      <vt><xsl:value-of select="top/t"/></vt>
+      <vv><xsl:value-of select="top/u/@v"/></vv>
+      <vw><xsl:value-of select="top/w"/></vw>
+      <vc><xsl:value-of select="top/c"/></vc>
+      <avt a="{top/t}" b="{top/u/@v}"/>
+      <sub><xsl:value-of select="substring-after(top/t, 'a')"/></sub>
+      <cp><xsl:copy-of select="top/*"/></cp>
+      <xsl:for-each select="top/u">
+	<xsl:if test="@v != 'plain'">
+	  <if v="{@v}"/>
+	</xsl:if>
+      </xsl:for-each>
+      <xsl:apply-templates select="top/u"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="u[contains(@v, '&lt;')]">
+    <hit v="{@v}"/>
+  </xsl:template>
+
+  <xsl:template match="u"/>
+</xsl:stylesheet>

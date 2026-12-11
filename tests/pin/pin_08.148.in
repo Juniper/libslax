@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.148.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A global mvar with a body is built, appended to and set.  Matches
+    slaxproc.
+    Expected (one line):
+      <out><x><a>one</a></x><y><a>one</a><b>two</b></y><z><c>three</c></z></out>
+  -->
+
+  <xsl:variable name="slax-m" mvarname="m"/>
+  <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-m" mvarname="m">
+    <a>one</a>
+  </xsl:variable>
+  <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="m" mutable="yes" select="slax:mvar-init(&quot;m&quot;, &quot;slax-m&quot;, $slax-init-m)" svarname="slax-m" ivarname="slax-init-m"/>
+  <xsl:template match="/">
+    <out>
+      <x>
+        <xsl:copy-of select="$m"/>
+      </x>
+      <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="m" svarname="slax-m">
+        <b>two</b>
+      </slax:append-to-variable>
+      <y>
+        <xsl:copy-of select="$m"/>
+      </y>
+      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="m" svarname="slax-m">
+        <c>three</c>
+      </slax:set-variable>
+      <z>
+        <xsl:copy-of select="$m"/>
+      </z>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

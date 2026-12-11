@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.162.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Positional patterns: a parent's children are kept from the first
+    one the patterns name, and run at its close.
+    "t|u" gives each alternative its own default priority (0), so it
+    loses to the 0.5 patterns.
+    Expected (xsltproc, one line):
+      <out><first n="g"><first n="t">a</first><two>b</two><last>c</last></first><last>d</last></out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="top/g"/></out>
+  </xsl:template>
+
+  <xsl:template match="*[1]">
+    <first n="{name()}"><xsl:apply-templates/></first>
+  </xsl:template>
+
+  <xsl:template match="t[last()]">
+    <last><xsl:value-of select="."/></last>
+  </xsl:template>
+
+  <xsl:template match="g/t[position() = 2]">
+    <two><xsl:value-of select="."/></two>
+  </xsl:template>
+
+  <xsl:template match="t|u"/>
+</xsl:stylesheet>

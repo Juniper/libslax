@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.136.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Non-name patterns in op dispatch: g/t (0.5) and t[@n > 2] (0.5)
+    tie, and the later one wins; u falls to *.
+    Expected (one line):
+      <out><gt>a1</gt><any>u</any><gt>a2</gt><big>a3</big><big>b1</big></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates select="g/*"/></out></xsl:template>
+
+<xsl:template match="g/t"><gt><xsl:value-of select="."/></gt></xsl:template>
+
+<xsl:template match="t[@n &gt; 2]"><big><xsl:value-of select="."/></big></xsl:template>
+
+<xsl:template match="*"><any><xsl:value-of select="name()"/></any></xsl:template>
+</xsl:stylesheet>

@@ -21,12 +21,15 @@ set conf=' \
 --enable-readline \
 --enable-printflike \
 --with-sqlite3=/opt/local \
---prefix $HOME/work/root/new-libs \
+--with-libxo=$XO_ROOT_DIR \
+--prefix $ROOT_DIR \
 '
 
 set conf=`echo $conf`
 
 setenv CONFIGURE_OPTS "$conf"
+setenv ROOT_DIR $HOME/work/root/slax
+setenv XO_ROOT_DIR $HOME/work/root
 
 set vers=`make --version`
 switch ( "$vers" )

@@ -1,0 +1,11 @@
+compiled 4 patterns
+<out xmlns:my="http://example.com/my">
+   <big n="5">two</big>
+   <big n="12">three</big>
+   <c>12</c>
+   <d>kept</d>
+   <e>2</e>
+   <i name="item" v="one"/>
+   <i name="item" v="two"/>
+   <i name="item" v="three"/>
+</out>
