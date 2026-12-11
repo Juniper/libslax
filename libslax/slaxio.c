@@ -57,6 +57,35 @@ slaxIoCompleteEmit (const char *name, const char *help, size_t wordlen,
 }
 
 /*
+ * State for the honor_min=1 resolution pass in slaxIoCompleter(): the
+ * first command seen, plus a count of how many have been seen.  Only a
+ * count of exactly 1 means the word resolves unambiguously; a count
+ * stays >= 2 once ambiguity is seen, since a third or later callback
+ * must not un-ambiguate it again.
+ */
+typedef struct slaxIoResolveState_s {
+    const char *irs_name;
+    int irs_count;
+} slaxIoResolveState_t;
+
+/*
+ * Callback for the honor_min=1 resolution pass in slaxIoCompleter():
+ * records the first command's name and counts callbacks, so the caller
+ * can tell "exactly one match" (count == 1) from "ambiguous" (count >=
+ * 2), rather than just reacting to the latest callback.
+ */
+static void
+slaxIoResolveEmit (const char *name, const char *help UNUSED,
+	size_t wordlen UNUSED, void *arg)
+{
+    slaxIoResolveState_t *irsp = arg;
+
+    if (irsp->irs_count == 0)
+	irsp->irs_name = name;
+    irsp->irs_count += 1;
+}
+
+/*
  * isocline completer for sdb commands: "prefix" is the input text up
  * to the cursor, from which slaxDebugComplete() resolves which command
  * table applies and the in-progress word to complete.  Every command
@@ -65,11 +94,23 @@ slaxIoCompleteEmit (const char *name, const char *help, size_t wordlen,
  * into?"), not the resolution question dc_min answers at accept time.
  * Display/help text passed here is raw text, not bbcode markup;
  * isocline escapes it before rendering.
+ *
+ * A second pass asks the resolution question (honor_min=1): if it
+ * picks exactly one command, that's the one ENTER/SPACE/TAB would
+ * actually act on, so it's marked "preferred", letting isocline show
+ * it as a dim completion hint and let TAB/SPACE commit to it directly
+ * even though it's only one of several textual-prefix matches.
  */
 static void
 slaxIoCompleter (ic_completion_env_t *cenv, const char *prefix)
 {
+    slaxIoResolveState_t resolve = { NULL, 0 };
+
     slaxDebugComplete(prefix, slaxIoCompleteEmit, cenv, 0);
+    slaxDebugComplete(prefix, slaxIoResolveEmit, &resolve, 1);
+
+    if (resolve.irs_count == 1)
+	ic_set_preferred_completion(cenv, resolve.irs_name);
 }
 
 /*
