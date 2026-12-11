@@ -27,6 +27,7 @@
 #include "private/buf.h"
 #include "private/enc.h"
 #include "private/error.h"
+#include "private/io.h"
 #include "private/save.h"
 
 #define B64LINELEN 72
@@ -244,7 +245,10 @@ xmlNewTextWriterFilename (const char *uri, int compression)
 
 /**
  * Create a new xmlTextWriter structure with `buf` as output
- * TODO: handle compression
+ *
+ * `compression` is accepted only for API symmetry with
+ * #xmlNewTextWriterFilename; an in-memory xmlBuffer is not a file,
+ * so there is nothing here for zlib to compress.
  *
  * @param buf  xmlBuffer
  * @param compression  compress the output?
@@ -256,7 +260,6 @@ xmlNewTextWriterMemory (xmlBuffer *buf, int compression UNUSED)
     xmlTextWriterPtr ret;
     xmlOutputBufferPtr out;
 
-    /*::todo handle compression */
     out = xmlOutputBufferCreateBuffer(buf, NULL);
 
     if (out == NULL) {
@@ -280,7 +283,11 @@ xmlNewTextWriterMemory (xmlBuffer *buf, int compression UNUSED)
  * Create a new xmlTextWriter structure with `ctxt` as output
  * NOTE: the `ctxt` context will be freed with the resulting writer
  *       (if the call succeeds).
- * TODO: handle compression
+ *
+ * `compression` is accepted only for API symmetry with
+ * #xmlNewTextWriterFilename; output here is pushed through a
+ * parser callback, not written to a file, so there is nothing
+ * for zlib to compress.
  *
  * @param ctxt  xmlParserCtxt to hold the new XML document tree
  * @param compression  compress the output?
@@ -1425,10 +1432,8 @@ xmlTextWriterWriteString (xmlTextWriter *writer, const xmlChar *content)
             switch (p->state) {
             case XML_TEXTWRITER_NAME:
             case XML_TEXTWRITER_TEXT:
-                /*
-                     * TODO: Use xmlSerializeText
-                     */
-                buf = xmlEncodeSpecialChars(NULL, content);
+                buf = NULL;
+                xmlSerializeText(writer->out, content, SIZE_MAX, 0);
                 break;
             case XML_TEXTWRITER_ATTRIBUTE:
                 buf = NULL;

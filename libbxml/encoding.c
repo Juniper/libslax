@@ -77,6 +77,7 @@ static const xmlEncTableEntry xmlEncTable[] = {
     {"ascii",               XML_CHAR_ENCODING_ASCII       },
     {"asmo-708",            XML_CHAR_ENCODING_8859_6      },
     {"cp1252",              XML_CHAR_ENCODING_WINDOWS_1252},
+    {"cp1254",              XML_CHAR_ENCODING_WINDOWS_1254},
     {"cp819",               XML_CHAR_ENCODING_8859_1      },
     {"cseucpkdfmtjapanese", XML_CHAR_ENCODING_EUC_JP      },
     {"csiso2022jp",         XML_CHAR_ENCODING_2022_JP     },
@@ -224,8 +225,10 @@ static const xmlEncTableEntry xmlEncTable[] = {
     {"utf8",                XML_CHAR_ENCODING_UTF8        },
     {"visual",              XML_CHAR_ENCODING_8859_8      },
     {"windows-1252",        XML_CHAR_ENCODING_WINDOWS_1252},
+    {"windows-1254",        XML_CHAR_ENCODING_WINDOWS_1254},
     {"windows-31j",         XML_CHAR_ENCODING_SHIFT_JIS   },
     {"x-cp1252",            XML_CHAR_ENCODING_WINDOWS_1252},
+    {"x-cp1254",            XML_CHAR_ENCODING_WINDOWS_1254},
     {"x-euc-jp",            XML_CHAR_ENCODING_EUC_JP      },
     {"x-sjis",              XML_CHAR_ENCODING_SHIFT_JIS   },
     {"x-unicode20utf8",     XML_CHAR_ENCODING_UTF8        }
@@ -318,7 +321,7 @@ static xmlCharEncError Utf8ToEightBit (void *vctxt, unsigned char *out,
  * Names should match the IANA registry if possible:
  * https://www.iana.org/assignments/character-sets/character-sets.xhtml
  */
-static const xmlCharEncodingHandler defaultHandlers[32]
+static const xmlCharEncodingHandler defaultHandlers[33]
     = {MAKE_HANDLER(NULL, NULL, NULL), /* NONE */
        MAKE_HANDLER("UTF-8", UTF8ToUTF8, UTF8ToUTF8),
        MAKE_HANDLER("UTF-16LE", UTF16LEToUTF8, UTF8ToUTF16LE),
@@ -350,7 +353,8 @@ static const xmlCharEncodingHandler defaultHandlers[32]
        MAKE_ISO_HANDLER("ISO-8859-14", 14),
        MAKE_ISO_HANDLER("ISO-8859-15", 15),
        MAKE_ISO_HANDLER("ISO-8859-16", 16),
-       MAKE_8BIT_HANDLER("windows-1252", windows_1252)};
+       MAKE_8BIT_HANDLER("windows-1252", windows_1252),
+       MAKE_8BIT_HANDLER("windows-1254", windows_1254)};
 
 #define NUM_DEFAULT_HANDLERS \
     (sizeof(defaultHandlers) / sizeof(defaultHandlers[0]))
@@ -1109,13 +1113,14 @@ xmlCreateCharEncodingHandler (const char *name, xmlCharEncFlags flags,
              * TODO: HTML5 only allows a fixed set of charset
              * labels. We should add an option to enable or
              * disable this restriction.
-             *
-             * TODO: Map ISO-8859-9 to windows-1254.
              */
             switch (enc) {
             case XML_CHAR_ENCODING_ASCII:
             case XML_CHAR_ENCODING_8859_1:
                 enc = XML_CHAR_ENCODING_WINDOWS_1252;
+                break;
+            case XML_CHAR_ENCODING_8859_9:
+                enc = XML_CHAR_ENCODING_WINDOWS_1254;
                 break;
             case XML_CHAR_ENCODING_UCS2:
             case XML_CHAR_ENCODING_UTF16:
@@ -1257,10 +1262,21 @@ xmlIconvConvert (void *vctxt, unsigned char *out, int *outlen,
     char *icv_out = (char *) out;
     size_t ret;
 
-    if (out == NULL || outlen == NULL || inlen == NULL || in == NULL) {
+    if (out == NULL || outlen == NULL || inlen == NULL) {
         if (outlen != NULL)
             *outlen = 0;
         return XML_ENC_ERR_INTERNAL;
+    }
+    /*
+     * in == NULL means there's nothing to convert -- the init call
+     * (write a BOM) and the final flush call both invoke us this
+     * way.  iconv has no BOM to emit for any encoding reachable
+     * here, so this is success with zero bytes produced, not an
+     * error.
+     */
+    if (in == NULL) {
+        *outlen = 0;
+        return XML_ENC_ERR_SUCCESS;
     }
     icv_inlen = *inlen;
     icv_outlen = *outlen;
@@ -2027,9 +2043,14 @@ retry:
     if (init) {
         c_in = 0;
         c_out = written;
-        /* TODO: Check return value. */
-        xmlEncOutputChunk(output->encoder, xmlBufEnd(out), &c_out, NULL, &c_in);
+        ret = xmlEncOutputChunk(output->encoder, xmlBufEnd(out), &c_out, NULL,
+                                &c_in);
         xmlBufAddLen(out, c_out);
+        if (ret < 0) {
+            if (output->error == 0)
+                output->error = xmlEncConvertError(ret);
+            return ret;
+        }
         return c_out;
     }
 
@@ -2146,12 +2167,11 @@ retry:
      */
     if (in == NULL) {
         toconv = 0;
-        /* TODO: Check return value. */
-        xmlEncOutputChunk(handler, &out->content[out->use], &written, NULL,
-                          &toconv);
+        ret = xmlEncOutputChunk(handler, &out->content[out->use], &written,
+                                NULL, &toconv);
         out->use += written;
         out->content[out->use] = 0;
-        return 0;
+        return ret < 0 ? ret : 0;
     }
 
     /*

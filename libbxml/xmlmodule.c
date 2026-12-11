@@ -51,7 +51,8 @@ static int xmlModulePlatformSymbol (void *handle, const char *name,
  * guaranteed with `name` using ASCII. We cannot guarantee that
  * an UTF-8 string would work, which is why name is a const char *
  * and not a const xmlChar * .
- * TODO: options are not yet implemented.
+ * The whole function is deprecated and slated for removal, so
+ * `options` is left unimplemented.
  *
  * @param name  the module name
  * @param options  a set of xmlModuleOption

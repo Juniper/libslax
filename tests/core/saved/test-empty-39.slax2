@@ -1,7 +1,7 @@
 version 1.2;
 
 param $first = 123123123123;
-var $data := {
+var $data = {
     <n> $first;
     <n> 56456456;
     <n> 789789;

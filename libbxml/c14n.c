@@ -937,7 +937,6 @@ xmlC14NPrintAttrs (const void *data, void *user)
     xmlOutputBufferWriteString(ctx->buf, "=\"");
 
     value = xmlNodeListGetString(ctx->doc, attr->children, 1);
-    /* todo: should we log an error if value==NULL ? */
     if (value != NULL) {
         buffer = xmlC11NNormalizeAttr(value);
         xmlFree(value);
@@ -948,6 +947,13 @@ xmlC14NPrintAttrs (const void *data, void *user)
             xmlC14NErrMemory(ctx);
             return 0;
         }
+    } else {
+        /*
+         * xmlNodeListGetString() only returns NULL on allocation
+         * failure; an attribute with no content yields "" instead.
+         */
+        xmlC14NErrMemory(ctx);
+        return 0;
     }
     xmlOutputBufferWriteString(ctx->buf, "\"");
     return 1;

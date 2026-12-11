@@ -58,8 +58,11 @@ typedef enum {
      */
     XML_SAVE_AS_HTML = 1 << 6,
     /**
-     * Format with non-significant whitespace.
-     * TODO: What does this mean?
+     * Add whitespace that is always syntactically insignificant:
+     * inside a start tag, around attributes and before the closing
+     * '>' or '/>'.  Unlike #XML_SAVE_FORMAT, it never adds
+     * whitespace between an element and its children, so it can't
+     * alter mixed content and needs no detection logic for it.
      */
     XML_SAVE_WSNONSIG = 1 << 7,
     /**

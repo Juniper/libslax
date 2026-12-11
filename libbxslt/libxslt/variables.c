@@ -2333,18 +2333,30 @@ xsltRegisterVariable (xsltTransformContextPtr ctxt,
     present = xsltCheckStackElem(ctxt, comp->name, comp->ns);
     if (isParam == 0) {
         if (present != 0 && present != 3) {
-            /* TODO: report QName. */
-            xsltTransformError(
-                ctxt, NULL, comp->inst,
-                "XSLT-variable: Redefinition of variable '%s'.\n", comp->name);
+            if (comp->ns != NULL)
+                xsltTransformError(
+                    ctxt, NULL, comp->inst,
+                    "XSLT-variable: Redefinition of variable '{%s}%s'.\n",
+                    comp->ns, comp->name);
+            else
+                xsltTransformError(
+                    ctxt, NULL, comp->inst,
+                    "XSLT-variable: Redefinition of variable '%s'.\n",
+                    comp->name);
             return 0;
         }
     } else if (present != 0) {
         if (present == 1 || present == 2) {
-            /* TODO: report QName. */
-            xsltTransformError(ctxt, NULL, comp->inst,
-                               "XSLT-param: Redefinition of parameter '%s'.\n",
-                               comp->name);
+            if (comp->ns != NULL)
+                xsltTransformError(
+                    ctxt, NULL, comp->inst,
+                    "XSLT-param: Redefinition of parameter '{%s}%s'.\n",
+                    comp->ns, comp->name);
+            else
+                xsltTransformError(
+                    ctxt, NULL, comp->inst,
+                    "XSLT-param: Redefinition of parameter '%s'.\n",
+                    comp->name);
             return 0;
         }
         XSLT_TRACE(ctxt, XSLT_TRACE_VARIABLES,

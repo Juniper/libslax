@@ -428,12 +428,12 @@ write_header () {
 EOF
 }
 
-open_files=()
+open_files=
 
 add_open_file () {
     local file=$1 ; shift
 
-    open_files=( ${open_files[*]} $file )
+    open_files="$open_files $file"
 }
 
 write_to_file () {
@@ -445,7 +445,7 @@ write_to_file () {
     fi
 
     match=0
-    for i in ${open_files[*]}; do
+    for i in $open_files; do
 	if [ "$i" = "$file" ]; then
 	    match=0
 	fi
@@ -490,7 +490,7 @@ make_one_atom() {
 }
 
 write_trailers () {
-    for f in ${open_files[*]}; do
+    for f in $open_files; do
 	cat >> $f <<EOF
 #endif /* EOF */
 EOF
@@ -645,9 +645,11 @@ do_pin() {
     write_trailers
 }
 
-job=$1 ; shift
+job=$1
 if [ -z "$job" ]; then
     job=work
+else
+    shift
 fi
 
 do_$job $*

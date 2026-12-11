@@ -1389,7 +1389,13 @@ xmlParseXMLCatalogNodeList (xmlNodePtr cur, xmlCatalogPrefer prefer,
         }
         cur = cur->next;
     }
-    /* TODO: sort the list according to REWRITE lengths and prefer value */
+    /*
+     * No need to sort: both xmlCatalogXMLResolveSystem()'s
+     * XML_CATA_REWRITE_SYSTEM case and xmlCatalogXMLResolveURI()'s
+     * XML_CATA_REWRITE_URI case already walk the whole list and keep
+     * the entry with the longest matching prefix, independent of
+     * list order.
+     */
 }
 
 /**
@@ -1748,42 +1754,59 @@ xmlCatalogXMLResolve (xmlCatalogEntryPtr catal, const xmlChar *pubID,
         }
         if (haveDelegate) {
             const xmlChar *delegates[MAX_DELEGATE];
-            int nbList = 0, i;
+            xmlCatalogEntryPtr matches[MAX_DELEGATE];
+            int lens[MAX_DELEGATE];
+            int nbList = 0, nbMatch = 0, i, j, len;
 
             /*
-	     * Assume the entries have been sorted by decreasing substring
-	     * matches when the list was produced.
-	     */
+             * Collect the matching delegates, then try them longest
+             * prefix first: a delegate with a more specific
+             * systemIdStartString should be preferred over a shorter,
+             * more general one that also matches.
+             */
             cur = catal;
             while (cur != NULL) {
                 if (cur->type == XML_CATA_DELEGATE_SYSTEM
-                    && !xmlStrncmp(sysID, cur->name, xmlStrlen(cur->name))) {
-                    for (i = 0; i < nbList; i++)
-                        if (xmlStrEqual(cur->URL, delegates[i]))
-                            break;
-                    if (i < nbList) {
-                        cur = cur->next;
-                        continue;
+                    && !xmlStrncmp(sysID, cur->name, xmlStrlen(cur->name))
+                    && nbMatch < MAX_DELEGATE) {
+                    len = xmlStrlen(cur->name);
+                    for (i = 0; i < nbMatch && lens[i] >= len; i++)
+                        ;
+                    for (j = nbMatch; j > i; j--) {
+                        matches[j] = matches[j - 1];
+                        lens[j] = lens[j - 1];
                     }
-                    if (nbList < MAX_DELEGATE)
-                        delegates[nbList++] = cur->URL;
-
-                    if (cur->children == NULL) {
-                        xmlFetchXMLCatalogFile(cur);
-                    }
-                    if (cur->children != NULL) {
-                        if (xmlDebugCatalogs)
-                            xmlCatalogPrintDebug("Trying system delegate %s\n",
-                                                 cur->URL);
-                        ret = xmlCatalogListXMLResolve(cur->children, NULL,
-                                                       sysID);
-                        if (ret != NULL) {
-                            catal->depth--;
-                            return ret;
-                        }
-                    }
+                    matches[i] = cur;
+                    lens[i] = len;
+                    nbMatch++;
                 }
                 cur = cur->next;
+            }
+
+            for (i = 0; i < nbMatch; i++) {
+                cur = matches[i];
+                for (j = 0; j < nbList; j++)
+                    if (xmlStrEqual(cur->URL, delegates[j]))
+                        break;
+                if (j < nbList)
+                    continue;
+                if (nbList < MAX_DELEGATE)
+                    delegates[nbList++] = cur->URL;
+
+                if (cur->children == NULL) {
+                    xmlFetchXMLCatalogFile(cur);
+                }
+                if (cur->children != NULL) {
+                    if (xmlDebugCatalogs)
+                        xmlCatalogPrintDebug("Trying system delegate %s\n",
+                                             cur->URL);
+                    ret = xmlCatalogListXMLResolve(cur->children, NULL,
+                                                   sysID);
+                    if (ret != NULL) {
+                        catal->depth--;
+                        return ret;
+                    }
+                }
             }
             /*
 	     * Apply the cut algorithm explained in 4/
@@ -1825,43 +1848,60 @@ xmlCatalogXMLResolve (xmlCatalogEntryPtr catal, const xmlChar *pubID,
         }
         if (haveDelegate) {
             const xmlChar *delegates[MAX_DELEGATE];
-            int nbList = 0, i;
+            xmlCatalogEntryPtr matches[MAX_DELEGATE];
+            int lens[MAX_DELEGATE];
+            int nbList = 0, nbMatch = 0, i, j, len;
 
             /*
-	     * Assume the entries have been sorted by decreasing substring
-	     * matches when the list was produced.
-	     */
+             * Collect the matching delegates, then try them longest
+             * prefix first: a delegate with a more specific
+             * publicIdStartString should be preferred over a shorter,
+             * more general one that also matches.
+             */
             cur = catal;
             while (cur != NULL) {
                 if (cur->type == XML_CATA_DELEGATE_PUBLIC
                     && cur->prefer == XML_CATA_PREFER_PUBLIC
-                    && !xmlStrncmp(pubID, cur->name, xmlStrlen(cur->name))) {
-                    for (i = 0; i < nbList; i++)
-                        if (xmlStrEqual(cur->URL, delegates[i]))
-                            break;
-                    if (i < nbList) {
-                        cur = cur->next;
-                        continue;
+                    && !xmlStrncmp(pubID, cur->name, xmlStrlen(cur->name))
+                    && nbMatch < MAX_DELEGATE) {
+                    len = xmlStrlen(cur->name);
+                    for (i = 0; i < nbMatch && lens[i] >= len; i++)
+                        ;
+                    for (j = nbMatch; j > i; j--) {
+                        matches[j] = matches[j - 1];
+                        lens[j] = lens[j - 1];
                     }
-                    if (nbList < MAX_DELEGATE)
-                        delegates[nbList++] = cur->URL;
-
-                    if (cur->children == NULL) {
-                        xmlFetchXMLCatalogFile(cur);
-                    }
-                    if (cur->children != NULL) {
-                        if (xmlDebugCatalogs)
-                            xmlCatalogPrintDebug("Trying public delegate %s\n",
-                                                 cur->URL);
-                        ret = xmlCatalogListXMLResolve(cur->children, pubID,
-                                                       NULL);
-                        if (ret != NULL) {
-                            catal->depth--;
-                            return ret;
-                        }
-                    }
+                    matches[i] = cur;
+                    lens[i] = len;
+                    nbMatch++;
                 }
                 cur = cur->next;
+            }
+
+            for (i = 0; i < nbMatch; i++) {
+                cur = matches[i];
+                for (j = 0; j < nbList; j++)
+                    if (xmlStrEqual(cur->URL, delegates[j]))
+                        break;
+                if (j < nbList)
+                    continue;
+                if (nbList < MAX_DELEGATE)
+                    delegates[nbList++] = cur->URL;
+
+                if (cur->children == NULL) {
+                    xmlFetchXMLCatalogFile(cur);
+                }
+                if (cur->children != NULL) {
+                    if (xmlDebugCatalogs)
+                        xmlCatalogPrintDebug("Trying public delegate %s\n",
+                                             cur->URL);
+                    ret = xmlCatalogListXMLResolve(cur->children, pubID,
+                                                   NULL);
+                    if (ret != NULL) {
+                        catal->depth--;
+                        return ret;
+                    }
+                }
             }
             /*
 	     * Apply the cut algorithm explained in 4/

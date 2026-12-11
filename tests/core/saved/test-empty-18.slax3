@@ -1,0 +1,37 @@
+version 1.2;
+
+ns my = "http://my.example.com/my";
+
+function my:test ($x) {
+    result {
+        <test> $x;
+    }
+}
+
+match foo[../../id/text() _ "/" _ text()] {
+    var $test2 = "€";
+    var $test = "";
+    
+    /* This one is odd */
+    expr "text in " _ name(..) _ ' = "';
+    
+    /* This one too */
+    var $date = substring(date, 1, 4) _ "/" _ substring(date, 5, 2) _ "/" _ substring(date, 7, 2);
+    
+    /* This one tickles the bug */
+    expr my:test(local-game-prefix _ opponent, answer);
+    
+    /* This one tickles a second bug */
+    <span class="element"> "</" _ name(.) _ ">";
+}
+
+main <top> {
+    var $test := my:test("fish");
+    var $this := <that> "one";
+    var $that := <your> "was";
+    var $gray := <new> "black";
+    
+    copy-of $this;
+    copy-of $that;
+    copy-of $gray;
+}

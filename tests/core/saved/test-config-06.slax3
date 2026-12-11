@@ -1,0 +1,15 @@
+version 1.2;
+
+output-method xml {
+    indent "yes";
+    media-type "image/svg";
+}
+
+match configuration {
+    <top> {
+        for-each (interfaces/interface) {
+            sort name;
+            copy-of .;
+        }
+    }
+}

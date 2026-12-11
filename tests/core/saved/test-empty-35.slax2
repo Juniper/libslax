@@ -14,44 +14,16 @@ ns exsl extension = "http://exslt.org/common";
  * }
  */
 main <top> {
-    var $x0 = my:test(0, <command> "show something", "else");
+    var $x0 = my:test(0, $slax-temp-arg-1, "else");
     
     copy-of $x0;
-    var $x1 = my:test(1, {
-         <first> "one";
-         <second> "two";
-         
-         if (2 == 3) {
-             <bad> "news";
-         }
-         
-         if (1 == 1) {
-             <good> "news";
-         }
-    }, {
-         <third> "three";
-         <fourth> "four";
-    });
+    var $x1 = my:test(1, $slax-temp-arg-2, $slax-temp-arg-3);
     copy-of $x1;
-    call test($name = 2, $a = <command> "foo");
-    call test($name = 3, $a = "test", $b = <too> "to", $c = <cc>);
-    call test($name = 4, $a = <top> {
-        <one> 1;
-        <two> 2;
-        <three> 3;
-    }, $b = "no problemo");
-    call test($name = 5, $a = {
-        <x> "x";
-        <y> "y";
-    });
-    call test($name = 6, $a = {
-        <x> "x1";
-        <y> "y1";
-    }, $b = {
-        <z> "z";
-        <zz> "zz";
-        <zzz> "zzz";
-    });
+    call test($name = 2, $a = $slax-temp-arg-4);
+    call test($name = 3, $a = "test", $b = $slax-temp-arg-5, $c = $slax-temp-arg-6);
+    call test($name = 4, $a = $slax-temp-arg-7, $b = "no problemo");
+    call test($name = 5, $a = $slax-temp-arg-8);
+    call test($name = 6, $a = $slax-temp-arg-9, $b = $slax-temp-arg-10);
 }
 
 template test ($name, $a, $b = /null) {

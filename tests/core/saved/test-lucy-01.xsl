@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <!-- miss lucy had a baby
   she named him tiny tim
   she put him in the bathtub
@@ -25,7 +25,7 @@
   out went the lady
   with the alligator purse -->
   <xsl:output indent="yes"/>
-  <xsl:variable name="verses-temp-1">
+  <xsl:variable name="verses">
     <verse action="baby" where="bathtub" test="swim">
       <xsl:value-of select="1"/>
     </verse>
@@ -42,23 +42,20 @@
       <xsl:value-of select="5"/>
     </verse>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="verses" select="slax-ext:node-set($verses-temp-1)"/>
   <xsl:template match="/">
     <top>
-      <xsl:variable name="miss-lucy-temp-2">
+      <xsl:variable name="miss-lucy">
         <name>Miss Lucy</name>
         <xsl:call-template name="baby">
           <xsl:with-param name="name" select="&quot;Tiny Tim&quot;"/>
         </xsl:call-template>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="miss-lucy" select="slax-ext:node-set($miss-lucy-temp-2)"/>
-      <xsl:variable name="bathtub-temp-3">
+      <xsl:variable name="bathtub">
         <xsl:call-template name="swim">
           <xsl:with-param name="miss-lucy" select="$miss-lucy"/>
         </xsl:call-template>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bathtub" select="slax-ext:node-set($bathtub-temp-3)"/>
-      <xsl:variable name="baby-temp-4">
+      <xsl:variable name="baby">
         <water>drank</water>
         <soap>
           <xsl:text>ate </xsl:text>
@@ -67,7 +64,6 @@
           <epic-fail>throat</epic-fail>
         </bathtub>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="baby" select="slax-ext:node-set($baby-temp-4)"/>
       <xsl:variable name="who" select="top/resources"/>
       <xsl:for-each select="$verses">
         <xsl:apply-templates>

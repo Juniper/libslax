@@ -1016,16 +1016,22 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
 	* xmlSetNsProp() will take care of duplicates.
 	*/
         attr = xmlSetNsProp(ctxt->insert, ns, name, NULL);
-        if (attr == NULL) /* TODO: report error ? */
+        if (attr == NULL) {
+            xsltTransformError(ctxt, NULL, inst,
+                               "xsltAttribute: out of memory.\n");
             goto error;
+        }
         /*
 	* This was taken over from xsltCopyText() (transform.c).
 	*/
         if (ctxt->internalized && xmlNodeGetDoc(ctxt->insert) != NULL
             && xmlNodeGetDoc(ctxt->insert)->dict == ctxt->dict) {
             copyTxt = xmlNewText(NULL);
-            if (copyTxt == NULL) /* TODO: report error */
+            if (copyTxt == NULL) {
+                xsltTransformError(ctxt, NULL, inst,
+                                   "xsltAttribute: out of memory.\n");
                 goto error;
+            }
             /*
 	    * This is a safe scenario where we don't need to lookup
 	    * the dict.
@@ -1045,8 +1051,11 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
 	    */
             copyTxt
                 = xmlNewText(xmlNodeGetContentRaw(xmlNodeGetChildren(inst)));
-            if (copyTxt == NULL) /* TODO: report error */
+            if (copyTxt == NULL) {
+                xsltTransformError(ctxt, NULL, inst,
+                                   "xsltAttribute: out of memory.\n");
                 goto error;
+            }
         }
         xmlAttrSetChildren(attr, copyTxt);
         xmlAttrSetLast(attr, copyTxt);

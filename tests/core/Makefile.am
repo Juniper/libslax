@@ -17,7 +17,11 @@ EXTRA_DIST = \
     ${addprefix saved/, ${TEST_CASES:.slax=.xsl}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.slax2}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.err}} \
-    ${addprefix saved/, ${TEST_CASES:.slax=.out}}
+    ${addprefix saved/, ${TEST_CASES:.slax=.out}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.xsl3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.slax3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.err3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.out3}}
 
 WIDTH = 80
 WIDTH_ARG = --width ${WIDTH}
@@ -34,6 +38,14 @@ SPDEBUG=
 S2X = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt
 X2S = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --xslt-to-slax ${VERSION_ARG12}
 SRUN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --run --indent --exslt
+
+# The "--rtfs" variants, exercising the classic shadow/temp-variable
+# hoisting and "exsl:node-set()" wrap (see build/plans/rtf-wrap-opt-in.rst).
+# Golden files for these use the same basename with a "3" suffix added
+# (saved/$base.xsl3, saved/$base.slax3, saved/$base.out3, saved/$base.err3).
+S2X_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --slax-to-xslt
+X2S_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --xslt-to-slax ${VERSION_ARG12}
+SRUN_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --run --indent --exslt
 
 # Remove the line numbers that libxslt emits, which breaks our tests
 CLEANLINES = sed -i.bak 's/\(Unimplemented block at\).*\(preproc.c\):.*/\1 \2/'
@@ -79,6 +91,18 @@ TEST_ONE = \
    > out/$$base.out 2> out/$$base.err ; \
  ${CLEANLINES} out/$$base.err ; \
  ${CHECK_DIFFS} ${srcdir}/saved/$$base out/$$base
+
+TEST_ONE_RTFS = \
+ base=`${BASENAME} $$test .slax` ; \
+ ${S2X_RTFS} ${srcdir}/$$test out/$$base.xsl3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.xsl3 out/$$base.xsl3 ; \
+ ${X2S_RTFS} out/$$base.xsl3 out/$$base.slax3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.slax3 out/$$base.slax3 ; \
+ ${SRUN_RTFS} ${srcdir}/$$test ${srcdir}/$$data \
+   > out/$$base.out3 2> out/$$base.err3 ; \
+ ${CLEANLINES} out/$$base.err3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.out3 out/$$base.out3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.err3 out/$$base.err3
 
 TEST_TWO = \
  ${F13} out/$$base.slax2 out/$$base.slax3 ; \

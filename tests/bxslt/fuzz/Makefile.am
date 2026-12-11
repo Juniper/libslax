@@ -1,5 +1,5 @@
 LIBXSLT_LIBS = $(top_builddir)/libbxslt/libxslt/libbxslt.la \
-               $(top_builddir)/libbxslt/libexslt/libexslt.la
+               $(top_builddir)/libbxslt/libexslt/libbexslt.la
 
 noinst_PROGRAMS = genSeed
 
@@ -29,8 +29,8 @@ testTargets_SOURCES = testTargets.c fuzz.c fuzz.h
 $(top_builddir)/libbxslt/libxslt/libbxslt.la:
 	cd $(top_builddir)/libbxslt/libxslt && $(MAKE) libbxslt.la
 
-$(top_builddir)/libbxslt/libexslt/libexslt.la: $(top_builddir)/libbxslt/libxslt/libbxslt.la
-	cd $(top_builddir)/libbxslt/libexslt && $(MAKE) libexslt.la
+$(top_builddir)/libbxslt/libexslt/libbexslt.la: $(top_builddir)/libbxslt/libxslt/libbxslt.la
+	cd $(top_builddir)/libbxslt/libexslt && $(MAKE) libbexslt.la
 
 .PHONY: fuzz-xpath fuzz-xslt corpus
 

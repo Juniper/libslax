@@ -36,7 +36,7 @@ libxsltmod_la_SOURCES = libxslt.c types.c
 nodist_libxsltmod_la_SOURCES = libxslt-py.c
 libxsltmod_la_LIBADD = \
 	$(top_builddir)/libbxslt/libxslt/libbxslt.la \
-	$(top_builddir)/libbxslt/libexslt/libexslt.la \
+	$(top_builddir)/libbxslt/libexslt/libbexslt.la \
 	$(PYTHON_LIBS) $(top_builddir)/libbxml/libbxml.la
 
 libxsltmod_la_LDFLAGS = $(AM_LDFLAGS) $(PYTHON_LDFLAGS) -module -avoid-version

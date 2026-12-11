@@ -867,9 +867,9 @@ xmlUTF8MultibyteLen (xmlParserCtxtPtr ctxt, const xmlChar *str,
 
 encoding_error:
     /* Only report the first error */
-    if ((ctxt->input->flags & XML_INPUT_ENCODING_ERROR) == 0) {
+    if ((ctxt->input->flags & XML_PINPUT_ENCODING_ERROR) == 0) {
         xmlCtxtErrIO(ctxt, XML_ERR_INVALID_ENCODING, NULL);
-        ctxt->input->flags |= XML_INPUT_ENCODING_ERROR;
+        ctxt->input->flags |= XML_PINPUT_ENCODING_ERROR;
     }
 
     return 0;
@@ -2498,7 +2498,7 @@ xmlSkipBlankCharsPE (xmlParserCtxtPtr ctxt)
              * declaration to detect Well-formedness constraint:
              * PE Between Declarations.
              */
-            if (ctxt->input->flags & XML_INPUT_MARKUP_DECL)
+            if (ctxt->input->flags & XML_PINPUT_MARKUP_DECL)
                 break;
 
             xmlPopPE(ctxt);
@@ -3620,7 +3620,10 @@ xmlExpandPEsInEntityValue (xmlParserCtxtPtr ctxt, xmlSBuf *buf,
             }
 
             /*
-             * TODO: Skip if ent->content is still NULL.
+             * If ent->content is still NULL here (loading was
+             * skipped or failed), ent->length is 0 and
+             * xmlExpandPEsInEntityValue() below is a no-op on its
+             * own NULL check, so there is nothing to skip.
              */
 
             if (xmlParserEntityCheck(ctxt, ent->length))
@@ -4242,8 +4245,11 @@ xmlParseAttValueInternal (xmlParserCtxtPtr ctxt, int *attlen, int *outFlags,
             name = xmlParseEntityRefInternal(ctxt);
             if (name == NULL) {
                 /*
-                 * Probably a literal '&' which wasn't escaped.
-                 * TODO: Handle gracefully in recovery mode.
+                 * Probably a literal '&' which wasn't escaped. A
+                 * fatal error was already reported by
+                 * xmlParseEntityRefInternal(); dropping the malformed
+                 * text here matches xmlParseReference()'s handling of
+                 * the same case for element content.
                  */
                 continue;
             }
@@ -7814,7 +7820,7 @@ xmlParsePERefInternal (xmlParserCtxt *ctxt, int markupDecl)
             entity->flags |= XML_ENT_EXPANDING;
 
             if (markupDecl)
-                input->flags |= XML_INPUT_MARKUP_DECL;
+                input->flags |= XML_PINPUT_MARKUP_DECL;
 
             GROW;
 
@@ -11051,6 +11057,17 @@ xmlParseTryOrFinish (xmlParserCtxtPtr ctxt, int terminate)
                 && avail < 200)
                 goto done;
 
+            /*
+                 * We need 2 more bytes to tell UTF-16 without a BOM
+                 * apart from a '<?' processing instruction in some
+                 * other encoding; see the 'x' check in
+                 * xmlDetectEncoding.
+                 */
+            if ((CMP4(CUR_PTR, 0x00, 0x3C, 0x00, 0x3F)
+                    || CMP4(CUR_PTR, 0x3C, 0x00, 0x3F, 0x00))
+                && !terminate && avail < 6)
+                goto done;
+
             xmlDetectEncoding(ctxt);
             ctxt->instate = XML_PARSER_XML_DECL;
             break;
@@ -11429,7 +11446,7 @@ xmlParseChunk (xmlParserCtxt *ctxt, const char *chunk, int size, int terminate)
     if (ctxt->disableSAX != 0)
         return ctxt->errNo;
 
-    ctxt->input->flags |= XML_INPUT_PROGRESSIVE;
+    ctxt->input->flags |= XML_PINPUT_PROGRESSIVE;
     if (ctxt->instate == XML_PARSER_START)
         xmlCtxtInitializeLate(ctxt);
     if (size > 0 && chunk != NULL && !terminate

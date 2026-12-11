@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:xutil="http://xml.libslax.org/xutil" version="1.0" extension-element-prefixes="slax-ext xutil">
-  <xsl:variable name="list-temp-1">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xutil="http://xml.libslax.org/xutil" version="1.0" extension-element-prefixes="xutil">
+  <xsl:variable name="list">
     <item>
       <xsl:value-of select="5"/>
     </item>
@@ -9,7 +9,6 @@
     </item>
     <item>seven</item>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="list" select="slax-ext:node-set($list-temp-1)"/>
   <xsl:template match="/">
     <top>
       <one>
@@ -60,8 +59,8 @@
         </results>
       </xsl:for-each>
       <more>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s1" select="slax-ext:node-set($top/test[1]/first/*)"/>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="s2" select="slax-ext:node-set($top/test[1]/second/*)"/>
+        <xsl:variable name="s1" select="$top/test[1]/first/*"/>
+        <xsl:variable name="s2" select="$top/test[1]/second/*"/>
         <common>
           <xsl:copy-of select="xutil:common($s1, $s2)"/>
         </common>

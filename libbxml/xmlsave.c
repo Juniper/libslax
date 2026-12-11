@@ -1942,7 +1942,7 @@ xmlSaveCtxt *
 xmlSaveToFilename (const char *filename, const char *encoding, int options)
 {
     xmlSaveCtxtPtr ret;
-    int compression = 0; /* TODO handle compression option */
+    int compression = xmlGetCompressMode();
 
     ret = xmlNewSaveCtxt(encoding, options);
     if (ret == NULL)

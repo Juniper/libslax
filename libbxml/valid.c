@@ -1332,7 +1332,11 @@ xmlCopyElement (void *payload, const xmlChar *name UNUSED)
         if (cur->content == NULL)
             goto error;
     }
-    /* TODO : rebuild the attribute list on the copy */
+    /*
+     * The new attribute table doesn't exist yet at this point (this
+     * element table is copied first), so this list is rebuilt by
+     * xmlCopyDtd() once both copied tables exist.
+     */
     cur->attributes = NULL;
     return cur;
 

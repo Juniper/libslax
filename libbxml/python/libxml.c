@@ -1493,6 +1493,11 @@ libxml_xmlRegisterErrorHandler (UNUSED PyObject *self, PyObject *args)
                           &pyobj_ctx))
         return NULL;
 
+    if (!PyCallable_Check(pyobj_f)) {
+        PyErr_SetString(PyExc_ValueError, "error handler is not callable");
+        return NULL;
+    }
+
     if (libxml_xmlPythonErrorFuncHandler != NULL) {
         Py_XDECREF(libxml_xmlPythonErrorFuncHandler);
     }
@@ -1503,7 +1508,6 @@ libxml_xmlRegisterErrorHandler (UNUSED PyObject *self, PyObject *args)
     Py_XINCREF(pyobj_ctx);
     Py_XINCREF(pyobj_f);
 
-    /* TODO: check f is a function ! */
     libxml_xmlPythonErrorFuncHandler = pyobj_f;
     libxml_xmlPythonErrorFuncCtxt = pyobj_ctx;
 
@@ -1576,6 +1580,12 @@ libxml_xmlParserCtxtSetErrorHandler (UNUSED PyObject *self, PyObject *args)
     if (!PyArg_ParseTuple(args, "OOO:xmlParserCtxtSetErrorHandler", &pyobj_ctxt,
                           &pyobj_f, &pyobj_arg))
         return NULL;
+
+    if (pyobj_f != Py_None && !PyCallable_Check(pyobj_f)) {
+        PyErr_SetString(PyExc_ValueError, "error handler is not callable");
+        return NULL;
+    }
+
     ctxt = (xmlParserCtxtPtr) PyparserCtxt_Get(pyobj_ctxt);
     if (ctxt->_private == NULL) {
         pyCtxt = xmlMalloc(sizeof(xmlParserCtxtPyCtxt));
@@ -1588,7 +1598,6 @@ libxml_xmlParserCtxtSetErrorHandler (UNUSED PyObject *self, PyObject *args)
     } else {
         pyCtxt = (xmlParserCtxtPyCtxtPtr) ctxt->_private;
     }
-    /* TODO: check f is a function ! */
     Py_XDECREF(pyCtxt->f);
     Py_XINCREF(pyobj_f);
     pyCtxt->f = pyobj_f;
@@ -1756,6 +1765,12 @@ libxml_xmlSetValidErrors (UNUSED PyObject *self, PyObject *args)
                           &pyobj_error, &pyobj_warn, &pyobj_arg))
         return NULL;
 
+    if (!PyCallable_Check(pyobj_error) || !PyCallable_Check(pyobj_warn)) {
+        PyErr_SetString(PyExc_ValueError,
+                        "error and warning handlers must be callable");
+        return NULL;
+    }
+
     ctxt = PyValidCtxt_Get(pyobj_ctx);
     pyCtxt = xmlMalloc(sizeof(xmlValidCtxtPyCtxt));
     if (pyCtxt == NULL) {
@@ -1764,7 +1779,6 @@ libxml_xmlSetValidErrors (UNUSED PyObject *self, PyObject *args)
     }
     memset(pyCtxt, 0, sizeof(xmlValidCtxtPyCtxt));
 
-    /* TODO: check warn and error is a function ! */
     Py_XDECREF(pyCtxt->error);
     Py_XINCREF(pyobj_error);
     pyCtxt->error = pyobj_error;
@@ -2008,8 +2022,13 @@ libxml_xmlXPathFuncCallback (xmlXPathParserContextPtr ctxt, int nargs)
      * Find the function, it should be there it was there at lookup
      */
     for (i = 0; i < libxml_xpathCallbacksNb; i++) {
-        if (/* TODO (ctxt == libxml_xpathCallbacks[i].ctx) && */
-            (xmlStrEqual(name, (*libxml_xpathCallbacks)[i].name))
+        /*
+         * .ctx holds the xmlXPathContextPtr the function was
+         * registered on, i.e. rctxt here, not the parser context
+         * ctxt; comparing against ctxt would never match.
+         */
+        if ((rctxt == (*libxml_xpathCallbacks)[i].ctx)
+            && (xmlStrEqual(name, (*libxml_xpathCallbacks)[i].name))
             && (xmlStrEqual(ns_uri, (*libxml_xpathCallbacks)[i].ns_uri))) {
             current_function = (*libxml_xpathCallbacks)[i].function;
         }
@@ -2906,6 +2925,12 @@ libxml_xmlRelaxNGSetValidErrors (UNUSED PyObject *self, PyObject *args)
                           &pyobj_error, &pyobj_warn, &pyobj_arg))
         return NULL;
 
+    if (!PyCallable_Check(pyobj_error) || !PyCallable_Check(pyobj_warn)) {
+        PyErr_SetString(PyExc_ValueError,
+                        "error and warning handlers must be callable");
+        return NULL;
+    }
+
     ctxt = PyrelaxNgValidCtxt_Get(pyobj_ctx);
     if (xmlRelaxNGGetValidErrors(ctxt, NULL, NULL, (void **) &pyCtxt) == -1) {
         py_retval = libxml_intWrap(-1);
@@ -2922,7 +2947,6 @@ libxml_xmlRelaxNGSetValidErrors (UNUSED PyObject *self, PyObject *args)
         memset(pyCtxt, 0, sizeof(xmlRelaxNGValidCtxtPyCtxt));
     }
 
-    /* TODO: check warn and error is a function ! */
     Py_XDECREF(pyCtxt->error);
     Py_XINCREF(pyobj_error);
     pyCtxt->error = pyobj_error;
@@ -3057,6 +3081,12 @@ libxml_xmlSchemaSetValidErrors (UNUSED PyObject *self, PyObject *args)
                           &pyobj_error, &pyobj_warn, &pyobj_arg))
         return NULL;
 
+    if (!PyCallable_Check(pyobj_error) || !PyCallable_Check(pyobj_warn)) {
+        PyErr_SetString(PyExc_ValueError,
+                        "error and warning handlers must be callable");
+        return NULL;
+    }
+
     ctxt = PySchemaValidCtxt_Get(pyobj_ctx);
     if (xmlSchemaGetValidErrors(ctxt, NULL, NULL, (void **) &pyCtxt) == -1) {
         py_retval = libxml_intWrap(-1);
@@ -3073,7 +3103,6 @@ libxml_xmlSchemaSetValidErrors (UNUSED PyObject *self, PyObject *args)
         memset(pyCtxt, 0, sizeof(xmlSchemaValidCtxtPyCtxt));
     }
 
-    /* TODO: check warn and error is a function ! */
     Py_XDECREF(pyCtxt->error);
     Py_XINCREF(pyobj_error);
     pyCtxt->error = pyobj_error;

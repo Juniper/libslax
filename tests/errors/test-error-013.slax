@@ -1,0 +1,18 @@
+version 1.1;
+
+/*
+ * Guard test: a genuinely undefined prefix must still be rejected,
+ * even though the forward-reference check for "ns" statements
+ * (test-empty-43/44/45 in tests/core) is now deferred rather than
+ * immediate.  "nosuchns" is never declared anywhere, so this must
+ * fail to parse.
+ */
+match / {
+    <top> {
+	if (nosuchns:foo(1)) {
+	    <yes>;
+	} else {
+	    <no>;
+	}
+    }
+}

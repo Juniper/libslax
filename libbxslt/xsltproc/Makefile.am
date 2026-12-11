@@ -28,10 +28,10 @@ testThreads_DEPENDENCIES = $(DEPS)
 testThreads_LDADD=  $(THREAD_LIBS) $(LDADDS)
 
 DEPS = $(top_builddir)/libbxslt/libxslt/libbxslt.la \
-	$(top_builddir)/libbxslt/libexslt/libexslt.la
+	$(top_builddir)/libbxslt/libexslt/libbexslt.la
 
 LDADDS = $(top_builddir)/libbxslt/libxslt/libbxslt.la \
-         $(top_builddir)/libbxslt/libexslt/libexslt.la \
+         $(top_builddir)/libbxslt/libexslt/libbexslt.la \
 	$(top_builddir)/libbxml/libbxml.la $(EXTRA_LIBS) $(LIBM)
 
 xsltproc_LDADD = $(LDADDS)
@@ -41,9 +41,9 @@ CLEANFILES = .memdump
 $(top_builddir)/libbxslt/libxslt/libbxslt.la:
 	cd $(top_builddir)/libbxslt/libxslt && $(MAKE) libbxslt.la
 
-$(top_builddir)/libbxslt/libexslt/libexslt.la: \
+$(top_builddir)/libbxslt/libexslt/libbexslt.la: \
 		$(top_builddir)/libbxslt/libxslt/libbxslt.la
-	cd $(top_builddir)/libbxslt/libexslt && $(MAKE) libexslt.la
+	cd $(top_builddir)/libbxslt/libexslt && $(MAKE) libbexslt.la
 
 check-local:
 	@echo > .memdump

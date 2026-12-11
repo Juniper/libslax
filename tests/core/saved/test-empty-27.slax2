@@ -2,7 +2,7 @@ version 1.2;
 
 ns redirect extension = "org.apache.xalan.xslt.extensions.Redirect";
 
-var $test := {
+var $test = {
     <x> "ManManMan";
     <x> "Fish Sauce";
     <x> "amazingly awesome sizabilities";

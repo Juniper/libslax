@@ -1,0 +1,13 @@
+version 1.2;
+
+/* This is a comment. */
+main {
+    /* another */
+    /* one more */
+    for-each (list/item) {
+        /* more */
+        <found> {
+            copy-of .;
+        }
+    }
+}

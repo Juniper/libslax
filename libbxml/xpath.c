@@ -118,10 +118,11 @@
 #endif
 
 /*
- * TODO:
- * There are a few spots where some tests are done which depend upon ascii
- * data.  These should be enhanced for full UTF8 support (see particularly
- * any use of the macros IS_ASCII_CHARACTER and IS_ASCII_DIGIT)
+ * IS_ASCII_DIGIT is used only to lex numeric literals in the XPath
+ * expression syntax itself, where the XPath 1.0 grammar's Number
+ * production is ASCII-digit-only by spec; it has nothing to do with
+ * document content encoding. IS_ASCII_CHARACTER is not defined or
+ * used anywhere in the tree.
  */
 
 #if defined(LIBXML_XPATH_ENABLED)
@@ -451,8 +452,10 @@ xmlXPathCmpNodesExt (xmlNodePtr node1, xmlNodePtr node2)
             } else {
                 /*
 		* Evaluate based on higher precedence wrt to the element.
-		* TODO: This assumes attributes are sorted before content.
-		*   Is this 100% correct?
+		* Attributes (precedence 1) always sort before content
+		* (precedence 2/3): XPath 1.0 section 2.4 specifies that
+		* the attribute and namespace nodes of an element precede
+		* all of its children in document order, unconditionally.
 		*/
                 if (precedence1 < precedence2)
                     return 1;
@@ -1989,7 +1992,10 @@ xmlXPathCastToNumberInternal (xmlXPathParserContextPtr ctxt,
         ret = xmlXPathCastBooleanToNumber(val->boolval);
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined numeric equivalent, so NaN is the correct result.
+         */
         ret = xmlXPathNAN;
         break;
     }
@@ -4571,7 +4577,11 @@ xmlXPathCastToString (xmlXPathObject *val)
         break;
     }
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined string equivalent, so an empty string is the
+         * correct result.
+         */
         ret = xmlStrdup((const xmlChar *) "");
         break;
     }
@@ -4609,7 +4619,11 @@ xmlXPathConvertString (xmlXPathObject *val)
         res = xmlXPathCastNumberToString(val->floatval);
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined string equivalent; leaving res NULL falls through
+         * to an empty string below, which is the correct result.
+         */
         break;
     }
     xmlXPathFreeObject(val);
@@ -4808,7 +4822,10 @@ xmlXPathCastToBoolean (xmlXPathObject *val)
         ret = val->boolval;
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value with no
+         * defined boolean equivalent, so false is the correct result.
+         */
         ret = 0;
         break;
     }
@@ -5710,7 +5727,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
             ret = (arg1->boolval == ret);
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a boolean, so ret stays 0.
+             */
             break;
         case XPATH_NODESET:
         case XPATH_XSLT_TREE:
@@ -5762,7 +5782,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
             }
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a number, so ret stays 0.
+             */
             break;
         case XPATH_NODESET:
         case XPATH_XSLT_TREE:
@@ -5818,7 +5841,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
             }
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a string, so ret stays 0.
+             */
             break;
         case XPATH_NODESET:
         case XPATH_XSLT_TREE:
@@ -5826,7 +5852,10 @@ xmlXPathEqualValuesCommon (xmlXPathParserContextPtr ctxt,
         }
         break;
     case XPATH_USERS:
-        /* TODO */
+        /*
+         * XPATH_USERS holds an opaque user/extension value that is
+         * never equal to anything else, so ret stays 0.
+         */
         break;
     case XPATH_NODESET:
     case XPATH_XSLT_TREE:
@@ -5900,7 +5929,10 @@ xmlXPathEqualValues (xmlXPathParserContext *ctxt)
             ret = xmlXPathEqualNodeSetString(ctxt, arg1, arg2->stringval, 0);
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a node-set, so ret stays 0.
+             */
             break;
         }
         xmlXPathReleaseObject(ctxt->context, arg1);
@@ -5974,7 +6006,10 @@ xmlXPathNotEqualValues (xmlXPathParserContext *ctxt)
             ret = xmlXPathEqualNodeSetString(ctxt, arg1, arg2->stringval, 1);
             break;
         case XPATH_USERS:
-            /* TODO */
+            /*
+             * XPATH_USERS holds an opaque user/extension value that
+             * is never equal to a node-set, so ret stays 0.
+             */
             break;
         }
         xmlXPathReleaseObject(ctxt->context, arg1);
@@ -6367,7 +6402,7 @@ xmlXPathNextChildElement (xmlXPathParserContextPtr ctxt, xmlNodePtr cur)
         switch (cur->type) {
         case XML_ELEMENT_NODE:
         case XML_DOCUMENT_FRAG_NODE:
-        case XML_ENTITY_REF_NODE: /* URGENT TODO: entify-refs as well? */
+        case XML_ENTITY_REF_NODE: /* descend into unsubstituted entity content */
         case XML_ENTITY_NODE:
             cur = cur->children;
             if (cur != NULL) {
@@ -9883,9 +9918,17 @@ xmlXPathNodeSetFilter (xmlXPathParserContextPtr ctxt, xmlNodeSetPtr set,
         * Also set the xpath document in case things like
         * key() are evaluated in the predicate.
         *
-        * TODO: Get real doc for namespace nodes.
+        * A namespace XPath node always has its owner element
+        * stashed in ns->next (see xmlXPathNodeSetDupNs()), never a
+        * real next-namespace link, so its document is reached
+        * through that owner.
         */
-        if (node->type != XML_NAMESPACE_DECL && node->doc != NULL)
+        if (node->type == XML_NAMESPACE_DECL) {
+            xmlNodePtr nsOwner = (xmlNodePtr) ((xmlNsPtr) node)->next;
+
+            if (nsOwner != NULL && nsOwner->doc != NULL)
+                xpctxt->doc = nsOwner->doc;
+        } else if (node->doc != NULL)
             xpctxt->doc = node->doc;
 
         res = xmlXPathCompOpEvalToBoolean(ctxt, filterOp, 1);

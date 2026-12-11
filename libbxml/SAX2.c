@@ -1013,7 +1013,11 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
         (void) nsret;
 
         if (!ctxt->replaceEntities) {
-            /* TODO: normalize if needed */
+            /*
+             * Normalization, when needed, is done as a second pass
+             * below, right before validating -- see the comment
+             * there.
+             */
             val = xmlExpandEntitiesInAttValue(ctxt, value, /* normalize */ 0);
             if (val == NULL) {
                 xmlSAX2ErrMemory(ctxt);
@@ -1053,6 +1057,21 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
 	 */
         else if (ctxt->validate && ctxt->wellFormed && ctxt->myDoc
                  && ctxt->myDoc->intSubset) {
+            xmlChar *nvalnorm;
+
+            /*
+             * Do the last stage of the attribute normalization, as for
+             * an ordinary attribute: a DTD can declare "xmlns" with a
+             * non-CDATA type, whose enumerated/fixed-default/notation
+             * checks below assume a normalized value.
+             */
+            nvalnorm = xmlValidCtxtNormalizeAttributeValue(
+                &ctxt->vctxt, ctxt->myDoc, ctxt->node, BAD_CAST "xmlns", val);
+            if (nvalnorm != NULL) {
+                xmlFree(val);
+                val = nvalnorm;
+            }
+
             ctxt->valid &= xmlValidateOneNamespace(
                 &ctxt->vctxt, ctxt->myDoc, ctxt->node, prefix, nsret, val);
         }
@@ -1070,7 +1089,11 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
         (void) nsret;
 
         if (!ctxt->replaceEntities) {
-            /* TODO: normalize if needed */
+            /*
+             * Normalization, when needed, is done as a second pass
+             * below, right before validating -- see the comment
+             * there.
+             */
             val = xmlExpandEntitiesInAttValue(ctxt, value, /* normalize */ 0);
             if (val == NULL) {
                 xmlSAX2ErrMemory(ctxt);
@@ -1117,8 +1140,32 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
 	 */
         else if (ctxt->validate && ctxt->wellFormed && ctxt->myDoc
                  && ctxt->myDoc->intSubset) {
+            xmlChar fn[128];
+            xmlChar *fullname;
+            xmlChar *nvalnorm;
+
+            /*
+             * Do the last stage of the attribute normalization, as for
+             * an ordinary attribute: a DTD can declare "xmlns:name"
+             * with a non-CDATA type, whose enumerated/fixed-default/
+             * notation checks below assume a normalized value.
+             */
+            fullname = xmlBuildQName(name, BAD_CAST "xmlns", fn, sizeof(fn));
+            if (fullname == NULL) {
+                xmlSAX2ErrMemory(ctxt);
+            } else {
+                nvalnorm = xmlValidCtxtNormalizeAttributeValue(
+                    &ctxt->vctxt, ctxt->myDoc, ctxt->node, fullname, val);
+                if (nvalnorm != NULL) {
+                    xmlFree(val);
+                    val = nvalnorm;
+                }
+                if (fullname != fn && fullname != name)
+                    xmlFree(fullname);
+            }
+
             ctxt->valid &= xmlValidateOneNamespace(
-                &ctxt->vctxt, ctxt->myDoc, ctxt->node, prefix, nsret, value);
+                &ctxt->vctxt, ctxt->myDoc, ctxt->node, prefix, nsret, val);
         }
 #endif /* LIBXML_VALID_ENABLED */
         if (val != value)
@@ -1192,7 +1239,10 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
         if (!ctxt->replaceEntities) {
             xmlChar *val;
 
-            /* TODO: normalize if needed */
+            /*
+             * Normalization, when needed, is done as a second pass
+             * below, right before validating.
+             */
             val = xmlExpandEntitiesInAttValue(ctxt, value, /* normalize */ 0);
 
             if (val == NULL)
@@ -1910,8 +1960,11 @@ decode:
     /*
      * If the value contains '&', we can be sure it was allocated and is
      * zero-terminated.
+     *
+     * Normalization, when needed, is done by the caller as a second
+     * pass (see its "extra layer of normalization" comment), so it
+     * isn't done here.
      */
-    /* TODO: normalize if needed */
     return xmlExpandEntitiesInAttValue(ctxt, str, /* normalize */ 0);
 }
 #endif /* LIBXML_VALID_ENABLED */

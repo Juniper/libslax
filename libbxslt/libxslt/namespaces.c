@@ -272,7 +272,11 @@ xsltGetSpecialNamespace (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
 	    * Undeclare the default namespace.
 	    */
             xmlNewNs(target, BAD_CAST "", NULL);
-            /* TODO: Check result */
+            /*
+	    * A NULL from xmlNewNs() on OOM is indistinguishable from,
+	    * and handled the same as, every other "couldn't undeclare"
+	    * case here: we already return NULL regardless.
+	    */
             return NULL;
         }
         return NULL;
@@ -408,14 +412,18 @@ xsltGetSpecialNamespace (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
 	* Create the ns-decl on the current result element.
 	*/
         ns = xmlNewNs(target, nsName, nsPrefix);
-        /* TODO: check errors */
+        /*
+	* NULL here (e.g. on OOM) is returned as-is; it's within this
+	* function's documented "Returns ... or NULL" contract and every
+	* caller already handles a NULL result.
+	*/
         return ns;
     } else {
         /*
 	* This is either the root of the tree or something weird is going on.
 	*/
         ns = xmlNewNs(target, nsName, nsPrefix);
-        /* TODO: Check result */
+        /* See the NULL-on-OOM note above; same contract applies. */
         return ns;
     }
 
@@ -445,7 +453,7 @@ declare_new_prefix:
             }
         } while (ns != NULL);
         ns = xmlNewNs(target, nsName, BAD_CAST pref);
-        /* TODO: Check result */
+        /* See the NULL-on-OOM note above; same contract applies. */
         return ns;
     }
     return NULL;
@@ -597,10 +605,25 @@ xsltCopyNamespaceList (xsltTransformContextPtr ctxt, xmlNodePtr node,
 	* TODO: Remove this if the refactored code gets enabled.
 	*/
         if (!xmlStrEqual(xmlNsGetHref(cur), XSLT_NAMESPACE)) {
-            const xmlChar *URI;
-            /* TODO apply cascading */
-            URI = (const xmlChar *) xmlHashLookup(ctxt->style->nsAliases,
-                                                  xmlNsGetHref(cur));
+            xsltStylesheetPtr style;
+            const xmlChar *URI = NULL;
+
+            /*
+	     * Walk the import precedence chain the same way
+	     * xsltGetNamespace() does; an alias declared only on an
+	     * imported stylesheet was otherwise never found here.
+	     */
+            style = ctxt->style;
+            while (style != NULL) {
+                if (style->nsAliases != NULL)
+                    URI = (const xmlChar *) xmlHashLookup(style->nsAliases,
+                                                          xmlNsGetHref(cur));
+                if (URI != NULL)
+                    break;
+
+                style = xsltNextImport(style);
+            }
+
             if (URI == UNDEFINED_DEFAULT_NS) {
                 cur = xmlNsGetNext(cur);
                 continue;

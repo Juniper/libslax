@@ -512,6 +512,7 @@ cat > "$impl_c" <<EOF
 #ifndef LIBXSLT_ACCESSORS_NOINLINE
 #define LIBXSLT_ACCESSORS_NOINLINE
 #endif
+#include <libbxslt/libbxsltconfig.h>
 #include "libxslt.h"
 #include <libpsu/psulto.h>
 #include <libxslt/xsltInternals.h>

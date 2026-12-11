@@ -1235,9 +1235,15 @@ xsltParseStylesheetPreserveSpace (xsltStylesheetPtr style, xmlNodePtr cur)
 		* TODO: Don't use xsltGetQNameURI().
 		*/
                 URI = xsltGetQNameURI(cur, &element);
-
-                xmlHashAddEntry2(style->stripSpaces, element, URI,
-                                 (xmlChar *) "preserve");
+                if (element == NULL) {
+                    xsltTransformError(
+                        NULL, style, cur,
+                        "Attribute 'elements': Not a valid QName.\n");
+                    style->errors++;
+                } else {
+                    xmlHashAddEntry2(style->stripSpaces, element, URI,
+                                     (xmlChar *) "preserve");
+                }
             }
             xmlFree(element);
         }
@@ -1380,9 +1386,15 @@ xsltParseStylesheetStripSpace (xsltStylesheetPtr style, xmlNodePtr cur)
 		* TODO: Don't use xsltGetQNameURI().
 		*/
                 URI = xsltGetQNameURI(cur, &element);
-
-                xmlHashAddEntry2(style->stripSpaces, element, URI,
-                                 (xmlChar *) "strip");
+                if (element == NULL) {
+                    xsltTransformError(
+                        NULL, style, cur,
+                        "Attribute 'elements': Not a valid QName.\n");
+                    style->errors++;
+                } else {
+                    xmlHashAddEntry2(style->stripSpaces, element, URI,
+                                     (xmlChar *) "strip");
+                }
             }
             xmlFree(element);
         }

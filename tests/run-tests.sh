@@ -311,6 +311,32 @@ do_accept_slax () {
     done
 }
 
+# Run one core test case: the default pass (.xsl/.slax2/.out/.err)
+# and the "--rtfs" pass, whose files carry a "3" suffix
+# (.xsl3/.slax3/.out3/.err3).
+core_one () {
+    local slaxfile=$1 xmlfile=$2 base=$3
+    local fix='s/\(Unimplemented block at\).*\(preproc.c\):.*/\1 \2/'
+
+    run_binary "${SLAXPROC}" "${SLAXOPTS} --slax-to-xslt $slaxfile out/$base.xsl"
+    check_diff ${SRCDIR}/saved/$base.xsl out/$base.xsl -Nbu
+    run_binary "${SLAXPROC}" "${SLAXOPTS} --xslt-to-slax --write-version 1.2 out/$base.xsl out/$base.slax2"
+    check_diff ${SRCDIR}/saved/$base.slax2 out/$base.slax2 -Nbu
+    run_binary "${SLAXPROC}" "${SLAXOPTS} --run --indent --exslt $slaxfile $xmlfile > out/$base.out 2> out/$base.err"
+    run "sed -i.bak '$fix' out/$base.err"
+    check_diff ${SRCDIR}/saved/$base.out out/$base.out
+    check_diff ${SRCDIR}/saved/$base.err out/$base.err
+
+    run_binary "${SLAXPROC}" "${SLAXOPTS} --rtfs --slax-to-xslt $slaxfile out/$base.xsl3"
+    check_diff ${SRCDIR}/saved/$base.xsl3 out/$base.xsl3 -Nbu
+    run_binary "${SLAXPROC}" "${SLAXOPTS} --rtfs --xslt-to-slax --write-version 1.2 out/$base.xsl3 out/$base.slax3"
+    check_diff ${SRCDIR}/saved/$base.slax3 out/$base.slax3 -Nbu
+    run_binary "${SLAXPROC}" "${SLAXOPTS} --rtfs --run --indent --exslt $slaxfile $xmlfile > out/$base.out3 2> out/$base.err3"
+    run "sed -i.bak '$fix' out/$base.err3"
+    check_diff ${SRCDIR}/saved/$base.out3 out/$base.out3
+    check_diff ${SRCDIR}/saved/$base.err3 out/$base.err3
+}
+
 do_run_core () {
     mkdir -p out
 
@@ -321,14 +347,7 @@ do_run_core () {
             [ -f "$slaxfile" ] || continue
             base=`basename "$slaxfile" .slax`
             info "... $base ..."
-            run_binary "${SLAXPROC}" "${SLAXOPTS} --slax-to-xslt $slaxfile out/$base.xsl"
-            check_diff ${SRCDIR}/saved/$base.xsl out/$base.xsl -Nbu
-            run_binary "${SLAXPROC}" "${SLAXOPTS} --xslt-to-slax --write-version 1.2 out/$base.xsl out/$base.slax2"
-            check_diff ${SRCDIR}/saved/$base.slax2 out/$base.slax2 -Nbu
-            run_binary "${SLAXPROC}" "${SLAXOPTS} --run --indent --exslt $slaxfile $xmlfile > out/$base.out 2> out/$base.err"
-            run "sed -i.bak 's/\(Unimplemented block at\).*\(preproc.c\):.*/\1 \2/' out/$base.err"
-            check_diff ${SRCDIR}/saved/$base.out out/$base.out
-            check_diff ${SRCDIR}/saved/$base.err out/$base.err
+            core_one "$slaxfile" "$xmlfile" "$base"
         done
     done
 }
@@ -346,6 +365,10 @@ do_accept_core () {
             accept_file out/$base.slax2 ${SRCDIR}/saved/$base.slax2
             accept_file out/$base.out ${SRCDIR}/saved/$base.out
             accept_file out/$base.err ${SRCDIR}/saved/$base.err
+            accept_file out/$base.xsl3 ${SRCDIR}/saved/$base.xsl3
+            accept_file out/$base.slax3 ${SRCDIR}/saved/$base.slax3
+            accept_file out/$base.out3 ${SRCDIR}/saved/$base.out3
+            accept_file out/$base.err3 ${SRCDIR}/saved/$base.err3
         done
     done
 }
@@ -391,14 +414,7 @@ do_run_one_core () {
     xmlfile=${SRCDIR}/${basedata}.xml
     mkdir -p out
     info "... $base ..."
-    run_binary "${SLAXPROC}" "${SLAXOPTS} --slax-to-xslt $slaxfile out/$base.xsl"
-    check_diff ${SRCDIR}/saved/$base.xsl out/$base.xsl -Nbu
-    run_binary "${SLAXPROC}" "${SLAXOPTS} --xslt-to-slax --write-version 1.2 out/$base.xsl out/$base.slax2"
-    check_diff ${SRCDIR}/saved/$base.slax2 out/$base.slax2 -Nbu
-    run_binary "${SLAXPROC}" "${SLAXOPTS} --run --indent --exslt $slaxfile $xmlfile > out/$base.out 2> out/$base.err"
-    run "sed -i.bak 's/\(Unimplemented block at\).*\(preproc.c\):.*/\1 \2/' out/$base.err"
-    check_diff ${SRCDIR}/saved/$base.out out/$base.out
-    check_diff ${SRCDIR}/saved/$base.err out/$base.err
+    core_one "$slaxfile" "$xmlfile" "$base"
 }
 
 do_run_one_slax () {

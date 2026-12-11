@@ -927,7 +927,9 @@ xmlDictQLookup (xmlDict *dict, const xmlChar *prefix, const xmlChar *name)
 /* Older platforms */
 #include <sys/random.h>
 #endif
+#include <fcntl.h>
 #include <time.h>
+#include <unistd.h>
 #endif
 
 static xmlMutex xmlRngMutex;
@@ -990,8 +992,22 @@ xmlInitRandom (void)
 #endif
 
         /*
-         * TODO: Fallback to /dev/urandom for older POSIX systems.
+         * Fall back to /dev/urandom, for POSIX systems that lack
+         * getentropy(2) or where it returned ENOSYS above.
          */
+        {
+            int fd = open("/dev/urandom", O_RDONLY);
+
+            if (fd >= 0) {
+                ssize_t nread = read(fd, globalRngState,
+                                     sizeof(globalRngState));
+
+                close(fd);
+                if (nread == (ssize_t) sizeof(globalRngState))
+                    return;
+            }
+        }
+
         globalRngState[0] = (unsigned) time(NULL)
             ^ HASH_ROL((unsigned) ((size_t) &xmlInitRandom & 0xFFFFFFFF), 8);
         globalRngState[1]

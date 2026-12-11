@@ -323,7 +323,7 @@ htmlFindEncoding (xmlParserCtxtPtr ctxt)
     xmlChar *ret;
 
     if (ctxt == NULL || ctxt->input == NULL
-        || (ctxt->input->flags & XML_INPUT_HAS_ENCODING))
+        || (ctxt->input->flags & XML_PINPUT_HAS_ENCODING))
         return NULL;
     if (ctxt->input->cur == NULL || ctxt->input->end == NULL)
         return NULL;
@@ -416,10 +416,10 @@ incomplete:
 
 invalid:
     /* Only report the first error */
-    if ((ctxt->input->flags & XML_INPUT_ENCODING_ERROR) == 0) {
+    if ((ctxt->input->flags & XML_PINPUT_ENCODING_ERROR) == 0) {
         htmlParseErr(ctxt, XML_ERR_INVALID_ENCODING,
                      "Invalid bytes in character encoding\n", NULL, NULL);
-        ctxt->input->flags |= XML_INPUT_ENCODING_ERROR;
+        ctxt->input->flags |= XML_PINPUT_ENCODING_ERROR;
     }
 
     return -1;
@@ -1692,7 +1692,10 @@ static const htmlEntityDesc html40EntitiesTable[] = {
  *
  * @deprecated Only supports HTML 4.
  *
- * TODO: the linear scan is really ugly, an hash table is really needed.
+ * The linear scan below is O(n) over a fixed ~250-entry table, and
+ * this function has no internal caller (HTML parsing resolves named
+ * entities elsewhere), so it only runs for direct external callers
+ * of this already-deprecated API. Not worth a generated hash table.
  *
  * @param name  the entity name
  * @returns the associated htmlEntityDesc if found, NULL otherwise.
@@ -1725,8 +1728,6 @@ htmlCompareEntityDesc (const void *vkey, const void *vdesc)
  * Lookup the given entity in EntitiesTable
  *
  * @deprecated Only supports HTML 4.
- *
- * TODO: the linear scan is really ugly, an hash table is really needed.
  *
  * @param value  the entity's unicode value
  * @returns the associated htmlEntityDesc if found, NULL otherwise.
@@ -2575,7 +2576,7 @@ htmlParseData (htmlParserCtxtPtr ctxt, htmlAsciiMask mask, int comment,
                 if (cur < 0x80)
                     break;
 
-                if ((input->flags & XML_INPUT_HAS_ENCODING) == 0) {
+                if ((input->flags & XML_PINPUT_HAS_ENCODING) == 0) {
                     xmlChar *guess;
 
                     if (in > chunk)
@@ -2592,7 +2593,7 @@ htmlParseData (htmlParserCtxtPtr ctxt, htmlAsciiMask mask, int comment,
                         xmlSwitchEncodingName(ctxt, (const char *) guess);
                         xmlFree(guess);
                     }
-                    input->flags |= XML_INPUT_HAS_ENCODING;
+                    input->flags |= XML_PINPUT_HAS_ENCODING;
 
                     eof = PARSER_PROGRESSIVE(ctxt);
                     goto restart;
@@ -3112,7 +3113,7 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
                 if (cur < 0x80)
                     break;
 
-                if ((input->flags & XML_INPUT_HAS_ENCODING) == 0) {
+                if ((input->flags & XML_PINPUT_HAS_ENCODING) == 0) {
                     xmlChar *guess;
 
                     if (in > chunk)
@@ -3129,7 +3130,7 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
                         xmlSwitchEncodingName(ctxt, (const char *) guess);
                         xmlFree(guess);
                     }
-                    input->flags |= XML_INPUT_HAS_ENCODING;
+                    input->flags |= XML_PINPUT_HAS_ENCODING;
 
                     eof = PARSER_PROGRESSIVE(ctxt);
                     goto restart;
@@ -3819,7 +3820,7 @@ htmlParseStartTag (htmlParserCtxtPtr ctxt)
         /*
          * Handle specific association to the META tag
          */
-        if ((ctxt->input->flags & XML_INPUT_HAS_ENCODING) == 0
+        if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
             && strcmp((char *) name, "meta") == 0) {
             htmlCheckMeta(ctxt, atts);
         }
@@ -4193,8 +4194,7 @@ htmlCtxtParseContentInternal (htmlParserCtxt *ctxt, xmlParserInput *input)
      */
     xmlParserCheckEOF(ctxt, XML_ERR_INTERNAL_ERROR);
 
-    /* TODO: Use xmlCtxtIsCatastrophicError */
-    if (ctxt->errNo != XML_ERR_NO_MEMORY) {
+    if (!xmlCtxtIsCatastrophicError(ctxt)) {
         xmlNodePtr cur;
 
         /*
@@ -4247,7 +4247,7 @@ htmlParseDocument (htmlParserCtxt *ctxt)
      * specify UTF-8. The HTML5 prescan algorithm handles
      * XML declarations in a better way.
      */
-    if ((ctxt->input->flags & XML_INPUT_HAS_ENCODING) == 0
+    if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
         && xmlStrncmp(ctxt->input->cur, BAD_CAST "<?xm", 4) == 0)
         xmlSwitchEncoding(ctxt, XML_CHAR_ENCODING_UTF8);
 
@@ -4812,7 +4812,7 @@ htmlParseTryOrFinish (htmlParserCtxtPtr ctxt, int terminate)
                  * specify UTF-8. The HTML5 prescan algorithm handles
                  * XML declarations in a better way.
                  */
-            if ((ctxt->input->flags & XML_INPUT_HAS_ENCODING) == 0
+            if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
                 && xmlStrncmp(ctxt->input->cur, BAD_CAST "<?xm", 4) == 0) {
                 xmlSwitchEncoding(ctxt, XML_CHAR_ENCODING_UTF8);
             }

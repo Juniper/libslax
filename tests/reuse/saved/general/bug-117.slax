@@ -2,7 +2,6 @@ version 1.2;
 
 ns l exclude = "http://www.foobar.com/xmlns/l";
 ns s = "http://www.foobar.com/xmlns/s";
-ns exsl extension = "http://exslt.org/common";
 
 output-method html {
     media-type "text/html";
