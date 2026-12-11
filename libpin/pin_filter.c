@@ -2400,6 +2400,73 @@ pin_filter_find_stylesheet_function (xo_filter_data_t *dp, const char *local,
     return pfp;
 }
 
+/*
+ * Namespaces whose node-set() turns a result tree fragment into a
+ * node-set: libxslt's own and EXSLT's common.
+ */
+static const char *const pin_filter_node_set_uris[] = {
+    "http://xmlsoft.org/XSLT/namespace",
+    "http://exslt.org/common",
+    NULL
+};
+
+/*
+ * node-set(): our fragments are already node-sets, so the argument is
+ * the value.  A node-set result is handed to libxo, so it gets its own
+ * reference.
+ */
+static xo_eval_ext_value_t
+pin_filter_node_set_call (xo_filter_data_t *dp, int argc,
+			  const xo_eval_ext_value_t *argv)
+{
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_STRING, .xee_str = "" };
+
+    if (argc != 1)
+	return rv;
+
+    rv = argv[0];
+    if (rv.xee_type == XO_EVAL_EXT_NODESET)
+	rv.xee_ns = pin_filter_ns_copy(dp, rv.xee_ns);
+
+    return rv;
+}
+
+/* Return the node-set() function if local and uri name it */
+static xo_eval_ext_fn2_t
+pin_filter_find_node_set (const char *local, const char *uri, int *nargsp,
+			  int *min_argsp)
+{
+    if (strcmp(local, "node-set") != 0)
+	return NULL;
+
+    for (int i = 0; pin_filter_node_set_uris[i]; i++) {
+	if (strcmp(uri, pin_filter_node_set_uris[i]) == 0) {
+	    *nargsp = 1;
+	    *min_argsp = 1;
+	    return pin_filter_node_set_call;
+	}
+    }
+
+    return NULL;
+}
+
+int
+pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
+			size_t count, const char *name)
+{
+    char local[64], uri[256];
+    int nargs, min_args;
+
+    pin_filter_set_compile_ns(xfp, bindings, count);
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
+				 uri, sizeof(uri)))
+	return FALSE;
+
+    return (pin_filter_find_node_set(local, uri, &nargs, &min_args) != NULL);
+}
+
 static xo_eval_ext_fn_t
 pin_filter_find_function (xo_filter_data_t *dp, const char *name,
 			   int *nargsp, int *min_argsp)
@@ -2439,6 +2506,13 @@ pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
 					    min_argsp) != NULL) {
 	pin_filter_note_function(name, TRUE, NULL, NULL);
 	return pin_filter_function_call;
+    }
+
+    xo_eval_ext_fn2_t nsfn = pin_filter_find_node_set(local, uri, nargsp,
+						       min_argsp);
+    if (nsfn != NULL) {
+	pin_filter_note_function(name, TRUE, NULL, NULL);
+	return nsfn;
     }
 
     if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_version < 3
@@ -2540,19 +2614,13 @@ static xo_filter_data_ops_t pin_filter_eval_ops = {
  */
 
 int
-pin_filter_add (xo_filter_t *xfp, const char *xpath)
-{
-    return xo_filter_walk_add(NULL, xfp, xpath);
-}
-
-int
-pin_filter_add_with_action (xo_filter_t *xfp, const char *xpath,
-			     pin_rule_id_t rid, double priority,
-			     int16_t import_prec)
+pin_filter_add_parsed (xo_filter_t *xfp, struct xo_xparse_data_s *src_xdp,
+		       ssize_t alt, pin_rule_id_t rid, double priority,
+		       int16_t import_prec)
 {
     uint32_t action = pa_fixed_atom_of(pin_rule_id_atom_of(rid));
-    return xo_filter_walk_add_with_action_priority(NULL, xfp, xpath, action,
-						    priority, import_prec);
+    return xo_filter_add_parsed(NULL, xfp, src_xdp, alt, action, priority,
+				import_prec);
 }
 
 static xo_filter_t *

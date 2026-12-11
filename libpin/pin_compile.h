@@ -12,7 +12,7 @@
  *
  * Walks every <xsl:template match="..."> in the document, allocates a
  * pin_rule_t for each one (tagged with pr_mode), and calls
- * pin_filter_add_with_action so the streaming parser can dispatch
+ * pin_filter_add_parsed so the streaming parser can dispatch
  * directly to the rule when the pattern matches.  The parser consults
  * the execution context (pin_context_t) for the current mode and only
  * fires rules whose pr_mode matches.  Template bodies, named templates,

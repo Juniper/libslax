@@ -456,21 +456,14 @@ pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 
 int
 pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			    const char *match_str, pin_rule_id_t rid,
-			    float priority, int16_t import_prec)
+			    pin_xexpr_t *xexp, ssize_t alt,
+			    pin_rule_id_t rid, float priority,
+			    int16_t import_prec)
 {
     if (prbp->prb_mode_pat == NULL || prbp->prb_mode_entries == NULL)
 	return -1;
-    if (match_str == NULL || pin_rule_id_is_null(rid))
+    if (xexp == NULL || alt <= 0 || pin_rule_id_is_null(rid))
 	return -1;
-
-    /*
-     * Intern match_str now: the caller (pin_compile_template) frees its own
-     * copy right after this call returns, long before the deferred batch
-     * compile (pin_compile_build_mode_filters) reads it back.
-     */
-    pin_name_id_t xpath_id = pin_namepool_atom(prbp->prb_workspace,
-					       match_str, TRUE);
 
     pa_fixed_atom_t atom = pa_fixed_alloc_atom(prbp->prb_mode_entries);
     if (pa_fixed_is_null(atom))
@@ -481,7 +474,8 @@ pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 	return -1;
 
     ep->pme_mode = mode_id;
-    ep->pme_xpath_id = xpath_id;
+    ep->pme_xexpr = xexp;
+    ep->pme_alt = alt;
     ep->pme_rule = rid;
     ep->pme_priority = priority;
     ep->pme_import_prec = import_prec;
@@ -492,7 +486,7 @@ pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
     if (!pa_pat_add(prbp->prb_mode_pat, datom, sizeof(pin_mode_key_t))) {
 	/* prb_mode_uniq makes every key unique; a collision is real corruption */
 	psu_log("pin_rulebook_mode_register: patricia insert failed for '%s'",
-		match_str);
+		xexp->px_text);
 	return -1;
     }
 
@@ -598,6 +592,7 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_eval_prog_count = 0;
 	rules->prb_eval_prog_size = 0;
     }
+    pin_rulebook_xexpr_free(rules);
     if (rules->prb_eval_xfp) {
 	xo_filter_destroy_standalone(rules->prb_eval_xfp);
 	rules->prb_eval_xfp = NULL;
@@ -944,6 +939,43 @@ pin_rulebook_if_filter_add (pin_rulebook_t *prbp, xo_filter_t *xfp)
     uint32_t idx = prbp->prb_if_filter_count++;
     prbp->prb_if_filters[idx] = xfp;
     return idx;
+}
+
+/* Free one record's own strings */
+static void
+pin_xexpr_free (pin_xexpr_t *pxp)
+{
+    for (int i = 0; i < pxp->px_step_count; i++)
+        free(pxp->px_steps[i]);
+    for (int i = 0; i < pxp->px_path_var_count; i++)
+        free(pxp->px_path_vars[i]);
+
+    free(pxp->px_steps);
+    free(pxp->px_path_vars);
+    free(pxp->px_name);
+    free(pxp->px_func);
+    free(pxp->px_text);
+    free(pxp);
+}
+
+void
+pin_rulebook_xexpr_free (pin_rulebook_t *prbp)
+{
+    if (prbp->prb_xexprs == NULL)
+        return;
+
+    for (int i = 0; i < PIN_XEXPR_HASH; i++) {
+        pin_xexpr_t *pxp = prbp->prb_xexprs[i];
+
+        while (pxp) {
+            pin_xexpr_t *next = pxp->px_next;
+            pin_xexpr_free(pxp);
+            pxp = next;
+        }
+    }
+
+    free(prbp->prb_xexprs);
+    prbp->prb_xexprs = NULL;
 }
 
 xo_filter_t *

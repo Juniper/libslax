@@ -26,6 +26,7 @@
 
 struct xo_filter_s;
 typedef struct xo_filter_s xo_filter_t;
+struct xo_xparse_data_s;
 
 /*
  * Create an xo_filter backed by a pin workspace.
@@ -62,17 +63,11 @@ uint32_t
 pin_filter_eval_node (pin_node_id_t id);
 
 /*
- * Add an XPath match expression to a filter returned by pin_filter_create.
- * May be called multiple times to accumulate patterns.  Returns 0 on
- * success, -1 if the expression cannot be parsed or compiled.
- */
-int
-pin_filter_add (xo_filter_t *xfp, const char *xpath);
-
-/*
- * Like pin_filter_add but records 'rid' in the terminal trie node so that
- * when the filter reports XO_STATUS_FULL, the matching rule can be retrieved
- * directly via xo_filter_walk_get_action without a secondary rulebook lookup.
+ * Add one alternative of a parsed match pattern to a filter returned
+ * by pin_filter_create: 'alt' is a node in 'src_xdp' (see
+ * xo_filter_add_parsed).  'rid' is recorded in the terminal trie node,
+ * so when the filter reports XO_STATUS_FULL, the matching rule comes
+ * straight from xo_filter_walk_get_action.
  *
  * 'priority' is the pattern's XSLT priority (explicit priority= or the
  * computed default); 'import_prec' is its import precedence (see
@@ -84,9 +79,9 @@ pin_filter_add (xo_filter_t *xfp, const char *xpath);
  * precedence as pin_rulebook_apply_add's Patricia-tree conflict resolution.
  */
 int
-pin_filter_add_with_action (xo_filter_t *xfp, const char *xpath,
-			     pin_rule_id_t rid, double priority,
-			     int16_t import_prec);
+pin_filter_add_parsed (xo_filter_t *xfp, struct xo_xparse_data_s *src_xdp,
+		       ssize_t alt, pin_rule_id_t rid, double priority,
+		       int16_t import_prec);
 
 /*
  * Set the raw XML attribute string for the element about to be walked open.
@@ -155,6 +150,15 @@ pin_filter_set_rulebook (xo_filter_t *xfp, struct pin_rulebook_s *prbp);
 void
 pin_filter_set_compile_ns (xo_filter_t *xfp, const pin_ns_map_t *bindings,
 			    size_t count);
+
+/*
+ * Return TRUE if name, a function name as written, is a node-set()
+ * that turns a result tree fragment into a node-set, resolving its
+ * prefix with the bindings in scope.
+ */
+int
+pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
+			size_t count, const char *name);
 
 /*
  * Message from the most recent xo_eval_compile()/evaluation failure

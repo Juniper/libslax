@@ -230,6 +230,56 @@ typedef struct pin_match_pat_s {
     uint32_t pmp_prog;		/* Index into prb_eval_progs */
 } pin_match_pat_t;
 
+/*
+ * A parsed XPath expression.  pin_xexpr_get() parses each distinct
+ * text once, into the eval filter's parse data, and records here what
+ * the parse tree says about it, so the compiler never scans the text.
+ * The text is kept for messages and as the cache key.  Records are
+ * compile-time only.
+ *
+ * px_kind is the expression's shape, for the ops that need no XPath
+ * program.  px_flags come from one xo_eval_walk of the whole tree.
+ */
+typedef uint8_t pin_pxk_t;
+#define PXK_EMPTY	0	/* No text */
+#define PXK_SELF	1	/* "." */
+#define PXK_ATTR	2	/* "@name", with no prefix or predicate */
+#define PXK_LITERAL	3	/* A quoted string */
+#define PXK_NUMBER	4	/* A number */
+#define PXK_VAR		5	/* "$name" */
+#define PXK_DOWN	6	/* "a", "a/b": child steps by name */
+#define PXK_COMPLEX	7	/* Anything else, or a parse failure */
+#define PXK_NODE_SET	8	/* "p:node-set($name)", unchecked prefix */
+
+typedef uint16_t pin_pxf_flags_t;
+#define PXF_LAST	(1<<0)	/* Calls last() */
+#define PXF_POSITION	(1<<1)	/* Calls position() */
+#define PXF_DOCUMENT	(1<<2)	/* Calls document() */
+#define PXF_NODE_SET	(1<<3)	/* Calls a node-set() */
+#define PXF_ABSOLUTE	(1<<4)	/* Has a location path from the root */
+#define PXF_VARS	(1<<5)	/* Reads a variable */
+#define PXF_QVAR	(1<<6)	/* Reads a prefixed variable */
+#define PXF_STEPS	(1<<7)	/* Has a path other than a plain "@name" */
+#define PXF_CALLS	(1<<8)	/* Calls a function that isn't a string op */
+#define PXF_SCALAR	(1<<9)	/* One call whose value is never a node-set */
+#define PXF_CHILD_STEPS	(1<<10)	/* Child steps, each a name or a star */
+
+typedef struct pin_xexpr_s {
+    char *px_text;		/* The expression, for messages */
+    ssize_t px_root;		/* Root in the eval parse data, or -1 */
+    pin_pxk_t px_kind;		/* PXK_* */
+    pin_pxf_flags_t px_flags;	/* PXF_* */
+    char *px_name;		/* Literal's value, or a variable or attr name */
+    char *px_func;		/* NODE_SET's function name, as written */
+    char **px_steps;		/* PXK_DOWN's step names */
+    int px_step_count;		/* Number of px_steps */
+    char **px_path_vars;	/* Variables a path or predicate follows */
+    int px_path_var_count;	/* Number of px_path_vars */
+    struct pin_xexpr_s *px_next; /* Next in the cache's hash chain */
+} pin_xexpr_t;
+
+#define PIN_XEXPR_HASH	256	/* Buckets in the record cache */
+
 /* Fixed-point scale/clamp for folding a float priority into pmk_priority_inv_be */
 #define PIN_PRI_SCALE	100.0	/* two decimal digits of precision */
 #define PIN_PRI_MAX	300.0	/* clamp range: [-PIN_PRI_MAX, PIN_PRI_MAX] */
@@ -241,7 +291,7 @@ typedef struct pin_match_pat_s {
  * with the default mode's atom 0 sorting first) and, within a mode, orders
  * them by decreasing priority, then decreasing import precedence, then
  * insertion order -- the same order pin_compile_build_mode_filters replays
- * them into pin_filter_add_with_action, so its own last-wins tie-break
+ * them into pin_filter_add_parsed, so its own last-wins tie-break
  * reproduces "later definition wins" on an exact priority/import_prec tie.
  * All fields are stored big-endian so ascending traversal order matches
  * the numeric order described above.
@@ -254,16 +304,18 @@ typedef struct pin_mode_key_s {
 } pin_mode_key_t;
 
 /*
- * One xsl:template match pattern registered by pin_rulebook_mode_register,
- * awaiting batch-compilation into a mode-specific filter by
- * pin_compile_build_mode_filters.  pme_xpath_id interns the match= string
- * as a namepool atom at registration time: the caller (pin_compile_template)
- * frees its own copy right after registering, so a raw pointer would dangle.
+ * One alternative of an xsl:template match pattern, registered by
+ * pin_rulebook_mode_register, awaiting batch-compilation into a
+ * mode-specific filter by pin_compile_build_mode_filters.  The
+ * alternative is a node in the eval filter's parse data, which lives
+ * as long as the rulebook; the record gives the pattern's text for
+ * messages.
  */
 typedef struct pin_mode_entry_s {
     pin_mode_key_t pme_key;        /* Patricia tree key (see pin_mode_key_t) */
     pin_name_id_t  pme_mode;       /* Mode atom (0 = default mode) */
-    pin_name_id_t  pme_xpath_id;   /* Namepool atom: xpath match pattern string */
+    pin_xexpr_t   *pme_xexpr;      /* The whole match pattern */
+    ssize_t        pme_alt;        /* The alternative's node (eval filter) */
     pin_rule_id_t  pme_rule;       /* Rule to fire when this pattern matches */
     float          pme_priority;   /* Explicit or default priority (XSLT section 5.5) */
     int16_t        pme_import_prec; /* 0 = main; -1,-2,... = imported depth */
@@ -365,6 +417,9 @@ typedef struct pin_rulebook_s {
     pin_function_t       *prb_funcs;      /* func:function definitions */
     uint32_t              prb_func_count;
     uint32_t              prb_func_size;
+    pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
+					     expressions, by text hash
+					     (PIN_XEXPR_HASH buckets) */
     pin_ns_map_t         *prb_pattern_ns; /* Bindings for match patterns' function calls */
     uint32_t              prb_pattern_ns_count;
     uint32_t              prb_pattern_ns_size;
@@ -467,16 +522,16 @@ pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 			    int16_t import_prec, uint32_t prog);
 
 /*
- * Register one xsl:template match pattern for later batch-compilation into
+ * Register one alternative ('alt', a node in the eval filter's parse
+ * data) of the match pattern 'xexp' for later batch-compilation into
  * a mode-specific filter (see pin_compile_build_mode_filters in
- * pin_compile.c).  match_str is interned into the workspace namepool
- * immediately, so the caller's copy may be freed right after this call
- * returns.  Returns 0 on success, -1 on allocation failure.
+ * pin_compile.c).  Returns 0 on success, -1 on allocation failure.
  */
 int
 pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			    const char *match_str, pin_rule_id_t rid,
-			    float priority, int16_t import_prec);
+			    pin_xexpr_t *xexp, ssize_t alt,
+			    pin_rule_id_t rid, float priority,
+			    int16_t import_prec);
 
 /*
  * Iterate all registered mode-partition entries in key order (grouped by
@@ -524,6 +579,10 @@ pin_rulebook_if_filter_add (pin_rulebook_t *prbp, xo_filter_t *xfp);
  */
 xo_filter_t *
 pin_rulebook_get_eval_filter (pin_rulebook_t *prbp);
+
+/* Free the rulebook's parsed-expression records (see pin_xexpr_t) */
+void
+pin_rulebook_xexpr_free (pin_rulebook_t *prbp);
 
 /*
  * Append a compiled PIN_OP_EVAL program to the rulebook's prb_eval_progs

@@ -1083,22 +1083,31 @@ pin_op_set_var (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * Return the value of variable "name": the newest binding in scope,
+ * or else a global whose literal value is kept in the rulebook (it
+ * gets a binding only when something assigns to it).
+ */
+static pin_value_t
+pin_exec_var_value (pin_exec_state_t *esp, pin_parse_t *parsep,
+                    pin_name_id_t name)
+{
+    pin_var_binding_t *vp = pin_exec_var_find(esp,
+                                              pin_name_id_atom_of(name));
+    if (vp)
+        return vp->pvb_value;
+
+    pin_name_id_t gval = pin_rulebook_global_find(parsep->pp_rulebook, name);
+    if (pin_name_id_is_null(gval))
+        return pin_value_null();
+
+    return pin_value_string(pin_name_id_atom_of(gval));
+}
+
 static pin_value_t
 pin_op_load_var (PIN_OP_FUNC_ARGS)
 {
-    pin_var_binding_t *vp = pin_exec_var_find(esp,
-            pin_name_id_atom_of(opp->po_name));
-    if (vp) {
-        pin_exec_push(esp, vp->pvb_value);
-    } else {
-        /* Fall back to global variables registered in the rulebook */
-        pin_rulebook_t *rb = parsep->pp_rulebook;
-        pin_name_id_t gval = pin_rulebook_global_find(rb, opp->po_name);
-        if (!pin_name_id_is_null(gval))
-            pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(gval)));
-        else
-            pin_exec_push(esp, pin_value_null());
-    }
+    pin_exec_push(esp, pin_exec_var_value(esp, parsep, opp->po_name));
     return pin_value_null();
 }
 
@@ -2975,10 +2984,10 @@ pin_op_build_close (PIN_OP_FUNC_ARGS)
  */
 static pin_node_id_t
 pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
-                       uint32_t name_atom)
+                       pin_name_id_t name)
 {
-    pin_var_binding_t *vp = pin_exec_var_find(esp, name_atom);
-    pin_value_t old = vp ? vp->pvb_value : pin_value_null();
+    uint32_t name_atom = pin_name_id_atom_of(name);
+    pin_value_t old = pin_exec_var_value(esp, parsep, name);
 
     pin_node_id_t root = pin_exec_value_frag(esp, old);
     if (!pin_node_id_is_null(root))
@@ -2992,7 +3001,7 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
     if (old.pv_type == PVT_NODESET || old.pv_type == PVT_NODE)
         pin_exec_emit_value(esp, parsep, old);
 
-    vp = pin_exec_var_alloc(esp, name_atom);
+    pin_var_binding_t *vp = pin_exec_var_alloc(esp, name_atom);
     if (vp)
         vp->pvb_value = pin_exec_frag_value(esp, root);
 
@@ -3003,7 +3012,7 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
 static pin_value_t
 pin_op_append_open (PIN_OP_FUNC_ARGS)
 {
-    pin_exec_append_begin(esp, parsep, pin_name_id_atom_of(opp->po_name));
+    pin_exec_append_begin(esp, parsep, opp->po_name);
     return pin_value_null();
 }
 
@@ -3024,8 +3033,7 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
 
     const char *str = pin_exec_scalar_string(esp, pwp, v);
     if (str) {
-        pin_var_binding_t *vp = pin_exec_var_find(esp, name_atom);
-        pin_value_t old = vp ? vp->pvb_value : pin_value_null();
+        pin_value_t old = pin_exec_var_value(esp, parsep, opp->po_name);
         const char *ostr = (old.pv_type == PVT_NULL)
             ? "" : pin_exec_scalar_string(esp, pwp, old);
 
@@ -3037,7 +3045,7 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
             memcpy(buf, ostr, olen);
             strlcpy(buf + olen, str, len - olen);
 
-            vp = pin_exec_var_alloc(esp, name_atom);
+            pin_var_binding_t *vp = pin_exec_var_alloc(esp, name_atom);
             if (vp)
                 vp->pvb_value = pin_exec_str_value(esp, PVT_STRING, buf,
                                                    len - 1);
@@ -3045,7 +3053,8 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
         }
     }
 
-    if (pin_node_id_is_null(pin_exec_append_begin(esp, parsep, name_atom)))
+    pin_node_id_t root = pin_exec_append_begin(esp, parsep, opp->po_name);
+    if (pin_node_id_is_null(root))
         return pin_value_null();
 
     pin_exec_emit_value(esp, parsep, v);

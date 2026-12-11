@@ -1,0 +1,265 @@
+Making all in libpsu
+make[1]: Nothing to be done for `all'.
+Making all in parrotdb
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  all-am
+make[2]: Nothing to be done for `all-am'.
+Making all in libpin
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  all-am
+  CC       pin_exec.lo
+  CC       pin_filter.lo
+  CC       pin_compile.lo
+  CC       pin_workspace.lo
+  CC       pin_tree.lo
+  CC       pin_parse.lo
+  CC       pin_rules.lo
+  CC       pin_output.lo
+  CC       pin_output_xml.lo
+  CC       pin_output_store.lo
+  CCLD     libpin.la
+ld: warning: -dylib_file is deprecated. Use -F or -L to control where indirect dylibs are found
+Making all in libslax
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  all-am
+  CC       slaxdyn.lo
+  CCLD     libslax.la
+ld: warning: -dylib_file is deprecated. Use -F or -L to control where indirect dylibs are found
+Making all in extensions
+Making all in bit
+make[2]: Nothing to be done for `all'.
+Making all in curl
+make[2]: Nothing to be done for `all'.
+Making all in exslt
+make[2]: Nothing to be done for `all'.
+Making all in os
+make[2]: Nothing to be done for `all'.
+Making all in db
+Making all in .
+make[3]: Nothing to be done for `all-am'.
+Making all in sqlite
+make[3]: Nothing to be done for `all'.
+Making all in xutil
+make[2]: Nothing to be done for `all'.
+make[2]: Nothing to be done for `all-am'.
+Making all in slaxproc
+  CC       slaxproc.o
+  CCLD     slaxproc
+Making all in tests
+Making all in base
+make[2]: Nothing to be done for `all'.
+Making all in core
+make[2]: Nothing to be done for `all'.
+Making all in bugs
+make[2]: Nothing to be done for `all'.
+Making all in errors
+make[2]: Nothing to be done for `all'.
+Making all in art
+make[2]: Nothing to be done for `all'.
+Making all in pa
+make[2]: Nothing to be done for `all'.
+Making all in pin
+  CCLD     pin_01.test
+  CC       pin_02.o
+  CCLD     pin_02.test
+  CC       pin_03.o
+  CCLD     pin_03.test
+  CC       pin_05.o
+  CCLD     pin_05.test
+  CC       pin_06.o
+  CCLD     pin_06.test
+  CC       pin_07.o
+  CCLD     pin_07.test
+  CC       pin_08.o
+  CCLD     pin_08.test
+  CC       pin_09.o
+  CCLD     pin_09.test
+Making all in libxslt
+make[2]: Nothing to be done for `all'.
+make[2]: Nothing to be done for `all-am'.
+Making all in doc
+make[1]: Nothing to be done for `all'.
+Making all in bin
+make[1]: Nothing to be done for `all'.
+make[1]: Nothing to be done for `all-am'.
+Making install in libpsu
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libpsu.la '/Users/phil/work/root/slax/lib'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libpsu.0.dylib /Users/phil/work/root/slax/lib/libpsu.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib && { ln -s -f libpsu.0.dylib libpsu.dylib || { rm -f libpsu.dylib && ln -s libpsu.0.dylib libpsu.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libpsu.lai /Users/phil/work/root/slax/lib/libpsu.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libpsu.a /Users/phil/work/root/slax/lib/libpsu.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/libpsu.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/libpsu.a
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/include/libpsu'
+ /opt/local/bin/ginstall -c -m 644 ../../libpsu/psualloc.h ../../libpsu/psucpu.h ../../libpsu/psubase64.h ../../libpsu/psucommon.h ../../libpsu/psuerror.h ../../libpsu/psulog.h ../../libpsu/psustring.h ../../libpsu/psuthread.h ../../libpsu/psutime.h '/Users/phil/work/root/slax/include/libpsu'
+Making install in parrotdb
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-am
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libparrotdb.la '/Users/phil/work/root/slax/lib'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libparrotdb.0.dylib /Users/phil/work/root/slax/lib/libparrotdb.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib && { ln -s -f libparrotdb.0.dylib libparrotdb.dylib || { rm -f libparrotdb.dylib && ln -s libparrotdb.0.dylib libparrotdb.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libparrotdb.lai /Users/phil/work/root/slax/lib/libparrotdb.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libparrotdb.a /Users/phil/work/root/slax/lib/libparrotdb.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/libparrotdb.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/libparrotdb.a
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/include/parrotdb'
+ /opt/local/bin/ginstall -c -m 644 ../../parrotdb/paarb.h ../../parrotdb/pabitmap.h ../../parrotdb/pacommon.h ../../parrotdb/paconfig.h ../../parrotdb/pafixed.h ../../parrotdb/paistr.h ../../parrotdb/palog2.h ../../parrotdb/pammap.h ../../parrotdb/papat.h '/Users/phil/work/root/slax/include/parrotdb'
+Making install in libpin
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-am
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libpin.la '/Users/phil/work/root/slax/lib'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libpin.0.dylib /Users/phil/work/root/slax/lib/libpin.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib && { ln -s -f libpin.0.dylib libpin.dylib || { rm -f libpin.dylib && ln -s libpin.0.dylib libpin.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libpin.lai /Users/phil/work/root/slax/lib/libpin.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libpin.a /Users/phil/work/root/slax/lib/libpin.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/libpin.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/libpin.a
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/include/libpin'
+ /opt/local/bin/ginstall -c -m 644 ../../libpin/pin_body.h ../../libpin/pin_common.h ../../libpin/pin_dyn.h ../../libpin/pin_exec.h ../../libpin/pin_filter.h ../../libpin/pin_nodeset.h ../../libpin/pin_output.h ../../libpin/pin_output_store.h ../../libpin/pin_parse.h ../../libpin/pin_rules.h ../../libpin/pin_compile.h ../../libpin/pin_sort.h ../../libpin/pin_source.h ../../libpin/pin_tree.h ../../libpin/pin_value.h ../../libpin/pin_whiffle.h ../../libpin/pin_workspace.h '/Users/phil/work/root/slax/include/libpin'
+Making install in libslax
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libslax.la '/Users/phil/work/root/slax/lib'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libslax.0.dylib /Users/phil/work/root/slax/lib/libslax.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib && { ln -s -f libslax.0.dylib libslax.dylib || { rm -f libslax.dylib && ln -s libslax.0.dylib libslax.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libslax.lai /Users/phil/work/root/slax/lib/libslax.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libslax.a /Users/phil/work/root/slax/lib/libslax.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/libslax.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/libslax.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Installing internal header files ...
+Installing slaxconfig.h ...
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/share/man/man3'
+ /opt/local/bin/ginstall -c -m 644 ../../libslax/libslax.3x '/Users/phil/work/root/slax/share/man/man3'
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/include/libslax'
+ /opt/local/bin/ginstall -c -m 644 ../../libslax/slax.h ../../libslax/slaxdata.h ../../libslax/slaxdyn.h slaxversion.h ../../libslax/xmlsoft.h '/Users/phil/work/root/slax/include/libslax'
+Making install in extensions
+Making install in bit
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_bit.la '/Users/phil/work/root/slax/lib/slax/extensions'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_bit.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/libext_bit.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions && { ln -s -f libext_bit.0.dylib libext_bit.dylib || { rm -f libext_bit.dylib && ln -s libext_bit.0.dylib libext_bit.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_bit.lai /Users/phil/work/root/slax/lib/slax/extensions/libext_bit.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_bit.a /Users/phil/work/root/slax/lib/slax/extensions/libext_bit.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/libext_bit.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/libext_bit.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_bit.0.dylib -> bit.prefix:http%3A%2F%2Fxml.libslax.org%2Fbit.ext ...
+make[3]: Nothing to be done for `install-data-am'.
+Making install in curl
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_curl.la '/Users/phil/work/root/slax/lib/slax/extensions'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_curl.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/libext_curl.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions && { ln -s -f libext_curl.0.dylib libext_curl.dylib || { rm -f libext_curl.dylib && ln -s libext_curl.0.dylib libext_curl.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_curl.lai /Users/phil/work/root/slax/lib/slax/extensions/libext_curl.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_curl.a /Users/phil/work/root/slax/lib/slax/extensions/libext_curl.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/libext_curl.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/libext_curl.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_curl.0.dylib -> curl.prefix:http%3A%2F%2Fxml.libslax.org%2Fcurl.ext ...
+make[3]: Nothing to be done for `install-data-am'.
+Making install in exslt
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_exslt.la '/Users/phil/work/root/slax/lib/slax/extensions'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_exslt.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/libext_exslt.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions && { ln -s -f libext_exslt.0.dylib libext_exslt.dylib || { rm -f libext_exslt.dylib && ln -s libext_exslt.0.dylib libext_exslt.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_exslt.lai /Users/phil/work/root/slax/lib/slax/extensions/libext_exslt.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_exslt.a /Users/phil/work/root/slax/lib/slax/extensions/libext_exslt.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/libext_exslt.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/libext_exslt.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_exslt.0.dylib -> ...
+make[3]: Nothing to be done for `install-data-am'.
+Making install in os
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_os.la '/Users/phil/work/root/slax/lib/slax/extensions'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_os.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/libext_os.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions && { ln -s -f libext_os.0.dylib libext_os.dylib || { rm -f libext_os.dylib && ln -s libext_os.0.dylib libext_os.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_os.lai /Users/phil/work/root/slax/lib/slax/extensions/libext_os.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_os.a /Users/phil/work/root/slax/lib/slax/extensions/libext_os.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/libext_os.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/libext_os.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_os.0.dylib -> os.prefix:http%3A%2F%2Fxml.libslax.org%2Fos.ext ...
+make[3]: Nothing to be done for `install-data-am'.
+Making install in db
+Making install in .
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_db.la '/Users/phil/work/root/slax/lib/slax/extensions'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_db.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/libext_db.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions && { ln -s -f libext_db.0.dylib libext_db.dylib || { rm -f libext_db.dylib && ln -s libext_db.0.dylib libext_db.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_db.lai /Users/phil/work/root/slax/lib/slax/extensions/libext_db.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_db.a /Users/phil/work/root/slax/lib/slax/extensions/libext_db.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/libext_db.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/libext_db.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_db.0.dylib -> db.prefix:http%3A%2F%2Fxml.libslax.org%2Fdb.ext ...
+make[4]: Nothing to be done for `install-data-am'.
+Making install in sqlite
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions/db'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_db_sqlite.la '/Users/phil/work/root/slax/lib/slax/extensions/db'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_db_sqlite.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/db/libext_db_sqlite.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions/db && { ln -s -f libext_db_sqlite.0.dylib libext_db_sqlite.dylib || { rm -f libext_db_sqlite.dylib && ln -s libext_db_sqlite.0.dylib libext_db_sqlite.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_db_sqlite.lai /Users/phil/work/root/slax/lib/slax/extensions/db/libext_db_sqlite.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_db_sqlite.a /Users/phil/work/root/slax/lib/slax/extensions/db/libext_db_sqlite.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/db/libext_db_sqlite.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/db/libext_db_sqlite.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_db_sqlite.0.dylib -> ...
+make[4]: Nothing to be done for `install-data-am'.
+Making install in xutil
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/slax/extensions'
+ glibtool   --mode=install /opt/local/bin/ginstall -c   libext_xutil.la '/Users/phil/work/root/slax/lib/slax/extensions'
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_xutil.0.dylib /Users/phil/work/root/slax/lib/slax/extensions/libext_xutil.0.dylib
+glibtool: install: (cd /Users/phil/work/root/slax/lib/slax/extensions && { ln -s -f libext_xutil.0.dylib libext_xutil.dylib || { rm -f libext_xutil.dylib && ln -s libext_xutil.0.dylib libext_xutil.dylib; }; })
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_xutil.lai /Users/phil/work/root/slax/lib/slax/extensions/libext_xutil.la
+glibtool: install: /opt/local/bin/ginstall -c .libs/libext_xutil.a /Users/phil/work/root/slax/lib/slax/extensions/libext_xutil.a
+glibtool: install: chmod 644 /Users/phil/work/root/slax/lib/slax/extensions/libext_xutil.a
+glibtool: install: ranlib /Users/phil/work/root/slax/lib/slax/extensions/libext_xutil.a
+/Applications/Xcode.app/Contents/Developer/usr/bin/make  install-exec-hook
+Install link libext_xutil.0.dylib -> xutil.prefix:http%3A%2F%2Fxml.libslax.org%2Fxutil.ext ...
+make[3]: Nothing to be done for `install-data-am'.
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in slaxproc
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/bin'
+  glibtool   --mode=install /opt/local/bin/ginstall -c slaxproc '/Users/phil/work/root/slax/bin'
+glibtool: install: /opt/local/bin/ginstall -c .libs/slaxproc /Users/phil/work/root/slax/bin/slaxproc
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/share/man/man1'
+ /opt/local/bin/ginstall -c -m 644 ../../slaxproc/slaxproc.1x ../../slaxproc/slaxdebugger.1x '/Users/phil/work/root/slax/share/man/man1'
+Making install in tests
+Making install in base
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in core
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in bugs
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in errors
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in art
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in pa
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in pin
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in libxslt
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+make[3]: Nothing to be done for `install-exec-am'.
+make[3]: Nothing to be done for `install-data-am'.
+Making install in doc
+make[2]: Nothing to be done for `install-exec-am'.
+make[2]: Nothing to be done for `install-data-am'.
+Making install in bin
+make[2]: Nothing to be done for `install-exec-am'.
+make[2]: Nothing to be done for `install-data-am'.
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/bin'
+ /opt/local/bin/ginstall -c slax-config '/Users/phil/work/root/slax/bin'
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/share/doc/libslax'
+ /opt/local/bin/ginstall -c -m 644 ../Copyright ../doc/slax.txt '/Users/phil/work/root/slax/share/doc/libslax'
+ /opt/local/bin/gmkdir -p '/Users/phil/work/root/slax/lib/pkgconfig'
+ /opt/local/bin/ginstall -c -m 644 packaging/libslax.pc '/Users/phil/work/root/slax/lib/pkgconfig'
