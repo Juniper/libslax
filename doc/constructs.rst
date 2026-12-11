@@ -199,13 +199,14 @@ variable or parameter definitions that have complex content::
         }
     }
 
-By default, SLAX avoids this problem for you completely: the engine
-treats a freshly-built fragment as a node-set from the start, so the
-RTF restrictions described in this section normally never bite, and
-the compiler never needs to wrap or hoist anything. They still apply
-under "slaxproc --rtfs", which restores the classic, real-RTF
-behavior described here, and are useful background for understanding
-what ":=" (below) is doing for you when "--rtfs" is in effect.
+The good news is that by default, SLAX avoids this problem for you
+completely: the engine treats a freshly-built fragment as a node-set
+from the start, so the RTF restrictions described in this section
+normally never bite, and the compiler never needs to wrap or hoist
+anything. They still apply under "slaxproc --rtfs", which restores the
+classic, real-RTF behavior described here, and are useful background
+for understanding what ":=" (below) is doing for you when "--rtfs" is
+in effect.
 
 Only three operations can be performed on an RTF:
 
