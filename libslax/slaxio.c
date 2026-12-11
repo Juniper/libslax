@@ -244,17 +244,23 @@ slaxIoKeyLastArg (ic_keyaction_env_t *kenv)
 }
 
 /*
- * CTRL-G: abort the current input -- clears whatever's typed and
- * returns to the prompt, same as CTRL-C.  Also dismisses completions
- * for the word being edited; the suppress-until-next-word-boundary
- * behavior itself lives in isocline's keybind/editline code, though
- * it's moot once the input is cleared.
+ * CTRL-G: abort the current input -- clears whatever's typed, leaving
+ * an empty prompt to keep typing at, without submitting anything (an
+ * empty line submitted to slaxDebugShell() re-runs the previous
+ * command, which an abort must not trigger).  Also dismisses
+ * completions for the word being edited; the suppress-until-next-
+ * word-boundary behavior itself lives in isocline's keybind/editline
+ * code.
  */
 static void
 slaxIoKeyAbort (ic_keyaction_env_t *kenv)
 {
+    long cursor;
+    const char *input = ic_keyaction_input(kenv, &cursor);
+    long len = (long) strlen(input);
+
     ic_keyaction_dismiss_completions(kenv);
-    ic_keyaction_cancel(kenv);
+    ic_keyaction_replace(kenv, "", cursor, len - cursor);
 }
 
 /*
