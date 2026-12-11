@@ -66,6 +66,15 @@ typedef struct pin_istack_s {
     pin_boolean_t ps_hold;	/* Read after it closes; freed as a whole */
     pin_boolean_t ps_keep_below; /* Something below us stays in the store */
     pin_boolean_t ps_scratch;	/* Not part of the result, even with no output */
+
+    /*
+     * A child read as a sibling has opened: from it on, the children
+     * are kept, and dispatched when we close.  Our content isn't sent
+     * until then; ps_sib_emit holds the PSE_CONTENT bit meanwhile.
+     */
+    pin_boolean_t ps_sib_defer;	/* Children are kept for our close */
+    unsigned ps_sib_emit;	/* Our PSE_CONTENT, while deferring */
+    pin_node_id_t ps_sib_first;	/* First kept child */
 } pin_istack_t;
 
 /* Flags for ps_emit */

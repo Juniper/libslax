@@ -477,6 +477,17 @@ typedef struct pin_rulebook_s {
     pin_name_id_t        *prb_shallow_names;     /* shallow/exterior strip per-element list */
     uint32_t              prb_shallow_name_count;
     uint32_t              prb_shallow_name_size;
+
+    /*
+     * Names of elements a template reads as its siblings: one with
+     * such a name, and every later child of its parent, is buffered
+     * and dispatched when the parent closes.
+     */
+    pin_name_id_t        *prb_sib_names;
+    uint32_t              prb_sib_name_count;
+    uint32_t              prb_sib_name_max;
+
+    int                   prb_quiet; /* Trial compile: no errors or warnings */
 } pin_rulebook_t;
 
 /* Values for the per-depth strip-mode stack (pin_parse_t::pp_strip_stack) */
@@ -535,6 +546,19 @@ pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 pin_apply_entry_t *
 pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 			       pin_name_id_t name_id);
+
+/*
+ * Add a name to the sibling name set (prb_sib_names).  Returns 0, or
+ * -1 if memory runs out.
+ */
+int
+pin_rulebook_sib_add (pin_rulebook_t *prbp, pin_name_id_t name_id);
+
+/*
+ * True if a template reads elements named "name_id" as siblings
+ */
+pin_boolean_t
+pin_rulebook_sib_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
 
 /*
  * Add a match pattern (see pin_match_pat_t).  Returns 0, or -1 if

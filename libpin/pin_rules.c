@@ -415,6 +415,38 @@ pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
     return pin_apply_addr(prbp, pin_apply_id(pa_pat_data_atom_of(datom)));
 }
 
+int
+pin_rulebook_sib_add (pin_rulebook_t *prbp, pin_name_id_t name_id)
+{
+    if (pin_rulebook_sib_find(prbp, name_id))
+        return 0;
+
+    if (prbp->prb_sib_name_count >= prbp->prb_sib_name_max) {
+        uint32_t max = prbp->prb_sib_name_max
+            ? prbp->prb_sib_name_max * 2 : 8;
+        pin_name_id_t *names = realloc(prbp->prb_sib_names,
+                                       max * sizeof(*names));
+        if (names == NULL)
+            return -1;
+        prbp->prb_sib_names = names;
+        prbp->prb_sib_name_max = max;
+    }
+
+    prbp->prb_sib_names[prbp->prb_sib_name_count] = name_id;
+    prbp->prb_sib_name_count += 1;
+    return 0;
+}
+
+pin_boolean_t
+pin_rulebook_sib_find (pin_rulebook_t *prbp, pin_name_id_t name_id)
+{
+    for (uint32_t i = 0; i < prbp->prb_sib_name_count; i++)
+        if (pin_name_id_equal(prbp->prb_sib_names[i], name_id))
+            return TRUE;
+
+    return FALSE;
+}
+
 pin_rule_t *
 pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 			 pin_name_id_t name_id)
@@ -603,6 +635,10 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_match_pat_count = 0;
 	rules->prb_match_pat_size = 0;
     }
+    free(rules->prb_sib_names);
+    rules->prb_sib_names = NULL;
+    rules->prb_sib_name_count = 0;
+    rules->prb_sib_name_max = 0;
     free(rules->prb_keeps);
     rules->prb_keeps = NULL;
     rules->prb_keep_count = 0;

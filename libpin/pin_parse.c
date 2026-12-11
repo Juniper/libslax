@@ -457,6 +457,9 @@ pin_insert_push (pin_insert_t *pip, pin_node_id_t atom, pin_node_t *nodep)
     frame->ps_hold = parent_hold;
     frame->ps_keep_below = FALSE;
     frame->ps_scratch = parent_scratch;
+    frame->ps_sib_defer = FALSE;
+    frame->ps_sib_emit = 0;
+    frame->ps_sib_first = pin_node_id_null_atom();
 }
 
 static void
@@ -1645,6 +1648,75 @@ pin_body_close_match (pin_parse_t *parsep, pin_body_frame_t *bfp,
 }
 
 /*
+ * A template reads its element's siblings (prb_sib_names), so when
+ * one of them opens under a live dispatch, it and every later child
+ * of its parent are kept, without dispatch, until the parent closes.
+ * Meanwhile the parent's text isn't sent, but kept.  Returns TRUE if
+ * the element was opened that way.
+ */
+static pin_boolean_t
+pin_parse_sib_defer (pin_parse_t *parsep, pin_name_id_t name_id,
+		     const char *prefix, const char *name, char *attribs)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    pin_insert_t *pip = parsep->pp_insert;
+
+    if (rb == NULL || rb->prb_sib_name_count == 0 || pip->pin_depth == 0
+	    || parsep->pp_dests == NULL || pin_insert_top_is_output(pip))
+	return FALSE;
+
+    pin_istack_t *parent = pin_insert_input_frame(pip);
+    if (parent->ps_node == NULL || parent->ps_context_retain
+	    || parent->ps_action == PIA_DISCARD)
+	return FALSE;
+
+    if (!parent->ps_sib_defer) {
+	if (!pin_rulebook_sib_find(rb, name_id))
+	    return FALSE;
+
+	parent->ps_sib_defer = TRUE;
+	parent->ps_sib_emit = parent->ps_emit & PSE_CONTENT;
+	parent->ps_emit &= ~PSE_CONTENT;
+	parent->ps_hold = TRUE;
+    }
+
+    pin_insert_open_flags(parsep, name_id, prefix, name, attribs,
+			  PIA_SAVE_ATTRIB, PIN_IOF_RETAIN);
+
+    pin_istack_t *framep = pin_insert_input_frame(pip);
+    framep->ps_context_retain = 1;
+    if (pin_node_id_is_null(parent->ps_sib_first))
+	parent->ps_sib_first = framep->ps_atom;
+
+    return TRUE;
+}
+
+/*
+ * The parent of children kept by pin_parse_sib_defer() is closing:
+ * send its content again, and apply templates to the kept children,
+ * as the live dispatch would have, in the parse's mode.  The output
+ * goes in the parent's place.
+ */
+static void
+pin_parse_sib_flush (pin_parse_t *parsep, pin_istack_t *psp)
+{
+    pin_node_id_t first = psp->ps_sib_first;
+
+    psp->ps_sib_defer = FALSE;
+    psp->ps_sib_first = pin_node_id_null_atom();
+    psp->ps_emit |= psp->ps_sib_emit;
+    psp->ps_sib_emit = 0;
+
+    if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG)) {
+	psu_log("pin_parse_sib_flush: store before kept children");
+	pin_parse_dump(parsep);
+    }
+
+    (void) pin_exec_apply_nodes(&parsep->pp_exec, parsep, psp->ps_atom,
+				first, pin_parse_current_mode(parsep));
+}
+
+/*
  * Close an input element.  A body paused on it, at a streaming
  * for-each or apply-templates, closes the element it opened and
  * resumes after the loop.  A match="/" body paused at its
@@ -1655,6 +1727,12 @@ pin_parse_close_element (pin_parse_t *parsep, const char *prefix,
 			 const char *name)
 {
     pin_insert_t *pip = parsep->pp_insert;
+
+    /* Children kept for their siblings run first, inside us */
+    pin_istack_t *inp = pin_insert_input_frame(pip);
+    if (inp->ps_sib_defer && !pin_insert_top_is_output(pip))
+	pin_parse_sib_flush(parsep, inp);
+
     pin_body_exec_t *body = &pip->pin_body;
     pin_body_frame_t *bfp = (body->pbe_depth > 0)
 	? &body->pbe_stack[body->pbe_depth - 1] : NULL;
@@ -3042,6 +3120,16 @@ pin_parse (pin_parse_t *parsep)
 	    if (fstatus == XO_STATUS_FULL
 		    && !xo_filter_walk_matched(NULL, filter))
 		fstatus = XO_STATUS_TRACK;
+
+	    /* Kept for its siblings' templates, it runs at its parent's close */
+	    if (pin_parse_sib_defer(parsep, name_id, data, localp, rest)) {
+		if (type == PIN_TYPE_EMPTY) {
+		    pin_parse_close_element(parsep, data, localp);
+		    if (filter)
+			xo_filter_walk_close(NULL, filter, filtp, -1);
+		}
+		break;
+	    }
 
 	    if (filter && fstatus == XO_STATUS_DEAD) {
 		/*

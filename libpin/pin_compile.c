@@ -137,6 +137,9 @@ pin_error (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
     const char *fn = (nodep && nodep->doc && nodep->doc->URL)
         ? (const char *) nodep->doc->URL : NULL;
     int line = nodep ? (int) xmlGetLineNo(nodep) : 0;
+    if (rb && rb->prb_quiet > 0)	/* A trial compile; the real one reports */
+        return;
+
     va_list vap;
     va_start(vap, fmt);
     psu_errorv(fn, line, fmt, vap);
@@ -145,9 +148,12 @@ pin_error (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
         rb->prb_workspace->pw_errors += 1;
 }
 
-static void PSU_PRINTFLIKE(2, 3)
-pin_warn (xmlNodePtr nodep, const char *fmt, ...)
+static void PSU_PRINTFLIKE(3, 4)
+pin_warn (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
 {
+    if (rb && rb->prb_quiet > 0)
+        return;
+
     const char *fn = (nodep && nodep->doc && nodep->doc->URL)
         ? (const char *) nodep->doc->URL : NULL;
     int line = nodep ? (int) xmlGetLineNo(nodep) : 0;
@@ -581,7 +587,7 @@ pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
 	/* A trial compile gives up; the real one buffers the input */
 	if (!report)
 	    return 0;
-	pin_warn(sp, "xsl:sort: select \"%s\" reaches outside the item's "
+	pin_warn(rb, sp, "xsl:sort: select \"%s\" reaches outside the item's "
 		 "subtree and ancestors (%s); the whole input will be "
 		 "buffered", expr, why ? why : "unknown");
 	rb->prb_retain_all = true;
@@ -637,9 +643,10 @@ pin_compile_sort_spec (pin_rulebook_t *rb, xmlNodePtr for_each,
 	xmlChar *kexpr = xmlGetProp(sp, (const xmlChar *) "select");
 
 	/* Text keys compare as bytes, so there's nothing for lang to do */
-	if (!rb->prb_sort_lang_warned
+	if (!rb->prb_sort_lang_warned && rb->prb_quiet == 0
 		&& xmlHasProp(sp, (const xmlChar *) "lang")) {
-	    pin_warn(sp, "xsl:sort: lang is ignored; text keys sort as bytes");
+	    pin_warn(rb, sp,
+		     "xsl:sort: lang is ignored; text keys sort as bytes");
 	    rb->prb_sort_lang_warned = true;
 	}
 
@@ -1184,7 +1191,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	if (pin_is_xsl(child, "element")) {
 	    xmlChar *ename = xmlGetProp(child, (const xmlChar *) "name");
 	    if (ename == NULL) {
-		pin_warn(child, "xsl:element: missing name attribute");
+		pin_warn(rb, child, "xsl:element: missing name attribute");
 		continue;
 	    }
 	    pin_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
@@ -1208,7 +1215,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	if (pin_is_xsl(child, "attribute")) {
 	    xmlChar *aname = xmlGetProp(child, (const xmlChar *) "name");
 	    if (aname == NULL) {
-		pin_warn(child, "xsl:attribute: missing name attribute");
+		pin_warn(rb, child, "xsl:attribute: missing name attribute");
 		continue;
 	    }
 	    /* Build value AVT from child nodes */
@@ -1299,7 +1306,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 
 	/* Other xsl:* instructions not yet handled */
 	if (pin_is_xsl(child, NULL)) {
-	    pin_warn(child, "xsl:%s: element not supported", child->name);
+	    pin_warn(rb, child, "xsl:%s: element not supported", child->name);
 	    continue;
 	}
 
@@ -2533,6 +2540,9 @@ pin_read_source_line (const char *filename, unsigned lineno)
 static void
 pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
 {
+    if (cur->poc_rb && cur->poc_rb->prb_quiet > 0)
+	return;
+
     xmlNodePtr nodep = cur->poc_node;
     const char *fn = (nodep && nodep->doc && nodep->doc->URL)
         ? (const char *) nodep->doc->URL : NULL;
@@ -2758,7 +2768,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
 	    return -1;
 	}
 	/* The whole input is kept, so the read can be answered */
-	pin_warn(cur->poc_node,
+	pin_warn(rb, cur->poc_node,
 		 "XPath expression reaches outside the context node's "
 		 "subtree and ancestors (%s); the whole input will be "
 		 "buffered: %s", why ? why : "unknown", expr);
@@ -4407,7 +4417,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	if (pin_is_xsl(child, "element")) {
 	    xmlChar *ename = xmlGetProp(child, (const xmlChar *) "name");
 	    if (ename == NULL) {
-		pin_warn(child, "xsl:element: missing name attribute");
+		pin_warn(cur->poc_rb, child, "xsl:element: missing name attribute");
 		continue;
 	    }
 	    const char *estr = (const char *) ename;
@@ -4447,7 +4457,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	if (pin_is_xsl(child, "attribute")) {
 	    xmlChar *aname = xmlGetProp(child, (const xmlChar *) "name");
 	    if (aname == NULL) {
-		pin_warn(child, "xsl:attribute: missing name attribute");
+		pin_warn(cur->poc_rb, child, "xsl:attribute: missing name attribute");
 		continue;
 	    }
 	    /* A computed name (an AVT) is pushed under the value */
@@ -4590,7 +4600,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	if (pin_is_xsl(child, "number")) {
 	    xmlChar *val = xmlGetProp(child, (const xmlChar *) "value");
 	    if (val == NULL || val[0] == '\0') {
-		pin_warn(child, "xsl:number: only value= is supported");
+		pin_warn(cur->poc_rb, child, "xsl:number: only value= is supported");
 		if (val)
 		    xmlFree(val);
 		continue;
@@ -4630,7 +4640,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	/* Other xsl:* instructions not yet handled */
 	if (pin_is_xsl(child, NULL)) {
-	    pin_warn(child, "xsl:%s: element not supported", child->name);
+	    pin_warn(cur->poc_rb, child, "xsl:%s: element not supported",
+		     child->name);
 	    continue;
 	}
 
@@ -4758,15 +4769,18 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
  * in the rulebook's prb_ops pool.  'report' is non-zero to report a sort
  * key that won't compile as an error; without it, the key just sets a
  * complexity bit, for a caller trying a compile it can do without.
- * 'doc_depth' is the context's depth in the document, or -1 if unknown.
- * 'keep', if non-NULL, collects what a loop body reads below its item.
- * Returns the id of the first op, or the null id for an empty body.
+ * 'doc_depth' is the depth in the document of the node reach is
+ * measured from, or -1 if unknown.  'keep', if non-NULL, collects what
+ * a loop body reads below its item.  'depth' is how many levels the
+ * context lies below the node reach is measured from, and 'kidx' is
+ * the context's node in 'keep'.  Returns the id of the first op, or
+ * the null id for an empty body.
  */
 static pin_op_id_t
-pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
-		      pin_name_id_t src_file_id, uint64_t *complexity_out,
-		      xo_eval_reach_t *reach_out, int report, int doc_depth,
-		      pin_keep_build_t *keep)
+pin_compile_ops_depth (xmlNodePtr body_node, pin_rulebook_t *rb,
+		       pin_name_id_t src_file_id, uint64_t *complexity_out,
+		       xo_eval_reach_t *reach_out, int report, int doc_depth,
+		       pin_keep_build_t *keep, int depth, uint32_t kidx)
 {
     pin_op_id_t head = pin_op_id_null_atom();
 
@@ -4794,9 +4808,11 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
 	.poc_src_line = 0,
 	.poc_complexity = 0,
 	.poc_report = report,
+	.poc_depth = depth,
 	.poc_doc_depth = doc_depth,
 	.poc_calls = report ? NULL : &calls,
 	.poc_keep = keep,
+	.poc_kidx = kidx,
     };
 
     uint32_t seeded = pin_compile_ns_seed(body_node, &cur);
@@ -4813,6 +4829,19 @@ pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
     if (reach_out)
 	*reach_out = cur.poc_reach;
     return head;
+}
+
+/*
+ * Compile a body whose context is the node reach is measured from
+ */
+static pin_op_id_t
+pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
+		 pin_name_id_t src_file_id, uint64_t *complexity_out,
+		 xo_eval_reach_t *reach_out, int report, int doc_depth,
+		 pin_keep_build_t *keep)
+{
+    return pin_compile_ops_depth(body_node, rb, src_file_id, complexity_out,
+				 reach_out, report, doc_depth, keep, 0, 0);
 }
 
 /*
@@ -4912,6 +4941,30 @@ pin_match_root_depth (struct xo_xparse_data_s *xdp, ssize_t alt,
     return -1;
 }
 
+/*
+ * Return the name of a pattern alternative's last step when it's a
+ * plain child element name ("t", "a/t", "t[1]"), or NULL.  Its
+ * element's siblings are then known by name.
+ */
+static const char *
+pin_match_last_name (struct xo_xparse_data_s *xdp, ssize_t alt)
+{
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+    int abs = FALSE;
+    ssize_t count = xo_eval_path_steps(xdp, alt, steps,
+				       PIN_XEXPR_STEPS_MAX, &abs);
+
+    if (count <= 0 || count > PIN_XEXPR_STEPS_MAX)
+	return NULL;
+
+    xo_eval_step_t *stepp = &steps[count - 1];
+    if (stepp->xes_axis != XO_AXIS_CHILD || stepp->xes_ntest != XO_NTEST_NAME
+	    || stepp->xes_prefix != NULL || stepp->xes_name == NULL)
+	return NULL;
+
+    return stepp->xes_name;
+}
+
 /* xo_eval_walk callback: note a location path with a prefixed name */
 static int
 pin_match_prefix_fn (void *opaque, const xo_eval_walk_t *xewp)
@@ -4972,10 +5025,11 @@ pin_match_position_fn (void *opaque, const xo_eval_walk_t *xewp)
  * that calls position() or last().  The live filter can't count
  * siblings.  The retained matcher (xo_eval_compile_pattern) counts a
  * predicate as positional more often, but it runs in a retained
- * subtree, where the siblings are kept.
+ * subtree, where the siblings are kept.  With 'early', only the
+ * steps before the last are looked at: those are the ancestors.
  */
 static bool
-pin_match_positional (struct xo_xparse_data_s *xdp, ssize_t alt)
+pin_match_positional (struct xo_xparse_data_s *xdp, ssize_t alt, bool early)
 {
     xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
     int abs = FALSE;
@@ -4983,6 +5037,8 @@ pin_match_positional (struct xo_xparse_data_s *xdp, ssize_t alt)
 				       PIN_XEXPR_STEPS_MAX, &abs);
     if (count > PIN_XEXPR_STEPS_MAX)
 	count = PIN_XEXPR_STEPS_MAX;
+    if (early && count > 0)
+	count -= 1;
 
     for (ssize_t i = 0; i < count; i++) {
 	ssize_t preds[PIN_MATCH_PREDS_MAX];
@@ -5129,14 +5185,23 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
     xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
     xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
 
-    bool positional = pin_match_positional(xdp, alt);
+    bool positional = pin_match_positional(xdp, alt, false);
+
+    /*
+     * A positional predicate on the last step only needs the
+     * element's siblings, which are kept until their parent closes
+     * (prb_sib_names).
+     */
+    const char *sib_name = NULL;
+    if (positional && !pin_match_positional(xdp, alt, true))
+	sib_name = pin_match_last_name(xdp, alt);
 
     pin_filter_set_compile_ns(xfp, ns_map, ns_count);
     pin_filter_clear_compile_error();
     xo_eval_prog_t *progp = xo_eval_compile_pattern(xdp, alt, dp, ops);
     if (progp == NULL) {
 	const char *why = pin_filter_last_compile_error();
-	pin_warn(tmpl, "xsl:template match \"%s\": %s; apply-templates in "
+	pin_warn(rb, tmpl, "xsl:template match \"%s\": %s; apply-templates in "
 		 "a retained subtree won't find it", pattern,
 		 why ? why : "a pattern that doesn't compile");
 	pin_rule_t *prp = pin_rulebook_rule(rb, rid);
@@ -5156,7 +5221,7 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 
     /* A positional step reads its siblings; said below */
     if ((reach & XO_REACH_OTHER) && !positional) {
-	pin_warn(tmpl, "xsl:template match \"%s\": a predicate "
+	pin_warn(rb, tmpl, "xsl:template match \"%s\": a predicate "
 		 "reaches outside the element's subtree and ancestors "
 		 "(%s); the whole input will be buffered", pattern,
 		 reach_why ? reach_why : "unknown");
@@ -5164,8 +5229,14 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
     }
 
     /* The live filter can't count an element's siblings */
-    if (positional) {
-	pin_warn(tmpl, "xsl:template match \"%s\": a positional predicate "
+    if (positional && sib_name != NULL && !(reach & XO_REACH_OTHER)) {
+	if (pin_rulebook_sib_add(rb, pin_namepool_atom(rb->prb_workspace,
+						       sib_name, TRUE)) < 0)
+	    rb->prb_retain_all = true;
+	pin_compile_apply_builtin(rb);
+
+    } else if (positional) {
+	pin_warn(rb, tmpl, "xsl:template match \"%s\": a positional predicate "
 		 "needs the element's siblings; the whole input will be "
 		 "buffered", pattern);
 	rb->prb_retain_all = true;
@@ -5173,7 +5244,7 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 
     /* The live filters know only an element's local name */
     if (pin_match_has_prefix(xdp, alt)) {
-	pin_warn(tmpl, "xsl:template match \"%s\": a prefixed name test "
+	pin_warn(rb, tmpl, "xsl:template match \"%s\": a prefixed name test "
 		 "needs the node's namespace; the whole input will be "
 		 "buffered", pattern);
 	rb->prb_retain_all = true;
@@ -5371,6 +5442,60 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
 }
 
 /*
+ * A template whose body reads past its element's subtree may only
+ * read its siblings, and their subtrees.  Those are kept until the
+ * parent closes, when the template runs (prb_sib_names), so the body
+ * can be measured from the parent.  Try that: when the body reads
+ * outside its subtree, but not outside its parent's, add the names of
+ * the siblings it reads, and its own, to prb_sib_names and return
+ * TRUE.  The body is then compiled at depth 1.  'name' is the
+ * template's element name.
+ */
+static bool
+pin_template_siblings (pin_rulebook_t *rb, xmlNodePtr tmpl,
+		       pin_name_id_t src_file_id, const char *name)
+{
+    uint64_t complexity = 0;
+    rb->prb_quiet += 1;
+    (void) pin_compile_ops(tmpl, rb, src_file_id, &complexity, NULL, 0, -1,
+			   NULL);
+    if (!(complexity & (1ULL << PIN_OP_COMPLEX_EXPR))) {
+	rb->prb_quiet -= 1;
+	return false;
+    }
+
+    pin_keep_build_t keep;
+    pin_keep_build_init(&keep);
+    uint32_t kidx = pin_keep_add(&keep, &name, 1, false);
+
+    complexity = 0;
+    (void) pin_compile_ops_depth(tmpl, rb, src_file_id, &complexity, NULL, 0,
+				 -1, &keep, 1, kidx);
+    rb->prb_quiet -= 1;
+
+    /* The parent's own content, or a name we can't tell, needs it all */
+    bool ok = !(complexity & (1ULL << PIN_OP_COMPLEX_EXPR))
+	&& !keep.pkb_failed && kidx != 0 && !keep.pkb_nodes[0].pkn_all;
+
+    for (uint32_t idx = ok ? keep.pkb_nodes[0].pkn_child : 0; idx;
+	    idx = keep.pkb_nodes[idx].pkn_next) {
+	pin_name_id_t nid = pin_namepool_atom(rb->prb_workspace,
+					      keep.pkb_nodes[idx].pkn_name,
+					      TRUE);
+	if (pin_rulebook_sib_add(rb, nid) < 0)
+	    ok = false;
+    }
+
+    pin_keep_build_clean(&keep);
+
+    /* A kept child with no template gets the built-in one */
+    if (ok)
+	pin_compile_apply_builtin(rb);
+
+    return ok;
+}
+
+/*
  * Compile one xsl:template node (either named or match-based).
  * Returns 1 if a rule or named template was registered, 0 if the template
  * was skipped or rejected without error, or -1 on a fatal error.
@@ -5512,9 +5637,16 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	rb->prb_stream_fe = NULL;
 
     } else {
-	prp->pr_close_ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					     &prp->pr_reach, 1, root_depth,
-					     NULL);
+	/* A body that reads its siblings is measured from its parent */
+	const char *sib_name = (alt_count == 1 && root_depth < 0)
+	    ? pin_match_last_name(xdp, alts[0]) : NULL;
+	int depth = (sib_name != NULL
+		     && pin_template_siblings(rb, child, src_file_id, sib_name))
+	    ? 1 : 0;
+
+	prp->pr_close_ops = pin_compile_ops_depth(child, rb, src_file_id,
+						  NULL, &prp->pr_reach, 1,
+						  root_depth, NULL, depth, 0);
 	prp->pr_tree_ops = prp->pr_close_ops;
 	if (pin_op_id_is_null(prp->pr_close_ops))
 	    prp->pr_action = action;

@@ -3284,7 +3284,7 @@ static int
 pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 		     pin_op_id_t start, pin_node_id_t context_node,
 		     uint8_t is_call, uint32_t param_base, uint32_t param_count,
-		     pin_boolean_t keep)
+		     pin_boolean_t keep, pin_exec_iter_t *first_iterp)
 {
     pin_rulebook_t *prbp = parsep->pp_rulebook;
 
@@ -3318,6 +3318,10 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     esp->pes_seq[top].psf_param_count = param_count;
     esp->pes_seq[top].psf_iter = NULL;
     esp->pes_seq_top += 1;
+
+    /* A loop with no op before it starts right away */
+    if (first_iterp)
+        pin_exec_push_iter(esp, parsep, first_iterp);
 
     while (esp->pes_seq_top > base) {
         top = esp->pes_seq_top - 1;
@@ -3393,7 +3397,50 @@ pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 	      pin_op_id_t start, pin_node_id_t context_node)
 {
     return pin_exec_run_frame(esp, parsep, start, context_node,
-                              PSF_CALL_NONE, 0, 0, FALSE);
+                              PSF_CALL_NONE, 0, 0, FALSE, NULL);
+}
+
+int
+pin_exec_apply_nodes (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                      pin_node_id_t parent_id, pin_node_id_t first_id,
+                      pin_name_id_t mode)
+{
+    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    pin_node_t *parent = pin_node_addr(pwp, parent_id);
+    if (parent == NULL || pin_node_id_is_null(first_id))
+        return 0;
+
+    uint32_t ns = pin_exec_nodeset_alloc(esp);
+    if (ns == UINT32_MAX)
+        return -1;
+
+    /* The last child's pn_next is the parent, so stop on depth */
+    for (pin_node_id_t cid = first_id; !pin_node_id_is_null(cid); ) {
+        pin_node_t *child = pin_node_addr(pwp, cid);
+        if (child == NULL || child->pn_depth <= parent->pn_depth)
+            break;
+
+        uint8_t type = child->pn_type;
+        if (type != PIN_TYPE_ATTRIB && type != PIN_TYPE_ATSTR
+                && type != PIN_TYPE_NS && type != PIN_TYPE_NSPREF)
+            pin_exec_nodeset_append(esp, ns,
+                    pa_fixed_atom_of(pin_node_id_atom_of(cid)));
+        cid = child->pn_next;
+    }
+
+    pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
+    if (iterp == NULL) {
+        pin_exec_nodeset_free(esp, ns);
+        return -1;
+    }
+
+    iterp->pei_kind = PEIK_APPLY;
+    iterp->pei_name = mode;
+    iterp->pei_ns = ns;
+    iterp->pei_size = esp->pes_nodesets[ns].pne_count;
+
+    return pin_exec_run_frame(esp, parsep, pin_op_id_null_atom(), parent_id,
+                              PSF_CALL_NONE, 0, 0, FALSE, iterp);
 }
 
 int
@@ -3401,7 +3448,7 @@ pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                       pin_op_id_t start, pin_node_id_t doc_node)
 {
     int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
-                                PSF_CALL_NONE, 0, 0, TRUE);
+                                PSF_CALL_NONE, 0, 0, TRUE, NULL);
     esp->pes_global_var_count = esp->pes_var_count;
     return rc;
 }
@@ -3418,7 +3465,8 @@ pin_exec_run_function (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     esp->pes_result = pin_value_null();
 
     int rc = pin_exec_run_frame(esp, parsep, start, context_node,
-				PSF_CALL_FUNCTION, param_base, nparams, TRUE);
+				PSF_CALL_FUNCTION, param_base, nparams, TRUE,
+				NULL);
 
     *resultp = esp->pes_result;
     esp->pes_result = saved;

@@ -323,6 +323,16 @@ pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 	      pin_op_id_t start, pin_node_id_t context_node);
 
 /*
+ * Apply templates, in 'mode', to the children of 'parent_id' from
+ * 'first_id' on, as apply-templates does from the retained tree.
+ * Returns 0 on success, -1 on error.
+ */
+int
+pin_exec_apply_nodes (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+		      pin_node_id_t parent_id, pin_node_id_t first_id,
+		      pin_name_id_t mode);
+
+/*
  * Run a func:function body, with 'nparams' params staged, from inside
  * an XPath evaluation.  'context_node' is the caller's context node.
  * The body's output is thrown away, and its func:result is put in
