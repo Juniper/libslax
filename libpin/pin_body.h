@@ -58,6 +58,8 @@ typedef uint8_t pin_body_instr_type_t;
 #define BIA_MESSAGE_CLOSE 19  /* xsl:message: flush capture to stderr; bi_tag != null -> terminate */
 #define BIA_COMMENT_OPEN  20  /* xsl:comment: start text capture */
 #define BIA_COMMENT_CLOSE 21  /* xsl:comment: flush capture as XML comment */
+#define BIA_APPLY         22  /* Streaming apply-templates of the children
+				 (see PBMODE_APPLY_STREAM) */
 
 /*
  * A single compiled body instruction.
@@ -105,6 +107,11 @@ typedef uint8_t pin_body_mode_t;
 #define PBMODE_FOR_EACH_ITEM 8   /* Retaining one streaming for-each item; the body runs
 				    against it when it closes, then back to
 				    PBMODE_FOR_EACH_STREAM */
+#define PBMODE_APPLY_STREAM 9   /* Streaming BIA_APPLY: the matched element
+				    is open as a pass, so each child is
+				    dispatched as it opens; the body resumes
+				    at the element's close (for match="/",
+				    the root element's) */
 
 /*
  * One frame on the body execution stack.
@@ -139,6 +146,9 @@ typedef struct pin_body_frame_s {
 					    frame */
     uint32_t pbf_position;              /* PBMODE_FOR_EACH_STREAM/ITEM: 1-based
 					    position of the current item */
+    uint8_t pbf_doc_context;            /* The match="/" rule: its context is
+					    the document node, so BIA_APPLY
+					    dispatches the root element */
 } pin_body_frame_t;
 
 /*

@@ -161,6 +161,15 @@ pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
 			size_t count, const char *name);
 
 /*
+ * Return the stylesheet's func:function that name, a function name as
+ * written, calls, resolving its prefix with the bindings set by
+ * pin_filter_set_compile_ns, or NULL if it isn't one.
+ */
+pin_function_t *
+pin_filter_function_lookup (xo_filter_t *xfp, pin_rulebook_t *rb,
+			    const char *name);
+
+/*
  * Message from the most recent xo_eval_compile()/evaluation failure
  * reported through this backend's xfdo_error, or NULL if none is
  * pending.  Only meaningful immediately after a failing call into the

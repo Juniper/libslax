@@ -46,6 +46,8 @@ typedef struct pin_parse_s {
 				 * pin_parse_current_filter() in pin_parse.c */
     pin_context_t pp_context;	/* Execution context (mode, etc.) */
     int pp_root_rule_fired;	/* Non-zero after match="/" rule has fired */
+    int pp_root_dispatch;	/* The match="/" rule's BIA_APPLY paused:
+				   dispatch the root element as usual */
     int pp_globals_built;	/* Non-zero after prb_global_ops has run */
     pin_exec_state_t pp_exec;	/* Op-dispatch execution state */
     int pp_capture;            /* 1=message, 2=comment, 3=PI: text capture active */

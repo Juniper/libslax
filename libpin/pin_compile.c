@@ -573,6 +573,9 @@ pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
 
     struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
     const char *why = NULL;
+
+    /* The reach hook resolves a function's prefix with these */
+    pin_filter_set_compile_ns(xfp, ns, ns_count);
     xo_eval_reach_t reach = xo_eval_reach(xdp, root, TRUE, &why, NULL, NULL);
     if (reach & XO_REACH_OTHER) {
 	/* A trial compile gives up; the real one buffers the input */
@@ -1158,6 +1161,22 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		= pa_fixed_atom_of(pin_op_id_atom_of(rb->prb_stream_ops));
 	    bip_fe->bi_eval_idx = rb->prb_stream_keep;
 	    xmlFree(fsel);
+	    continue;
+	}
+
+	/*
+	 * xsl:apply-templates -> BIA_APPLY: the template's one reader,
+	 * dispatching the children as they arrive (see
+	 * pin_template_stream_apply()).
+	 */
+	if (pin_is_xsl(child, "apply-templates")) {
+	    if (child != rb->prb_stream_apply)
+		continue;
+
+	    pin_body_instr_t *bip_ap = pin_body_instr_new(rb, nextp, NULL);
+	    if (bip_ap == NULL)
+		return;
+	    bip_ap->bi_type = BIA_APPLY;
 	    continue;
 	}
 
@@ -1830,6 +1849,73 @@ pin_template_stream_foreach (pin_rulebook_t *rb, xmlNodePtr tmpl)
 	return NULL;
 
     return fe;
+}
+
+/*
+ * Return the xsl:apply-templates in node's body, outside any for-each,
+ * or NULL.
+ */
+static xmlNodePtr
+pin_find_apply (xmlNodePtr node)
+{
+    for (xmlNodePtr child = node->children; child; child = child->next) {
+	if (child->type != XML_ELEMENT_NODE || pin_is_xsl(child, "for-each"))
+	    continue;
+	if (pin_is_xsl(child, "apply-templates"))
+	    return child;
+
+	xmlNodePtr found = pin_find_apply(child);
+	if (found)
+	    return found;
+    }
+
+    return NULL;
+}
+
+/*
+ * A7 "stream where we can": if the match template tmpl's only reader
+ * of the context element's children is a plain xsl:apply-templates,
+ * return it.  The children can then be dispatched as they arrive
+ * (BIA_APPLY), with the rest of the template run by BIA_ around them.
+ * This needs:
+ *
+ *   - the default mode, no top-level call-template, and one reader;
+ *   - an apply-templates with no select, mode, sort or with-param;
+ *   - the rest of the template reads only the context element's
+ *     attributes (pin_subtree_attrs_only);
+ *   - a pattern that is "/", "/name", or not anchored.
+ *
+ * Whether the live dispatch gives what apply-templates gives depends
+ * on the whole stylesheet, so pin_compile() makes the final call
+ * (prb_apply_stream).  Return NULL if the template can't stream.
+ */
+static xmlNodePtr
+pin_template_stream_apply (pin_rulebook_t *rb, xmlNodePtr tmpl,
+			   pin_xexpr_t *xexp, int root_depth)
+{
+    if (xmlHasProp(tmpl, (const xmlChar *) "mode"))
+	return NULL;
+    if (root_depth < 0 && pin_xexpr_anchored(rb, xexp))
+	return NULL;
+    if (pin_has_toplevel_call(tmpl) || pin_count_readers(tmpl) != 1)
+	return NULL;
+
+    xmlNodePtr apply = pin_find_apply(tmpl);
+    if (apply == NULL)
+	return NULL;
+    if (xmlHasProp(apply, (const xmlChar *) "select")
+	    || xmlHasProp(apply, (const xmlChar *) "mode"))
+	return NULL;
+
+    for (xmlNodePtr child = apply->children; child; child = child->next) {
+	if (child->type == XML_ELEMENT_NODE)
+	    return NULL;		/* xsl:sort or xsl:with-param */
+    }
+
+    if (!pin_subtree_attrs_only(rb, tmpl, apply))
+	return NULL;
+
+    return apply;
 }
 
 /*
@@ -2626,6 +2712,10 @@ pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
      */
     const char *why = NULL;
     const char *names[XO_REACH_NAMES_MAX];
+
+    /* The reach hook resolves a function's prefix with these */
+    pin_filter_set_compile_ns(xfp, cur->poc_ns_stack, cur->poc_ns_cur);
+
     xo_eval_reach_names_t xrn = {
 	.xrn_fn = pin_keep_reach_fn,
 	.xrn_opaque = cur->poc_keep,
@@ -5428,6 +5518,22 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	prp->pr_tree_ops = prp->pr_close_ops;
 	if (pin_op_id_is_null(prp->pr_close_ops))
 	    prp->pr_action = action;
+
+	/*
+	 * A template whose one reader is a plain apply-templates also
+	 * gets a body that dispatches the children as they arrive.
+	 * Which one runs is decided once the whole stylesheet is in
+	 * (prb_apply_stream).
+	 */
+	xmlNodePtr stream_apply = pin_op_id_is_null(prp->pr_close_ops) ? NULL
+	    : pin_template_stream_apply(rb, child, xexp, root_depth);
+	if (stream_apply != NULL) {
+	    rb->prb_stream_apply = stream_apply;
+	    prp->pr_body = pin_compile_body(child, rb);
+	    rb->prb_stream_apply = NULL;
+	    if (!pin_body_instr_id_is_null(prp->pr_body))
+		prp->pr_flags |= PRF_STREAM_APPLY;
+	}
     }
 
     /*
@@ -5835,6 +5941,8 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
 	.poc_doc_depth = -1,
     };
 
+    pfp->pf_state = PFS_BUSY;
+
     uint32_t seeded = pin_compile_ns_seed(fnode, &cur);
     int rc = pin_compile_build(fnode, &cur);
     if (rc == 0) {
@@ -5848,11 +5956,48 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
 	pin_compile_ns_pop(&cur, seeded);
     free(cur.poc_ns_stack);
 
+    /* Expressions give their reach; ops that walk nodes read the subtree */
+    xo_eval_reach_t reach = cur.poc_reach;
+    if (rc == 0 && pin_ops_read_input(rb, head))
+	reach |= XO_REACH_SUBTREE;
+
+    pfp = pin_compile_function_entry(fnode, rb, 0);
+    pfp->pf_state = PFS_DONE;
+    pfp->pf_reach = reach;
+
     if (rc < 0)
 	return 0;
 
     pfp->pf_ops = head;
     return 1;
+}
+
+/*
+ * Reach hook: what the body of the func:function a call names reads,
+ * from the call's context node.  A body that reads past its subtree
+ * and spine has set prb_retain_all already, so that part isn't passed
+ * on, to keep the caller from repeating the warning.
+ */
+static xo_eval_reach_t
+pin_compile_function_reach (void *opaque, const char *name,
+			    const char **whyp UNUSED)
+{
+    pin_rulebook_t *rb = opaque;
+    pin_function_t *pfp
+	= pin_filter_function_lookup(pin_rulebook_get_eval_filter(rb), rb,
+				     name);
+    if (pfp == NULL)
+	return XO_REACH_SELF;
+
+    switch (pfp->pf_state) {
+    case PFS_BUSY:		/* A recursive call reads what the body does */
+	return XO_REACH_SELF;
+
+    case PFS_DONE:
+	return pfp->pf_reach & (XO_REACH_SUBTREE | XO_REACH_SPINE);
+    }
+
+    return XO_REACH_SUBTREE | XO_REACH_SPINE;
 }
 
 static int
@@ -5875,12 +6020,16 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	    return -1;
     }
 
+    /* A call's reach includes the body's, so bodies compile first */
+    for (xmlNodePtr child = root->children; child; child = child->next) {
+	if (pin_is_func(child, "function"))
+	    count += pin_compile_function(child, docp, rb);
+    }
+
     for (xmlNodePtr child = root->children; child; child = child->next) {
 	int rc;
 	if (pin_is_xsl(child, "variable") || pin_is_xsl(child, "param"))
 	    rc = pin_compile_global_var(child, rb);
-	else if (pin_is_func(child, "function"))
-	    rc = pin_compile_function(child, docp, rb);
 	else if (pin_is_xsl(child, "template"))
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "include"))
@@ -6096,6 +6245,34 @@ pin_compile_retain_all (pin_rulebook_t *rb)
     return 0;
 }
 
+/*
+ * Return true if the live dispatch of an element's children gives what
+ * a plain apply-templates of them would, so PRF_STREAM_APPLY rules can
+ * run their bodies.  The live dispatch counts no position() or last()
+ * among the children, and copies text without checking text()
+ * patterns.  Whole-input retention runs every template over the tree.
+ * Any position() or last() in the stylesheet counts, which is more
+ * than needed (one in a for-each body is harmless) but simple.
+ */
+static bool
+pin_compile_apply_stream_ok (pin_rulebook_t *rb)
+{
+    if (rb->prb_retain_all || rb->prb_node_pats)
+	return false;
+    if (rb->prb_xexprs == NULL)
+	return true;
+
+    for (int i = 0; i < PIN_XEXPR_HASH; i++) {
+	for (pin_xexpr_t *xexp = rb->prb_xexprs[i]; xexp;
+		xexp = xexp->px_next) {
+	    if (xexp->px_flags & (PXF_LAST | PXF_POSITION))
+		return false;
+	}
+    }
+
+    return true;
+}
+
 int
 pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 		  pin_action_type_t action, int16_t import_prec)
@@ -6103,7 +6280,17 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     if (docp == NULL || xfp == NULL || rb == NULL)
 	return -1;
 
+    /* The hook lives on this stack, so it's removed before returning */
+    struct xo_xparse_data_s *eval_xdp
+	= xo_filter_xparse_data(NULL, pin_rulebook_get_eval_filter(rb));
+    xo_eval_reach_hook_t hook = {
+	.xrh_body = pin_compile_function_reach,
+	.xrh_opaque = rb,
+    };
+    xo_eval_reach_set_hook(eval_xdp, &hook);
+
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
+    xo_eval_reach_set_hook(eval_xdp, NULL);
     if (count < 0)
 	return -1;
 
@@ -6118,6 +6305,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	rb->prb_retain_all = true;
     if (rb->prb_retain_all && pin_compile_retain_all(rb) < 0)
 	return -1;
+    rb->prb_apply_stream = pin_compile_apply_stream_ok(rb);
 
     if (rb->prb_workspace->pw_errors)
 	return -1;

@@ -86,6 +86,9 @@ typedef struct pin_rule_s {
 #define PRF_MATCH_ALL	(1<<0)	/* Wildcard match */
 #define PRF_TREE_PAT_FAIL (1<<1) /* An alternative of the match pattern
 				    isn't in the retained-tree dispatch */
+#define PRF_STREAM_APPLY (1<<2)	/* pr_body streams its apply-templates
+				    (BIA_APPLY); used instead of
+				    pr_close_ops when prb_apply_stream */
 
 /*
  * A state represents a set of associated rules
@@ -138,7 +141,19 @@ typedef struct pin_function_s {
     pin_op_id_t pf_ops;		/* First op of the body; null when empty */
     pin_name_id_t *pf_params;	/* Param names, in order */
     uint32_t pf_param_count;	/* Entries in pf_params */
+    uint8_t pf_reach;		/* XO_REACH_* of the body, once PFS_DONE */
+    uint8_t pf_state;		/* PFS_*: how far the body has compiled */
 } pin_function_t;
+
+/*
+ * A call's reach includes its function's body (pin_compile's reach
+ * hook), so the body is compiled before the templates that call it.
+ * A call made while the body is compiling (recursion) adds nothing;
+ * one to a body not yet compiled is taken to read the whole subtree.
+ */
+#define PFS_NONE	0	/* Body not compiled yet */
+#define PFS_BUSY	1	/* Body compiling now */
+#define PFS_DONE	2	/* Body compiled; pf_reach is set */
 
 /*
  * One recorded xsl:call-template site, awaiting validation once the whole
@@ -396,6 +411,10 @@ typedef struct pin_rulebook_s {
 				     template being compiled, or NULL */
     pin_op_id_t prb_stream_ops;	  /* Compile-time only: its per-item body, as
 				     ops (see PBMODE_FOR_EACH_STREAM) */
+    void *prb_stream_apply;	  /* Compile-time only: the
+				     xsl:apply-templates (an xmlNodePtr)
+				     chosen to stream in the match
+				     template being compiled, or NULL */
     pin_op_id_t prb_apply_builtin; /* The built-in template for an element:
 				     apply templates to its children, in
 				     the mode of the loop that reached it */
@@ -438,6 +457,11 @@ typedef struct pin_rulebook_s {
 					     ancestors, so the whole input
 					     is kept and every template
 					     runs over the retained tree */
+    bool                  prb_apply_stream; /* PRF_STREAM_APPLY rules
+					     run their bodies: the live
+					     dispatch of the children
+					     gives what apply-templates
+					     would */
     bool                  prb_node_pats; /* A match pattern's last step is
 					     a node test (text(), node()),
 					     so apply-templates checks the

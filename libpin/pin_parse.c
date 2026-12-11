@@ -1644,6 +1644,43 @@ pin_body_close_match (pin_parse_t *parsep, pin_body_frame_t *bfp,
     pin_insert_close(parsep, prefix, name);
 }
 
+/*
+ * Close an input element.  A body paused on it, at a streaming
+ * for-each or apply-templates, closes the element it opened and
+ * resumes after the loop.  A match="/" body paused at its
+ * apply-templates resumes once the root element has closed.
+ */
+static void
+pin_parse_close_element (pin_parse_t *parsep, const char *prefix,
+			 const char *name)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+    pin_body_exec_t *body = &pip->pin_body;
+    pin_body_frame_t *bfp = (body->pbe_depth > 0)
+	? &body->pbe_stack[body->pbe_depth - 1] : NULL;
+
+    if (bfp && (bfp->pbf_mode == PBMODE_FOR_EACH_STREAM
+		|| bfp->pbf_mode == PBMODE_APPLY_STREAM)
+	    && !bfp->pbf_doc_context
+	    && pip->pin_depth == bfp->pbf_copy_depth) {
+	pin_body_close_match(parsep, bfp, prefix, name);
+	bfp->pbf_position = 0;
+	bfp->pbf_stream_ops = 0;
+	bfp->pbf_mode = PBMODE_EXEC;
+	pin_body_exec_advance(parsep);
+    } else
+	pin_insert_close(parsep, prefix, name);
+
+    if (pip->pin_depth != 0 || body->pbe_depth == 0)
+	return;
+
+    bfp = &body->pbe_stack[body->pbe_depth - 1];
+    if (bfp->pbf_mode == PBMODE_APPLY_STREAM && bfp->pbf_doc_context) {
+	bfp->pbf_mode = PBMODE_EXEC;
+	pin_body_exec_advance(parsep);
+    }
+}
+
 void
 pin_insert_open (pin_parse_t *parsep, pin_name_id_t name_id,
 		const char *prefix, const char *name, char *attribs,
@@ -2415,6 +2452,29 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	    bfp->pbf_mode = PBMODE_FOR_EACH_STREAM;
 	    return;		/* Pause; resume on matched element CLOSE */
 	}
+	case BIA_APPLY:
+	    /*
+	     * The template's streaming apply-templates (see
+	     * pin_template_stream_apply()): open the matched element as a
+	     * pass, so each child is dispatched as it opens and its text
+	     * is copied, as the built-in template does.  For match="/",
+	     * the root element is dispatched as usual (pp_root_dispatch).
+	     * What follows runs at the element's close, when the parser's
+	     * attribute string is long gone.
+	     */
+	    if (bfp->pbf_match_attribs && bfp->pbf_attribs_owned == NULL) {
+		bfp->pbf_attribs_owned = strdup(bfp->pbf_match_attribs);
+		bfp->pbf_match_attribs = bfp->pbf_attribs_owned;
+	    }
+	    if (bfp->pbf_doc_context)
+		parsep->pp_root_dispatch = 1;
+	    else {
+		pin_body_open_match(parsep, bfp);
+		bfp->pbf_copy_depth = pip->pin_depth;
+	    }
+	    bfp->pbf_mode = PBMODE_APPLY_STREAM;
+	    return;		/* Pause; resume on matched element CLOSE */
+
 	case BIA_MESSAGE_OPEN:
 	    pin_capture_start(parsep, 1, 0);
 	    break;
@@ -2481,28 +2541,37 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
     }
 
     /*
+     * match="/" fires at the root element's open, but its context is
+     * the document node above it.
+     */
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    pin_boolean_t doc_context = (rb != NULL
+	    && !pin_rule_id_is_null(rb->prb_root_rule)
+	    && pin_name_id_is_null(rb->prb_root_name)
+	    && prp == pin_rulebook_rule(rb, rb->prb_root_rule));
+
+    /*
+     * A rule with both ops and a streaming apply-templates body runs
+     * the body only when the stylesheet allows it (prb_apply_stream).
+     */
+    pin_boolean_t use_body = !pin_body_instr_id_is_null(prp->pr_body);
+    if (use_body && (prp->pr_flags & PRF_STREAM_APPLY)
+	    && (rb == NULL || !rb->prb_apply_stream))
+	use_body = FALSE;
+
+    /*
      * Op-dispatch path: retain the element as context for the op sequence
      * that executes on CLOSE.  It is freed, with its descendants, once
      * the ops have run.  Op-emitted nodes go at the parent's depth.
      */
-    if (!pin_op_id_is_null(prp->pr_close_ops)
-	    && pin_body_instr_id_is_null(prp->pr_body)
+    if (!pin_op_id_is_null(prp->pr_close_ops) && !use_body
 	    && pin_rstate_id_is_null(prp->pr_new_state)) {
 	pin_insert_open_flags(parsep, name_id, prefix, name, attribs,
 			      PIA_SAVE_ATTRIB, PIN_IOF_RETAIN);
 	pin_istack_t *new_frame = &pip->pin_stack[pip->pin_depth];
 	new_frame->ps_close_ops = prp->pr_close_ops;
 	new_frame->ps_context_retain = 1;
-
-	/*
-	 * match="/" fires at the root element's open, but its context is
-	 * the document node above it.
-	 */
-	pin_rulebook_t *rb = parsep->pp_rulebook;
-	new_frame->ps_doc_context = (rb != NULL
-		&& !pin_rule_id_is_null(rb->prb_root_rule)
-		&& pin_name_id_is_null(rb->prb_root_name)
-		&& prp == pin_rulebook_rule(rb, rb->prb_root_rule));
+	new_frame->ps_doc_context = doc_context;
 	return;
     }
 
@@ -2511,7 +2580,7 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
      * push a body frame, run the FSM, and return.  The simple pr_action
      * dispatch below is bypassed.
      */
-    if (!pin_body_instr_id_is_null(prp->pr_body)) {
+    if (use_body) {
 	pin_body_exec_t *body = &pip->pin_body;
 	int initial_depth = body->pbe_depth;
 
@@ -2533,6 +2602,7 @@ pin_parse_handle_rule (pin_parse_t *parsep, pin_name_id_t name_id,
 	    bfp->pbf_match_prefix = prefix;
 	    bfp->pbf_match_attribs = attribs;
 	    bfp->pbf_at_open = 1;
+	    bfp->pbf_doc_context = doc_context;
 	    body->pbe_depth += 1;
 	}
 
@@ -2842,6 +2912,7 @@ pin_parse (pin_parse_t *parsep)
 	    }
 
 	    rulep = NULL;		/* Reset for each element */
+	    pin_boolean_t root_walked = FALSE; /* Root intercept walked it */
 
 	    /*
 	     * PBMODE_FOR_EACH_STREAM bypass: a streaming for-each is reading
@@ -2930,13 +3001,20 @@ pin_parse (pin_parse_t *parsep)
 			}
 			pin_parse_handle_rule(parsep, name_id, data,
 					      localp, rest, root_rulep);
-			if (type == PIN_TYPE_EMPTY) {
-			    pin_insert_close(parsep, data, localp);
-			    if (parsep->pp_filter)
-				xo_filter_walk_close(NULL, parsep->pp_filter,
-						     filtp, -1);
+			if (parsep->pp_root_dispatch) {
+			    /* The rule's apply-templates takes the root */
+			    parsep->pp_root_dispatch = 0;
+			    root_walked = TRUE;
+			} else {
+			    if (type == PIN_TYPE_EMPTY) {
+				pin_parse_close_element(parsep, data, localp);
+				if (parsep->pp_filter)
+				    xo_filter_walk_close(NULL,
+							 parsep->pp_filter,
+							 filtp, -1);
+			    }
+			    break;
 			}
-			break;
 		    }
 		}
 	    }
@@ -2948,13 +3026,22 @@ pin_parse (pin_parse_t *parsep)
 	     * rulebook is not consulted and no tree nodes are allocated.
 	     */
 	    xo_filter_t *filter = pin_parse_current_filter(parsep);
-	    if (filter) {
+	    if (filter && !(root_walked && filter == parsep->pp_filter)) {
 		pin_filter_set_attribs(filter, rest);
 		xo_filter_walk_open(NULL, filter, filtp, -1);
 	    }
 
 	    xo_filter_status_t fstatus = filter
 		? xo_filter_walk_status(NULL, filter) : XO_STATUS_ZERO;
+
+	    /*
+	     * FULL also covers the descendants of a matched element, with
+	     * its action.  One that didn't match itself (a child of a
+	     * streaming apply-templates) gets the rulebook's answer.
+	     */
+	    if (fstatus == XO_STATUS_FULL
+		    && !xo_filter_walk_matched(NULL, filter))
+		fstatus = XO_STATUS_TRACK;
 
 	    if (filter && fstatus == XO_STATUS_DEAD) {
 		/*
@@ -3056,7 +3143,7 @@ pin_parse (pin_parse_t *parsep)
 	     * frame and the filter frame.
 	     */
 	    if (type == PIN_TYPE_EMPTY) {
-		pin_insert_close(parsep, data, localp);
+		pin_parse_close_element(parsep, data, localp);
 		if (filter)
 		    xo_filter_walk_close(NULL, filter, filtp, -1);
 	    }
@@ -3098,29 +3185,10 @@ pin_parse (pin_parse_t *parsep)
 	    }
 
 	    /*
-	     * PBMODE_FOR_EACH_STREAM bypass: at pbf_copy_depth the matched
-	     * element itself is closing, so the loop is done: resume the
-	     * body after the for-each.  (An item's close, in
-	     * PBMODE_FOR_EACH_ITEM, goes through pin_insert_close.)
+	     * An item's close, in PBMODE_FOR_EACH_ITEM, goes through
+	     * pin_insert_close; the matched element's resumes its body.
 	     */
-	    {
-		pin_body_exec_t *sbody = &pip->pin_body;
-		if (sbody->pbe_depth > 0) {
-		    pin_body_frame_t *sbfp =
-			&sbody->pbe_stack[sbody->pbe_depth - 1];
-		    if (sbfp->pbf_mode == PBMODE_FOR_EACH_STREAM
-			    && pip->pin_depth == sbfp->pbf_copy_depth) {
-			pin_body_close_match(parsep, sbfp, data, localp);
-			sbfp->pbf_position = 0;
-			sbfp->pbf_stream_ops = 0;
-			sbfp->pbf_mode = PBMODE_EXEC;
-			pin_body_exec_advance(parsep);
-			break;
-		    }
-		}
-	    }
-
-	    pin_insert_close(parsep, data, localp);
+	    pin_parse_close_element(parsep, data, localp);
 	    break;
 
 	case PIN_TYPE_PI:	/* Processing instruction */

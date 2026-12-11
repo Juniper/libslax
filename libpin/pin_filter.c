@@ -2467,6 +2467,26 @@ pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
     return (pin_filter_find_node_set(local, uri, &nargs, &min_args) != NULL);
 }
 
+pin_function_t *
+pin_filter_function_lookup (xo_filter_t *xfp, pin_rulebook_t *rb,
+			    const char *name)
+{
+    char local[64], uri[256];
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
+				 uri, sizeof(uri)))
+	return NULL;
+
+    pin_workspace_t *pwp = rb->prb_workspace;
+    pin_name_id_t uri_id = pin_namepool_atom(pwp, uri, FALSE);
+    pin_name_id_t local_id = pin_namepool_atom(pwp, local, FALSE);
+    if (pin_name_id_is_null(uri_id) || pin_name_id_is_null(local_id))
+	return NULL;
+
+    return pin_rulebook_function_find(rb, uri_id, local_id);
+}
+
 static xo_eval_ext_fn_t
 pin_filter_find_function (xo_filter_data_t *dp, const char *name,
 			   int *nargsp, int *min_argsp)
