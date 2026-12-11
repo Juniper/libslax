@@ -244,14 +244,17 @@ slaxIoKeyLastArg (ic_keyaction_env_t *kenv)
 }
 
 /*
- * CTRL-G: dismiss completions for the word being edited; the
- * suppress-until-next-word-boundary behavior itself lives in
- * isocline's keybind/editline code.
+ * CTRL-G: abort the current input -- clears whatever's typed and
+ * returns to the prompt, same as CTRL-C.  Also dismisses completions
+ * for the word being edited; the suppress-until-next-word-boundary
+ * behavior itself lives in isocline's keybind/editline code, though
+ * it's moot once the input is cleared.
  */
 static void
-slaxIoKeyDismiss (ic_keyaction_env_t *kenv)
+slaxIoKeyAbort (ic_keyaction_env_t *kenv)
 {
     ic_keyaction_dismiss_completions(kenv);
+    ic_keyaction_cancel(kenv);
 }
 
 /*
@@ -271,7 +274,7 @@ slaxIoBindKeys (void)
     ic_bind_key('?', &slaxIoKeyHelp, NULL);
     ic_bind_key(IC_KEY_MOD_ALT | '/', &slaxIoKeyDabbrevExpand, NULL);
     ic_bind_key(IC_KEY_MOD_ALT | '.', &slaxIoKeyLastArg, NULL);
-    ic_bind_key(7, &slaxIoKeyDismiss, NULL);
+    ic_bind_key(7, &slaxIoKeyAbort, NULL);
 
     /* The sdb prompt is complete on its own; drop isocline's "> " marker. */
     ic_set_prompt_marker("", "");
