@@ -478,6 +478,26 @@ EXTRA_DIST = \
     pin_08.184.in \
     pin_08.185.in \
     pin_08.186.in \
+    pin_08.187.in \
+    pin_08.187.xml \
+    pin_08.188.in \
+    pin_08.188.xml \
+    pin_08.189.in \
+    pin_08.189.xml \
+    pin_08.190.in \
+    pin_08.190.xml \
+    pin_08.191.in \
+    pin_08.191.xml \
+    pin_08.192.in \
+    pin_08.192.xml \
+    pin_08.193.in \
+    pin_08.193.xml \
+    pin_08.194.in \
+    pin_08.194.xml \
+    pin_08.195.in \
+    pin_08.195.xml \
+    pin_08.196.in \
+    pin_08.196.xml \
     pin_09.01.in \
     pin_09.01.xml \
     pin_09.02.in \

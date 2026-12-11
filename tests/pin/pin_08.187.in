@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.187.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:my="http://example.com/my"
+    extension-element-prefixes="func">
+
+  <!--
+    A func:function's reach is added at its call site (V17), so a
+    caller that streams keeps what the body reads: my:name() reads the
+    for-each item's child through my:fwd(), a call to a function
+    defined later; my:down() recurses; the global's function reads the
+    input, so the global is built late.
+
+    Expected (xsltproc):
+      <yes n="1"/><li g="a">c/1</li><li g="a">d/1</li>
+  -->
+
+  <xsl:variable name="g" select="my:first()"/>
+  <xsl:template match="item">
+    <xsl:if test="my:kid()"><yes n="{@n}"/></xsl:if>
+  </xsl:template>
+  <xsl:template match="list">
+    <xsl:for-each select="item">
+      <li g="{$g}"><xsl:value-of select="my:fwd()"/>/<xsl:value-of select="my:down(3)"/></li>
+    </xsl:for-each>
+  </xsl:template>
+  <func:function name="my:fwd">
+    <func:result select="my:name()"/>
+  </func:function>
+  <func:function name="my:down">
+    <xsl:param name="k"/>
+    <xsl:choose>
+      <xsl:when test="$k &gt; 0">
+        <func:result select="my:down($k - 1)"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <func:result select="count(*)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </func:function>
+  <func:function name="my:kid">
+    <func:result select="boolean(x)"/>
+  </func:function>
+  <func:function name="my:name">
+    <func:result select="string(name)"/>
+  </func:function>
+  <func:function name="my:first">
+    <func:result select="string(top/item/name)"/>
+  </func:function>
+</xsl:stylesheet>
