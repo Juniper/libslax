@@ -757,10 +757,7 @@ xsltTransformCacheFree (xsltTransformCachePtr cache)
         while (cur) {
             tmp = cur;
             cur = cur->next;
-            /*
-	    * REVISIT TODO: Should be call a destruction-function
-	    * instead?
-	    */
+            xmlFree(tmp->mvarDocsTab);
             xmlFree(tmp);
         }
     }
@@ -1359,12 +1356,14 @@ xsltCopyText (xsltTransformContextPtr ctxt, xmlNodePtr target, xmlNodePtr cur,
     if (copy != NULL) {
         if (target != NULL) {
             xmlNodeSetDocRaw(copy, xmlNodeGetDoc(target));
-            /*
-	    * MAYBE TODO: Maybe we should reset the ctxt->lasttext here
-	    *  to ensure that the optimized text-merging mechanism
-	    *  won't interfere with normal node-merging in any case.
-	    */
             copy = xsltAddChild(target, copy);
+        } else {
+            /*
+             * copy was never attached to a tree, so lasttext must
+             * not keep pointing into it: a later call could try to
+             * extend it as if it were still the last text node added.
+             */
+            ctxt->lasttext = NULL;
         }
     } else {
         xsltTransformError(ctxt, NULL, target,
@@ -1435,7 +1434,10 @@ xsltShallowCopyAttr (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
                 "namespace binding of the copied attribute '{%s}%s'.\n",
                 xmlNsGetHref(xmlAttrGetNs(attr)), xmlAttrGetName(attr));
             /*
-	    * TODO: Should we just stop here?
+	    * Falls through to add the attribute without its original
+	    * namespace rather than drop it entirely; the error above
+	    * already told the caller the binding could not be
+	    * reproduced.
 	    */
         }
         /*
@@ -1971,7 +1973,13 @@ xsltCopyTree (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
 			    */
                             ns = xmlNewNs(copy, xmlNsGetHref(*curns),
                                           xmlNsGetPrefix(*curns));
-                            /* TODO: Handle errors */
+                            if (ns == NULL)
+                                xsltTransformError(ctxt, NULL, invocNode,
+                                    "xsltCopyTree: Namespace declaration "
+                                    "'%s' failed.\n",
+                                    xmlNsGetPrefix(*curns) != NULL
+                                        ? xmlNsGetPrefix(*curns)
+                                        : BAD_CAST "(default)");
                         }
                         if (xmlNodeGetNs(node) == *curns) {
                             /*
@@ -2943,6 +2951,15 @@ xsltApplySequenceConstructor (xsltTransformContextPtr ctxt,
         }
 
         /*
+         * If xslt:message was just processed, we might have hit a
+         * terminate='yes'; check before descending so we don't apply
+         * one more level of templates to content after the stylesheet
+         * has already asked to stop.
+         */
+        if (ctxt->state == XSLT_STATE_STOPPED)
+            break;
+
+        /*
          * Descend into content in document order.
          */
         if (xmlNodeGetChildren(cur) != NULL) {
@@ -2959,8 +2976,6 @@ xsltApplySequenceConstructor (xsltTransformContextPtr ctxt,
         /*
 	* If xslt:message was just processed, we might have hit a
 	* terminate='yes'; if so, then break the loop and clean up.
-	* TODO: Do we need to check this also before trying to descend
-	*  into the content?
 	*/
         if (ctxt->state == XSLT_STATE_STOPPED)
             break;
@@ -3361,6 +3376,8 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
     const xmlChar *version;
     const xmlChar *encoding;
     int redirect_write_append = 0;
+    xmlNsPtr *nsList;
+    int nsNr;
 
     if (ctxt == NULL || node == NULL || inst == NULL || comp == NULL)
         return;
@@ -3397,7 +3414,14 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
 		 * (see http://xml.apache.org/xalan-j/extensionslib.html#redirect)
 		 */
                 cmp = xmlXPathCtxtCompile(ctxt->xpathCtxt, URL);
-                val = xsltEvalXPathString(ctxt, cmp);
+                nsList = xmlGetNsList(xmlNodeGetDoc(inst), inst);
+                nsNr = 0;
+                if (nsList != NULL) {
+                    while (nsList[nsNr] != NULL)
+                        nsNr += 1;
+                }
+                val = xsltEvalXPathStringNs(ctxt, cmp, nsNr, nsList);
+                xmlFree(nsList);
                 xmlXPathFreeCompExpr(cmp);
                 xmlFree(URL);
                 URL = val;
@@ -4174,9 +4198,15 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
         } else {
             xmlChar *attrSets = NULL;
             /*
-	    * BUG TODO: use-attribute-sets is not a value template.
-	    *  use-attribute-sets = qnames
-	    */
+             * Per spec, use-attribute-sets is a qnames list, not an
+             * AVT, but this fallback and its static counterpart in
+             * xsltElementComp() (preproc.c) have always evaluated it
+             * as one. Fixing that means changing both paths together;
+             * since a valid QName can't contain '{'/'}', this only
+             * affects malformed stylesheets relying on the leniency,
+             * so it's left as-is rather than risk that compatibility
+             * break for no real gain.
+             */
             attrSets = xsltEvalAttrValueTemplate(
                 ctxt, inst, (const xmlChar *) "use-attribute-sets", NULL);
             if (attrSets != NULL) {
@@ -4214,8 +4244,12 @@ xsltComment (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
     xmlNodePtr commentNode;
     int len;
 
+    /*
+     * comp is unused: xsl:comment's content is a sequence constructor,
+     * not a single AVT or XPath expression, so there is nothing of
+     * the kind xsltCommentComp() could precompile and store here.
+     */
     value = xsltEvalTemplateString(ctxt, node, inst);
-    /* TODO: use or generate the compiled form */
     len = xmlStrlen(value);
     if (len > 0) {
         if (value[len - 1] == '-' || xmlStrstr(value, BAD_CAST "--")) {
@@ -4276,7 +4310,13 @@ xsltProcessingInstruction (xsltTransformContextPtr ctxt, xmlNodePtr node,
     } else {
         name = comp->name;
     }
-    /* TODO: check that it's both an an NCName and a PITarget. */
+    if (xmlValidateNCName(name, 0) != 0
+        || !xmlStrcasecmp(name, (const xmlChar *) "xml")) {
+        xsltTransformError(ctxt, NULL, inst,
+                           "xsl:processing-instruction : invalid name '%s'\n",
+                           name);
+        goto error;
+    }
 
     value = xsltEvalTemplateString(ctxt, node, inst);
     if (xmlStrstr(value, BAD_CAST "?>") != NULL) {

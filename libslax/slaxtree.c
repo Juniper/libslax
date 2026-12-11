@@ -491,6 +491,15 @@ slaxSetExtNs (slax_data_t *sdp, xmlNodePtr nodep, int local)
     slaxSetNs(sdp, nodep, prefix, uri, local, TRUE);
 }
 
+void
+slaxSetExslNs (slax_data_t *sdp, xmlNodePtr nodep, int local)
+{
+    const char *prefix = EXSL_PREFIX;
+    const xmlChar *uri = (const xmlChar *) EXSL_URI;
+
+    slaxSetNs(sdp, nodep, prefix, uri, local, TRUE);
+}
+
 /*
  * Look upward thru the stack to find a namespace that's the
  * default (one with no prefix).
@@ -553,30 +562,62 @@ slaxFindNs (slax_data_t *sdp, xmlNodePtr nodep, const char *prefix, int len)
 }
 
 void
-slaxCheckFunction (slax_data_t *sdp, const char *fname)
+slaxCheckFunction (slax_data_t *sdp, const char *fname, int line)
 {
-    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
-    xmlNsPtr ns = NULL;
     const char *cp;
+    struct slax_pending_ns_s *pnp;
 
-    if (sdp->sd_parse == M_PARSE_SLAX
-	|| sdp->sd_parse == M_PARSE_FULL
-	|| sdp->sd_parse == M_PARSE_PARTIAL
-	|| sdp->sd_parse == M_PARSE_INITIAL_VALUE) {
-	cp = index(fname, ':');
-	if (cp) {
-	    const char *prefix = fname;
-	    int len = cp - prefix;
+    if (sdp->sd_parse != M_PARSE_SLAX && sdp->sd_parse != M_PARSE_FULL
+	    && sdp->sd_parse != M_PARSE_PARTIAL
+	    && sdp->sd_parse != M_PARSE_INITIAL_VALUE)
+	return;
 
-	    if (!slaxIsSlaxNs(prefix, len)) {
-		ns = slaxFindNs(sdp, nodep, prefix, len);
-		if (ns == NULL) {
-		    sdp->sd_errors += 1;
-		    xmlParserError(sdp->sd_ctxt, "unknown prefix '%.*s' in %s",
-				   len, prefix, prefix);
-		}
-	    }
-        }
+    cp = index(fname, ':');
+    if (cp == NULL)
+	return;
+
+    int len = cp - fname;
+    if (slaxIsSlaxNs(fname, len))
+	return;
+
+    /*
+     * We can't resolve this prefix here: the "ns" statement that
+     * binds it may not be parsed yet, if it's local to the block
+     * that follows this expression (e.g. "if z:this() { ns z = ...;
+     * }").  Queue the check; slaxCheckPendingNs() runs it once the
+     * enclosing element is popped, by which point all of its own
+     * "ns" statements are guaranteed to be in place.
+     */
+    pnp = xmlMalloc(sizeof(*pnp));
+    if (pnp == NULL)
+	return;
+
+    pnp->pns_name = (char *) xmlStrdup((const xmlChar *) fname);
+    pnp->pns_plen = len;
+    pnp->pns_line = line;
+
+    pnp->pns_next = sdp->sd_pending_ns;
+    sdp->sd_pending_ns = pnp;
+}
+
+void
+slaxCheckPendingNs (slax_data_t *sdp)
+{
+    struct slax_pending_ns_s *pnp;
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
+
+    while ((pnp = sdp->sd_pending_ns) != NULL) {
+	sdp->sd_pending_ns = pnp->pns_next;
+
+	if (slaxFindNs(sdp, nodep, pnp->pns_name, pnp->pns_plen) == NULL) {
+	    sdp->sd_errors += 1;
+	    xmlParserError(sdp->sd_ctxt, "%s:%d: unknown prefix '%.*s' in %s",
+			   sdp->sd_filename, pnp->pns_line,
+			   pnp->pns_plen, pnp->pns_name, pnp->pns_name);
+	}
+
+	xmlFree(pnp->pns_name);
+	xmlFree(pnp);
     }
 }
 
@@ -1141,6 +1182,7 @@ slaxElementPushVar (slax_data_t *sdp, const char *attrib, const char *value)
 void
 slaxElementPop (slax_data_t *sdp)
 {
+    slaxCheckPendingNs(sdp);
     xmlParserPopNode(sdp->sd_ctxt);
 }
 

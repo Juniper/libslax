@@ -1768,6 +1768,7 @@ __xmlOutputBufferCreateFilename (const char *URI,
     xmlURIPtr puri;
     int i = 0;
     char *unescaped = NULL;
+    xmlParserErrors code = XML_IO_ENOENT;
 
     xmlInitParser();
 
@@ -1803,11 +1804,9 @@ __xmlOutputBufferCreateFilename (const char *URI,
      */
     for (i = xmlOutputCallbackNr - 1; i >= 0; i--) {
         xmlOutputCallback *cb = &xmlOutputCallbackTable[i];
-        xmlParserErrors code;
 
         if (cb->matchcallback == xmlIODefaultMatch) {
             code = xmlOutputDefaultOpen(ret, URI, compression);
-            /* TODO: Handle other errors */
             if (code == XML_ERR_OK)
                 break;
         } else if (cb->matchcallback != NULL
@@ -1816,6 +1815,7 @@ __xmlOutputBufferCreateFilename (const char *URI,
             if (ret->context != NULL) {
                 ret->writecallback = cb->writecallback;
                 ret->closecallback = cb->closecallback;
+                code = XML_ERR_OK;
                 break;
             }
         }
@@ -1826,6 +1826,20 @@ __xmlOutputBufferCreateFilename (const char *URI,
         ret->encoder = NULL;
         xmlOutputBufferClose(ret);
         ret = NULL;
+
+        /*
+         * This function has no way to return the kind of error
+         * although it really is crucial, so set the global error,
+         * same as xmlParserInputBufferCreateFilename() does on the
+         * input side.  A plain "no match" (ENOENT) stays silent.
+         */
+        if (code != XML_ERR_OK && code != XML_IO_ENOENT) {
+            if (xmlRaiseError(NULL, NULL, NULL, NULL, NULL, XML_FROM_IO, code,
+                              XML_ERR_ERROR, URI, 0, NULL, NULL, NULL, 0, 0,
+                              "Failed to open file\n")
+                < 0)
+                xmlRaiseMemoryError(NULL, NULL, NULL, XML_FROM_IO, NULL);
+        }
     }
 
 error:

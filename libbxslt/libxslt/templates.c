@@ -603,10 +603,6 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
                 val = xsltEvalAVT(ctxt, xmlAttrGetPsvi(attr),
                                   xmlAttrGetParent(attr));
                 if (val == NULL) {
-                    /*
-		    * TODO: Damn, we need an easy mechanism to report
-		    * qualified names!
-		    */
                     if (xmlAttrGetNs(attr)) {
                         xsltTransformError(
                             ctxt, NULL, xmlAttrGetParent(attr),
@@ -810,10 +806,6 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
                 valueAVT = xsltEvalAVT(ctxt, xmlAttrGetPsvi(attr),
                                        xmlAttrGetParent(attr));
                 if (valueAVT == NULL) {
-                    /*
-		    * TODO: Damn, we need an easy mechanism to report
-		    * qualified names!
-		    */
                     if (xmlAttrGetNs(attr)) {
                         xsltTransformError(
                             ctxt, NULL, xmlAttrGetParent(attr),

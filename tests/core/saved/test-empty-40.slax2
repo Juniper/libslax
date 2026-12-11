@@ -1,6 +1,6 @@
 version 1.2;
 
-var $mine := {
+var $mine = {
     <a> "alpha";
     <b> "bravo";
     <c> "charlie";

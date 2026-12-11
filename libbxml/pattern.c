@@ -575,7 +575,11 @@ restart:
             }
             continue;
         case XML_OP_ANCESTOR:
-            /* TODO: implement coalescing of ANCESTOR/NODE ops */
+            /*
+             * A bare "//" (step->value == NULL) has no node test of
+             * its own, so just peek at the next compiled step instead
+             * of needing a separate merged ANCESTOR+node-test opcode.
+             */
             if (step->value == NULL) {
                 i++;
                 step = &comp->steps[i];
@@ -1095,11 +1099,19 @@ xmlCompilePathPattern (xmlPatParserContextPtr ctxt)
         if (ctxt->error != 0)
             goto error;
         SKIP_BLANKS;
-        /* TODO: check for incompleteness */
+        /*
+         * An attribute test can't be followed by anything else: an
+         * attribute has no children for a further step to select.
+         * Recursing into xmlCompileStepPattern() here would catch
+         * most garbage but would also silently accept and miscompile
+         * trailing text that happens to look like a step (no leading
+         * '/'), so reject anything but end of pattern directly.
+         */
         if (CUR != 0) {
-            xmlCompileStepPattern(ctxt);
-            if (ctxt->error != 0)
-                goto error;
+            ERROR5(NULL, NULL, NULL, "Incomplete expression '%s'.\n",
+                   ctxt->base);
+            ctxt->error = 1;
+            goto error;
         }
     } else {
         if (CUR == '/') {
@@ -1183,7 +1195,6 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
             return;
         }
         if (CUR != '/') {
-            /* TODO: A more meaningful error message. */
             ERROR5(NULL, NULL, NULL, "Unexpected token after '.' in '%s'.\n",
                    ctxt->base);
             goto error;
@@ -1720,7 +1731,9 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
 		*/
                 stepNr = stream->states[2 * (stream->nbState - 1)];
                 /*
-		* TODO: Security check, should not happen, remove it.
+		* Defensive bounds check; kept even though it should
+		* not trigger in practice, since it's cheap insurance
+		* against an out-of-bounds state read.
 		*/
                 if (stream->states[(2 * (stream->nbState - 1)) + 1]
                     < stream->level) {

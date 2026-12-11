@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:redirect="org.apache.xalan.xslt.extensions.Redirect" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="redirect slax-ext slax">
-  <xsl:variable name="test-temp-1">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:redirect="org.apache.xalan.xslt.extensions.Redirect" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="redirect slax">
+  <xsl:variable name="test">
     <x>ManManMan</x>
     <x>Fish Sauce</x>
     <x>amazingly awesome sizabilities</x>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test" select="slax-ext:node-set($test-temp-1)"/>
   <xsl:template match="/">
     <out>
       <in>

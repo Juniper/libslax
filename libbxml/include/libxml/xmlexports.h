@@ -45,7 +45,10 @@
 #define LIBXML_ATTR_ALLOC_SIZE(x)
 #endif
 
-#if __GNUC__ * 100 + __GNUC_MINOR__ >= 303
+#if defined(__has_attribute) && __has_attribute(format)
+#define LIBXML_ATTR_FORMAT(fmt, args) \
+    __attribute__((__format__(__printf__, fmt, args)))
+#elif !defined(__clang__) && __GNUC__ * 100 + __GNUC_MINOR__ >= 303
 #define LIBXML_ATTR_FORMAT(fmt, args) \
     __attribute__((__format__(__printf__, fmt, args)))
 #else

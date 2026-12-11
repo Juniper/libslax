@@ -199,6 +199,15 @@ variable or parameter definitions that have complex content::
         }
     }
 
+The good news is that by default, SLAX avoids this problem for you
+completely: the engine treats a freshly-built fragment as a node-set
+from the start, so the RTF restrictions described in this section
+normally never bite, and the compiler never needs to wrap or hoist
+anything. They still apply under "slaxproc --rtfs", which restores the
+classic, real-RTF behavior described here, and are useful background
+for understanding what ":=" (below) is doing for you when "--rtfs" is
+in effect.
+
 Only three operations can be performed on an RTF:
 
 - Emit as output
@@ -267,8 +276,26 @@ statement would be considered complex variable content.  But using the
 
     var $output := call matching-color($match = "corn");
 
-Behind the scenes, SLAX is performing the ext:node-set() call but the
-details are hidden from the user.
+By default (without "slaxproc --rtfs"), there's no RTF to convert in
+the first place, so ":=" and "=" behave identically: both compile
+straight from the parsed tree, with no wrapping and no hidden
+temporary variable. Under "slaxproc --rtfs", the two diverge: "="
+reverts to producing a real, unwrapped RTF (the pre-existing, classic
+behavior, with the restrictions described above), while ":=" always
+wraps, hoisting the content into a temporary variable and referring
+to it via "exsl:node-set()", since it means "give me a node-set, no
+matter what." The same ":=" treatment applies to "with-param"
+arguments and a template's own "param" declarations.
+
+Behind the scenes, under "--rtfs", SLAX is performing the
+exsl:node-set() call but the details are hidden from the user.
+
+Since plain "=" never produces this wrap in either mode, a
+node-set()-wrapped reference found by "slaxproc --xslt-to-slax"
+unambiguously means ":=" was used; by default the decompiler still
+shows it as the simpler "=", and "--rtfs" asks for ":=" instead, to
+reproduce the unconditional-wrap guarantee if the resulting SLAX is
+later recompiled under "--rtfs".
 
 Control Statements
 ------------------

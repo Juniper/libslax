@@ -18,27 +18,10 @@
 #include <sys/stat.h>
 #endif
 
-#if defined(_WIN32)
-#include <windows.h>
-#ifndef INVALID_FILE_ATTRIBUTES
-#define INVALID_FILE_ATTRIBUTES ((DWORD) - 1)
-#endif
-#endif
-
-#ifndef HAVE_STAT
-#ifdef HAVE__STAT
-/* MS C library seems to define stat and _stat. The definition
-      *         is identical. Still, mapping them to each other causes a warning. */
-#ifndef _MSC_VER
-#define stat(x, y) _stat(x, y)
-#endif
-#define HAVE_STAT
-#endif
-#endif
-
 #include <libxml/xmlmemory.h>
 #include <libxml/parser.h>
 #include <libxml/uri.h>
+#include <libxml/xmlIO.h>
 #include "xslt.h"
 #include "xsltInternals.h"
 #include "xsltutils.h"
@@ -251,52 +234,6 @@ xsltSecurityForbid (xsltSecurityPrefsPtr sec UNUSED,
  *									*
  ************************************************************************/
 
-/**
- * xsltCheckFilename
- * @path:  the path to check
- *
- * function checks to see if @path is a valid source
- * (file, socket...) for XML.
- *
- * TODO: remove at some point !!!
- * Local copy of xmlCheckFilename to avoid a hard dependency on
- * a new version of libxml2
- *
- * if stat is not available on the target machine,
- * returns 1.  if stat fails, returns 0 (if calling
- * stat on the filename fails, it can't be right).
- * if stat succeeds and the file is a directory,
- * returns 2.  otherwise returns 1.
- */
-
-static int
-xsltCheckFilename (const char *path)
-{
-#ifdef HAVE_STAT
-    struct stat stat_buffer;
-#if defined(_WIN32)
-    DWORD dwAttrs;
-
-    dwAttrs = GetFileAttributesA(path);
-    if (dwAttrs != INVALID_FILE_ATTRIBUTES) {
-        if (dwAttrs & FILE_ATTRIBUTE_DIRECTORY) {
-            return 2;
-        }
-    }
-#endif
-
-    if (stat(path, &stat_buffer) == -1)
-        return 0;
-
-#ifdef S_ISDIR
-    if (S_ISDIR(stat_buffer.st_mode)) {
-        return 2;
-    }
-#endif
-#endif
-    return 1;
-}
-
 static int
 xsltCheckWritePath (xsltSecurityPrefsPtr sec, xsltTransformContextPtr ctxt,
                     const char *path)
@@ -318,7 +255,19 @@ xsltCheckWritePath (xsltSecurityPrefsPtr sec, xsltTransformContextPtr ctxt,
     directory = xmlParserGetDirectory(path);
 
     if (directory != NULL) {
-        ret = xsltCheckFilename(directory);
+        /*
+         * xmlCheckFilename() is marked deprecated/internal in libxml2,
+         * but this tree builds libxslt against its own libxml2, so the
+         * two stay in lockstep and calling it directly is safe.
+         */
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+        ret = xmlCheckFilename(directory);
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
         if (ret == 0) {
             /*
 	     * The directory doesn't exist check for creation

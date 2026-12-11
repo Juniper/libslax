@@ -6,7 +6,12 @@
 # using the SOFTWARE, you agree to be bound by the terms of that
 # LICENSE.
 
-SUBDIRS = bit curl exslt os db xutil
+SUBDIRS = bit exslt os db xutil
+if WITH_LIBCURL
+SUBDIRS += curl
+endif
+
+DIST_SUBDIRS = bit curl exslt os db xutil
 
 svnignore:
 	svn propset svn:ignore -F ${srcdir}/.svnignore ${srcdir}

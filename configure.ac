@@ -2,7 +2,7 @@
 # $Id$
 #
 # See ./INSTALL for more info
-##
+#
 
 #
 # Release numbering: even numbered dot releases are official ones, and
@@ -189,6 +189,9 @@ fi
 AC_MSG_RESULT([$HAVE_GCC])
 AC_SUBST(HAVE_GCC)
 AM_CONDITIONAL([HAVE_GCC], [test "$HAVE_GCC" = "yes"])
+if test "$HAVE_GCC" = "yes"; then
+    AC_DEFINE([HAVE_GCC], [1], [Compiling with gcc])
+fi
 
 AC_MSG_CHECKING([compiler for clang])
 HAVE_CLANG=no
@@ -1444,11 +1447,11 @@ AC_PATH_PROG(XSLTPROC, xsltproc, /usr/bin/xsltproc)
 # --with-crypto/--with-debugger/--with-profiler/--with-debug/--with-plugins/
 # --with-python switches libxslt used to have.
 #
-# --with-debugger is kept on as its own standalone flag below (rather than
+# --with-sdb is kept on as its own standalone flag below (rather than
 # folded into the LIST), as a back-compat alias for upstream's old combined
 # debugger switch: it just forces both of the split components it used to
 # mean (slax-debugger and xslt-debugger, see below) on, or both off with
-# --without-debugger. The same two components remain individually
+# --without-sdb. The same two components remain individually
 # selectable via --with-bxslt-components=LIST as usual.
 #
 # Two of these are renamed from their upstream libxslt names to avoid
@@ -1549,12 +1552,12 @@ AC_ARG_WITH(bxslt-components,
   [BXSLT_COMPONENTS_ARG=$withval], [BXSLT_COMPONENTS_ARG=default])
 test "x$BXSLT_COMPONENTS_ARG" = "xyes" && BXSLT_COMPONENTS_ARG=default
 
-AC_ARG_WITH(debugger,
-  [  --with-debugger        Enable both the slax-debugger and xslt-debugger
+AC_ARG_WITH(sdb,
+  [  --with-sdb             Enable both the slax-debugger and xslt-debugger
                         components (back-compat alias for upstream
                         libxslt's old combined debugger switch); use
-                        --without-debugger to disable both instead.],
-  [BXSLT_DEBUGGER_ARG=$withval], [BXSLT_DEBUGGER_ARG=])
+                        --without-sdb to disable both instead.],
+  [BXSLT_SDB_ARG=$withval], [BXSLT_SDB_ARG=])
 
 AC_ARG_ENABLE(list-bxslt-components,
   [  --enable-list-bxslt-components  List captive libxslt components/sets and exit],
@@ -1605,14 +1608,22 @@ for bxslt_tok in $BXSLT_COMPONENTS_ARG; do
     esac
 done
 
-# --with-debugger/--without-debugger is a standalone override, applied
+# --with-sdb/--without-sdb is a standalone override, applied
 # after the --with-bxslt-components=LIST parsing above so it always wins
-# over whatever that list did or didn't say about these two components.
-case $BXSLT_DEBUGGER_ARG in
+# over whatever that list did or didn't say about these components.
+#
+# slax-profiler is turned off alongside the other two in the "no" case:
+# it defaults on and mutually implies slax-debugger (see the implies
+# table above), and turning a component off never cascades to the
+# components it implies, so leaving slax-profiler on would let the
+# fixed-point pass below turn slax-debugger (and so xslt-debugger)
+# right back on.
+case $BXSLT_SDB_ARG in
     "") ;;
     no)
         bxslt_set slax-debugger off
         bxslt_set xslt-debugger off
+        bxslt_set slax-profiler off
         ;;
     *)
         bxslt_set slax-debugger on
@@ -1647,6 +1658,19 @@ while test "$bxslt_changed" = yes; do
         done
     done
 done
+
+# xslt-python is its own component (on by default) so enabling it never
+# forces bxml's python on -- see the renaming note above.  But its
+# tests and bindings do "import libbxml", which only exists when
+# bxml's python component is actually on.  That's a one-way
+# requirement, not an "implies": don't turn python on just because
+# xslt-python wants it, just turn xslt-python off if python isn't
+# there, so a bxml build with python off never tries to run python
+# tests on the bxslt side either.
+if test "`bxslt_get xslt-python`" = on && test "$WITH_PYTHON" != "1"; then
+    AC_MSG_NOTICE([bxslt: disabling 'xslt-python', bxml's 'python' component is off])
+    bxslt_set xslt-python off
+fi
 
 BXSLT_COMPONENTS=
 for bxslt_name in $BXSLT_COMPONENT_NAMES; do
@@ -1870,13 +1894,17 @@ AC_SUBST(LIBXML_LIBS)
 dnl Same story for bxslt: always our own captive source tree (bxslt/),
 dnl so link/include paths point straight into the build tree instead of
 dnl being discovered via an installed xslt-config. LIBXSLT_LIBS carries
-dnl both libbxslt.la and libexslt.la, so callers should not also add a
-dnl bare -lexslt.
+dnl both libbxslt.la and libbexslt.la, so callers should not also add a
+dnl bare -lbexslt.
 AC_SUBST(LIBXSLT_REQUIRED_VERSION)
 LIBXSLT_CFLAGS="$LIBXSLT_CFLAGS "'-I$(top_builddir)/libbxslt -I$(top_srcdir)/libbxslt -I$(top_builddir)/libbxml/include -I$(top_srcdir)/libbxml/include'
-LIBXSLT_LIBS='$(top_builddir)/libbxslt/libxslt/libbxslt.la $(top_builddir)/libbxslt/libexslt/libexslt.la $(top_builddir)/libbxml/libbxml.la'
+LIBXSLT_LIBS='$(top_builddir)/libbxslt/libxslt/libbxslt.la $(top_builddir)/libbxslt/libexslt/libbexslt.la $(top_builddir)/libbxml/libbxml.la'
 AC_SUBST(LIBXSLT_CFLAGS)
 AC_SUBST(LIBXSLT_LIBS)
+
+AC_ARG_WITH(libcurl,
+  [  --without-libcurl      Disable the libcurl-based curl extension],
+  [WITH_LIBCURL=$withval], [WITH_LIBCURL=yes])
 
 LIBCURL_CONFIG_PREFIX=""
 
@@ -1886,37 +1914,46 @@ AC_ARG_WITH(libcurl-prefix,
 )
 
 AC_SUBST(LIBCURL_REQUIRED_VERSION)
-AC_MSG_CHECKING(for libcurl libraries >= $LIBCURL_REQUIRED_VERSION) 
-if test "x$LIBCURL_CONFIG_PREFIX" != "x"
+
+if test "x$WITH_LIBCURL" = "xno"
 then
-        CURL_CONFIG=${LIBCURL_CONFIG_PREFIX}/bin/curl-config
+        CURLVERS="disabled"
+        LIBCURL_CFLAGS=
+        LIBCURL_LIBS=
 else
-        CURL_CONFIG=curl-config
-fi
-
-dnl
-dnl make sure curl-config is executable,
-dnl test version and init our variables
-dnl
-
-if ${CURL_CONFIG} --libs > /dev/null 2>&1
-then
-        CURLVERS=`$CURL_CONFIG --version`
-        if test VERSION_TO_NUMBER(echo $CURLVERS) -ge VERSION_TO_NUMBER(echo $LIBCURL_REQUIRED_VERSION)
+        AC_MSG_CHECKING(for libcurl libraries >= $LIBCURL_REQUIRED_VERSION)
+        if test "x$LIBCURL_CONFIG_PREFIX" != "x"
         then
-                LIBCURL_LIBS="$LIBCURL_LIBS `$CURL_CONFIG --libs`"
-                LIBCURL_CFLAGS="$LIBCURL_CFLAGS `$CURL_CONFIG --cflags`"
-                AC_MSG_RESULT($CURLVERS found)
+                CURL_CONFIG=${LIBCURL_CONFIG_PREFIX}/bin/curl-config
         else
-                AC_MSG_ERROR(Version $CURLVERS found. You need at least libcurl $LIBCURL_REQUIRED_VERSION for this version of libslax)
+                CURL_CONFIG=curl-config
         fi
-else
-        AC_MSG_ERROR([Could not find libcurl anywhere, check http://curl.haxx.se])
+
+        dnl
+        dnl make sure curl-config is executable,
+        dnl test version and init our variables
+        dnl
+
+        if ${CURL_CONFIG} --libs > /dev/null 2>&1
+        then
+                CURLVERS=`$CURL_CONFIG --version`
+                if test VERSION_TO_NUMBER(echo $CURLVERS) -ge VERSION_TO_NUMBER(echo $LIBCURL_REQUIRED_VERSION)
+                then
+                        LIBCURL_LIBS="$LIBCURL_LIBS `$CURL_CONFIG --libs`"
+                        LIBCURL_CFLAGS="$LIBCURL_CFLAGS `$CURL_CONFIG --cflags`"
+                        AC_MSG_RESULT($CURLVERS found)
+                else
+                        AC_MSG_ERROR(Version $CURLVERS found. You need at least libcurl $LIBCURL_REQUIRED_VERSION for this version of libslax)
+                fi
+        else
+                AC_MSG_ERROR([Could not find libcurl anywhere, check http://curl.haxx.se (or configure --without-libcurl to build without it)])
+        fi
 fi
 
 AC_SUBST(CURL_CONFIG)
 AC_SUBST(LIBCURL_CFLAGS)
 AC_SUBST(LIBCURL_LIBS)
+AM_CONDITIONAL([WITH_LIBCURL], [test "x$WITH_LIBCURL" != "xno"])
 
 #
 # Find the version of BISON
@@ -2255,15 +2292,15 @@ AC_CONFIG_FILES([
     libbxml/python/Makefile
     libbxml/python/tests/Makefile
     libbxml/include/libxml/xmlversion.h
-    libbxml/libxml-2.0.pc
+    libbxml/libbxml.pc
 ])
 AC_CONFIG_FILES([libbxml/python/setup.py], [chmod +x libbxml/python/setup.py])
 AC_CONFIG_FILES([libbxml/bxml-config], [chmod +x libbxml/bxml-config])
 
 AC_CONFIG_FILES([
     libbxslt/Makefile
-    libbxslt/libxslt.pc
-    libbxslt/libexslt.pc
+    libbxslt/libbxslt.pc
+    libbxslt/libbexslt.pc
     libbxslt/libxslt/Makefile
     libbxslt/libxslt/xsltconfig.h
     libbxslt/libexslt/Makefile

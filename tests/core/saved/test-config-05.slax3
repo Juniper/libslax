@@ -1,0 +1,5 @@
+version 1.2;
+
+main {
+    copy-of configuration/protocols/bgp;
+}

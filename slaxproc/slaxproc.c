@@ -83,7 +83,7 @@ static int opt_width;		/* Output line width limit */
 static int opt_no_readline;	/* Don't use readline/libedit */
 static int opt_partial;		/* Parse partial contents */
 static int opt_slax_output;	/* Make output in SLAX format */
-static int opt_use_rtfs;	/* Restore the RTF/node-set type distinction */
+static int opt_rtfs;	/* Restore the RTF/node-set type distinction */
 static int opt_verbose;		/* How verbose do you want it? */
 static int opt_want_parens;	/* They really want the parens */
 
@@ -113,7 +113,7 @@ static struct opts {
     int o_no_tty;
     int o_profile;
     int o_profile_mode;
-    int o_use_rtfs;
+    int o_rtfs;
     int o_version_only;
     int o_want_parens;
 } opts;
@@ -167,9 +167,12 @@ static const char slaxproc_help[] =
 "\t--profile <file>: run profiler and save output to given file\n"
 "\t--profile-mode <mode>: enable profiler mode "
     "('brief', 'wall', 'callgraph', or 'flamegraph')\n"
+"\t--rtfs: keep result tree fragments distinct from node-sets, and\n"
+"\t\tcompile ':=' (and the with-param/var hoists) to exsl:node-set();\n"
+"\t\twith --xslt-to-slax, decompile node-set() wrap pairs as ':='\n"
+"\t\tinstead of '=', preserving their unconditional-wrap guarantee\n"
 "\t--slax-output OR -S: Write the result using SLAX-style XML (braces, etc)\n"
 "\t--trace <file> OR -t <file>: write trace data to a file\n"
-"\t--use-rtfs: keep result tree fragments distinct from node-sets\n"
 "\t--verbose OR -v: enable debugging output (slaxLog())\n"
 "\t--version OR -V: show version information (and exit)\n"
 "\t--version-only: show version information line (and exit)\n"
@@ -227,9 +230,9 @@ static struct option long_opts[] = {
     { "partial", no_argument, NULL, 'p' },
     { "profile", required_argument, &opts.o_profile, 1 },
     { "profile-mode", required_argument, &opts.o_profile_mode, 1 },
+    { "rtfs", no_argument, &opts.o_rtfs, 1 },
     { "slax-output", no_argument, NULL, 'S' },
     { "trace", required_argument, NULL, 't' },
-    { "use-rtfs", no_argument, &opts.o_use_rtfs, 1 },
     { "verbose", no_argument, NULL, 'v' },
     { "version", no_argument, NULL, 'V' },
     { "version-only", no_argument, &opts.o_version_only, 1 },
@@ -440,7 +443,7 @@ do_xslt_to_slax (const char *name UNUSED, const char *output,
 	    err(1, "could not open file: '%s'", output);
     }
 
-    write_doc(outfile, docp, 0);
+    write_doc(outfile, docp, opt_rtfs ? SWDF_RTFS : 0);
 
     if (outfile != stdout)
 	fclose(outfile);
@@ -1502,8 +1505,8 @@ main (int argc UNUSED, char **argv)
 	    } else if (opts.o_no_tty) {
 		ioflags |= SIF_NO_TTY;
 
-	    } else if (opts.o_use_rtfs) {
-		opt_use_rtfs = TRUE;
+	    } else if (opts.o_rtfs) {
+		opt_rtfs = TRUE;
 
 	    } else if (opts.o_version_only) {
 		print_version(FALSE);
@@ -1559,8 +1562,10 @@ main (int argc UNUSED, char **argv)
     if (opt_check_namespaces)
 	slaxSetCheckNamespaces(opt_check_namespaces);
 
-    if (opt_use_rtfs)
+    if (opt_rtfs) {
 	xmlXPathSetRtfType(XPATH_XSLT_TREE);
+	slaxSetUseRtfs(TRUE);
+    }
 
     if (opt_no_readline)
 	slaxIoUseReadline(FALSE);

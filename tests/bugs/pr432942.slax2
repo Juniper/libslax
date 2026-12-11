@@ -1,7 +1,7 @@
 version 1.2;
 
 main <op-script-results> {
-    var $version-info := <software-information> {
+    var $version-info = <software-information> {
         <host-name> "test";
         <product-model> "m7i";
         <product-name> "m7i";

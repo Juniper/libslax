@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <xsl:output xmlns:slax="http://xml.libslax.org/slax" method="xml" slax:make="json" indent="yes"/>
-  <xsl:variable name="test-temp-1">
+  <xsl:variable name="test">
     <one>
       <xml>
         <my-top>
@@ -139,7 +139,6 @@
       </xml>
     </ten>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test" select="slax-ext:node-set($test-temp-1)"/>
   <xsl:template match="/">
     <results>
       <xsl:copy-of select="$test"/>

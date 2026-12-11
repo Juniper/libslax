@@ -32,7 +32,11 @@ XSLTPUBFUN const xmlChar *XSLTCALL xsltEvalStaticAttrValueTemplate (
     xsltStylesheetPtr style, xmlNodePtr node, const xmlChar *name,
     const xmlChar *ns, int *found);
 
-/* TODO: this is obviously broken ... the namespaces should be passed too ! */
+/*
+ * xsltEvalXPathString() always evaluates with an empty in-scope
+ * namespace list; callers that need prefixes resolved should use
+ * xsltEvalXPathStringNs() instead.
+ */
 XSLTPUBFUN xmlChar *XSLTCALL xsltEvalXPathString (xsltTransformContextPtr ctxt,
                                                   xmlXPathCompExprPtr comp);
 XSLTPUBFUN xmlChar *XSLTCALL

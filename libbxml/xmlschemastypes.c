@@ -4910,10 +4910,11 @@ xmlSchemaCompareValuesInternal (xmlSchemaValType xtype, xmlSchemaValPtr x,
         else
             yv = y->value.str;
         /*
-	    * TODO: Compare those against QName.
+	    * QName equality is namespace-aware (uri + local-name), not
+	    * lexical string equality, so a string value and a QName value
+	    * have no spec-defined comparison between them.
 	    */
         if (ytype == XML_SCHEMAS_QNAME) {
-            /* TODO */
             if (y == NULL)
                 return -2;
             return -2;
@@ -5165,7 +5166,10 @@ unsigned long
 xmlSchemaGetFacetValueAsULong (xmlSchemaFacet *facet)
 {
     /*
-    * TODO: Check if this is a decimal.
+    * All call sites pass a length/minLength/maxLength facet, and
+    * those are already validated (facet->val->type is DECIMAL or
+    * NNINTEGER, and integer-valued) before this is called, so
+    * value.decimal.str is always a decimal here.
     */
     char *discard;
     if (facet == NULL || facet->val == NULL)
@@ -5193,8 +5197,11 @@ xmlSchemaValidateListSimpleTypeFacet (xmlSchemaFacet *facet,
     if (facet == NULL)
         return -1;
     /*
-    * TODO: Check if this will work with large numbers.
-    * (compare value.decimal.mi and value.decimal.hi as well?).
+    * xmlSchemaGetFacetValueAsULong() goes through strtoul(), which
+    * saturates at ULONG_MAX on overflow rather than misbehaving, so
+    * a length facet value too large to fit just compares as
+    * ULONG_MAX; actualLen (a real list/string length) will never
+    * reach that in practice.
     */
     if (facet->type == XML_SCHEMA_FACET_LENGTH) {
         if (actualLen != xmlSchemaGetFacetValueAsULong(facet)) {
@@ -5255,8 +5262,10 @@ xmlSchemaValidateLengthFacetInternal (xmlSchemaFacetPtr facet,
         return -1;
 
     /*
-    * TODO: length, maxLength and minLength must be of type
-    * nonNegativeInteger only. Check if decimal is used somehow.
+    * A length/maxLength/minLength facet value is lexically
+    * nonNegativeInteger, but can still be tagged XML_SCHEMAS_DECIMAL
+    * internally; xmlSchemaValDecimalIsInteger() below is what makes
+    * accepting that case safe, by rejecting any fractional value.
     */
     if (facet->val == NULL
         || facet->val->type != XML_SCHEMAS_DECIMAL
@@ -5276,8 +5285,9 @@ xmlSchemaValidateLengthFacetInternal (xmlSchemaFacetPtr facet,
                 /*
 		    * This is to ensure API compatibility with the old
 		    * xmlSchemaValidateLengthFacet(). Anyway, this was and
-		    * is not the correct handling.
-		    * TODO: Get rid of this case somehow.
+		    * is not the correct handling.  Kept for that
+		    * compatibility; the WHITESPACE_UNKNOWN caller is the
+		    * only one that still needs it.
 		    */
                 if (valType == XML_SCHEMAS_STRING)
                     len = xmlUTF8Strlen(value);
@@ -5506,8 +5516,11 @@ xmlSchemaValidateFacetInternal (xmlSchemaFacetPtr facet,
         if (valType == XML_SCHEMAS_QNAME || valType == XML_SCHEMAS_NOTATION)
             return 0;
         /*
-	    * TODO: length, maxLength and minLength must be of type
-	    * nonNegativeInteger only. Check if decimal is used somehow.
+	    * A length/maxLength/minLength facet value is lexically
+	    * nonNegativeInteger, but can still be tagged
+	    * XML_SCHEMAS_DECIMAL internally; xmlSchemaValDecimalIsInteger()
+	    * below is what makes accepting that case safe, by rejecting
+	    * any fractional value.
 	    */
         if (facet->val == NULL
             || facet->val->type != XML_SCHEMAS_DECIMAL
@@ -5527,8 +5540,9 @@ xmlSchemaValidateFacetInternal (xmlSchemaFacetPtr facet,
                     /*
 			    * This is to ensure API compatibility with the old
 			    * xmlSchemaValidateFacet(). Anyway, this was and
-			    * is not the correct handling.
-			    * TODO: Get rid of this case somehow.
+			    * is not the correct handling.  Kept for that
+			    * compatibility; the WHITESPACE_UNKNOWN caller is
+			    * the only one that still needs it.
 			    */
                     if (valType == XML_SCHEMAS_STRING)
                         len = xmlUTF8Strlen(value);
@@ -5729,7 +5743,6 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             *retValue = BAD_CAST xmlStrdup((const xmlChar *) val->value.str);
         break;
     case XML_SCHEMAS_QNAME:
-        /* TODO: Unclear in XML Schema 1.0. */
         if (val->value.qname.uri == NULL) {
             *retValue = BAD_CAST xmlStrdup(BAD_CAST val->value.qname.name);
             return 0;
@@ -5740,7 +5753,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             *retValue
                 = BAD_CAST xmlStrcat((xmlChar *) (*retValue), BAD_CAST "}");
             *retValue = BAD_CAST xmlStrcat((xmlChar *) (*retValue),
-                                           BAD_CAST val->value.qname.uri);
+                                           BAD_CAST val->value.qname.name);
         }
         break;
     case XML_SCHEMAS_DECIMAL: {
@@ -5871,7 +5884,8 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             if (norm == NULL)
                 return -1;
             /*
-		    * TODO: Check if "%.14g" is portable.
+		    * XSD 1.0 canonical mapping for a time-zoned value:
+		    * normalize to UTC, then append "Z".
 		    */
             snprintf(buf, 30, "%02u:%02u:%02.14gZ", norm->value.date.hour,
                      norm->value.date.min, norm->value.date.sec);

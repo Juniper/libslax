@@ -86,8 +86,14 @@ xsltGetCNsProp (xsltStylesheetPtr style, xmlNodePtr node, const xmlChar *name,
     if (node == NULL || style == NULL || style->dict == NULL)
         return NULL;
 
-    if (nameSpace == NULL)
-        return xmlGetProp(node, name);
+    if (nameSpace == NULL) {
+        tmp = xmlGetNoNsProp(node, name);
+        if (tmp == NULL)
+            return NULL;
+        ret = xmlDictLookup(style->dict, tmp, -1);
+        xmlFree(tmp);
+        return ret;
+    }
 
     if (xmlNodeGetType(node) == XML_NAMESPACE_DECL)
         return NULL;
@@ -178,7 +184,7 @@ xsltGetNsProp (xmlNodePtr node, const xmlChar *name, const xmlChar *nameSpace)
         return NULL;
 
     if (nameSpace == NULL)
-        return xmlGetProp(node, name);
+        return xmlGetNoNsProp(node, name);
 
     if (xmlNodeGetType(node) == XML_NAMESPACE_DECL)
         return NULL;
@@ -186,15 +192,6 @@ xsltGetNsProp (xmlNodePtr node, const xmlChar *name, const xmlChar *nameSpace)
         prop = xmlNodeGetProperties(node);
     else
         prop = NULL;
-    /*
-    * TODO: Substitute xmlGetProp() for xmlGetNsProp(), since the former
-    * is not namespace-aware and will return an attribute with equal
-    * name regardless of its namespace.
-    * Example:
-    *   <xsl:element foo:name="myName"/>
-    *   So this would return "myName" even if an attribute @name
-    *   in the XSLT was requested.
-    */
     while (prop != NULL) {
         /*
 	 * One need to have

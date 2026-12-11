@@ -3,7 +3,7 @@ version 1.2;
 ns xutil extension = "http://xml.libslax.org/xutil";
 
 var $count = 10;
-var $input := {
+var $input = {
     <order> {
         <fries type="number"> 1;
         <burger> {
@@ -23,7 +23,7 @@ var $input := {
 }
 
 main <top> {
-    var $full := <full> {
+    var $full = <full> {
         for-each (0 ... $count) {
             copy-of $input;
         }

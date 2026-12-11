@@ -840,7 +840,11 @@ htmlAttrDumpOutput (xmlOutputBufferPtr buf, xmlAttrPtr cur)
                                      XML_ESCAPE_HTML | XML_ESCAPE_ATTR);
                 }
             } else if (child->type == XML_ENTITY_REF_NODE) {
-                /* TODO: We should probably expand entity refs */
+                /*
+                 * Write the reference back out symbolically, matching
+                 * xmlsave.c's XML_ENTITY_REF_NODE handling for element
+                 * content.
+                 */
                 xmlOutputBufferWrite(buf, 1, "&");
                 xmlOutputBufferWriteString(buf, (char *) child->name);
                 xmlOutputBufferWrite(buf, 1, ";");

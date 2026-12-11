@@ -2,8 +2,8 @@
 
 ## Coding Style
 
-- follow the coding style in $HOME/.claude/commands/style.md
+- follow the coding style in $HOME/.claude/rules/style.md
 
 ## Method of Operations
 
-- follow the method of operations in $HOME/.claude/commands/operations.md
+- follow the method of operations in $HOME/.claude/rules/operations.md

@@ -1295,7 +1295,25 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
                 }
                 break;
 
-            /* TODO: handle other node types */
+            case XML_PI_NODE:
+                /* the target name has no associated namespace */
+                ret = xmlStrcat(ret, node->name);
+                break;
+
+            case XML_NAMESPACE_DECL: {
+                /*
+                 * The XPath engine returns namespace nodes as an
+                 * xmlNs cast to xmlNode; node->name would actually
+                 * read the ns' href due to the differing struct
+                 * layouts, so go through xmlNsPtr instead.
+                 */
+                xmlNsPtr ns = (xmlNsPtr) node;
+
+                if (ns->prefix != NULL)
+                    ret = xmlStrcat(ret, ns->prefix);
+                break;
+            }
+
             default:
                 break;
             }
@@ -1765,8 +1783,8 @@ xmlSchematronValidateDoc (xmlSchematronValidCtxt *ctxt, xmlDoc *instance)
     ctxt->nberrors = 0;
     root = xmlDocGetRootElement(instance);
     if (root == NULL) {
-        /* TODO */
-        ctxt->nberrors++;
+        xmlSchematronVErr(ctxt, XML_SCHEMAV_DOCUMENT_ELEMENT_MISSING,
+                          "The document has no root element\n", NULL);
         return 1;
     }
     if ((ctxt->flags & XML_SCHEMATRON_OUT_QUIET) || (ctxt->flags == 0)) {

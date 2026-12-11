@@ -124,6 +124,7 @@ struct testDesc {
 };
 
 static int update_results = 0;
+static int diff_results = 0;
 static char *temp_directory = NULL;
 static int checkTestFile (const char *filename);
 
@@ -411,6 +412,22 @@ compareFiles (const char *r1 /* temp */, const char *r2 /* result */)
     char bytes1[4096];
     char bytes2[4096];
 
+    if (diff_results) {
+        struct stat info1;
+        char *cp = NULL;
+
+        if ((stat(r2, &info1) < 0)
+                && (stat(r1, &info1) == 0) && (info1.st_size == 0))
+            return 0;
+
+        asprintf(&cp, "diff -c %s %s", r1, r2);
+        if (cp != NULL) {
+            system(cp);
+            free(cp);
+        }
+        return 0;
+    }
+
     if (update_results) {
         fd1 = open(r1, RD_FLAGS);
         if (fd1 < 0)
@@ -473,6 +490,36 @@ compareFileMem (const char *filename, const char *mem, int size)
     char bytes[4096];
     int idx = 0;
     struct stat info;
+
+    if (diff_results) {
+        char *temp;
+        char *cp = NULL;
+
+        if ((size == 0) && (stat(filename, &info) < 0))
+            return 0;
+
+        temp = resultFilename(filename, temp_directory, ".res.tmp");
+        if (temp == NULL) {
+            fprintf(stderr, "out of memory\n");
+            return 0;
+        }
+        fd = open(temp, WR_FLAGS, 0644);
+        if (fd < 0) {
+            fprintf(stderr, "failed to open %s for writing", temp);
+            xmlFree(temp);
+            return 0;
+        }
+        write(fd, mem, size);
+        close(fd);
+        asprintf(&cp, "diff -c %s %s", temp, filename);
+        if (cp != NULL) {
+            system(cp);
+            free(cp);
+        }
+        unlink(temp);
+        xmlFree(temp);
+        return 0;
+    }
 
     if (update_results) {
         if (size == 0) {
@@ -5692,6 +5739,8 @@ main (int argc UNUSED, char **argv UNUSED)
             verbose = 1;
         else if (!strcmp(argv[a], "-u"))
             update_results = 1;
+        else if (!strcmp(argv[a], "-d"))
+            diff_results = 1;
         else if (!strcmp(argv[a], "-quiet"))
             tests_quiet = 1;
         else if (!strcmp(argv[a], "--out"))

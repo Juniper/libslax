@@ -38,6 +38,7 @@ struct _xmlList {
     xmlLinkPtr sentinel;
     void (*linkDeallocator)(xmlLinkPtr);
     int (*linkCompare)(const void *, const void *);
+    int size; /* number of links currently in the list */
 };
 
 /************************************************************************
@@ -57,6 +58,7 @@ xmlLinkDeallocator (xmlListPtr l, xmlLinkPtr lk)
 {
     (lk->prev)->next = lk->next;
     (lk->next)->prev = lk->prev;
+    l->size -= 1;
     if (l->linkDeallocator)
         l->linkDeallocator(lk);
     xmlFree(lk);
@@ -267,6 +269,7 @@ xmlListInsert (xmlList *l, void *data)
     (lkPlace->next)->prev = lkNew;
     lkPlace->next = lkNew;
     lkNew->prev = lkPlace;
+    l->size += 1;
     return 0;
 }
 
@@ -294,6 +297,7 @@ xmlListAppend (xmlList *l, void *data)
     (lkPlace->next)->prev = lkNew;
     lkPlace->next = lkNew;
     lkNew->prev = lkPlace;
+    l->size += 1;
     return 0;
 }
 
@@ -451,15 +455,9 @@ xmlListEnd (xmlList *l)
 int
 xmlListSize (xmlList *l)
 {
-    xmlLinkPtr lk;
-    int count = 0;
-
     if (l == NULL)
         return -1;
-    /* TODO: keep a counter in xmlList instead */
-    for (lk = l->sentinel->next; lk != l->sentinel; lk = lk->next, count++)
-        ;
-    return count;
+    return l->size;
 }
 
 /**
@@ -510,6 +508,7 @@ xmlListPushFront (xmlList *l, void *data)
     (lkPlace->next)->prev = lkNew;
     lkPlace->next = lkNew;
     lkNew->prev = lkPlace;
+    l->size += 1;
     return 1;
 }
 
@@ -537,6 +536,7 @@ xmlListPushBack (xmlList *l, void *data)
     (lkPlace->next)->prev = lkNew;
     lkPlace->next = lkNew;
     lkNew->prev = lkPlace;
+    l->size += 1;
     return 1;
 }
 

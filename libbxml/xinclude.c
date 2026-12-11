@@ -1727,11 +1727,12 @@ xmlXIncludeIncludeNode (xmlXIncludeCtxtPtr ctxt, xmlXIncludeRefPtr ref)
     }
 
     if (ctxt->parseFlags & XML_PARSE_NOXINCNODE) {
+        xmlNodePtr prev = cur->prev;
+        xmlNodePtr parent = cur->parent;
+
         /*
-	 * Add the list of nodes
-         *
-         * TODO: Coalesce text nodes unless we are streaming mode.
-	 */
+         * Add the list of nodes
+         */
         while (list != NULL) {
             end = list;
             list = list->next;
@@ -1744,6 +1745,20 @@ xmlXIncludeIncludeNode (xmlXIncludeCtxtPtr ctxt, xmlXIncludeRefPtr ref)
         }
         xmlUnlinkNode(cur);
         xmlFreeNode(cur);
+
+        /*
+         * Coalesce text nodes made adjacent by the substitution.
+         * Skipped in streaming mode, where nodes may already have
+         * been consumed by the reader.
+         */
+        if (!ctxt->isStream) {
+            xmlNodePtr txt = (prev != NULL) ? prev
+                : ((parent != NULL) ? parent->children : NULL);
+
+            while (txt != NULL && txt->type == XML_TEXT_NODE
+                    && txt->next != NULL && txt->next->type == XML_TEXT_NODE)
+                txt = xmlTextMerge(txt, txt->next);
+        }
     } else {
         xmlNodePtr child, next;
 

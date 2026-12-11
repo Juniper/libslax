@@ -1,9 +1,9 @@
 version 1.2;
 
-var $aaa := <aa1> {
+var $aaa = <aa1> {
     <aaa> "AAA";
 }
-var $bbb := {
+var $bbb = {
     <bb1> {
         <bbb> "BBB";
     }
@@ -14,7 +14,7 @@ var $bbb := {
         <bbb> "BBB";
     }
 }
-var $ccc := <cc1> {
+var $ccc = <cc1> {
     <ccc> "CCC";
 }
 var $ddd = $aaa ? $bbb : $ccc;
@@ -22,7 +22,7 @@ param $action = "fight";
 param $how = $action == "fight" ? $bbb : $ccc;
 param $count = $how == "quick" ? 1 : 10;
 var $top = this ? that : the-other;
-var $data := <more> {
+var $data = <more> {
     <a> 1;
     <b> 2;
     <c> 3;

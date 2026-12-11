@@ -132,6 +132,9 @@ accept:
 accept-results:
 	cd $(srcdir) && $(abs_builddir)/runtest -u
 
+diff-results:
+	cd $(srcdir) && $(abs_builddir)/runtest -d
+
 VALGRIND = valgrind -q --leak-check=full --error-exitcode=1
 
 check-valgrind valgrind:

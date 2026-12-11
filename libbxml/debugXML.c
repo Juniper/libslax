@@ -382,20 +382,31 @@ xmlCtxtDumpString (xmlDebugCtxtPtr ctxt, const xmlChar *str)
     if (ctxt->check) {
         return;
     }
-    /* TODO: check UTF8 content of the string */
     if (str == NULL) {
         fprintf(ctxt->output, "(NULL)");
         return;
     }
-    for (i = 0; i < 40; i++)
+    for (i = 0; i < 40; ) {
         if (str[i] == 0)
             return;
-        else if (IS_BLANK_CH(str[i]))
+        else if (IS_BLANK_CH(str[i])) {
             fputc(' ', ctxt->output);
-        else if (str[i] >= 0x80)
-            fprintf(ctxt->output, "#%X", str[i]);
-        else
+            i += 1;
+        } else if (str[i] >= 0x80) {
+            int len = 4;
+            int val = xmlGetUTF8Char(&str[i], &len);
+
+            if (val < 0) {
+                val = str[i];
+                len = 1;
+            }
+            fprintf(ctxt->output, "#%X", val);
+            i += len;
+        } else {
             fputc(str[i], ctxt->output);
+            i += 1;
+        }
+    }
     fprintf(ctxt->output, "...");
 }
 

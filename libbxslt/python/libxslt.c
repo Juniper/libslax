@@ -1006,6 +1006,11 @@ libxslt_xsltRegisterErrorHandler (PyObject *self UNUSED, PyObject *args)
                           &pyobj_ctx))
         return NULL;
 
+    if (!PyCallable_Check(pyobj_f)) {
+        PyErr_SetString(PyExc_ValueError, "error handler is not callable");
+        return NULL;
+    }
+
 #ifdef DEBUG_ERROR
     printf("libxml_registerXPathFunction(%p, %p) called\n", pyobj_ctx, pyobj_f);
 #endif
@@ -1020,7 +1025,6 @@ libxslt_xsltRegisterErrorHandler (PyObject *self UNUSED, PyObject *args)
     Py_XINCREF(pyobj_ctx);
     Py_XINCREF(pyobj_f);
 
-    /* TODO: check f is a function ! */
     libxslt_xsltPythonErrorFuncHandler = pyobj_f;
     libxslt_xsltPythonErrorFuncCtxt = pyobj_ctx;
 

@@ -333,7 +333,10 @@ xmlSplitQName4 (const xmlChar *name, xmlChar **prefixPtr)
         l++;
 
     /*
-     * TODO: What about names with multiple colons?
+     * A name with more than one colon isn't a valid QName anyway, so
+     * splitting on the first one and leaving any further colons in
+     * the local part (for a caller or later validation to reject)
+     * is as good as this non-validating cut gets.
      */
     if (name[l] == 0 || name[l + 1] == 0)
         return name;
@@ -3544,12 +3547,24 @@ xmlFreeNodeList (xmlNode *cur)
             || cur->type == XML_HTML_DOCUMENT_NODE) {
             xmlFreeDoc((xmlDocPtr) cur);
         } else if (cur->type == XML_DTD_NODE) {
+            xmlDocPtr dtdDoc = cur->doc;
+
             /*
-             * TODO: We should consider freeing the DTD if it isn't
-             * referenced from doc->intSubset or doc->extSubset.
+             * A DTD still referenced from doc->intSubset or
+             * doc->extSubset is freed separately by xmlFreeDoc(), so
+             * only unlink it here to avoid a double free. Once it has
+             * been unlinked from both (e.g. by xmlUnlinkNode()),
+             * nothing else owns it, so free it now instead of
+             * leaking it.
              */
-            cur->prev = NULL;
-            cur->next = NULL;
+            if (dtdDoc != NULL
+                && (dtdDoc->intSubset == (xmlDtdPtr) cur
+                    || dtdDoc->extSubset == (xmlDtdPtr) cur)) {
+                cur->prev = NULL;
+                cur->next = NULL;
+            } else {
+                xmlFreeDtd((xmlDtdPtr) cur);
+            }
         } else {
             if (xmlRegisterCallbacks && (xmlDeregisterNodeDefaultValue))
                 xmlDeregisterNodeDefaultValue(cur);
@@ -4153,8 +4168,15 @@ xmlStaticCopyNode (xmlNode *node, xmlDoc *doc, xmlNode *parent, int extended)
 	     * out of the new tree scope. Search it in the original tree
 	     * and add it at the top of the new tree.
              *
-             * TODO: Searching the original tree seems unnecessary. We
-             * already have a namespace URI.
+             * This search isn't just re-fetching node->ns->href: its
+             * success or failure picks which strategy to use below.
+             * When node->ns is reachable from node (the normal case),
+             * we already know (from the search just above) that its
+             * prefix is free all the way up to the new tree's root,
+             * so adding it there directly is safe. When it isn't
+             * reachable (node->ns was set directly, bypassing the
+             * tree), that guarantee doesn't hold, so we fall back to
+             * full reconciliation instead.
 	     */
             res = xmlSearchNsSafe(node, node->ns->prefix, &ns);
             if (res < 0)
@@ -4417,6 +4439,50 @@ xmlCopyNodeList (xmlNode *node)
     return ret;
 }
 
+typedef struct {
+    xmlElementTablePtr newElements;
+    xmlAttributeTablePtr newAttributes;
+} xmlCopyDtdAttrRebuildCtxt;
+
+/*
+ * xmlCopyElement() cannot rebuild an element's ->attributes list
+ * itself: at the time it runs, the new attribute table doesn't
+ * exist yet (xmlCopyDtd copies the elements table first). Once both
+ * copied tables exist, relink each copied element to the matching
+ * entries in the copied attribute table, in the same order as the
+ * original element's list, so that validation checks that walk
+ * ->attributes (required-attribute and multiple-ID-attribute
+ * checks) still work against a copied DTD.
+ */
+static void
+xmlCopyDtdRebuildElementAttrs (void *payload, void *data,
+                                const xmlChar *name, const xmlChar *prefix,
+                                const xmlChar *unused UNUSED)
+{
+    xmlCopyDtdAttrRebuildCtxt *ctxt = (xmlCopyDtdAttrRebuildCtxt *) data;
+    xmlElementPtr origElem = (xmlElementPtr) payload;
+    xmlElementPtr newElem;
+    xmlAttributePtr attr, tail = NULL;
+
+    newElem = xmlHashLookup2(ctxt->newElements, name, prefix);
+    if (newElem == NULL)
+        return;
+
+    for (attr = origElem->attributes; attr != NULL; attr = attr->nexth) {
+        xmlAttributePtr newAttr = xmlHashLookup3(
+            ctxt->newAttributes, attr->name, attr->prefix, attr->elem);
+
+        if (newAttr == NULL)
+            continue;
+        newAttr->nexth = NULL;
+        if (tail == NULL)
+            newElem->attributes = newAttr;
+        else
+            tail->nexth = newAttr;
+        tail = newAttr;
+    }
+}
+
 /**
  * Copy a DTD.
  *
@@ -4457,6 +4523,14 @@ xmlCopyDtd (xmlDtd *dtd)
             (xmlAttributeTablePtr) dtd->attributes);
         if (ret->attributes == NULL)
             goto error;
+    }
+    if (dtd->elements != NULL && dtd->attributes != NULL) {
+        xmlCopyDtdAttrRebuildCtxt rebuild = {
+            (xmlElementTablePtr) ret->elements,
+            (xmlAttributeTablePtr) ret->attributes
+        };
+        xmlHashScanFull((xmlHashTablePtr) dtd->elements,
+                         xmlCopyDtdRebuildElementAttrs, &rebuild);
     }
     if (dtd->pentities != NULL) {
         ret->pentities = (void *) xmlCopyEntitiesTable(
@@ -8502,8 +8576,12 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
             memset(clone, 0, sizeof(xmlAttr));
             clone->column = -1;
             /*
-		* Set hierarchical links.
-		* TODO: Change this to add to the end of attributes.
+		* Set hierarchical links.  parentClone is always a
+		* freshly created clone with an empty properties list,
+		* and prevClone is reset to NULL before the attribute
+		* loop starts, so chaining through prevClone->next
+		* already appends each clone at the end, in traversal
+		* order.
 		*/
             if (resultClone != NULL) {
                 clone->parent = parentClone;
@@ -8884,8 +8962,13 @@ exit:
             xmlDOMWrapNsMapFree(nsMap);
     }
     /*
-    * TODO: Should we try a cleanup of the cloned node in case of a
-    * fatal error?
+    * On a fatal error, resultClone may hold a partially-built tree.
+    * We hand it back rather than free it: the only caller in this
+    * tree (the fuzz harness, see its "returns a garbage node on
+    * error" comment) already expects and tracks this, and freeing
+    * it here would change that long-standing contract for any
+    * other caller relying on inspecting or reusing the partial
+    * clone.
     */
     *resNode = resultClone;
     return ret;

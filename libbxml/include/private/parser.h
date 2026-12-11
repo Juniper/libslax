@@ -28,22 +28,25 @@
 #define XML_VCTXT_IN_ENTITY (1u << 3)
 
 /*
- * TODO: Rename to avoid confusion with xmlParserInputFlags
+ * Flags for the internal xmlParserInput.flags field.  These use a
+ * "PINPUT" prefix, distinct from the public xmlParserInputFlags
+ * enum's "INPUT" prefix, since the two sets apply to different
+ * fields and aren't bit-compatible.
  */
-#define XML_INPUT_HAS_ENCODING   (1u << 0)
-#define XML_INPUT_AUTO_ENCODING  (7u << 1)
-#define XML_INPUT_AUTO_UTF8      (1u << 1)
-#define XML_INPUT_AUTO_UTF16LE   (2u << 1)
-#define XML_INPUT_AUTO_UTF16BE   (3u << 1)
-#define XML_INPUT_AUTO_OTHER     (4u << 1)
-#define XML_INPUT_USES_ENC_DECL  (1u << 4)
-#define XML_INPUT_ENCODING_ERROR (1u << 5)
-#define XML_INPUT_PROGRESSIVE    (1u << 6)
-#define XML_INPUT_MARKUP_DECL    (1u << 7)
+#define XML_PINPUT_HAS_ENCODING   (1u << 0)
+#define XML_PINPUT_AUTO_ENCODING  (7u << 1)
+#define XML_PINPUT_AUTO_UTF8      (1u << 1)
+#define XML_PINPUT_AUTO_UTF16LE   (2u << 1)
+#define XML_PINPUT_AUTO_UTF16BE   (3u << 1)
+#define XML_PINPUT_AUTO_OTHER     (4u << 1)
+#define XML_PINPUT_USES_ENC_DECL  (1u << 4)
+#define XML_PINPUT_ENCODING_ERROR (1u << 5)
+#define XML_PINPUT_PROGRESSIVE    (1u << 6)
+#define XML_PINPUT_MARKUP_DECL    (1u << 7)
 
 #define PARSER_STOPPED(ctxt) ((ctxt)->disableSAX > 1)
 
-#define PARSER_PROGRESSIVE(ctxt) ((ctxt)->input->flags & XML_INPUT_PROGRESSIVE)
+#define PARSER_PROGRESSIVE(ctxt) ((ctxt)->input->flags & XML_PINPUT_PROGRESSIVE)
 
 #define PARSER_IN_PE(ctxt)                                               \
     (((ctxt)->input->entity != NULL)                                     \
