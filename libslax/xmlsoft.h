@@ -22,52 +22,29 @@
 #include <ctype.h>
 
 /*
- * Beginning with libxslt-v1.1.38, xsltutils.h only conditionally
- * exposes xslt debugger functions, like xsltSetDebuggerCallbacks().
- * So we have to punt duplicate its declaration here.  Sad, but ...
- * And you need to hope that the library was built with the debuggger.
+ * xsltutils.h declares xsltSetDebuggerCallbacks()/xsltSetDebuggerStatus()
+ * only when WITH_XSLT_DEBUGGER is defined, i.e. only when libbxslt was
+ * itself built with debugger-hook support.  We used to punt-declare them
+ * here unconditionally, but libbxslt is ours now and WITH_XSLT_DEBUGGER
+ * really does control whether those symbols exist in the compiled
+ * library -- declaring (and calling) them regardless is how "built
+ * without the debugger" turns into a SEGV instead of a clean error.  So
+ * we rely on the same #ifdef WITH_XSLT_DEBUGGER here, fed by the same
+ * shared config header libbxslt was built from.
  */
 #include <libxslt/xsltutils.h>  /* For xsltSetDebuggerCallbacks, etc */
-XSLTPUBFUN int XSLTCALL xsltSetDebuggerCallbacks (int no, void *block);
-XSLTPUBFUN void XSLTCALL xsltSetDebuggerStatus (int value);
 
 #include <libxslt/extensions.h>
 #include <libslax/slaxdyn.h>
 
 #define NUM_ARRAY(x)    (sizeof(x)/sizeof(x[0]))
 
-/* ----------------------------------------------------------------------
- * Functions that aren't prototyped in libxml2 headers
- */
-
-/**
- * nodePush:
- * @ctxt:  an XML parser context
- * @value:  the element node
- *
- * Pushes a new element node on top of the node stack
- *
- * Returns 0 in case of error, the index in the stack otherwise
- */
-int
-nodePush(xmlParserCtxtPtr ctxt, xmlNodePtr value);
-
-/**
- * nodePop:
- * @ctxt: an XML parser context
- *
- * Pops the top element node from the node stack
- *
- * Returns the node just removed
- */
-xmlNodePtr
-nodePop(xmlParserCtxtPtr ctxt);
-
 /*
  * Simple error call
  */
 #define LX_ERR(_msg...) xsltGenericError(xsltGenericErrorContext, _msg)
 
+#ifdef WITH_XSLT_DEBUGGER
 /**
  * Call xsltSetDebuggerCallbacks() with the properly typed argument.
  * I'm not sure of the reason but the arguments are untyped, giving it
@@ -78,35 +55,14 @@ nodePop(xmlParserCtxtPtr ctxt);
 static inline void
 xsltSetDebuggerCallbacksHelper (xsltHandleDebuggerCallback handler,
 				xsltAddCallCallback add_frame,
-				xsltDropCallCallback drop_frame)
+				xsltDropCallCallback drop_frame,
+				xsltHandleDebuggerErrorCallback error_handler)
 {
-    void *cb[] = { handler, add_frame, drop_frame };
+    void *cb[] = { handler, add_frame, drop_frame, error_handler };
 
     xsltSetDebuggerCallbacks(NUM_ARRAY(cb), &cb);
 }
-
-/*
- * Free a chunk of memory
- */
-static inline void
-xmlFreeAndEasy (void *ptr)
-{
-    if (ptr)
-	xmlFree(ptr);
-}
-
-/*
- * The stock xmlStrchr() returns a "const" pointer, which isn't good.
- */
-static inline xmlChar *
-xmlStrchru (xmlChar *str, xmlChar val)
-{
-    for ( ; str && *str != 0; str++)
-        if (*str == val)
-	    return str;
-
-    return NULL;
-}
+#endif /* WITH_XSLT_DEBUGGER */
 
 static inline void
 slaxRegisterFunction (const char *uri, const char *fn, xmlXPathFunction func)
@@ -175,30 +131,6 @@ slaxUnregisterElementTable (const char *uri, slax_element_table_t *etp)
 	    slaxUnregisterElement(uri, etp->et_name);
 }
 
-static inline int
-xmlAtoi (const xmlChar *nptr)
-{
-    return atoi((const char *) nptr);
-}
-
-static inline char *
-xmlStrdup2 (const char *str)
-{
-    return (char *) xmlStrdup((const xmlChar *) str);
-}
-
-/*
- * There's no clear way to stop the XSLT engine in the middle of
- * a script, but this is the way <xsl:message terminate="yes">
- * does it.  See xsltMessage().
- */
-static inline void
-xsltStopEngine (xsltTransformContextPtr ctxt)
-{
-    if (ctxt)
-	ctxt->state = XSLT_STATE_STOPPED;
-}
-
 /*
  * Sadly, xmlAddChild can coalesce the item we're adding with other
  * nodes and free our node.  It returns the new node, so we need to
@@ -239,21 +171,6 @@ slaxAddChildAttrib (xmlNodePtr parent, xmlNodePtr child,
     return child;
 }
 
-static inline xmlNodePtr
-xmlAddChildContent (xmlDocPtr docp, xmlNodePtr parent,
-		    const xmlChar *name, const xmlChar *value)
-{
-    xmlNodePtr nodep = xmlNewDocRawNode(docp, NULL, name, value);
-    if (nodep == NULL)
-	return NULL;
-
-    xmlNodePtr added = xmlAddChild(parent, nodep);
-    if (added == NULL)
-	xmlFreeNode(nodep);
-
-    return added;
-}
-
 /*
  * Add a child node to the parent with the given name and value.  It's
  * "fire and forget" in that errors are ignored.  The parent doesn't care
@@ -272,17 +189,6 @@ slaxAddChildName (xmlDocPtr docp, xmlNodePtr parent, const char *name,
     slaxAddChild(parent, newp);
 }
 
-/*
- * Return the name of a node
- */
-static inline const char *
-xmlNodeName (xmlNodePtr np)
-{
-    if (np == NULL || np->name == NULL)
-	return NULL;
-    return (const char *) np->name;
-}
-
 static inline int
 slaxStringIsWhitespace (const char *str)
 {
@@ -290,67 +196,6 @@ slaxStringIsWhitespace (const char *str)
 	if (!isspace((int) *str))
 	    return FALSE;
     return TRUE;
-}
-
-/*
- * Return the value of this element
- */
-static inline const char *
-xmlNodeValue (xmlNodePtr np)
-{
-    xmlNodePtr gp;
-  
-    if (np->type == XML_ELEMENT_NODE) {
-	for (gp = np->children; gp; gp = gp->next)
-	    if (gp->type == XML_TEXT_NODE
-		    && !slaxStringIsWhitespace((char *) gp->content))
-		return (char *) gp->content;
-	/*
-	 * If we found the element but not a valid text node,
-	 * return an empty string to the caller can see
-	 * empty elements.
-	 */
-	return "";
-    }
-     
-    return NULL;
-}
-
-/* libxslt provides no means for setting the max call depth */
-extern int xsltMaxDepth;
-
-static inline int
-xsltGetMaxDepth (void)
-{
-    return xsltMaxDepth;
-}
-
-static inline void
-xsltSetMaxDepth (int value)
-{
-    xsltMaxDepth = value;
-}
-
-/*
- * Add a new attribute (aka property) to a node
- */
-static inline void
-xmlAddProp (xmlNodePtr nodep, xmlAttrPtr newp)
-{
-    if (nodep == NULL)
-	return;
-
-    newp->parent = nodep;
-    if (nodep->properties == NULL) {
-	nodep->properties = newp;
-    } else {
-	xmlAttrPtr prev = nodep->properties;
-
-	while (prev->next != NULL)
-	    prev = prev->next;
-	prev->next = newp;
-	newp->prev = prev;
-    }
 }
 
 /**

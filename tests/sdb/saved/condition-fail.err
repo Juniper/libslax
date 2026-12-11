@@ -1,0 +1,7 @@
+Type 'help' for help
+(sdb) break 10 if $nonexistent_var > 1
+Breakpoint 1 at file ../../../tests/sdb/condition-fail.slax, line 10
+(sdb) run
+warning: breakpoint 1 condition failed to evaluate: '$nonexistent_var > 1'
+Script exited normally
+(sdb) quit

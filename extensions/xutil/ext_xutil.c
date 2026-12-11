@@ -108,7 +108,7 @@ extXutilStringToXml (xmlXPathParserContext *ctxt, int nargs)
 	if (newp) {
 	    newp = slaxAddChild((xmlNodePtr) container, newp);
 	    if (newp)
-		xmlXPathNodeSetAdd(ret->nodesetval, newp);
+		xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), newp);
 	}
     }
 
@@ -190,11 +190,11 @@ extXutilXmlToString (xmlXPathParserContext *ctxt, int nargs)
 	if (xop == NULL)
 	    continue;
 
-	if (xop->nodesetval) {
-	    xmlNodeSetPtr tab = xop->nodesetval;
+	if (xmlXPathObjectGetNodesetval(xop)) {
+	    xmlNodeSetPtr tab = xmlXPathObjectGetNodesetval(xop);
 	    int i;
-	    for (i = 0; i < tab->nodeNr; i++) {
-		xmlNodePtr node = tab->nodeTab[i];
+	    for (i = 0; i < xmlNodeSetGetNodeNr(tab); i++) {
+		xmlNodePtr node = xmlNodeSetGetNodeEntry(tab, i);
 
 		xmlSaveTree(handle, node);
 		xmlSaveFlush(handle);
@@ -290,22 +290,22 @@ extXutilXmlToJson (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 
     if (nargs == 2) {
 	xop = valuePop(ctxt);
-	if (!xop->nodesetval || !xop->nodesetval->nodeNr) {
+	if (!xmlXPathObjectGetNodesetval(xop) || !xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop))) {
 	    LX_ERR("xml-to-json: invalid second parameter\n");
 	    xmlXPathFreeObject(xop);
 	    xmlXPathReturnEmptyString(ctxt);
 	    return;
 	}
 
-	for (i = 0; i < xop->nodesetval->nodeNr; i++) {
+	for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)); i++) {
 	    xmlNodePtr nop, cop;
 
-	    nop = xop->nodesetval->nodeTab[i];
-	    if (nop->children == NULL)
+	    nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), i);
+	    if (xmlNodeGetChildren(nop) == NULL)
 		continue;
 
-	    for (cop = nop->children; cop; cop = cop->next) {
-		if (cop->type != XML_ELEMENT_NODE)
+	    for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 		    continue;
 
 		key = xmlNodeName(cop);
@@ -325,7 +325,7 @@ extXutilXmlToJson (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
     }
 
     xop = valuePop(ctxt);
-    if (!xop->nodesetval || !xop->nodesetval->nodeNr) {
+    if (!xmlXPathObjectGetNodesetval(xop) || !xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop))) {
 	LX_ERR("xml-to-json: invalid parameter\n");
 	xmlXPathFreeObject(xop);
 	xmlXPathReturnEmptyString(ctxt);
@@ -334,13 +334,13 @@ extXutilXmlToJson (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 
     slaxDataListInit(&list);
 
-    for (i = 0; i < xop->nodesetval->nodeNr; i++) {
+    for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)); i++) {
 	xmlNodePtr nop;
 
-	nop = xop->nodesetval->nodeTab[i];
-	if (nop->type == XML_DOCUMENT_NODE)
-	    nop = nop->children;
-	if (nop->type != XML_ELEMENT_NODE)
+	nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), i);
+	if (xmlNodeGetType(nop) == XML_DOCUMENT_NODE)
+	    nop = xmlNodeGetChildren(nop);
+	if (xmlNodeGetType(nop) != XML_ELEMENT_NODE)
 	    continue;
 
 	slaxJsonWriteNode(extXutilWriteCallback, &list, nop, flags);
@@ -396,22 +396,22 @@ extXutilJsonToXml (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 
     if (nargs == 2) {
 	xmlXPathObject *xop = valuePop(ctxt);
-	if (!xop->nodesetval || !xop->nodesetval->nodeNr) {
+	if (!xmlXPathObjectGetNodesetval(xop) || !xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop))) {
 	    LX_ERR("json-to-xml: invalid second parameter\n");
 	    xmlXPathFreeObject(xop);
 	    xmlXPathReturnEmptyString(ctxt);
 	    return;
 	}
 
-	for (i = 0; i < xop->nodesetval->nodeNr; i++) {
+	for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)); i++) {
 	    xmlNodePtr nop, cop;
 
-	    nop = xop->nodesetval->nodeTab[i];
-	    if (nop->children == NULL)
+	    nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), i);
+	    if (xmlNodeGetChildren(nop) == NULL)
 		continue;
 
-	    for (cop = nop->children; cop; cop = cop->next) {
-		if (cop->type != XML_ELEMENT_NODE)
+	    for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 		    continue;
 
 		key = xmlNodeName(cop);
@@ -459,7 +459,7 @@ extXutilJsonToXml (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
     if (newp) {
 	newp = slaxAddChild((xmlNodePtr) container, newp);
 	if (newp)
-	    xmlXPathNodeSetAdd(ret->nodesetval, newp);
+	    xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), newp);
     }
 
 bail:
@@ -503,7 +503,7 @@ extXutilSlaxToXml (xmlXPathParserContext *ctxt, int nargs)
     if (docp) {
 	xmlNodePtr nodep;
 
-	nodep = docp->children;
+	nodep = xmlDocGetChildren(docp);
 	valuePush(ctxt, xmlXPathNewNodeSet(nodep));
     }
 }
@@ -539,13 +539,13 @@ extXutilXmlToSlax (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
     if (xop == NULL)
 	return;
 
-    if (xop->nodesetval) {
-	xmlNodeSetPtr tab = xop->nodesetval;
+    if (xmlXPathObjectGetNodesetval(xop)) {
+	xmlNodeSetPtr tab = xmlXPathObjectGetNodesetval(xop);
 
-	for (i = 0; !done && i < tab->nodeNr; i++) {
-	    xmlNodePtr nodep = tab->nodeTab[i];
+	for (i = 0; !done && i < xmlNodeSetGetNodeNr(tab); i++) {
+	    xmlNodePtr nodep = xmlNodeSetGetNodeEntry(tab, i);
 
-	    if (nodep->type == XML_DOCUMENT_NODE) {
+	    if (xmlNodeGetType(nodep) == XML_DOCUMENT_NODE) {
 		if (slaxWriteDoc(slaxExtPrintWriter, &pb, (xmlDocPtr) nodep,
 				 TRUE, version) == 0)
 		    done = TRUE;
@@ -587,7 +587,7 @@ extXutilMaxCallDepth (xmlXPathParserContext *ctxt, int nargs)
 	/* Set the value for _our_ transform context */
 	tctxt = xsltXPathGetTransformContext(ctxt);
 	if (tctxt)
-	    tctxt->maxTemplateDepth = value;
+	    xsltTransformContextSetMaxTemplateDepth(tctxt, value);
 #endif /* LIBXSLT_VERSION >= 10127 */
 
 	/* Set the value globally */
@@ -618,28 +618,28 @@ extXutilSetsCheckOneValue (xmlNodePtr nop, xmlXPathObjectPtr xop)
 {
     slaxLog("extXutilSetsCheckOneValue: %p %p", nop, xop);
 
-    if (nop->type != XML_ELEMENT_NODE)
+    if (xmlNodeGetType(nop) != XML_ELEMENT_NODE)
 	return FALSE;
 
-    xmlNodePtr cop = nop->children;
-    if (cop == NULL || cop->prev != NULL
-	|| cop->next != NULL || cop->content == NULL
-	|| cop->type != XML_TEXT_NODE)
+    xmlNodePtr cop = xmlNodeGetChildren(nop);
+    if (cop == NULL || xmlNodeGetPrev(cop) != NULL
+	|| xmlNodeGetNext(cop) != NULL || xmlNodeGetContentRaw(cop) == NULL
+	|| xmlNodeGetType(cop) != XML_TEXT_NODE)
 	return FALSE;
 
-    const char *cp = (const char *) cop->content;
+    const char *cp = (const char *) xmlNodeGetContentRaw(cop);
     char buf[64];
 
-    switch (xop->type) {
+    switch (xmlXPathObjectGetType(xop)) {
     case XPATH_BOOLEAN:
-	return streq(cp, xop->floatval ? "true" : "false");
+	return streq(cp, xmlXPathObjectGetFloatval(xop) ? "true" : "false");
 
     case XPATH_NUMBER:
-	snprintf(buf, sizeof(buf), "%ld", (long) xop->floatval);
+	snprintf(buf, sizeof(buf), "%ld", (long) xmlXPathObjectGetFloatval(xop));
 	return streq(cp, buf);
 
     case XPATH_STRING:
-	return streq(cp, (const char *) xop->stringval);
+	return streq(cp, (const char *) xmlXPathObjectGetStringval(xop));
 
     default:
 	return FALSE;
@@ -668,20 +668,20 @@ extXutilEqual (const xmlChar *a1, const xmlChar *a2)
 static int
 extXutilIsWsNode (xmlNodePtr nop)
 {
-    if (nop == NULL || nop->type != XML_TEXT_NODE)
+    if (nop == NULL || xmlNodeGetType(nop) != XML_TEXT_NODE)
 	return FALSE;
 
     /* Detect the case where we're the only text node of an element */
-    if (nop->next == NULL) {
-	if (nop->prev == NULL)
+    if (xmlNodeGetNext(nop) == NULL) {
+	if (xmlNodeGetPrev(nop) == NULL)
 	    return FALSE;	/* A text node that is the only child */
 
-	xmlElementType type = nop->prev->type;
+	xmlElementType type = xmlNodeGetType(xmlNodeGetPrev(nop));
 	if (type != XML_ELEMENT_NODE)
 	    return FALSE;	/* Only ns/attr/etc in front of us */
     }
 
-    const char *cp = (const char *) nop->content;
+    const char *cp = (const char *) xmlNodeGetContentRaw(nop);
     if (cp == NULL)
 	return FALSE;
 
@@ -702,7 +702,7 @@ extXutilSkipWs (xmlNodePtr nop, int ignore_ws)
 	if (!extXutilIsWsNode(nop))
 	    break;
 
-	nop = nop->next;
+	nop = xmlNodeGetNext(nop);
     }
 
     return nop;
@@ -713,18 +713,19 @@ extXutilSetsCheckOneNode (xmlNodePtr n1, xmlNodePtr n2, int ignore_ws)
 {
     slaxLog("extXutilSetsCheckOneNode: %p %p %d", n1, n2, ignore_ws);
 
-    if (n1->type != n2->type)
+    if (xmlNodeGetType(n1) != xmlNodeGetType(n2))
 	return FALSE;
 
-    if (!extXutilEqual(n1->name, n2->name))
+    if (!extXutilEqual(xmlNodeGetName(n1), xmlNodeGetName(n2)))
 	return FALSE;
 
-    switch (n1->type) {
+    switch (xmlNodeGetType(n1)) {
     case XML_TEXT_NODE:
     case XML_CDATA_SECTION_NODE:
     case XML_COMMENT_NODE:
     case XML_PI_NODE:
-	if (!extXutilEqual(n1->content, n2->content))
+	if (!extXutilEqual(xmlNodeGetContentRaw(n1),
+			   xmlNodeGetContentRaw(n2)))
 	    return FALSE;
 	break;
 
@@ -732,27 +733,29 @@ extXutilSetsCheckOneNode (xmlNodePtr n1, xmlNodePtr n2, int ignore_ws)
 	break;
     }
 
-    if ((n1->ns == NULL) != (n2->ns == NULL))
+    if ((xmlNodeGetNs(n1) == NULL) != (xmlNodeGetNs(n2) == NULL))
 	return FALSE;
 
     /* An attribute's value is its children, like an element's content */
-    if (n1->type == XML_ELEMENT_NODE || n1->type == XML_ATTRIBUTE_NODE) {
-	if (n1->ns && !extXutilEqual(n1->ns->href, n2->ns->href))
-	    return FALSE;
-    
-	if ((n1->children == NULL) != (n2->children == NULL))
+    if (xmlNodeGetType(n1) == XML_ELEMENT_NODE
+	    || xmlNodeGetType(n1) == XML_ATTRIBUTE_NODE) {
+	if (xmlNodeGetNs(n1)
+	    && !extXutilEqual(xmlNsGetHref(xmlNodeGetNs(n1)), xmlNsGetHref(xmlNodeGetNs(n2))))
 	    return FALSE;
 
-	if (n1->children) {
-	    xmlNodePtr c1 = extXutilSkipWs(n1->children, ignore_ws);
-	    xmlNodePtr c2 = extXutilSkipWs(n2->children, ignore_ws);
+	if ((xmlNodeGetChildren(n1) == NULL) != (xmlNodeGetChildren(n2) == NULL))
+	    return FALSE;
+
+	if (xmlNodeGetChildren(n1)) {
+	    xmlNodePtr c1 = extXutilSkipWs(xmlNodeGetChildren(n1), ignore_ws);
+	    xmlNodePtr c2 = extXutilSkipWs(xmlNodeGetChildren(n2), ignore_ws);
 
 	    for ( ; c1 && c2; ) {
 		if (!extXutilSetsCheckOneNode(c1, c2, ignore_ws))
 		    return FALSE;
 
-		c1 = extXutilSkipWs(c1->next, ignore_ws);
-		c2 = extXutilSkipWs(c2->next, ignore_ws);
+		c1 = extXutilSkipWs(xmlNodeGetNext(c1), ignore_ws);
+		c2 = extXutilSkipWs(xmlNodeGetNext(c2), ignore_ws);
 	    }
 
 	    if (c1 != c2)	/* Leftover on one side or the other */
@@ -778,44 +781,38 @@ extXutilSetsCheckNode (xmlNodeSet *results, xmlNodePtr nop,
     for (int ndx = 0; ndx < count; ndx++) {
 	xop = list[ndx];
 
-	switch (xop->type) {
+	switch (xmlXPathObjectGetType(xop)) {
 	case XPATH_NODESET:
-	    if (xop->nodesetval == NULL)
-		break;
-
-	    /* A document node (a node-set'd RTF) stands for its children */
-	    tab = xop->nodesetval;
-	    for (i = 0; i < tab->nodeNr && !match; i++) {
-		xmlNodePtr cop = tab->nodeTab[i];
-
-		if (cop->type != XML_DOCUMENT_NODE) {
-		    match = extXutilSetsCheckOneNode(nop, cop, TRUE);
-		    continue;
-		}
-
-		for (cop = cop->children; cop && !match; cop = cop->next)
-		    match = extXutilSetsCheckOneNode(nop, cop, TRUE);
-	    }
-
-	    break;
-
 	case XPATH_XSLT_TREE:
-	    if (xop->nodesetval == NULL)
+	    if (xmlXPathObjectGetNodesetval(xop) == NULL)
 		break;
 
-	    /* It's a tree, so there should only be one node, but...
-	     * We need to look at the children of the tree, not the
-	     * root
+	    /*
+	     * A node here might be the root of a value tree (RTF),
+	     * regardless of whether XPath's node-set/RTF type split
+	     * is in effect (see xmlXPathSetRtfType()); check that
+	     * structurally, and if so, compare its children, not
+	     * the root itself.
 	     */
-	    tab = xop->nodesetval;
-	    for (i = 0; i < tab->nodeNr; i++) {
-		xmlNode *gop, *cop =  tab->nodeTab[i];
-		for (gop = cop->children; gop; gop = gop->next) {
-		    match = extXutilSetsCheckOneNode(nop, gop, TRUE);
-		    if (match)
-			break;
+	    tab = xmlXPathObjectGetNodesetval(xop);
+	    for (i = 0; i < xmlNodeSetGetNodeNr(tab); i++) {
+		xmlNode *cop = xmlNodeSetGetNodeEntry(tab, i);
+
+		if (xsltIsResultTreeFragment(cop)) {
+		    xmlNode *gop;
+		    for (gop = xmlNodeGetChildren(cop); gop; gop = xmlNodeGetNext(gop)) {
+			match = extXutilSetsCheckOneNode(nop, gop, TRUE);
+			if (match)
+			    break;
+		    }
+		} else {
+		    match = extXutilSetsCheckOneNode(nop, cop, TRUE);
 		}
+
+		if (match)
+		    break;
 	    }
+
 	    break;
 
 	case XPATH_BOOLEAN:
@@ -878,39 +875,31 @@ extXutilCheck (xmlXPathParserContext *ctxt, int nargs, int common)
     /* First argument (last popped) is the 'base' we compare against */
     xmlXPathObjectPtr base = valuePop(ctxt);
 
-    switch (base->type) {
+    switch (xmlXPathObjectGetType(base)) {
     case XPATH_NODESET:
-	if (base->nodesetval == NULL)
-	    break;
-
-	/* A document node (a node-set'd RTF) stands for its children */
-	tab = base->nodesetval;
-	for (i = 0; i < tab->nodeNr; i++) {
-	    xmlNodePtr cop = tab->nodeTab[i];
-
-	    if (cop->type != XML_DOCUMENT_NODE) {
-		extXutilSetsCheckNode(results, cop, objstack, count, common);
-		continue;
-	    }
-
-	    for (cop = cop->children; cop; cop = cop->next)
-		extXutilSetsCheckNode(results, cop, objstack, count, common);
-	}
-	break;
-
     case XPATH_XSLT_TREE:
-	if (base->nodesetval == NULL)
+	if (xmlXPathObjectGetNodesetval(base) == NULL)
 	    break;
 
-	/* It's a tree, so there should only be one node, but...
-	 * We need to look at the children of the tree, not the
-	 * root
+	/*
+	 * A node here might be the root of a value tree (RTF),
+	 * regardless of whether XPath's node-set/RTF type split is
+	 * in effect (see xmlXPathSetRtfType()); check that
+	 * structurally, and if so, use its children, not the root
+	 * itself.
 	 */
-	tab = base->nodesetval;
-	for (i = 0; i < tab->nodeNr; i++) {
-	    xmlNode *cop, *nop =  tab->nodeTab[i];
-	    for (cop = nop->children; cop; cop = cop->next)
-		extXutilSetsCheckNode(results, cop, objstack, count, common);
+	tab = xmlXPathObjectGetNodesetval(base);
+	for (i = 0; i < xmlNodeSetGetNodeNr(tab); i++) {
+	    xmlNode *nop =  xmlNodeSetGetNodeEntry(tab, i);
+
+	    if (xsltIsResultTreeFragment(nop)) {
+		xmlNode *cop;
+		for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		    extXutilSetsCheckNode(results, cop, objstack, count, common);
+		}
+	    } else {
+		extXutilSetsCheckNode(results, nop, objstack, count, common);
+	    }
 	}
 	break;
 

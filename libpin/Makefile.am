@@ -19,14 +19,17 @@ AM_CFLAGS = \
     -I${top_builddir}/parrotdb \
     -I${top_builddir}/libpin \
     -I${top_srcdir} \
-    ${LIBXO_CFLAGS} \
     ${LIBXML_CFLAGS} \
+    ${LIBXO_CFLAGS} \
     ${WARNINGS}
 
-# libpin uses libxml2 (pin_compile.c walks the stylesheet's xmlDoc and
-# loads xsl:include/xsl:import files), but not libxslt.  ${LIBXO_*}
-# come first: the libxml2 -I/-L directories may also hold an older
-# libxo, and the first directory listed wins.
+# libpin uses libbxml (pin_compile.c walks the stylesheet's xmlDoc and
+# loads xsl:include/xsl:import files), but not libbxslt.
+#
+# In every Makefile.am, ${LIBXO_CFLAGS} follows the in-tree libbxml and
+# libbxslt flags.  libxo may be installed under the same prefix as an
+# older libxml2/libxslt, and its -I path must not shadow the in-tree
+# headers.
 
 lib_LTLIBRARIES = libpin.la
 

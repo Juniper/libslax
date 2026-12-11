@@ -13,6 +13,8 @@ ACLOCAL_AMFLAGS = -I m4
 SUBDIRS = \
     libpsu \
     parrotdb \
+    libbxml \
+    libbxslt \
     libpin \
     libslax \
     extensions \
@@ -22,19 +24,22 @@ SUBDIRS = \
     bin
 
 bin_SCRIPTS=slax-config
-dist_doc_DATA = Copyright doc/slax.txt
+dist_doc_DATA = Copyright
 
 EXTRA_DIST = \
     slax-config.in \
     warnings.mk \
+    lto.mk \
     README.md \
     INSTALL.md \
     packaging/rpm/libslax.spec
 
-.PHONY: test tests
+CLEANFILES =
 
-test tests:
-	@(cd tests ; ${MAKE} test)
+include ${top_srcdir}/tests/report.mk
+
+tests-run:
+	@(cd tests ; REPORT_PATH="$${REPORT_PATH}tests/" ${MAKE} tests)
 
 errors:
 	@(cd tests/errors ; ${MAKE} errors)
@@ -42,6 +47,14 @@ errors:
 docs:
 	@(cd doc ; ${MAKE} docs)
 
+if WITH_BEAR
+HW_CPU=`sysctl -n hw.ncpu`
+bear:
+	@${BEAR} -- ${MAKE} -j${HW_CPU} clean all
+else
+bear:
+	@${MAKE} clean all
+endif
 
 DIST_FILES_DIR = ~/Dropbox/dist-files/
 GH_PAGES_DIR = gh-pages/
@@ -50,18 +63,6 @@ PACKAGE_FILE = ${PACKAGE_TARNAME}-${PACKAGE_VERSION}.tar.gz
 upload: dist
 	@echo "Remember to run:"
 	@echo "        gt tag ${PACKAGE_VERSION}"
-
-upload-docs: docs
-	@echo "Uploading slax-manual.html ... "
-	@-[ -d ${GH_PAGES_DIR} ] \
-		&& echo "Updating manual on gh-pages ..." \
-		&& cp doc/slax-manual.html ${GH_PAGES_DIR} \
-		&& echo "Uploading slax-quick-reference.pdf ... " \
-		&& cp ${srcdir}/doc/slax-quick-reference.pdf ${GH_PAGES_DIR} \
-		&& (cd ${GH_PAGES_DIR} \
-			&& git commit -m 'new docs' \
-                               slax-manual.html slax-quick-reference.pdf \
-			&& git push origin gh-pages ) ; true
 
 pkgconfigdir=$(libdir)/pkgconfig
 pkgconfig_DATA = packaging/${PACKAGE_NAME}.pc

@@ -39,8 +39,10 @@ struct slax_data_s {
     int sd_ytype;		/* YANG argument type */
     char sd_filename[MAXPATHLEN]; /* Path of current file */
     int sd_line;		/* Line number */
+    int sd_comment_line;	/* Line where the current comment started */
+    int sd_comment_col;		/* Column where the current comment started */
     int sd_col;			/* Column number (of the token at sd_start) */
-    int sd_line_start;		/* Offset in sd_buf of start of sd_line */
+    int sd_line_offset;		/* Offset in sd_buf of start of sd_line */
     int sd_uline;		/* Line number of start of unterminated string */
     int sd_ucol;		/* Column number of start of unterminated string */
     int sd_start;		/* Next valid byte in sd_buf */
@@ -265,6 +267,9 @@ slaxIsVarChar (int ch)
  */
 int
 slaxGetInput (slax_data_t *sdp, int final);
+
+int
+slaxCheckUtf8 (slax_data_t *sdp);
 
 int
 slaxParseIsSlax (slax_data_t *sdp);

@@ -248,12 +248,14 @@
 %token M_PARSE_SLAX		/* Parse a SLAX-style XPath expression */
 %token M_PARSE_XPATH		/* Parse an XPath expression */
 %token M_PARSE_PARTIAL		/* Parse partial SLAX contents */
+%token M_PARSE_INITIAL_VALUE	/* Parse a single initial-value RHS */
 %token M_JSON			/* Parse a JSON document */
 
 /*
  * Use a "%pure-parser" for reentracy
  */
 %define api.pure full
+%define parse.error verbose
 
 /*
  * %expect is a hack, but adding the JSON-like encoding option
@@ -375,6 +377,9 @@ start :
 		}
 
 	| M_PARSE_PARTIAL partial_list
+		{ $$ = STACK_CLEAR($1); }
+
+	| M_PARSE_INITIAL_VALUE initial_value_entry
 		{ $$ = STACK_CLEAR($1); }
 
 	| M_JSON json_content
@@ -824,7 +829,7 @@ var_decl :
 					   ATT_NAME, $2->ss_token + 1);
 
 		    if ($1->ss_ttype == K_MVAR)
-			slaxMvarCreateSvar(slax_data, $2->ss_token + 1);
+			slaxMvarMarkMutable(slax_data);
 
 		    slaxElementPop(slax_data);
 		    $$ = STACK_CLEAR($1);
@@ -841,7 +846,7 @@ var_decl :
 		{
 		    ALL_KEYWORDS_ON();
 		    if ($1->ss_ttype == K_MVAR)
-			slaxMvarCreateSvar(slax_data, $2->ss_token + 1);
+			slaxMvarMarkMutable(slax_data);
 
 		    slaxElementPop(slax_data);
 		    $$ = STACK_CLEAR($1);
@@ -860,7 +865,7 @@ var_decl :
 		    ALL_KEYWORDS_ON();
 
 		    if ($1->ss_ttype == K_MVAR)
-			slaxMvarCreateSvar(slax_data, $2->ss_token + 1);
+			slaxMvarMarkMutable(slax_data);
 		    else
 			slaxAvoidRtf(slax_data);
 
@@ -892,6 +897,24 @@ initial_value :
 	| call_stmt
 		{
 		    ALL_KEYWORDS_ON();
+		    $$ = NULL;
+		}
+	;
+
+initial_value_entry :
+	initial_value_preface initial_value
+		{
+		    ALL_KEYWORDS_ON();
+		    slaxElementPop(slax_data);
+		    $$ = STACK_CLEAR($1);
+		}
+	;
+
+initial_value_preface :
+	/* empty */
+		{
+		    SLAX_KEYWORDS_OFF();
+		    slaxElementPush(slax_data, ELT_SET_VARIABLE, NULL, NULL);
 		    $$ = NULL;
 		}
 	;
@@ -928,10 +951,8 @@ set_mvar_preface :
 		    SLAX_KEYWORDS_OFF();
 		    nodep = slaxElementPush(slax_data, ELT_SET_VARIABLE,
 					    ATT_NAME, $2->ss_token + 1);
-		    if (nodep) {
+		    if (nodep)
 			slaxSetSlaxNs(slax_data, nodep, TRUE);
-			slaxMvarAddSvarName(slax_data, nodep);
-		    }
 
 		    $$ = STACK_CLEAR($1);
 		}
@@ -943,10 +964,8 @@ set_mvar_preface :
 		    SLAX_KEYWORDS_OFF();
 		    nodep = slaxElementPush(slax_data, ELT_APPEND_TO_VARIABLE,
 					    ATT_NAME, $2->ss_token + 1);
-		    if (nodep) {
+		    if (nodep)
 			slaxSetSlaxNs(slax_data, nodep, TRUE);
-			slaxMvarAddSvarName(slax_data, nodep);
-		    }
 
 		    $$ = STACK_CLEAR($1);
 		}
@@ -1130,9 +1149,9 @@ named_template_argument_decl :
 		    nodep = slaxElementAdd(slax_data, ELT_PARAM,
 					   ATT_NAME, $1->ss_token + 1);
 		    if (nodep) {
-			nodePush(slax_data->sd_ctxt, nodep);
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_SELECT, ATT_SELECT, $4);
-			nodePop(slax_data->sd_ctxt);
+			xmlParserPopNode(slax_data->sd_ctxt);
 		    }
 		    /* XXX else error */
 		    $$ = STACK_CLEAR($1);
@@ -1491,9 +1510,9 @@ call_argument_member :
 		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
 				   ATT_NAME, $1->ss_token + 1);
 		    if (nodep) {
-			nodePush(slax_data->sd_ctxt, nodep);
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_NONE, ATT_SELECT, $1);
-			nodePop(slax_data->sd_ctxt);
+			xmlParserPopNode(slax_data->sd_ctxt);
 		    }
 		    $$ = STACK_CLEAR($1);
 		}
@@ -1506,14 +1525,14 @@ call_argument_member :
 		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
 				   ATT_NAME, $1->ss_token + 1);
 		    if (nodep)
-			nodePush(slax_data->sd_ctxt, nodep);
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 		    $$ = NULL;
 		}
 	    initial_argument_value
 		{
 		    ALL_KEYWORDS_ON();
 
-		    nodePop(slax_data->sd_ctxt);
+		    xmlParserPopNode(slax_data->sd_ctxt);
 		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($3);
 		}
@@ -1562,9 +1581,9 @@ call_argument_braces_member :
 		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
 				   ATT_NAME, $2->ss_token + 1);
 		    if (nodep) {
-			nodePush(slax_data->sd_ctxt, nodep);
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_NONE, ATT_SELECT, $2);
-			nodePop(slax_data->sd_ctxt);
+			xmlParserPopNode(slax_data->sd_ctxt);
 		    }
 		    /* XXX else error */
 		    $$ = STACK_CLEAR($1);
@@ -1578,13 +1597,13 @@ call_argument_braces_member :
 		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
 				   ATT_NAME, $2->ss_token + 1);
 		    if (nodep)
-			nodePush(slax_data->sd_ctxt, nodep);
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 
 		    $$ = NULL;
 		}
 	    initial_value
 		{
-		    nodePop(slax_data->sd_ctxt);
+		    xmlParserPopNode(slax_data->sd_ctxt);
 
 		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($4);
@@ -1619,9 +1638,9 @@ copy_of_stmt :
 
 		    nodep = slaxElementAdd(slax_data, ELT_COPY_OF, NULL, NULL);
 		    if (nodep) {
-			nodePush(slax_data->sd_ctxt, nodep);
+			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_XPATH, ATT_SELECT, $2);
-			nodePop(slax_data->sd_ctxt);
+			xmlParserPopNode(slax_data->sd_ctxt);
 		    }
 		    /* XXX else error */
 		    $$ = STACK_CLEAR($1);
@@ -1918,7 +1937,7 @@ for_each_stmt :
 
 		    if ($2->ss_ttype == M_SEQUENCE)
 			slaxSetSlaxNs(slax_data,
-				      slax_data->sd_ctxt->node, FALSE);
+				      xmlParserCtxtGetNode(slax_data->sd_ctxt), FALSE);
 
 		    $$ = NULL;
 		}
@@ -1992,7 +2011,7 @@ for_stmt :
 
 		    if ($4->ss_ttype == M_SEQUENCE)
 			slaxSetSlaxNs(slax_data,
-				      slax_data->sd_ctxt->node, FALSE);
+				      xmlParserCtxtGetNode(slax_data->sd_ctxt), FALSE);
 
 		    /* Inner variable */
 		    slaxElementPush(slax_data, ELT_VARIABLE,
@@ -2052,7 +2071,7 @@ if_stmt :
 		}
 	    elsif_stmt_list else_stmt
 		{
-		    xmlNodePtr choosep = slax_data->sd_ctxt->node;
+		    xmlNodePtr choosep = xmlParserCtxtGetNode(slax_data->sd_ctxt);
 		    slaxElementPop(slax_data); /* Pop choose */
 		    slaxCheckIf(slax_data, choosep);
 		    $$ = STACK_CLEAR($1);
@@ -2254,7 +2273,7 @@ output_method_intro :
 
 		    if (is_json)
 			slaxAttribAddSimple(slax_data,
-					    "slax:" ATT_MAKE, "json");
+					    "slax:" ATT_MAKE, "json", 0, -1);
 
 		    $$ = STACK_CLEAR($1);
 		}
@@ -2825,10 +2844,6 @@ sort_sub_stmt :
 
 	| K_LANGUAGE xpath_value L_EOS
 		{
-		    /*
-		     * As of libxslt 1.1.26, the "lang" attribute is
-		     * not implemented.
-		     */
 		    slaxAttribAddDataValue(slax_data, ATT_LANG, $2);
 		    $$ = STACK_CLEAR($1);
 		}
@@ -3594,7 +3609,7 @@ json_array :
 		{
 		    const char *member = ELT_MEMBER;
 		    if (slax_data->sd_flags & SDF_JSON_NO_MEMBERS)
-			member = (const char *) slax_data->sd_ctxt->node->name;
+			member = (const char *) xmlNodeGetName(xmlParserCtxtGetNode(slax_data->sd_ctxt));
 
 		    slaxJsonAddTypeInfo(slax_data, VAL_ARRAY);
 		    slaxElementOpen(slax_data, member);

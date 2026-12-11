@@ -38,9 +38,15 @@ slaxSetCheckNamespaces (int check)
 int
 slaxNodeIs (xmlNodePtr nodep, const char *uri, const char *name)
 {
-    return (nodep && nodep->name && streq((const char *) nodep->name, name)
-	    && nodep->ns && nodep->ns->href
-	    && streq((const char *) nodep->ns->href, uri));
+    if (nodep == NULL)
+	return FALSE;
+
+    const xmlChar *nname = xmlNodeGetName(nodep);
+    xmlNsPtr ns = xmlNodeGetNs(nodep);
+
+    return (nname && streq((const char *) nname, name)
+	    && ns && xmlNsGetHref(ns)
+	    && streq((const char *) xmlNsGetHref(ns), uri));
 }
 
 /**
@@ -53,12 +59,268 @@ slaxNodeIs (xmlNodePtr nodep, const char *uri, const char *name)
 int
 slaxNodeIsXsl (xmlNodePtr nodep, const char *name)
 {
-    if (nodep == NULL || nodep->type == XML_DOCUMENT_NODE)
+    if (nodep == NULL || xmlNodeGetType(nodep) == XML_DOCUMENT_NODE)
 	return FALSE;
 
-    return (nodep->ns && nodep->ns->href
-	    && (name == NULL || streq((const char *) nodep->name, name))
-	    && streq((const char *) nodep->ns->href, XSL_URI));
+    xmlNsPtr ns = xmlNodeGetNs(nodep);
+
+    return (ns && xmlNsGetHref(ns)
+	    && (name == NULL || streq((const char *) xmlNodeGetName(nodep), name))
+	    && streq((const char *) xmlNsGetHref(ns), XSL_URI));
+}
+
+/*
+ * Is "node" a whitespace-only text node sitting next to an element --
+ * the indentation a pretty-printer adds between a parent's start tag
+ * and an element child, between an element child's end tag and its
+ * parent's end tag, or between two element siblings?  Such a node is
+ * pure formatting, so slaxNodeListEqual() and slaxNodeSetEqual() skip
+ * it on both sides.  A whitespace-only text node with no element
+ * neighbor (the entire content of a leaf element) is real content and
+ * is kept.
+ */
+static int
+slaxNodeIsIndent (xmlNodePtr node)
+{
+    xmlNodePtr prev, next;
+
+    if (xmlNodeGetType(node) != XML_TEXT_NODE || !xmlIsBlankNode(node))
+	return FALSE;
+
+    prev = xmlNodeGetPrev(node);
+    next = xmlNodeGetNext(node);
+
+    return (prev != NULL && xmlNodeGetType(prev) == XML_ELEMENT_NODE)
+	|| (next != NULL && xmlNodeGetType(next) == XML_ELEMENT_NODE);
+}
+
+/*
+ * First node at or after "node" that isn't ignorable indentation
+ */
+static xmlNodePtr
+slaxNodeSkipIndent (xmlNodePtr node)
+{
+    while (node != NULL && slaxNodeIsIndent(node))
+	node = xmlNodeGetNext(node);
+
+    return node;
+}
+
+/*
+ * Compare two possibly-NULL content strings, treating NULL as equal
+ * only to NULL (streq() alone would call NULL-vs-NULL unequal)
+ */
+static int
+slaxContentEqual (const xmlChar *s1, const xmlChar *s2)
+{
+    if (s1 == NULL || s2 == NULL)
+	return s1 == s2;
+
+    return streq((const char *) s1, (const char *) s2);
+}
+
+/*
+ * Compare two elements' attribute sets for equality, ignoring order
+ */
+static int
+slaxAttrsEqual (xmlNodePtr n1, xmlNodePtr n2)
+{
+    xmlAttrPtr a1, a2;
+    xmlNodePtr c1, c2;
+    int count1 = 0, count2 = 0;
+
+    for (a1 = xmlNodeGetProperties(n1); a1; a1 = xmlAttrGetNext(a1))
+	count1 += 1;
+    for (a2 = xmlNodeGetProperties(n2); a2; a2 = xmlAttrGetNext(a2))
+	count2 += 1;
+
+    if (count1 != count2)
+	return FALSE;		/* Different attribute counts */
+
+    for (a1 = xmlNodeGetProperties(n1); a1; a1 = xmlAttrGetNext(a1)) {
+	xmlNsPtr ns1 = xmlAttrGetNs(a1);
+
+	for (a2 = xmlNodeGetProperties(n2); a2; a2 = xmlAttrGetNext(a2)) {
+	    xmlNsPtr ns2 = xmlAttrGetNs(a2);
+
+	    if (!streq((const char *) xmlAttrGetName(a1),
+		       (const char *) xmlAttrGetName(a2)))
+		continue;
+
+	    if ((ns1 == NULL) != (ns2 == NULL))
+		continue;
+
+	    if (ns1 != NULL && !streq((const char *) xmlNsGetHref(ns1),
+				       (const char *) xmlNsGetHref(ns2)))
+		continue;
+
+	    break;
+	}
+
+	if (a2 == NULL)
+	    return FALSE;	/* No matching attribute in n2 */
+
+	c1 = xmlAttrGetChildren(a1);
+	c2 = xmlAttrGetChildren(a2);
+
+	if (!slaxContentEqual(c1 ? xmlNodeGetContentRaw(c1) : NULL,
+			       c2 ? xmlNodeGetContentRaw(c2) : NULL))
+	    return FALSE;	/* Different attribute value */
+    }
+
+    return TRUE;
+}
+
+/*
+ * A node-set holding the value of a node-valued ("RTF") variable has
+ * the RTF's container node -- a document node, not the content
+ * itself -- as its member, so a plain node-to-node comparison needs
+ * to see through it to the content underneath.  Returns the
+ * container's children, or NULL if "node" isn't an RTF container.
+ */
+static xmlNodePtr
+slaxNodeRtfChildren (xmlNodePtr node)
+{
+    if (xmlNodeGetType(node) == XML_DOCUMENT_NODE
+	    && xsltIsResultTreeFragment(node))
+	return xmlNodeGetChildren(node);
+
+    return NULL;
+}
+
+/*
+ * Compare two single nodes: same type, and for an element, same name,
+ * namespace, attributes, and (recursively) children; for a text node,
+ * the same content.  Children are compared via slaxNodeListEqual(),
+ * so indentation whitespace between them doesn't matter.  Either
+ * side may be an RTF container, which compares by its children
+ * rather than as a node in its own right.
+ */
+static int
+slaxNodeEqual (xmlNodePtr n1, xmlNodePtr n2)
+{
+    xmlNsPtr ns1, ns2;
+    xmlNodePtr rtf1 = slaxNodeRtfChildren(n1);
+    xmlNodePtr rtf2 = slaxNodeRtfChildren(n2);
+
+    if (rtf1 != NULL || rtf2 != NULL)
+	return slaxNodeListEqual(rtf1 != NULL ? rtf1 : n1,
+				  rtf2 != NULL ? rtf2 : n2);
+
+    if (xmlNodeGetType(n1) != xmlNodeGetType(n2))
+	return FALSE;
+
+    switch (xmlNodeGetType(n1)) {
+    case XML_ELEMENT_NODE:
+	if (!streq((const char *) xmlNodeGetName(n1),
+		   (const char *) xmlNodeGetName(n2)))
+	    return FALSE;
+
+	ns1 = xmlNodeGetNs(n1);
+	ns2 = xmlNodeGetNs(n2);
+
+	if ((ns1 == NULL) != (ns2 == NULL))
+	    return FALSE;
+	if (ns1 != NULL && !streq((const char *) xmlNsGetHref(ns1),
+				   (const char *) xmlNsGetHref(ns2)))
+	    return FALSE;
+
+	if (!slaxAttrsEqual(n1, n2))
+	    return FALSE;
+
+	return slaxNodeListEqual(xmlNodeGetChildren(n1),
+				  xmlNodeGetChildren(n2));
+
+    case XML_TEXT_NODE:
+	return slaxContentEqual(xmlNodeGetContentRaw(n1),
+				 xmlNodeGetContentRaw(n2));
+
+    default:
+	return TRUE;
+    }
+}
+
+/**
+ * Compare two sibling chains the way a node-valued ("RTF") variable's
+ * value needs to be compared to detect a real change: a plain string
+ * comparison is fooled by pretty-printing, since reformatted XML with
+ * the same content casts to a different string value.  Indentation
+ * whitespace (slaxNodeIsIndent()) is skipped on both sides before
+ * comparing, so "<one><two>x</two></one>" and the same tree
+ * reformatted with newlines and indentation compare equal.
+ *
+ * @n1: head of the first sibling chain
+ * @n2: head of the second sibling chain
+ * @returns non-zero if the two chains are equal
+ */
+int
+slaxNodeListEqual (xmlNodePtr n1, xmlNodePtr n2)
+{
+    n1 = slaxNodeSkipIndent(n1);
+    n2 = slaxNodeSkipIndent(n2);
+
+    for ( ; n1 != NULL && n2 != NULL;
+	    n1 = slaxNodeSkipIndent(xmlNodeGetNext(n1)),
+	    n2 = slaxNodeSkipIndent(xmlNodeGetNext(n2))) {
+	if (!slaxNodeEqual(n1, n2))
+	    return FALSE;
+    }
+
+    return n1 == NULL && n2 == NULL;
+}
+
+/*
+ * First index at or after "*idxp" in "ns" whose node isn't ignorable
+ * indentation, returning the node and leaving "*idxp" pointing at it
+ */
+static xmlNodePtr
+slaxNodeSetSkipIndent (xmlNodeSetPtr ns, int *idxp)
+{
+    xmlNodePtr node;
+
+    for ( ; *idxp < xmlNodeSetGetNodeNr(ns); *idxp += 1) {
+	node = xmlNodeSetGetNodeEntry(ns, *idxp);
+	if (!slaxNodeIsIndent(node))
+	    return node;
+    }
+
+    return NULL;
+}
+
+/**
+ * Compare two node-sets member-by-member, in document order, the way
+ * slaxNodeListEqual() compares a sibling chain.  Unlike a sibling
+ * chain, a node-set's members aren't necessarily linked to each other
+ * in the live tree (an arbitrary XPath expression can select a
+ * scattered set of nodes), so this walks each node-set's own member
+ * array instead of following "next" pointers; indentation whitespace
+ * members are still skipped, using the same test as for a sibling
+ * chain, since that test looks only at a node's own neighbors in the
+ * live tree, not at node-set membership.
+ *
+ * @ns1: the first node-set, or NULL for an empty set
+ * @ns2: the second node-set, or NULL for an empty set
+ * @returns non-zero if the two node-sets are equal
+ */
+int
+slaxNodeSetEqual (xmlNodeSetPtr ns1, xmlNodeSetPtr ns2)
+{
+    int i1 = 0, i2 = 0;
+    xmlNodePtr n1, n2;
+
+    for ( ; ; ) {
+	n1 = (ns1 != NULL) ? slaxNodeSetSkipIndent(ns1, &i1) : NULL;
+	n2 = (ns2 != NULL) ? slaxNodeSetSkipIndent(ns2, &i2) : NULL;
+
+	if (n1 == NULL || n2 == NULL)
+	    return n1 == n2;
+
+	if (!slaxNodeEqual(n1, n2))
+	    return FALSE;
+
+	i1 += 1;
+	i2 += 1;
+    }
 }
 
 /**
@@ -132,7 +394,7 @@ slaxNodeAttribExtend (slax_data_t *sdp, xmlNodePtr nodep,
 void
 slaxAttribExtend (slax_data_t *sdp, const char *attrib, const char *value)
 {
-    slaxNodeAttribExtend(sdp, sdp->sd_ctxt->node, attrib, value, NULL);
+    slaxNodeAttribExtend(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), attrib, value, NULL);
 }
 
 /*
@@ -141,7 +403,7 @@ slaxAttribExtend (slax_data_t *sdp, const char *attrib, const char *value)
 void
 slaxAttribExtendXsl (slax_data_t *sdp, const char *attrib, const char *value)
 {
-    slaxNodeAttribExtend(sdp, sdp->sd_ctxt->node, attrib, value, XSL_URI);
+    slaxNodeAttribExtend(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), attrib, value, XSL_URI);
 }
 
 /*
@@ -179,7 +441,7 @@ slaxSetNs (slax_data_t *sdp, xmlNodePtr nodep,
 	/* Add a distinct namespace to the current node */
 	nsp = xmlNewNs(nodep, uri, (const xmlChar *) prefix);
 	if (local)
-	    nodep->ns = nsp;
+	    xmlNodeSetNs(nodep, nsp);
     }
 
     return nsp;
@@ -239,9 +501,9 @@ slaxFindDefaultNs (slax_data_t *sdp UNUSED)
     xmlNsPtr ns = NULL;
     xmlNodePtr nodep;
 
-    for (nodep = sdp->sd_ctxt->node; nodep; nodep = nodep->parent)
-	for (ns = nodep->nsDef; ns; ns = ns->next)
-	    if (ns->prefix == NULL)
+    for (nodep = xmlParserCtxtGetNode(sdp->sd_ctxt); nodep; nodep = xmlNodeGetParent(nodep))
+	for (ns = xmlNodeGetNsDef(nodep); ns; ns = xmlNsGetNext(ns))
+	    if (xmlNsGetPrefix(ns) == NULL)
 		return ns;
 
     return NULL;
@@ -283,7 +545,7 @@ slaxFindNs (slax_data_t *sdp, xmlNodePtr nodep, const char *prefix, int len)
 
     memcpy(name, prefix, len);
     name[len] = '\0';
-    ns = xmlSearchNs(nodep->doc, nodep, (xmlChar *) name);
+    ns = xmlSearchNs(xmlNodeGetDoc(nodep), nodep, (xmlChar *) name);
     if (ns == NULL)
 	ns = slaxMakeStdNs(sdp, name);
 
@@ -293,13 +555,14 @@ slaxFindNs (slax_data_t *sdp, xmlNodePtr nodep, const char *prefix, int len)
 void
 slaxCheckFunction (slax_data_t *sdp, const char *fname)
 {
-    xmlNodePtr nodep = sdp->sd_ctxt->node;
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
     xmlNsPtr ns = NULL;
     const char *cp;
 
     if (sdp->sd_parse == M_PARSE_SLAX
 	|| sdp->sd_parse == M_PARSE_FULL
-	|| sdp->sd_parse == M_PARSE_PARTIAL) {
+	|| sdp->sd_parse == M_PARSE_PARTIAL
+	|| sdp->sd_parse == M_PARSE_INITIAL_VALUE) {
 	cp = index(fname, ':');
 	if (cp) {
 	    const char *prefix = fname;
@@ -323,7 +586,7 @@ slaxCheckFunction (slax_data_t *sdp, const char *fname)
 void
 slaxElementOpen (slax_data_t *sdp, const char *tag)
 {
-    xmlNodePtr nodep = sdp->sd_ctxt->node;
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
     xmlNsPtr ns = NULL;
     const char *cp;
 
@@ -358,7 +621,7 @@ slaxElementOpen (slax_data_t *sdp, const char *tag)
     }
 
     slaxLexerAddChild(sdp, NULL, nodep);
-    nodePush(sdp->sd_ctxt, nodep);
+    xmlParserPushNode(sdp->sd_ctxt, nodep);
 }
 
 /*
@@ -367,7 +630,7 @@ slaxElementOpen (slax_data_t *sdp, const char *tag)
 void
 slaxElementClose (slax_data_t *sdp)
 {
-    nodePop(sdp->sd_ctxt);
+    xmlParserPopNode(sdp->sd_ctxt);
 }
 
 /**
@@ -391,7 +654,7 @@ slaxNsAdd (slax_data_t *sdp, const char *prefix, const char *uri)
 	return;
     }
 
-    ns = xmlNewNs(sdp->sd_ctxt->node, (const xmlChar *) uri,
+    ns = xmlNewNs(xmlParserCtxtGetNode(sdp->sd_ctxt), (const xmlChar *) uri,
 		  (const xmlChar *) prefix);
 
     /*
@@ -399,22 +662,23 @@ slaxNsAdd (slax_data_t *sdp, const char *prefix, const char *uri)
      * is unbound on a parent we simply keep it NULL
      */
     if (ns) {
-	xmlNsPtr cur = sdp->sd_ctxt->node->ns;
+	xmlNsPtr cur = xmlNodeGetNs(xmlParserCtxtGetNode(sdp->sd_ctxt));
 	if (cur) {
-	    if ((cur->prefix == NULL && ns->prefix == NULL)
-		|| (cur->prefix && ns->prefix
-		    && streq((const char *) cur->prefix,
-			     (const char *) ns->prefix)))
-		xmlSetNs(sdp->sd_ctxt->node, ns);
+	    if ((xmlNsGetPrefix(cur) == NULL && xmlNsGetPrefix(ns) == NULL)
+		|| (xmlNsGetPrefix(cur) && xmlNsGetPrefix(ns)
+		    && streq((const char *) xmlNsGetPrefix(cur),
+			     (const char *) xmlNsGetPrefix(ns))))
+		xmlSetNs(xmlParserCtxtGetNode(sdp->sd_ctxt), ns);
 	} else {
-	    if (ns->prefix == NULL)
-		xmlSetNs(sdp->sd_ctxt->node, ns);
+	    if (xmlNsGetPrefix(ns) == NULL)
+		xmlSetNs(xmlParserCtxtGetNode(sdp->sd_ctxt), ns);
 	}
     }
 }
 
 void
-slaxAttribAddSimple (slax_data_t *sdp, const char *name, const char *value)
+slaxAttribAddSimple (slax_data_t *sdp, const char *name, const char *value,
+		      int line, int col)
 {
     xmlNsPtr ns = NULL;
     xmlAttrPtr attr;
@@ -431,10 +695,10 @@ slaxAttribAddSimple (slax_data_t *sdp, const char *name, const char *value)
 
 	name = cp + 1;
 	if (slaxIsSlaxNs(prefix, len)) {
-	    ns = slaxSetSlaxNs(sdp, sdp->sd_ctxt->node, FALSE);
+	    ns = slaxSetSlaxNs(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), FALSE);
 
 	} else {
-	    ns = slaxFindNs(sdp, sdp->sd_ctxt->node, prefix, len);
+	    ns = slaxFindNs(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), prefix, len);
 	    if (ns == NULL) {
 		sdp->sd_errors += 1;
 		xmlParserError(sdp->sd_ctxt, "unknown prefix '%.*s' in %s",
@@ -443,10 +707,14 @@ slaxAttribAddSimple (slax_data_t *sdp, const char *name, const char *value)
         }
     }
 
-    attr = xmlNewNsProp(sdp->sd_ctxt->node, ns, (const xmlChar *) name,
+    attr = xmlNewNsProp(xmlParserCtxtGetNode(sdp->sd_ctxt), ns, (const xmlChar *) name,
 		      (const xmlChar *) value);
     if (attr == NULL)
 	fprintf(stderr, "could not make attribute: @%s=%s\n", name, value);
+    else {
+	xmlAttrSetLine(attr, line);
+	xmlAttrSetColumn(attr, col);
+    }
 }
 
 /*
@@ -478,7 +746,7 @@ slaxAttribAdd (slax_data_t *sdp, int style,
 
     /* If we need the "slax" namespace, add it to the parent node */
     if (slaxNeedsSlaxNs(value))
-	slaxSetSlaxNs(sdp, sdp->sd_ctxt->node, FALSE);
+	slaxSetSlaxNs(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), FALSE);
 
     if (value->ss_next == NULL) {
 	if (style == SAS_SELECT && value->ss_ttype == T_QUOTED
@@ -514,7 +782,7 @@ slaxAttribAdd (slax_data_t *sdp, int style,
 	buf = slaxStringAsChar(value, SSF_BRACES | ss_flags);
     }
 
-    slaxAttribAddSimple(sdp, name, buf);
+    slaxAttribAddSimple(sdp, name, buf, value->ss_line, value->ss_col);
 
     free(buf);
 }
@@ -540,7 +808,7 @@ slaxAttribAddDataValue (slax_data_t *sdp, const char *name,
 	    ep[-1] = '\0';
     }
 
-    slaxAttribAddSimple(sdp, name, bp);
+    slaxAttribAddSimple(sdp, name, bp, value->ss_line, value->ss_col);
 
     xmlFreeAndEasy(buf);
 }
@@ -574,7 +842,7 @@ slaxAttribAddValue (slax_data_t *sdp, const char *name, slax_string_t *value)
     if (buf == NULL)
 	return;
 
-    slaxAttribAddSimple(sdp, name, buf);
+    slaxAttribAddSimple(sdp, name, buf, value->ss_line, value->ss_col);
 
     xmlFreeAndEasy(buf);
 }
@@ -597,7 +865,7 @@ slaxAttribAddXpath (slax_data_t *sdp, const char *name, slax_string_t *value)
     if (buf == NULL)
 	return;
 
-    slaxAttribAddSimple(sdp, name, buf);
+    slaxAttribAddSimple(sdp, name, buf, value->ss_line, value->ss_col);
 
     xmlFreeAndEasy(buf);
 }
@@ -623,10 +891,14 @@ slaxAttribAddString (slax_data_t *sdp, const char *name,
 	
     buf = slaxStringAsChar(value, flags);
     if (buf) {
-	attr = xmlNewProp(sdp->sd_ctxt->node, (const xmlChar *) name,
+	attr = xmlNewProp(xmlParserCtxtGetNode(sdp->sd_ctxt), (const xmlChar *) name,
 			  (const xmlChar *) buf);
 	if (attr == NULL)
 	    fprintf(stderr, "could not make attribute: @%s=%s\n", name, buf);
+	else {
+	    xmlAttrSetLine(attr, value->ss_line);
+	    xmlAttrSetColumn(attr, value->ss_col);
+	}
 
 	xmlFree(buf);
     }
@@ -640,7 +912,7 @@ slaxAttribAddLiteral (slax_data_t *sdp, const char *name, const char *val)
 {
     xmlAttrPtr attr;
 
-    attr = xmlSetProp(sdp->sd_ctxt->node, (const xmlChar *) name,
+    attr = xmlSetProp(xmlParserCtxtGetNode(sdp->sd_ctxt), (const xmlChar *) name,
 		      (const xmlChar *) val);
     if (attr == NULL)
 	fprintf(stderr, "could not make attribute: @%s=%s\n", name, val);
@@ -760,9 +1032,9 @@ slaxElementAddVar (slax_data_t *sdp, const char *attrib, const char *value)
      * Check if we're inside a with-param.  If so, we need to move
      * any temporary variables up one level, since we're in a call.
      */
-    sib = sdp->sd_ctxt->node;
+    sib = xmlParserCtxtGetNode(sdp->sd_ctxt);
     if (slaxNodeIsXsl(sib, ELT_WITH_PARAM))
-	sib = sib->parent;
+	sib = xmlNodeGetParent(sib);
 
     /*
      * Templates limit their initial children to params, so if
@@ -770,7 +1042,7 @@ slaxElementAddVar (slax_data_t *sdp, const char *attrib, const char *value)
      * hidden params.
      */
     if (slaxNodeIsXsl(sib, ELT_PARAM)
-		&& slaxNodeIsXsl(sib->parent, ELT_TEMPLATE))
+		&& slaxNodeIsXsl(xmlNodeGetParent(sib), ELT_TEMPLATE))
 	tag = ELT_PARAM;
 
     nodep = xmlNewDocNode(sdp->sd_docp, sdp->sd_xsl_ns,
@@ -781,7 +1053,7 @@ slaxElementAddVar (slax_data_t *sdp, const char *attrib, const char *value)
     }
 
     xmlAddPrevSibling(sib, nodep);
-    nodep->line = sdp->sd_ctxt->node->line;
+    xmlNodeSetLine(nodep, xmlNodeGetLine(xmlParserCtxtGetNode(sdp->sd_ctxt)));
 
     if (attrib) {
 	xmlAttrPtr attr = xmlNewProp(nodep, (const xmlChar *) attrib,
@@ -840,7 +1112,7 @@ slaxElementPush (slax_data_t *sdp, const char *tag,
 	return NULL;
     }
 
-    nodePush(sdp->sd_ctxt, nodep);
+    xmlParserPushNode(sdp->sd_ctxt, nodep);
     return nodep;
 }
 
@@ -859,7 +1131,7 @@ slaxElementPushVar (slax_data_t *sdp, const char *attrib, const char *value)
 	return NULL;
     }
 
-    nodePush(sdp->sd_ctxt, nodep);
+    xmlParserPushNode(sdp->sd_ctxt, nodep);
     return nodep;
 }
 
@@ -869,7 +1141,7 @@ slaxElementPushVar (slax_data_t *sdp, const char *attrib, const char *value)
 void
 slaxElementPop (slax_data_t *sdp)
 {
-    nodePop(sdp->sd_ctxt);
+    xmlParserPopNode(sdp->sd_ctxt);
 }
 
 /*
@@ -1055,12 +1327,12 @@ slaxSetPreserveFlag (xsltTransformContextPtr tctxt, xmlXPathObjectPtr ret)
 {
     xmlNodePtr parent;
 
-    if (tctxt->vars) {
-	if (tctxt == NULL || tctxt->inst == NULL)
+    if (xsltTransformContextGetVars(tctxt)) {
+	if (tctxt == NULL || xsltTransformContextGetInst(tctxt) == NULL)
 	    return;
 
-	parent = tctxt->inst->parent;
-	if (parent == NULL || parent->type != XML_ELEMENT_NODE)
+	parent = xmlNodeGetParent(xsltTransformContextGetInst(tctxt));
+	if (parent == NULL || xmlNodeGetType(parent) != XML_ELEMENT_NODE)
 	    return;
 	
 	if (!slaxNodeIsXsl(parent, ELT_STYLESHEET))
@@ -1080,16 +1352,16 @@ slaxMoveImport (slax_data_t *sdp UNUSED, xmlNodePtr curp)
 {
     xmlNodePtr nodep, prev = NULL;
 
-    for (nodep = curp; nodep; nodep = nodep->prev) {
-	if (nodep->type == XML_COMMENT_NODE)
+    for (nodep = curp; nodep; nodep = xmlNodeGetPrev(nodep)) {
+	if (xmlNodeGetType(nodep) == XML_COMMENT_NODE)
 	    continue;
-	if (nodep->prev == NULL)
+	if (xmlNodeGetPrev(nodep) == NULL)
 	    break;
-	if (nodep->prev->type == XML_COMMENT_NODE)
+	if (xmlNodeGetType(xmlNodeGetPrev(nodep)) == XML_COMMENT_NODE)
 	    continue;;
-	prev = nodep->prev;
+	prev = xmlNodeGetPrev(nodep);
 	if (slaxNodeIsXsl(prev, ELT_IMPORT)) {
-	    prev = prev->next;
+	    prev = xmlNodeGetNext(prev);
 	    break;
 	}
     }
@@ -1111,6 +1383,7 @@ slaxXpathEval (xmlNodePtr node, xmlNodePtr inst, xmlXPathContextPtr xpctxt,
 	int o_position;
 	int o_contextsize;
 	int o_nscount;
+	unsigned long o_opcount;
     } old;
 
     xmlNsPtr *nsList;
@@ -1125,39 +1398,51 @@ slaxXpathEval (xmlNodePtr node, xmlNodePtr inst, xmlXPathContextPtr xpctxt,
     if (sexpr)
 	expr = sexpr;
 
-    comp = xsltXPathCompile(script, (const xmlChar *) expr);
+    /*
+     * NULL, not inst: this evaluates live, user-typed expressions,
+     * which should fail softly rather than with a compile-time report.
+     */
+    comp = xsltXPathCompile(script, (const xmlChar *) expr, NULL);
     if (comp == NULL) {
 	xmlFreeAndEasy(sexpr);
 	return NULL;
     }
 
-    nsList = xmlGetNsList(inst->doc, inst);
+    nsList = xmlGetNsList(xmlNodeGetDoc(inst), inst);
     for (nscount = 0; nsList && nsList[nscount]; nscount++)
 	continue;
     
     /* Save old values */
-    old.o_doc = xpctxt->doc;
-    old.o_node = xpctxt->node;
-    old.o_position = xpctxt->proximityPosition;
-    old.o_contextsize = xpctxt->contextSize;
-    old.o_nscount = xpctxt->nsNr;
-    old.o_nslist = xpctxt->namespaces;
+    old.o_doc = xmlXPathContextGetDoc(xpctxt);
+    old.o_node = xmlXPathContextGetNode(xpctxt);
+    old.o_position = xmlXPathContextGetProximityPosition(xpctxt);
+    old.o_contextsize = xmlXPathContextGetContextSize(xpctxt);
+    old.o_nscount = xmlXPathContextGetNsNr(xpctxt);
+    old.o_nslist = xmlXPathContextGetNamespaces(xpctxt);
+    old.o_opcount = xmlXPathContextGetOpCount(xpctxt);
 
     /* Fill in context */
-    xpctxt->node = node;
-    xpctxt->namespaces = nsList;
-    xpctxt->nsNr = nscount;
+    xmlXPathContextSetNode(xpctxt, node);
+    xmlXPathContextSetNamespaces(xpctxt, nsList);
+    xmlXPathContextSetNsNr(xpctxt, nscount);
 
     /* Run the compiled expression */
     res = xmlXPathCompiledEval(comp, xpctxt);
 
     /* Restore saved values */
-    xpctxt->doc = old.o_doc;
-    xpctxt->node = old.o_node;
-    xpctxt->contextSize = old.o_contextsize;
-    xpctxt->proximityPosition = old.o_position;
-    xpctxt->nsNr = old.o_nscount;
-    xpctxt->namespaces = old.o_nslist;
+    xmlXPathContextSetDoc(xpctxt, old.o_doc);
+    xmlXPathContextSetNode(xpctxt, old.o_node);
+    xmlXPathContextSetContextSize(xpctxt, old.o_contextsize);
+    xmlXPathContextSetProximityPosition(xpctxt, old.o_position);
+    xmlXPathContextSetNsNr(xpctxt, old.o_nscount);
+    xmlXPathContextSetNamespaces(xpctxt, old.o_nslist);
+    /*
+     * opCount is a running counter against the script's own opLimit;
+     * without restoring it, debugger evals (print, breakpoint
+     * conditions) permanently consume from the script's budget and
+     * can trip a spurious "Operation limit exceeded" abort.
+     */
+    xmlXPathContextSetOpCount(xpctxt, old.o_opcount);
 
     xmlFreeAndEasy(sexpr);
     xmlXPathFreeCompExpr(comp);
@@ -1196,17 +1481,17 @@ slaxXpathSelect (xmlDocPtr docp, xmlNodePtr nodep, const char *expr)
     nsList = xmlGetNsList(docp, nodep);
     for (nscount = 0; nsList && nsList[nscount]; nscount++) {
 	nsp = nsList[nscount];
-	if (nsp->href == NULL)
+	if (xmlNsGetHref(nsp) == NULL)
 	    continue;
-	if (streq((const char *) nsp->href, XSL_URI))
+	if (streq((const char *) xmlNsGetHref(nsp), XSL_URI))
 	    continue;
-	xmlXPathRegisterNs(xpath_context, nsp->prefix, nsp->href);
+	xmlXPathRegisterNs(xpath_context, xmlNsGetPrefix(nsp), xmlNsGetHref(nsp));
     }
 
     if (nodep == NULL)
         nodep = xmlDocGetRootElement(docp);
 
-    xpath_context->node = nodep;
+    xmlXPathContextSetNode(xpath_context, nodep);
 
     objp = xmlXPathEvalExpression((const xmlChar *) expr, xpath_context);
     if (objp == NULL) {
@@ -1215,9 +1500,9 @@ slaxXpathSelect (xmlDocPtr docp, xmlNodePtr nodep, const char *expr)
         return NULL;
     }
 
-    if (objp->type == XPATH_NODESET) {
-        results = objp->nodesetval;
-        objp->nodesetval = NULL; /* Prevent double free */
+    if (xmlXPathObjectGetType(objp) == XPATH_NODESET) {
+        results = xmlXPathObjectGetNodesetval(objp);
+        xmlXPathObjectSetNodesetval(objp, NULL); /* Prevent double free */
     }
 
     xmlXPathFreeContext(xpath_context);
@@ -1232,20 +1517,21 @@ slaxDumpTree (xmlNodePtr node, const char *pref, int indent)
 {
     int lineno;
 
-    for ( ; node; node = node->next) {
+    for ( ; node; node = xmlNodeGetNext(node)) {
 	lineno = xmlGetLineNo(node);
 
 	slaxOutput("%*s%s element '%s' line %d", indent, "", pref ?: "",
-		   node->name ? (const char *) node->name : "--", lineno);
+		   xmlNodeGetName(node) ? (const char *) xmlNodeGetName(node) : "--",
+		   lineno);
 
 	xmlAttrPtr attr;
-	for (attr = node->properties; attr; attr = attr->next) {
+	for (attr = xmlNodeGetProperties(node); attr; attr = xmlAttrGetNext(attr)) {
 	    slaxOutput("%*s%s attr '%s'", indent + 4, "", pref ?: "",
-		   attr->name ? (const char *) attr->name : "--");
+		   xmlAttrGetName(attr) ? (const char *) xmlAttrGetName(attr) : "--");
 	}
 
-	if (node->children)
-	    slaxDumpTree(node->children, pref, indent + 2);
+	if (xmlNodeGetChildren(node))
+	    slaxDumpTree(xmlNodeGetChildren(node), pref, indent + 2);
     }
 }
 
@@ -1257,12 +1543,13 @@ slaxNodeGroupCreate (xmlNodePtr parent, slax_node_group_name_fn name_fn)
     slax_node_group_t *grp;
     const int NODE_GROUP_INIT_SIZE = 4;
 
-    for (xmlNodePtr nodep = parent->children; nodep; nodep = nodep->next) {
+    for (xmlNodePtr nodep = xmlNodeGetChildren(parent); nodep;
+	 nodep = xmlNodeGetNext(nodep)) {
 	grp = NULL;
 	const char *name = NULL;
 
-        if (nodep->type == XML_ELEMENT_NODE) {
-	    name = name_fn ? name_fn(nodep) : (const char *) nodep->name;
+        if (xmlNodeGetType(nodep) == XML_ELEMENT_NODE) {
+	    name = name_fn ? name_fn(nodep) : (const char *) xmlNodeGetName(nodep);
 	    if (name) {
 		/* If we have a name, find a match */
 		for (grp = all_groups; grp; grp = grp->ng_next)
@@ -1276,7 +1563,7 @@ slaxNodeGroupCreate (xmlNodePtr parent, slax_node_group_name_fn name_fn)
 	     * This is probably NULL, but that's ok, since it really
 	     * only matters for elements
 	     */
-	    name = (const char *) nodep->name;
+	    name = (const char *) xmlNodeGetName(nodep);
 	}
 
 	/* If we didn't find an existing group, make one */

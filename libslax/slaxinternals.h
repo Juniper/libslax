@@ -23,7 +23,6 @@
 #include <libxslt/documents.h>
 
 #include "slaxconfig.h"
-#include "slaxversion.h"
 
 #include <libpsu/psucommon.h>
 #include <libpsu/psualloc.h>
@@ -73,22 +72,19 @@ slaxTransformError2 (xsltTransformContextPtr tctxt, const char *fmt, ...);
 
 /* --- slaxmvar.h --- */
 
-#define SLAX_MVAR_PREFIX "slax-"
-
-void slaxMvarAddSvarName (slax_data_t *sdp, xmlNodePtr nodep);
-
 /**
- * Called from the parser grammar to rewrite a variable definition into
- * a mutable variable (mvar) and its shadow variable (svar).  The shadow
- * variable is used as a "history" mechanism, keeping previous values
- * of the mvar so references to those contents don't dangle when the
- * mvar value changes.
+ * Called from the parser grammar for a "mvar $foo ...;" declaration to
+ * mark the resulting <xsl:variable> as mutable. Old values used to be
+ * kept alive via a compiler-synthesized "shadow" variable; that history
+ * mechanism is gone now that RVT refcounting (mvars-redo.md, Section 6)
+ * keeps a value's docs alive for as long as anything still references
+ * them, so all that's left here is the "mutable" marker that
+ * slaxMvarCompile() checks at compile time for `set`/`append`.
  *
  * @sdp: main slax parsing data structure
- * @varname: variable name (mvar)
  */
 void
-slaxMvarCreateSvar (slax_data_t *sdp, const char *varname);
+slaxMvarMarkMutable (slax_data_t *sdp);
 
 void
 slaxMvarRegister (void);
@@ -96,6 +92,18 @@ slaxMvarRegister (void);
 xsltStackElemPtr
 slaxMvarLookupQname (xsltTransformContextPtr tctxt, const xmlChar *svarname,
 		     int *localp);
+
+int
+slaxMvarSet (const xmlChar *name, xsltStackElemPtr var,
+	     xmlXPathObjectPtr value);
+
+int
+slaxMvarAppend (xsltTransformContextPtr ctxt, const xmlChar *name,
+		xsltStackElemPtr var, xmlXPathObjectPtr value);
+
+xmlDocPtr
+slaxMvarEvalBlock (xsltTransformContextPtr ctxt, xmlNodePtr node,
+		   xmlNodePtr inst);
 
 /* --- slaxwriter.h --- */
 
@@ -154,5 +162,84 @@ slaxConvertExpression (const char *opt_expression, int is_slax);
 /* --- slaxloader.h -- */
 void
 slaxDataCleanup (slax_data_t *sdp);
+
+/*
+ * Parse "input" using the given M_PARSE_* entry point ("ttype"),
+ * grafting the result directly onto "context_node" in its live
+ * document.  Returns the newly parsed node, already unlinked from
+ * "context_node", or NULL on error.  The caller owns the returned
+ * node.
+ */
+xmlNodePtr
+slaxLoadBufferAt (const char *filename, char *input,
+		   xmlNodePtr context_node, int ttype);
+
+/* --- slaxdebugger.c -- */
+
+/*
+ * Callback for slaxDebugComplete(): invoked once per command name
+ * matching the in-progress word.  "wordlen" is the number of bytes
+ * of that in-progress word a completion should replace.
+ */
+typedef void (*slaxDebugCompleteFunc_t)(const char *name, const char *help,
+	size_t wordlen, void *arg);
+
+/*
+ * Find completions for sdb commands, given the input text up to the
+ * cursor ("line").  Walks the same dc_nested command tables that
+ * command dispatch descends through, then calls "emit" once per
+ * command in the resulting table whose name the in-progress (final)
+ * word in "line" is a prefix of.
+ *
+ * "honor_min" picks which prefix test is used: with it set, a word
+ * must also meet each command's dc_min to match (the same way command
+ * dispatch itself resolves an abbreviation), so "c" alone names only
+ * "continue" even though "callflow"/"clear"/"condition" also start
+ * with "c" -- their higher dc_min makes "c" too short to abbreviate
+ * them.  This is the resolution question ("what would TAB/SPACE/ENTER
+ * accept this as?") and is what ambiguity detection in
+ * slaxDebugRunCommand() needs.
+ *
+ * Without "honor_min", every name-prefix match is emitted regardless
+ * of dc_min -- the display question ("what could this still turn
+ * into?"), used to show or narrow a completion list as the user
+ * types, before enough has been typed to resolve anything.
+ */
+void
+slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg,
+	int honor_min);
+
+/*
+ * Report whether "cursor" bytes into "input" falls inside an open
+ * single- or double-quote, scanning from the start of the line.
+ * Used by the "?" key binding to decide between self-inserting the
+ * literal character and showing completions.
+ */
+int
+slaxDebugInQuote (const char *input, size_t cursor);
+
+/*
+ * Find the first word in "entry" that is a proper (longer) extension
+ * of "prefix", for the ESC-/ dabbrev-expand key binding.  Returns
+ * NULL if there is none, else the start of the match with its length
+ * in "lenp".
+ */
+const char *
+slaxDebugDabbrevMatch (const char *entry, const char *prefix,
+	size_t prefixlen, size_t *lenp);
+
+/*
+ * Find the last token of "entry", for the ESC-. insert-last-argument
+ * key binding.  Returns NULL if "entry" has one token or fewer, else
+ * the start of the token with its length in "lenp".
+ */
+const char *
+slaxDebugLastToken (const char *entry, size_t *lenp);
+
+/*
+ * Allow test jig to allow hidden commands
+ */
+void
+slaxDebugSetAllowHidden (int value);
 
 #endif /* SLAX_SLAXINTERNALS_H */

@@ -15,7 +15,7 @@
       - pin_stree_t creation, insertion, and sorted walk
       - pin_for_each_eval_expr for @attr expressions
       - pin_stree_encode_key lower-first encoding
-      - Frames pushed in reverse ascending order (LIFO → correct order)
+      - Frames pushed in reverse ascending order (LIFO -> correct order)
   -->
   <xsl:template match="packages">
     <sorted>

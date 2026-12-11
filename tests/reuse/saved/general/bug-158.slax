@@ -1,0 +1,19 @@
+version 1.2;
+
+ns dsl = "http://www.decisionsoft.com/website";
+ns html = "http://www.w3.org/1999/xhtml";
+ns layout = "http://www.decisionsoft.com/website-layout";
+ns "http://www.w3.org/1999/xhtml";
+
+var $myPath = /dsl:page/@path;
+var $layout = document("bug-158.doc");
+var $root = {
+    expr $layout//layout:page[@path == $myPath];
+}
+
+main {
+    expr "\nmyPath is ";
+    expr $myPath;
+    expr "\nroot is ";
+    expr $root;
+}

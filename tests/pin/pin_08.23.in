@@ -9,7 +9,7 @@
 
     Sorts <w> elements by @val with case-order="upper-first".
     In raw ASCII, uppercase (65-90) < lowercase (97-122), so
-    upper-first encoding is simply raw bytes — no transformation needed.
+    upper-first encoding is simply raw bytes - no transformation needed.
 
     Expected order: Banana Date Fig apple cherry elderberry
     (uppercase initials B D F sort before lowercase a c e).

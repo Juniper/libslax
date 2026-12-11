@@ -38,7 +38,7 @@
   <bug id="1026" component="api" reporter="zara" blocked="yes">Consider adding GraphQL support</bug>
   <bug id="1027">Undocumented behavior in edge case with empty arrays</bug>
 
-  <!-- First-match semantics: multiple priority flags → first wins -->
+  <!-- First-match semantics: multiple priority flags -> first wins -->
   <bug id="1028" component="auth" reporter="alice" critical="yes" high="yes" assigned="yes">Critical+high: should emit critical</bug>
   <bug id="1029" component="db" reporter="bob" high="yes" medium="yes" verified="yes">High+medium: should emit high</bug>
   <bug id="1030" component="api" reporter="carol" medium="yes" low="yes" stale="yes">Medium+low: should emit medium</bug>

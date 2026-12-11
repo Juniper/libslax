@@ -81,7 +81,7 @@ check syntax.
         --param <name> <value> OR -a <name> <value>: pass parameters
         --partial OR -p: allow partial SLAX input to --slax-to-xslt
         --profile <file>: run profiler and save output to given file
-        --profile-mode <mode>: enable profiler mode (e.g. brief, wall)
+        --profile-mode <mode>: enable profiler mode ('brief', 'wall', 'callgraph', or 'flamegraph')
         --slax-output OR -S: Write the result using SLAX-style XML (braces, etc)
         --trace <file> OR -t <file>: write trace data to a file
         --verbose OR -v: enable debugging output (slaxLog())
@@ -576,8 +576,10 @@ Behavioral Options
   Provide additional information to the profiler.  For `brief` mode,
   lines that are not executed are trimmed from the profiler output.
   For `wall` mode, columns for "wall clock" time are added, displaying
-  how much time (in seconds) was used for that line.  Refer to the
-  :ref:`profiler` for additional information.
+  how much time (in seconds) was used for that line.  For
+  `callgraph` mode, the per-line report is replaced entirely by a
+  gprof-style callgraph report of per-template call relationships.
+  Refer to the :ref:`profiler` for additional information.
 
   When the `--profile-mode` option is used without the `--profile`
   option, profile output is written to the file `profile.output`.
@@ -656,10 +658,13 @@ debugger resembles `gdb` command syntax and operation.
 
   (sdb) help
   List of commands:
-    break [loc]     Add a breakpoint at [file:]line or template
+    append $var += value  Append a value to a variable
+    break [loc] [if expr]  Add a breakpoint, optionally conditional (also: when expr)
     callflow [val]  Enable call flow tracing
+    condition <num> [expr]  Set, change, or clear a breakpoint's condition
     continue [loc]  Continue running the script
     delete [num]    Delete all (or one) breakpoints
+    down [n]        Move the selected frame toward the innermost frame
     finish          Finish the current template
     help            Show this help message
     info            Showing info about the script being debugged
@@ -670,7 +675,10 @@ debugger resembles `gdb` command syntax and operation.
     profile [val]   Turn profiler on or off
     reload          Reload the script contents
     run             Restart the script
+    set $var = value  Set a variable to a new value
     step            Execute the next instruction, stepping into calls
+    tbreak [loc] [if expr]  Add a temporary breakpoint, deleted when hit (also: when expr)
+    up [n]          Move the selected frame toward the outermost frame
     where           Show the backtrace of template calls
     quit            Quit debugger
 
@@ -708,6 +716,76 @@ number, separated by a colon, or the name of a template.
       #3 template three at ../tests/core/test-empty-21.slax:24
   (sdb)
 
+A breakpoint can be made conditional by following the location with
+`if` (or `when`) and a SLAX expression.  The breakpoint is only hit
+when the expression evaluates true; otherwise execution continues
+without stopping.  The `condition` command sets, changes, or clears
+the condition on a breakpoint that already exists, without needing to
+delete and recreate it.  Giving `condition` a breakpoint number with
+no expression clears that breakpoint's condition, making it
+unconditional again.
+
+::
+
+  (sdb) b loopbody if $x > 3
+  Breakpoint 1 at file test.slax, line 13
+  (sdb) info br
+  List of breakpoints:
+      #1 template loopbody at test.slax:13 condition: '$x > 3'
+  (sdb) condition 1 $x > 4
+  Breakpoint 1 now conditional on '$x > 4'
+  (sdb) condition 1
+  Breakpoint 1 is now unconditional
+  (sdb)
+
+The `tbreak` command adds a breakpoint the same way `break` does, but
+the breakpoint is automatically deleted the moment it's hit, so it
+only stops execution once, even if its location is reached again
+later in the run (for example, inside a loop or a recursive
+template).  Like `break`, it accepts an optional `if` (or `when`)
+condition; when given, the breakpoint is only hit (and only deleted)
+the first time the condition evaluates true, not the first time its
+location is merely reached.
+
+::
+
+  (sdb) tbreak loopbody
+  Temporary breakpoint 1 at file test.slax, line 13
+  (sdb) run
+  Reached breakpoint 1, at test.slax:13
+  Deleted temporary breakpoint 1
+  (sdb) info br
+  No breakpoints.
+  (sdb) continue
+
+The `up` and `down` commands move the "selected frame" used by
+`locals` through the current call stack, without changing where
+execution is actually paused.  `up` moves toward the caller (the
+outermost frame); `down` moves back toward the frame execution is
+actually stopped in (the innermost, or "live", frame).  Each takes
+an optional repeat count `n` (default 1), and each prints the newly
+selected frame using the same format `where` does, including
+`where`'s frame numbering.  Going further than the stack allows
+prints a message and leaves the selection where it was, the same way
+`gdb` does.  The selection snaps back to the live frame whenever
+execution actually advances, via `continue`, `step`, `next`, and
+similar commands.
+
+::
+
+  (sdb) where
+  #0 template outer() at test.slax:4
+  #1 template inner() at test.slax:9
+  (sdb) up
+  #0 template outer() at test.slax:4
+  (sdb) locals
+  Local variables:
+  var $olabel = [string] "outer"
+  (sdb) down
+  #1 template inner() at test.slax:9
+  (sdb) down
+  Bottom (innermost) frame selected; you cannot go down.
+
 Information on the profiler is in the next section (:ref:`profiler`).
 
 The `info insert` and `info output` commands allow visibility into the
@@ -718,6 +796,118 @@ next element inserted will appear at the end of that hierarchy.
 
 The `info locals` command displays the current set of local variables
 and their values.
+
+The `set` and `append` commands let you change the value of a
+variable while stopped in the debugger, with the current document and
+evaluation context fully available to the new value. `value` can be a
+scalar, a quoted string, a general XPath expression (including one
+that references other live variables or walks the current document),
+or a SLAX node constructor or block:
+
+::
+
+  (sdb) set $top = "hello"
+  $top =
+  [string] "hello"
+  (sdb) set $top = <one> "this";
+  $top =
+  [rtf] (1)
+  <one>this</one>
+
+  (sdb) set $top = { <one> 11; <two> 22; <three> 33; }
+  $top =
+  [rtf] (1)
+  <one>11</one>
+  <two>22</two>
+  <three>33</three>
+
+  (sdb) set $top = .
+  $top =
+  [node-set] (1)
+
+Only a variable that already exists can be set or appended to --
+`set`/`append` never create a new variable. Assigning to an unknown
+name, or using either command without a value, is reported as an
+error:
+
+::
+
+  (sdb) set $nosuch = 1
+  variable not found: $nosuch
+  (sdb) set $top =
+  missing value for variable '$top'
+
+This works on any kind of variable, not just one declared `mvar` --
+plain `var` and `param` targets are settable too. The one divergence
+from the in-script `set` statement: a `{ ... }`-assigned value takes
+on plain `var` semantics (a result tree fragment) regardless of
+whether the target was declared `mvar`, rather than being flattened
+into an indexable node-set. As with any XSLT result tree fragment,
+applying a further path step or predicate directly to such a value
+(`$top[2]`, `$top/*`) raises libxslt's usual "convert it with the
+exslt:node-set() function first" error; only a variable already
+holding a genuine node-set (for example, one assigned from a path
+expression over real document nodes) can be indexed that way.
+
+`append $var += value` adds to the variable's current value instead
+of replacing it, with the result depending on the current and new
+values' types:
+
+::
+
+  (sdb) set $top = "foo"
+  $top =
+  [string] "foo"
+  (sdb) append $top += "bar"
+  $top =
+  [string] "foobar"
+
+  (sdb) set $top = "foo"
+  $top =
+  [string] "foo"
+  (sdb) append $top += <two> "22"
+  $top =
+  [rtf] (1)
+  <two>22</two>
+
+  (sdb) set $top = <one> "this";
+  $top =
+  [rtf] (1)
+  <one>this</one>
+  (sdb) append $top += "hello"
+  $top =
+  [rtf] (1)
+  <one>this</one>
+  <text>hello</text>
+
+  (sdb) append $top += <two> "22"
+  $top =
+  [rtf] (1)
+  <one>this</one>
+  <text>hello</text>
+  <two>22</two>
+
+A scalar appended to a scalar is concatenated as a string (first
+example above). A non-scalar value appended to a scalar discards the
+old value outright, becoming the variable's new value (second
+example). A scalar value appended to a non-scalar value is wrapped in
+a `<text>` element and added as a new child (third example). A
+non-scalar value appended to a non-scalar value has every node in the
+new value merged into the variable's existing content (fourth
+example).
+
+A constructed node can use any namespace prefix already declared in
+the script being debugged, not just the default or `xsl` namespace:
+
+::
+
+  (sdb) append $top += <my:tag> "nsval"
+  $top =
+  [rtf] (1)
+  <one>this</one>
+  <text>hello</text>
+  <two>22</two>
+  <my:tag xmlns:my="http://example.com/my">nsval</my:tag>
 
 .. index:: profiler
 .. _profiler:
@@ -736,10 +926,12 @@ Use the `profile` command to access the profiler::
 
   (sdb) help profile
   List of commands:
+    profile callgraph <file>  Enable callgraph profiling, writing output to <file>
+    profile flamegraph <file>  Enable flame-graph profiling, writing output to <file>
     profile clear   Clear  profiling information
     profile off     Disable profiling
     profile on      Enable profiling
-    profile report [brief | wall]  Report profiling information
+    profile report [brief | wall | callgraph | flamegraph] [<file>]  Report profiling information
   (sdb)
 
 The profile report includes the following information:
@@ -807,9 +999,158 @@ The profiling is not "Monte Carlo", or clock based, but is based on
 trace data generated as each SLAX instruction is executed, giving
 more accurate and precise data.
 
+.. index:: callgraph
+.. _callgraph:
+
+**Callgraph profiling**
+
+The profiler also supports a `callgraph` report, which shows
+per-template call relationships in the style of Unix `gprof`, rather
+than the per-line timing shown above.  This reuses libxslt's own
+template-level profiler rather than sdb's line-level one, so it is
+driven by a different pair of commands: `profile callgraph <file>`
+enables it (in place of plain `profile on`), and writes the report to
+`<file>` once the script finishes running; `profile report callgraph`
+then prints that file's contents.  `report` also takes an optional
+`<file>` of its own; when given, the report is written there instead,
+otherwise it falls back to the armed file, or the console if nothing
+was armed.
+
+::
+
+  (sdb) profile callgraph out/profile-callgraph.prof
+  Enabling callgraph profiling, output to out/profile-callgraph.prof
+  (sdb) run
+  <?xml version="1.0"?>
+  <out><a/><b/><a/><done-b/></out>
+  Script exited normally.
+  (sdb) profile report callgraph
+  number               match                name      mode  Calls Tot 100us Avg
+
+      0                                        a                2      1      0
+      1                                        b                2      1      0
+      2                    /                                    1      0      0
+
+                           Total                                5      2
+
+  index % time    self  children    called     name
+                  0.000    0.000      1/2         / [2]
+                  0.000    0.000      1/2         b [1]
+  [0]    50.00    0.000    0.000      2     a [0]
+                  0.000    0.000      2/2         b [1]
+  -----------------------------------------------
+                  0.000    0.000      2/2         a [0]
+  [1]    50.00    0.000    0.000      2     b [1]
+                  0.000    0.000      1/1         a [0]
+  -----------------------------------------------
+                  0.000    0.000      1/1         - [3]
+  [2]     0.00    0.000    0.000      1     / [2]
+                  0.000    0.000      1/1         a [0]
+  -----------------------------------------------
+
+  Index by function name
+  [0] a (../tests/sdb/profile-callgraph.slax:9)
+  [1] b (../tests/sdb/profile-callgraph.slax:18)
+  [2] / (../tests/sdb/profile-callgraph.slax:3)
+
+  (sdb)
+
+Each template is assigned an index number (`[0]`, `[1]`, ...), listed
+at the end in the "Index by function name" table along with the file
+and line where it is defined.  The report is organized into one block
+per template (set off by dashed lines), each with:
+
+- The template's own line, giving its index, the percentage of total
+  time attributed to it (its own time plus the time of everything it
+  calls), its own time, time spent in its children, how many times it
+  was called, and its name.
+- One line above that for each caller, showing how much time that
+  caller is charged for calls into this template, and what fraction of
+  this template's total calls came from that caller (`x/y`).
+- One line below that for each template this one calls, in the same
+  `x/y` form, from the callee's point of view.
+
+A caller shown as `-` (as seen for `/` above) stands for calls that
+cannot be attributed to any specific caller template -- here, the
+implicit call libxslt makes to apply the stylesheet's root match (`/`)
+in the first place.
+
+Because the row order and `[N]` indices in this report are assigned
+by sorting on measured execution time, they are not guaranteed to be
+stable from run to run, especially for a script fast enough that
+timing is dominated by measurement noise.  Only the call counts and
+the callgraph structure itself (which templates call which, and how
+many times) are guaranteed to reproduce.
+
+.. index:: flamegraph
+.. _flamegraph:
+
+**Flame-graph profiling**
+
+The profiler also supports a `flamegraph` report, which records, for
+every distinct call path through the script's templates, how much
+time was spent with that exact path on the call stack.  This is
+sdb's own call-path profiler (unlike the `callgraph` report above,
+which reuses libxslt's gprof-style profiler), and is driven by a
+matching pair of commands: `profile flamegraph <file>` enables it
+(in place of plain `profile on`), and writes the report to `<file>`
+once the script finishes running; `profile report flamegraph` then
+prints that file's contents.  As with `callgraph`, `report` also
+takes an optional `<file>` of its own; when given, the report is
+written there instead, otherwise it falls back to the armed file, or
+the console if nothing was armed.
+
+::
+
+  (sdb) profile flamegraph out/profile-flamegraph.prof
+  Enabling flame-graph profiling, output to out/profile-flamegraph.prof
+  (sdb) run
+  <?xml version="1.0"?>
+  <out><a/><b/><a/><b/><a/><done-b/></out>
+  Script exited normally.
+  (sdb) profile report flamegraph
+  Wrote 13 lines of data to file 'out/profile-flamegraph.prof'
+  (sdb) quit
+
+The output file holds one line per distinct call path, in the
+"folded stack" format used by Brendan Gregg's `FlameGraph` tools: the
+path itself, as a semicolon-separated list of frames from the root
+down, followed by a space and the number of microseconds of self
+time measured with that path on the stack::
+
+  match / 9
+  match /;template a 5
+  match /;template a;[global] 3
+  match /;template a;[global];template b 2
+  match /;template a;[global];template b;[global] 4
+
+Each `;`-separated segment is one stack frame -- either `match
+<pattern>` for the template that `xsl:apply-templates` selected by
+matching a node, or `[global]` for the implicit frame used while
+evaluating top-level expressions between template calls.  Rows are
+sorted alphabetically by path, so, unlike `callgraph`, this report is
+already stable from run to run; only the trailing microsecond counts
+vary.
+
+To turn the saved file into the familiar flame-graph SVG, fetch
+`flamegraph.pl` from the FlameGraph project
+(https://github.com/brendangregg/FlameGraph) and run it directly on
+the file -- no conversion step is needed, since sdb already writes
+the folded-stack format `flamegraph.pl` expects::
+
+  git clone https://github.com/brendangregg/FlameGraph
+  FlameGraph/flamegraph.pl out/profile-flamegraph.prof > profile-flamegraph.svg
+
+Open the resulting `.svg` in a browser for an interactive flame
+graph: each box is a stack frame, its width proportional to the self
+time measured for that path, and clicking a box zooms into that
+subtree.
+
 The profiler can also be accessed using the :ref:`slaxproc <slaxproc>`
-:ref:`--profile <profile>` option.  The `brief` and `wall` modes can
-be specified using the :ref:`--profile-mode <profile-mode>` option.
+:ref:`--profile <profile>` option.  The `brief` and `wall` modes, and
+the callgraph and flame-graph reports described above, can all be
+selected with the :ref:`--profile-mode <profile-mode>` option
+(`brief`, `wall`, `callgraph`, or `flamegraph`).
 
 .. index
 

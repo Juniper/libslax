@@ -200,7 +200,7 @@ documents that share names).  Multiple trees can share a single workspace.
        names; comparison is O(1).
    * - ``xw_ns_map`` / ``xw_ns_map_index``
      - Pool of ``pin_ns_map_t`` records mapping namespace prefixes to URIs.
-       Namespace handling collapses identical prefix→URI pairs to a single
+       Namespace handling collapses identical prefix->URI pairs to a single
        atom.
    * - ``xw_textpool``
      - ``pa_arb_t`` for variable-length text content and attribute values.
@@ -230,7 +230,7 @@ only two child-related pointers, keeping the node footprint at 32 bytes.
    * - ``xn_flags``
      - Attribute presence and extraction flags.
    * - ``xn_ns_map``
-     - Raw atom for the namespace prefix→URI mapping for this node.
+     - Raw atom for the namespace prefix->URI mapping for this node.
    * - ``xn_name``
      - Raw atom for the element/attribute name in the workspace name pool.
    * - ``xn_parent``

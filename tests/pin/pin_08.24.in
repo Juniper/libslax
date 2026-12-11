@@ -17,7 +17,7 @@
         EMIT_OPEN and EMIT_CLOSE, so EMIT_CLOSE fires after all team frames
       - psf_context correctly switches for each nested frame level
       - pin_op_for_each uses pes_seq top frame's context (dept node)
-        to find team children — not the original company context
+        to find team children - not the original company context
   -->
   <xsl:template match="company">
     <output>

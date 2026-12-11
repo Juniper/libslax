@@ -1,0 +1,24 @@
+Type 'help' for help
+(sdb) complete br
+break
+(sdb) complete b
+break
+(sdb) complete clear 
+watch
+(sdb) complete clear wa
+watch
+(sdb) complete badword
+(sdb) complete break 5 ex
+(sdb) complete c
+continue
+(sdb) complete s
+step
+(sdb) completeall c
+callflow
+clear
+condition
+continue
+(sdb) completeall s
+set
+step
+(sdb) quit

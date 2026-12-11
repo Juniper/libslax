@@ -40,6 +40,14 @@
  * context node will be NULL.  The instruction and context will never be
  * NULL.
  *
+ * There is a fourth callback (errorHandler), added for SLAX, which is
+ * called when a fatal runtime error (e.g. a variable whose expression
+ * fails to evaluate) is about to abort the transform.  Unlike Handler,
+ * it is called unconditionally, regardless of the current debugger
+ * status or any breakpoint, so the user gets a chance to inspect the
+ * still-live context (e.g. "print" or "info locals") before the
+ * transform unwinds and that context is torn down.
+ *
  * So this simple API puts all the work on our side of the fence,
  * which is fine.  Missing features include a real prototype for
  * xsltSetDebuggerCallbacks() and a means of passing opaque data
@@ -70,12 +78,16 @@
 
 #include <libxml/xmlsave.h>
 #include <libxml/xmlIO.h>
+#include <libxml/hash.h>
+#include <libxml/uri.h>
 #include <libxslt/variables.h>
 #include <libxslt/transform.h>
 
 #include "slaxinternals.h"
+#include "slaxparser.h"
 #include <libslax/slax.h>
 #include <libpsu/psustring.h>
+#include <libpsu/psutime.h>
 
 #define MAXARGS	256
 #define DEBUG_LIST_COUNT	12 /* Number of lines "list" shows */
@@ -84,6 +96,8 @@
 #define XSLT_DEBUG_LOCAL (XSLT_DEBUG_QUIT + 1)
 #define XSLT_DEBUG_OVER (XSLT_DEBUG_LOCAL + 1) /* The "over" operation */
 #define XSLT_DEBUG_DONE (XSLT_DEBUG_LOCAL + 2) /* The script is done */
+
+#ifdef WITH_SLAX_DEBUGGER
 
 /*
  * Information about the current point of debugging
@@ -99,9 +113,14 @@ typedef struct slaxDebugState_s {
     int ds_count;		/* Command count */
     int ds_flags;		/* Global state flags */
     int ds_stackdepth;		/* Current depth of call stack */
+    int ds_frame_selected;	/* "up"/"down" selected frame, as an offset
+				   from the innermost (0 == live/current) */
     xmlNodePtr ds_list_node;	/* Last "list" target */
     int ds_list_line;		/* Last "list" line number */
     char *ds_script_buffer;	/* In-memory copy of the script text */
+    char *ds_callgraph_buffer;	/* Captured xsltSaveProfiling() output */
+    xmlHashTablePtr ds_flamegraph_hash; /* Per-call-path self time (usecs) */
+    char *ds_profile_file;	/* Target file for callgraph/flamegraph report */
 } slaxDebugState_t;
 
 /* Flags for ds_flags */
@@ -116,12 +135,37 @@ typedef struct slaxDebugState_s {
 #define DSF_CONTINUE	(1<<7)	/* Continue (or run) when restarted */
 
 #define DSF_RELOAD	(1<<8)	/* Reload the script */
+#define DSF_PROFILE_CALLGRAPH (1<<9) /* Callgraph profiling armed */
+#define DSF_PROFILE_FLAMEGRAPH (1<<10) /* Flame-graph profiling armed */
+#define DSF_ERRORSTOP	(1<<11)	/* Already stopped for the current
+				   fatal runtime error; see
+				   slaxDebugErrorHandler() */
+#define DSF_INEVAL	(1<<12)	/* Inside slaxDebugEvalXpath(), evaluating
+				   an expression on the debugger's own
+				   behalf (print/set/breakpoint condition);
+				   a failure here is not a script error */
 
 slaxDebugState_t slaxDebugState;
 const char **slaxDebugIncludes;
 
 /* Flags from slaxDebugInitFlags() */
 slaxDebugFlags_t slaxDebugFlags;
+
+int slaxDebugAllowHidden; /* Don't allow hidden commands */
+
+/*
+ * Echo a line of input just read via slaxInput(), if SDBF_ECHO_INPUT
+ * is set.  slaxInput() already writes the prompt (sans newline), so
+ * we only need to echo the input text to complete that line, making
+ * piped/non-tty transcripts (e.g. test output) show both halves of
+ * the exchange.
+ */
+static void
+slaxDebugEchoInput (const char *input)
+{
+    if ((slaxDebugFlags & SDBF_ECHO_INPUT) && input != NULL)
+	slaxOutput("%s", input);
+}
 
 /* Arguments to our command functions */
 #define DC_ARGS \
@@ -143,12 +187,10 @@ typedef struct slaxDebugCommand_s {
     slaxDebugCommandFunc_t dc_func; /* Function pointer */
     const char *dc_help;	/* Help text */
     slaxDebugHelpFunc_t dc_helpfunc; /* Function to generate more help */
+    struct slaxDebugCommand_s *dc_nested; /* Nested subcommand table */
 } slaxDebugCommand_t;
 
 static slaxDebugCommand_t slaxDebugCmdTable[];
-
-static slaxDebugCommand_t *
-slaxDebugGetCommand (const char *name);
 
 /*
  * Doubly linked list to store the templates call sequence
@@ -163,6 +205,8 @@ typedef struct slaxDebugStackFrame_s {
     int st_locals_start;     /* Our first entry in ctxt->varsTab[] */
     int st_locals_stop;      /* Our last entry in ctxt->varsTab[] */
     unsigned st_flags; /* STF_* flags for this stack frame */
+    psu_time_usecs_t st_enter_time; /* Entry time, for flame-graph mode */
+    psu_time_usecs_t st_child_time; /* Time already charged to children */
 } slaxDebugStackFrame_t;
 
 /* Flags for st_flags */
@@ -186,22 +230,54 @@ typedef struct slaxDebugBreakpoint_s {
     char *dbp_where;		/* Text name as given by user */
     xmlNodePtr dbp_inst;	/* Node we are breaking on */
     uint dbp_num;		/* Breakpoint number */
-    char *dbp_condition;	/* Conditional breakpoint expression */
+    char *dbp_condition;	/* Conditional breakpoint expression (XPath) */
+    char *dbp_condition_user;	/* Same, in user's original syntax (slax?) */
+    uint32_t dbp_flags;		/* DBPF_* flags for this breakpoint */
 } slaxDebugBreakpoint_t;
+
+/* Flags for dbp_flags */
+#define DBPF_COND_WARNED (1<<0) /* Already warned that condition fails to eval */
+#define DBPF_TEMPORARY	 (1<<1) /* Delete automatically after it's hit */
 
 TAILQ_HEAD(slaxDebugBpList_s, slaxDebugBreakpoint_s) slaxDebugBreakpoints;
 
 static uint slaxDebugBreakpointNumber;
 
 /*
- * Various display mode 
+ * Double linked list to hold the watchpoints.  A watchpoint fires
+ * whenever the watched variable is assigned a new value, whether by
+ * normal script execution (slaxMvarElement()) or by an interactive
+ * "set"/"append" (slaxDebugCmdSetCommon()); see
+ * slaxDebugCheckWatchpoints().  Watchpoint numbers are independent of
+ * breakpoint numbers, so adding or removing one never shifts the
+ * other's numbering.
+ */
+typedef struct slaxDebugWatch_s {
+    TAILQ_ENTRY(slaxDebugWatch_s) dwp_link;
+    char *dwp_where;		/* Text as given by the user ("$foo") */
+    char *dwp_name;		/* Bare variable name ("foo"), for matching */
+    char *dwp_condition;	/* "$foo" translated to XPath */
+    uint dwp_num;		/* Watchpoint number */
+    int dwp_have_value;	/* TRUE once dwp_value holds a real snapshot */
+    char *dwp_value;		/* Last known value, stringified, for display */
+    xmlDocPtr dwp_nodes;	/* Deep copy of the last node-set value's
+				   top-level nodes, for structural
+				   comparison; NULL for a scalar value */
+} slaxDebugWatch_t;
+
+TAILQ_HEAD(slaxDebugWpList_s, slaxDebugWatch_s) slaxDebugWatches;
+
+static uint slaxDebugWatchNumber;
+
+/*
+ * Various display mode
  */
 int slaxDebugDisplayMode;
 #define DEBUG_MODE_CLI		1 /* Normal CLI operations */
 #define DEBUG_MODE_EMACS	2 /* gdb/emacs mode */
 #define DEBUG_MODE_PROFILER	3 /* Profiler only */
 
-#define NAME(_x) (((_x) && (_x)->name) ? (_x)->name : slaxNull)
+#define NAME(_x) (((_x) && xmlNodeGetName(_x)) ? xmlNodeGetName(_x) : slaxNull)
 
 /**
  * Return the current debugger state object.  This is currently
@@ -245,29 +321,102 @@ slaxDebugGetFile (xsltStylesheetPtr style, const char *filename)
     char *slash;
     const char **inc;
 
-    for ( ; style; style = style->next) {
-	if (streq((const char *) style->doc->URL, filename))
+    for ( ; style; style = xsltStylesheetGetNext(style)) {
+	if (streq((const char *) xmlDocGetURL(xsltStylesheetGetDoc(style)),
+		  filename))
 	    return style;
 
 	for (inc = slaxDebugIncludes; inc && *inc; inc++) {
 	    snprintf(buf, sizeof(buf), "%s%s", *inc, filename);
-	    if (streq((const char *) style->doc->URL, buf))
+	    if (streq((const char *) xmlDocGetURL(xsltStylesheetGetDoc(style)),
+		      buf))
 		return style;
 	}
-    
+
 	/*
 	 * Just the filname match
 	 */
-	slash = strrchr((const char *) style->doc->URL, '/');
+	slash = strrchr((const char *)
+			 xmlDocGetURL(xsltStylesheetGetDoc(style)), '/');
 	if (slash && streq(slash + 1, filename))
 	    return style;
 
-	if (style->imports) {
+	if (xsltStylesheetGetImports(style)) {
 	    xsltStylesheetPtr answer;
-	    answer = slaxDebugGetFile(style->imports, filename);
+	    answer = slaxDebugGetFile(xsltStylesheetGetImports(style), filename);
 	    if (answer)
 		return answer;
 	}
+    }
+
+    return NULL;
+}
+
+/*
+ * Look for an xsl:import or xsl:include element among "doc"'s
+ * top-level children whose "href" resolves to "target", so "info
+ * files" can report where a loaded document was pulled in from.
+ */
+static xmlNodePtr
+slaxDebugFindImportNode (xmlDocPtr doc, const xmlChar *target)
+{
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    xmlNodePtr cur, answer = NULL;
+    xmlChar *href, *base, *uri;
+
+    for (cur = root ? xmlNodeGetChildren(root) : NULL; cur;
+	 cur = xmlNodeGetNext(cur)) {
+	if (!slaxNodeIsXsl(cur, ELT_IMPORT) && !slaxNodeIsXsl(cur, ELT_INCLUDE))
+	    continue;
+
+	href = xmlGetNsProp(cur, (const xmlChar *) "href", NULL);
+	if (href == NULL)
+	    continue;
+
+	base = xmlNodeGetBase(doc, cur);
+	uri = xmlBuildURI(href, base);
+
+	if (uri && xmlStrEqual(uri, target))
+	    answer = cur;
+
+	if (base)
+	    xmlFree(base);
+	if (uri)
+	    xmlFree(uri);
+	xmlFree(href);
+
+	if (answer)
+	    break;
+    }
+
+    return answer;
+}
+
+/*
+ * Find the xsl:import/xsl:include element that pulled "target" into
+ * the stylesheet, searching every document merged into "style"'s own
+ * level (its main document plus any xsl:include'd ones) -- a nested
+ * xsl:include can live in any of them.
+ */
+static xmlNodePtr
+slaxDebugFindImportSource (xsltStylesheetPtr style, xmlDocPtr target)
+{
+    const xmlChar *url = xmlDocGetURL(target);
+    xsltDocumentPtr xdoc;
+    xmlNodePtr answer;
+
+    if (url == NULL)
+	return NULL;
+
+    answer = slaxDebugFindImportNode(xsltStylesheetGetDoc(style), url);
+    if (answer)
+	return answer;
+
+    for (xdoc = xsltStylesheetGetDocList(style); xdoc;
+	 xdoc = xsltDocumentGetNext(xdoc)) {
+	answer = slaxDebugFindImportNode(xsltDocumentGetDoc(xdoc), url);
+	if (answer)
+	    return answer;
     }
 
     return NULL;
@@ -281,10 +430,13 @@ slaxDebugGetTemplateNodebyName (slaxDebugState_t *statep, const char *name)
 {
     xsltTemplatePtr tmp;
 
-    for (tmp = statep->ds_script->templates; tmp; tmp = tmp->next) {
-	if ((tmp->match && streq((const char *) tmp->match, name))
-	    || (tmp->name && streq((const char *) tmp->name, name)))
-	    return tmp->elem;
+    for (tmp = xsltStylesheetGetTemplates(statep->ds_script); tmp;
+	 tmp = xsltTemplateGetNext(tmp)) {
+	if ((xsltTemplateGetMatch(tmp)
+	     && streq((const char *) xsltTemplateGetMatch(tmp), name))
+	    || (xsltTemplateGetName(tmp)
+		&& streq((const char *) xsltTemplateGetName(tmp), name)))
+	    return xsltTemplateGetElem(tmp);
     }
 
     return NULL;
@@ -295,11 +447,12 @@ slaxDebugGetTemplate (slaxDebugState_t *statep, xmlNodePtr inst)
 {
     xsltTemplatePtr tmp;
 
-    for ( ; inst; inst = inst->parent) {
+    for ( ; inst; inst = xmlNodeGetParent(inst)) {
 	if (slaxNodeIsXsl(inst, ELT_TEMPLATE)) {
-	    
-	    for (tmp = statep->ds_script->templates; tmp; tmp = tmp->next) {
-		if (tmp->elem == inst)
+
+	    for (tmp = xsltStylesheetGetTemplates(statep->ds_script); tmp;
+		 tmp = xsltTemplateGetNext(tmp)) {
+		if (xsltTemplateGetElem(tmp) == inst)
 		    return tmp;
 	    }
 
@@ -313,13 +466,13 @@ slaxDebugGetTemplate (slaxDebugState_t *statep, xmlNodePtr inst)
 static xmlNodePtr
 slaxDebugGetNodeByLine (xmlNodePtr node, int lineno)
 {
-    for ( ; node; node = node->next) {
+    for ( ; node; node = xmlNodeGetNext(node)) {
 	if (lineno == xmlGetLineNo(node))
 	    return node;
 
-	if (node->children) {
+	if (xmlNodeGetChildren(node)) {
 	    xmlNodePtr answer;
-	    answer = slaxDebugGetNodeByLine(node->children, lineno);
+	    answer = slaxDebugGetNodeByLine(xmlNodeGetChildren(node), lineno);
 	    if (answer)
 		return answer;
 	}
@@ -348,7 +501,7 @@ slaxDebugGetNodeByFilename (slaxDebugState_t *statep,
     if (style == NULL)
 	return NULL;
 
-    node = slaxDebugGetNodeByLine(style->doc->children, lineno);
+    node = slaxDebugGetNodeByLine(xmlDocGetChildren(xsltStylesheetGetDoc(style)), lineno);
 
     return node;
 }
@@ -381,7 +534,8 @@ slaxDebugGetScriptNode (slaxDebugState_t *statep, const char *arg)
     /*
      * Get the node for the given linenumber from the stylesheet
      */
-    node = slaxDebugGetNodeByLine((xmlNodePtr) style->doc, lineno);
+    node = slaxDebugGetNodeByLine((xmlNodePtr) xsltStylesheetGetDoc(style),
+				  lineno);
 
     return node;
 }
@@ -398,63 +552,80 @@ slaxDebugOutputXpath (xmlXPathObjectPtr xpath, const char *tag, int full)
     if (tag == NULL)
 	tag = "";
 
-    switch (xpath->type) {
+    switch (xmlXPathObjectGetType(xpath)) {
     case XPATH_BOOLEAN:
-	slaxOutput("%s[boolean] %s", tag, xpath->boolval ? "true" : "false");
+	slaxOutput("%s[boolean] %s", tag,
+		   xmlXPathObjectGetBoolval(xpath) ? "true" : "false");
 	break;
 
     case XPATH_NUMBER:
-	slaxOutput("%s[number] %lf", tag, xpath->floatval);
+	slaxOutput("%s[number] %lf", tag, xmlXPathObjectGetFloatval(xpath));
 	break;
 
     case XPATH_STRING:
-	if (xpath->stringval)
-	    slaxOutput("%s[string] \"%s\"", tag, xpath->stringval);
+	if (xmlXPathObjectGetStringval(xpath))
+	    slaxOutput("%s[string] \"%s\"", tag,
+		       xmlXPathObjectGetStringval(xpath));
 	break;
 
     case XPATH_NODESET:
 	if (full) {
-	    xmlNodeSetPtr ns = xpath->nodesetval;
+	    xmlNodeSetPtr ns = xmlXPathObjectGetNodesetval(xpath);
 	    const char *frag = "";
 
-	    if (ns && ns->nodeNr == 1 && ns->nodeTab
-		    && XSLT_IS_RES_TREE_FRAG(ns->nodeTab[0]))
+	    if (ns && xmlNodeSetGetNodeNr(ns) == 1
+		    && xsltIsResultTreeFragment(xmlNodeSetGetNodeEntry(ns, 0)))
 		frag = " rtf-doc";
 
 	    slaxOutput("%s[node-set]%s (%d)%s", tag,
-		       xpath->nodesetval ? "" : " [null]",
-		       xpath->nodesetval ? xpath->nodesetval->nodeNr : 0,
+		       ns ? "" : " [null]",
+		       ns ? xmlNodeSetGetNodeNr(ns) : 0,
 		       frag);
 
-	    if (xpath->nodesetval)
-		slaxOutputNodeset(xpath->nodesetval);
+	    if (ns)
+		slaxOutputNodeset(ns);
 	} else {
-	    xmlNodeSetPtr ns = xpath->nodesetval;
-	    if (ns && ns->nodeNr == 0)
+	    xmlNodeSetPtr ns = xmlXPathObjectGetNodesetval(xpath);
+	    if (ns && xmlNodeSetGetNodeNr(ns) == 0)
 		ns = NULL;
 
 	    slaxOutput("%s[node-set]%s (%d)%s%s%s", tag,
-		       xpath->nodesetval ? "" : " [null]",
-		       ns ? ns->nodeNr : 0,
+		       xmlXPathObjectGetNodesetval(xpath) ? "" : " [null]",
+		       ns ? xmlNodeSetGetNodeNr(ns) : 0,
 		       ns ? " <" : "",
-		       ns ? ns->nodeTab[0]->name : slaxNull,
+		       ns ? xmlNodeGetName(xmlNodeSetGetNodeEntry(ns, 0)) : slaxNull,
 		       ns ? "> ...." : "");
 	}
 	break;
 
-    case XPATH_XSLT_TREE:
+    case XPATH_XSLT_TREE: {
+	xmlNodeSetPtr ns = xmlXPathObjectGetNodesetval(xpath);
+
 	slaxOutput("%s[rtf]%s (%d)", tag,
-			xpath->nodesetval ? "" : " [null]",
-			xpath->nodesetval ? xpath->nodesetval->nodeNr : 0);
-	if (xpath->nodesetval)
-	    slaxOutputNodeset(xpath->nodesetval);
+			ns ? "" : " [null]",
+			ns ? xmlNodeSetGetNodeNr(ns) : 0);
+	if (ns)
+	    slaxOutputNodeset(ns);
 	break;
+    }
 
     default:
 	break;
     }
 }
  
+/*
+ * Remove a breakpoint from the list and free its contents
+ */
+static void
+slaxDebugFreeBreakpoint (slaxDebugBreakpoint_t *dbp)
+{
+    xmlFreeAndEasy(dbp->dbp_where);
+    xmlFreeAndEasy(dbp->dbp_condition);
+    xmlFreeAndEasy(dbp->dbp_condition_user);
+    TAILQ_REMOVE(&slaxDebugBreakpoints, dbp, dbp_link);
+}
+
 /*
  * Clear all breakpoints
  */
@@ -467,12 +638,43 @@ slaxDebugClearBreakpoints (void)
 	dbp = TAILQ_FIRST(&slaxDebugBreakpoints);
 	if (dbp == NULL)
 	    break;
-	xmlFreeAndEasy(dbp->dbp_where);
-	xmlFreeAndEasy(dbp->dbp_condition);
-	TAILQ_REMOVE(&slaxDebugBreakpoints, dbp, dbp_link);
+	slaxDebugFreeBreakpoint(dbp);
     }
 
     slaxDebugBreakpointNumber = 0;
+}
+
+/*
+ * Remove a watchpoint from the list and free its contents
+ */
+static void
+slaxDebugFreeWatch (slaxDebugWatch_t *dwp)
+{
+    xmlFreeAndEasy(dwp->dwp_where);
+    xmlFreeAndEasy(dwp->dwp_name);
+    xmlFreeAndEasy(dwp->dwp_condition);
+    xmlFreeAndEasy(dwp->dwp_value);
+    if (dwp->dwp_nodes != NULL)
+	xmlFreeDoc(dwp->dwp_nodes);
+    TAILQ_REMOVE(&slaxDebugWatches, dwp, dwp_link);
+}
+
+/*
+ * Clear all watchpoints
+ */
+static void
+slaxDebugClearWatches (void)
+{
+    slaxDebugWatch_t *dwp;
+
+    for (;;) {
+	dwp = TAILQ_FIRST(&slaxDebugWatches);
+	if (dwp == NULL)
+	    break;
+	slaxDebugFreeWatch(dwp);
+    }
+
+    slaxDebugWatchNumber = 0;
 }
 
 /*
@@ -576,7 +778,7 @@ slaxDebugOutputExpanded (const char *filename, int line,
 /*
  * Return the line for given linenumber from file.
  *
- * Very inefficient way, we read the file from begining till we reach the 
+ * Very inefficient way, we read the file from begining till we reach the
  * given linenumber, should be fine for now. May be we will optimize when we
  * implement 'list' command.
  */
@@ -679,7 +881,7 @@ slaxDebugOutputScriptLines (slaxDebugState_t *statep, const char *filename,
 	 * In emacs path should be relative to remote default directory,
 	 * so print the relative path of the current file from main stylesheet
 	 */
-	cp = (const char *) statep->ds_script->doc->URL;
+	cp = (const char *) xmlDocGetURL(xsltStylesheetGetDoc(statep->ds_script));
 	slaxDebugMakeRelativePath(cp, filename, rel_path, sizeof(rel_path));
 	
 	slaxOutput("%c%c%s:%d:0", 26, 26, rel_path, start);
@@ -704,14 +906,26 @@ slaxDebugSplitArgs (char *buf, const char **args, int maxargs)
     int i;
     char *s;
 
+    /* Wipe args, so caller doesn't have to */
+    bzero(args, maxargs * sizeof(args[0]));
+
+    /*
+     * Return 0 if no args, so callers can tell a blank line from one
+     * with real (if empty) arguments.
+     */
+    buf += strspn(buf, wsp);
+    if (*buf == '\0')
+	return 0;
+
     for (i = 0; (s = strsep(&buf, wsp)) && i < maxargs - 1; i++) {
 	args[i] = s;
 
-	if (buf)
+	if (buf) {
 	    buf += strspn(buf, wsp);
+	    if (*buf == '\0')
+		buf = NULL;
+	}
     }
-
-    args[i] = NULL;
 
     return i;
 }
@@ -766,7 +980,7 @@ slaxDebugAnnounceBreakpoint (slaxDebugState_t *statep, xmlNodePtr node)
 
     if (statep->ds_stop_at && statep->ds_stop_at == node) {
 	slaxOutput("Reached stop at %s:%ld",
-		   node->doc->URL, xmlGetLineNo(node));
+		   xmlDocGetURL(xmlNodeGetDoc(node)), xmlGetLineNo(node));
 
 	xsltSetDebuggerStatus(XSLT_DEBUG_INIT);
 	statep->ds_stop_at = NULL; /* One time only */
@@ -775,11 +989,12 @@ slaxDebugAnnounceBreakpoint (slaxDebugState_t *statep, xmlNodePtr node)
 
     TAILQ_FOREACH(dbp, &slaxDebugBreakpoints, dbp_link) {
 	if (dbp->dbp_inst && dbp->dbp_inst == node) {
-	    slaxOutput("Reached breakpoint %d, at %s:%ld", 
-		       dbp->dbp_num, node->doc->URL,
+	    slaxOutput("Reached breakpoint %d, at %s:%ld",
+		       dbp->dbp_num, xmlDocGetURL(xmlNodeGetDoc(node)),
 		       xmlGetLineNo(node));
-	    if (dbp->dbp_condition)
-		slaxOutput("  Condition: '%s'", dbp->dbp_condition);
+
+	    if (dbp->dbp_condition_user)
+		slaxOutput("  Condition: '%s'", dbp->dbp_condition_user);
 
 	    xsltSetDebuggerStatus(XSLT_DEBUG_INIT);
 	    return;
@@ -797,11 +1012,11 @@ slaxDebugTemplateInfo (xsltTemplatePtr template, char *buf, int bufsiz)
 	return buf;
     }
 
-    if (template->name)
-	SNPRINTF(cp, ep, "template %s ", template->name);
+    if (xsltTemplateGetName(template))
+	SNPRINTF(cp, ep, "template %s ", xsltTemplateGetName(template));
 
-    if (template->match)
-	SNPRINTF(cp, ep, "match %s", template->match);
+    if (xsltTemplateGetMatch(template))
+	SNPRINTF(cp, ep, "match %s", xsltTemplateGetMatch(template));
 
     /* Trim trailing space */
     if (cp > buf && cp[-1] == ' ')
@@ -818,12 +1033,14 @@ slaxDebugCallFlow (slaxDebugState_t *statep, xsltTemplatePtr template,
 
     slaxOutput("callflow: %u: %s <%s%s%s>%s%s at %s%s%ld",
 	statep->ds_stackdepth, tag,
-	(inst && inst->ns && inst->ns->prefix) ? inst->ns->prefix : slaxNull,
-	(inst && inst->ns && inst->ns->prefix) ? ":" : "",
+	(inst && xmlNodeGetNs(inst) && xmlNsGetPrefix(xmlNodeGetNs(inst)))
+		? xmlNsGetPrefix(xmlNodeGetNs(inst)) : slaxNull,
+	(inst && xmlNodeGetNs(inst) && xmlNsGetPrefix(xmlNodeGetNs(inst))) ? ":" : "",
 	NAME(inst), template ? " in " : "",
 	template ? slaxDebugTemplateInfo(template, buf, sizeof(buf)) : "",
-	(inst && inst->doc && inst->doc->URL) ? inst->doc->URL : slaxNull,
-	(inst && inst->doc && inst->doc->URL) ? ":" : "",
+	(inst && xmlNodeGetDoc(inst) && xmlDocGetURL(xmlNodeGetDoc(inst)))
+		? xmlDocGetURL(xmlNodeGetDoc(inst)) : slaxNull,
+	(inst && xmlNodeGetDoc(inst) && xmlDocGetURL(xmlNodeGetDoc(inst))) ? ":" : "",
 	inst ? xmlGetLineNo(inst) : 0);
 }
 
@@ -856,8 +1073,8 @@ slaxDebugGetNode (slaxDebugState_t *statep, const char *spec)
      */
     if ((lineno = atoi(spec)) > 0) {
 	xmlDocPtr docp = statep->ds_inst
-	    ? statep->ds_inst->doc : statep->ds_script->doc;
-	const char *fname =  (const char *) docp->URL;
+	    ? xmlNodeGetDoc(statep->ds_inst) : xsltStylesheetGetDoc(statep->ds_script);
+	const char *fname =  (const char *) xmlDocGetURL(docp);
 	return slaxDebugGetNodeByFilename(statep, fname, lineno);
     }
 
@@ -926,12 +1143,14 @@ slaxDebugFindCondition (char *input)
     while (*input && isspace((int) *input))
 	input += 1;
 
-    if (strncmp(input, "if ", 3) == 0) {
-	input += 3;
+    if (strncmp(input, "if", 2) == 0
+	    && (input[2] == '\0' || isspace((int) input[2]))) {
+	input += 2;
 	while (*input && isspace((int) *input))
 	    input += 1;
-    } else if (strncmp(input, "when ", 5) == 0) {
-	input += 5;
+    } else if (strncmp(input, "when", 4) == 0
+	    && (input[4] == '\0' || isspace((int) input[4]))) {
+	input += 4;
 	while (*input && isspace((int) *input))
 	    input += 1;
     }
@@ -940,24 +1159,37 @@ slaxDebugFindCondition (char *input)
 }
 
 /*
- * 'break' command
+ * Shared logic behind the 'break' and 'tbreak' commands: resolve the
+ * location, parse and validate an optional condition, and add the
+ * resulting breakpoint to the list.  "temporary" marks it to be
+ * auto-deleted (by slaxDebugHandler()) the first time it's hit.
  */
 static void
-slaxDebugCmdBreak (DC_ARGS)
+slaxDebugAddBreakpoint (DC_ARGS, int temporary)
 {
     xmlNodePtr node = NULL;
     slaxDebugBreakpoint_t *bp;
     char *condition = NULL;
+    char *condition_user = NULL;
 
-    node = slaxDebugGetNode(statep, argv[1]);
-    if (node == NULL) {
-	slaxOutput("Target \"%s\" is not defined", argv[1]);
-	return;
+    if (argv[1] == NULL) {
+	if (statep->ds_inst)
+	    node = statep->ds_inst;
+	else {
+	    slaxOutput("No current instruction; use 'break <loc>'");
+	    return;
+	}
+    } else {
+	node = slaxDebugGetNode(statep, argv[1]);
+	if (node == NULL) {
+	    slaxOutput("Target \"%s\" is not defined", argv[1]);
+	    return;
+	}
     }
 
     if (slaxDebugCheckBreakpoint(statep, node)) {
 	slaxOutput("Duplicate breakpoint");
-	return; 
+	return;
     }
 
     /* If we have a breakpoint, make sure the expression parses */
@@ -969,16 +1201,23 @@ slaxDebugCmdBreak (DC_ARGS)
 	    return;
 	}
 
+	/* Keep the user's original SLAX spelling around for display */
+	condition_user = xmlStrdup2(condition);
+
 	condition = slaxSlaxToXpath("sdb", 1, condition, NULL);
 	if (condition == NULL) {
 	    slaxOutput("Invalid expression");
+	    xmlFreeAndEasy(condition_user);
 	    return;
 	}
 
 	xmlXPathCompExprPtr comp;
-	comp = xsltXPathCompile(statep->ds_script, (const xmlChar *) condition);
+	comp = xsltXPathCompile(statep->ds_script, (const xmlChar *) condition,
+				 NULL);
 	if (comp == NULL) {
+	    slaxOutput("Invalid expression");
 	    xmlFreeAndEasy(condition);
+	    xmlFreeAndEasy(condition_user);
 	    return;
 	}
 
@@ -997,12 +1236,478 @@ slaxDebugCmdBreak (DC_ARGS)
     bp->dbp_num = ++slaxDebugBreakpointNumber;
     bp->dbp_inst = node;
     bp->dbp_condition = condition;
+    bp->dbp_condition_user = condition_user;
+    if (temporary)
+	bp->dbp_flags |= DBPF_TEMPORARY;
 
     TAILQ_INSERT_TAIL(&slaxDebugBreakpoints, bp, dbp_link);
 
-    slaxOutput("Breakpoint %d at file %s, line %ld",
-		    bp->dbp_num, 
-		    node->doc->URL, xmlGetLineNo(node));  
+    slaxOutput("%s %d at file %s, line %ld",
+		    temporary ? "Temporary breakpoint" : "Breakpoint",
+		    bp->dbp_num,
+		    xmlDocGetURL(xmlNodeGetDoc(node)), xmlGetLineNo(node));
+}
+
+/*
+ * Allow test jig to allow hidden commands
+ */
+void
+slaxDebugSetAllowHidden (int value)
+{
+    slaxDebugAllowHidden = value;
+}
+
+/**
+ * Find a command, descending through "dc_nested" tables one word at
+ * a time.  Falls back to the deepest match found so far if a later
+ * word doesn't match, so "watch badword" still resolves to "watch".
+ * @table command table to search; NULL means the top-level table
+ * @argcp if non-NULL, set to the number of argv words consumed
+ * @argv words to match, one per nesting level
+ * @return the command found, or NULL if the first word didn't match
+ */
+static slaxDebugCommand_t *
+slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp, const char **argv)
+{
+    slaxDebugCommand_t *cmdp, *match = NULL;
+    int i;
+    int allow_hidden = slaxDebugAllowHidden;
+
+    if (table == NULL)
+	table = slaxDebugCmdTable;
+
+    if (table != slaxDebugCmdTable)
+	allow_hidden = FALSE;
+
+    for (i = 0; argv[i]; i++) {
+	const char *name = argv[i];
+	slaxDebugCommand_t *found = NULL;
+
+	for (cmdp = table; cmdp->dc_command; cmdp++) {
+	    /* All the hidden commands appear after the "?" command */
+	    if (!allow_hidden && *cmdp->dc_command == '?')
+		break;
+
+	    if (slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min,
+				      name, strlen(name))) {
+		found = cmdp;
+		break;
+	    }
+	}
+
+	if (found == NULL)
+	    break;
+
+	match = found;
+	if (argcp)
+	    *argcp = i + 1;
+
+	if (found->dc_nested == NULL)
+	    break;
+
+	table = found->dc_nested;
+    }
+
+    return match;
+}
+
+/*
+ * Resolve the command table reached by consuming the "argc" complete
+ * words in "argv", the same way slaxDebugFindCommand() descends
+ * dc_nested tables.  Returns NULL if a word doesn't match, or if the
+ * last word's command has no nested table to complete the next word
+ * against.
+ */
+static slaxDebugCommand_t *
+slaxDebugCompleteTable (int argc, const char **argv)
+{
+    slaxDebugCommand_t *match;
+    int argcp = 0;
+
+    if (argc == 0)
+	return slaxDebugCmdTable;
+
+    match = slaxDebugFindCommand(NULL, &argcp, argv);
+    if (match == NULL || argcp != argc)
+	return NULL;
+
+    return match->dc_nested;
+}
+
+void
+slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg,
+	int honor_min)
+{
+    const char *argv[MAXARGS];
+    int argc = 0;
+    size_t len = strlen(line);
+    size_t wordlen = 0;
+
+    while (wordlen < len && !isspace((int) line[len - 1 - wordlen]))
+	wordlen += 1;
+
+    const char *word = line + (len - wordlen);
+
+    if (wordlen != len) {
+	char *copy = ALLOCADUP(line);
+	copy[len - wordlen] = '\0';
+	argc = slaxDebugSplitArgs(copy, argv, MAXARGS);
+    }
+
+    slaxDebugCommand_t *table = slaxDebugCompleteTable(argc, argv);
+    slaxDebugCommand_t *cmdp;
+
+    if (table == NULL)
+	return;
+
+    for (cmdp = table; cmdp->dc_command; cmdp++) {
+	/* Hidden commands (no help) are never offered as completions. */
+	if (cmdp->dc_help == NULL && cmdp->dc_helpfunc == NULL)
+	    continue;
+
+	/*
+	 * An empty word (nothing typed since the last space) isn't an
+	 * abbreviation attempt, just a request to list this table's
+	 * commands, so dc_min doesn't apply: every command qualifies.
+	 * Otherwise, honor_min picks whether a command's own dc_min is
+	 * enforced (resolution) or every name-prefix match counts (display).
+	 */
+	if (wordlen == 0
+		|| slaxDebugCheckAbbrev(cmdp->dc_command,
+					  honor_min ? cmdp->dc_min : 1,
+					  word, wordlen))
+	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
+    }
+}
+
+int
+slaxDebugInQuote (const char *input, size_t cursor)
+{
+    char quote = '\0';
+    size_t i;
+
+    for (i = 0; i < cursor; i++) {
+	if (quote != '\0') {
+	    if (input[i] == quote)
+		quote = '\0';
+	} else if (input[i] == '\'' || input[i] == '"') {
+	    quote = input[i];
+	}
+    }
+
+    return quote != '\0';
+}
+
+const char *
+slaxDebugDabbrevMatch (const char *entry, const char *prefix,
+	size_t prefixlen, size_t *lenp)
+{
+    const char *cp = entry;
+    const char *start;
+
+    for (;;) {
+	while (*cp != '\0' && isspace((int) *cp))
+	    cp += 1;
+	if (*cp == '\0')
+	    return NULL;
+
+	start = cp;
+	while (*cp != '\0' && !isspace((int) *cp))
+	    cp += 1;
+
+	if ((size_t) (cp - start) > prefixlen
+		&& strncmp(start, prefix, prefixlen) == 0) {
+	    *lenp = (size_t) (cp - start);
+	    return start;
+	}
+    }
+}
+
+const char *
+slaxDebugLastToken (const char *entry, size_t *lenp)
+{
+    const char *end = entry + strlen(entry);
+    const char *start;
+
+    while (end > entry && isspace((int) end[-1]))
+	end -= 1;
+
+    start = end;
+    while (start > entry && !isspace((int) start[-1]))
+	start -= 1;
+
+    if (start == entry)
+	return NULL;
+
+    *lenp = (size_t) (end - start);
+    return start;
+}
+
+/*
+ * 'break' command
+ */
+static void
+slaxDebugCmdBreak (DC_ARGS)
+{
+    slaxDebugAddBreakpoint(statep, commandline, argv, FALSE);
+}
+
+/*
+ * 'tbreak' command -- like 'break', but the breakpoint is automatically
+ * deleted the first time it's hit (see slaxDebugHandler())
+ */
+static void
+slaxDebugCmdTbreak (DC_ARGS)
+{
+    slaxDebugAddBreakpoint(statep, commandline, argv, TRUE);
+}
+
+/*
+ * 'watch variable $foo' subcommand: parse and validate "$foo" the
+ * same way slaxDebugAddBreakpoint() validates a breakpoint condition,
+ * then add a new watchpoint for it.
+ */
+static void
+slaxDebugCmdWatchVariable (DC_ARGS)
+{
+    slaxDebugWatch_t *dwp;
+    const char *where = argv[2];
+
+    if (where == NULL || where[0] != '$' || where[1] == '\0') {
+	slaxOutput("usage: watch variable $name");
+	return;
+    }
+
+    TAILQ_FOREACH(dwp, &slaxDebugWatches, dwp_link) {
+	if (streq(dwp->dwp_name, where + 1)) {
+	    slaxOutput("Duplicate watchpoint");
+	    return;
+	}
+    }
+
+    char *condition = slaxSlaxToXpath("sdb", 1, where, NULL);
+    if (condition == NULL) {
+	slaxOutput("Invalid expression");
+	return;
+    }
+
+    xmlXPathCompExprPtr comp;
+    comp = xsltXPathCompile(statep->ds_script, (const xmlChar *) condition,
+			     NULL);
+    if (comp == NULL) {
+	slaxOutput("Invalid expression");
+	xmlFreeAndEasy(condition);
+	return;
+    }
+
+    xmlXPathFreeCompExpr(comp);
+
+    dwp = xmlMalloc(sizeof(*dwp));
+    if (dwp == NULL)
+	return;
+
+    bzero(dwp, sizeof(*dwp));
+    dwp->dwp_where = xmlStrdup2(where);
+    dwp->dwp_name = xmlStrdup2(where + 1);
+    dwp->dwp_condition = condition;
+    dwp->dwp_num = ++slaxDebugWatchNumber;
+
+    TAILQ_INSERT_TAIL(&slaxDebugWatches, dwp, dwp_link);
+
+    slaxOutput("Watchpoint %d: %s", dwp->dwp_num, dwp->dwp_where);
+}
+
+/*
+ * 'watch' command; the real work happens in slaxDebugWatchCmdTable's
+ * nested commands, so this is reached only for a bad/missing subcommand.
+ */
+static void
+slaxDebugCmdWatch (DC_ARGS)
+{
+    slaxOutput("usage: watch variable $name");
+}
+
+/*
+ * 'clear watch variable [$var | num]' subcommand
+ */
+static void
+slaxDebugCmdClearWatchVariable (DC_ARGS)
+{
+    slaxDebugWatch_t *dwp;
+    uint num;
+    const char *target = argv[3];
+
+    if (target == NULL) {
+	slaxOutput("usage: clear watch variable [$name | num]");
+	return;
+    }
+
+    if (target[0] == '$') {
+	TAILQ_FOREACH(dwp, &slaxDebugWatches, dwp_link) {
+	    if (streq(dwp->dwp_name, target + 1)) {
+		num = dwp->dwp_num;
+		slaxDebugFreeWatch(dwp);
+		slaxOutput("Deleted watchpoint %d (%s)", num, target);
+		return;
+	    }
+	}
+
+	slaxOutput("No watchpoint on variable \"%s\"", target);
+	return;
+    }
+
+    num = atoi(target);
+    if (num <= 0) {
+	slaxOutput("Invalid watchpoint number");
+	return;
+    }
+
+    TAILQ_FOREACH(dwp, &slaxDebugWatches, dwp_link) {
+	if (dwp->dwp_num == num) {
+	    slaxDebugFreeWatch(dwp);
+	    slaxOutput("Deleted watchpoint %d", num);
+	    return;
+	}
+    }
+
+    slaxOutput("Watchpoint %d not found", num);
+}
+
+/*
+ * 'clear watch' subcommand; reached only when 'variable' is missing or
+ * misspelled, since slaxDebugClearWatchCmdTable handles the real case.
+ */
+static void
+slaxDebugCmdClearWatch (DC_ARGS)
+{
+    slaxOutput("usage: clear watch variable [$name | num]");
+}
+
+/*
+ * 'clear' command; reached only when 'watch' is missing or misspelled.
+ */
+static void
+slaxDebugCmdClear (DC_ARGS)
+{
+    slaxOutput("usage: clear watch variable [$name | num]");
+}
+
+static void
+slaxDebugCompleteEmitOutput (const char *name, const char *help UNUSED,
+	size_t wordlen UNUSED, void *arg UNUSED)
+{
+    slaxOutput("%s", name);
+}
+
+/*
+ * Hidden 'complete' command, exposing slaxDebugComplete() for testing
+ * without a tty: completes the text following "complete ", one match
+ * per output line, honoring dc_min the way command dispatch would.
+ */
+static void
+slaxDebugCmdComplete (DC_ARGS)
+{
+    const char *line = commandline;
+
+    while (*line && !isspace((int) *line))
+	line += 1;
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    slaxDebugComplete(line, slaxDebugCompleteEmitOutput, NULL, 1);
+}
+
+/*
+ * Hidden 'completeall' command, exposing slaxDebugComplete() for testing
+ * without a tty: like 'complete', but lists every name-prefix match
+ * regardless of dc_min, the way a live completion list would.
+ */
+static void
+slaxDebugCmdCompleteAll (DC_ARGS)
+{
+    const char *line = commandline;
+
+    while (*line && !isspace((int) *line))
+	line += 1;
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    slaxDebugComplete(line, slaxDebugCompleteEmitOutput, NULL, 0);
+}
+
+/*
+ * Hidden 'inquote' command, exposing slaxDebugInQuote() for testing
+ * without a tty: reports whether the text following "inquote " ends
+ * inside an open quote.
+ */
+static void
+slaxDebugCmdInQuote (DC_ARGS)
+{
+    const char *line = commandline;
+
+    while (*line && !isspace((int) *line))
+	line += 1;
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    slaxOutput("%s", slaxDebugInQuote(line, strlen(line)) ? "true" : "false");
+}
+
+/*
+ * Hidden 'dabbrev' command, exposing slaxDebugDabbrevMatch() for
+ * testing without a tty: "dabbrev prefix entry..." looks for a word
+ * in the (possibly multi-word) "entry" text that properly extends
+ * "prefix".
+ */
+static void
+slaxDebugCmdDabbrev (DC_ARGS)
+{
+    const char *line = commandline;
+    const char *prefix;
+    size_t prefixlen, matchlen;
+    const char *match;
+
+    while (*line && !isspace((int) *line))
+	line += 1;
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    prefix = line;
+    while (*line && !isspace((int) *line))
+	line += 1;
+    prefixlen = (size_t) (line - prefix);
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    match = slaxDebugDabbrevMatch(line, prefix, prefixlen, &matchlen);
+    if (match == NULL)
+	slaxOutput("no match");
+    else
+	slaxOutput("%.*s", (int) matchlen, match);
+}
+
+/*
+ * Hidden 'lastarg' command, exposing slaxDebugLastToken() for testing
+ * without a tty: reports the last token of the (possibly multi-word)
+ * text following "lastarg ", or "none" if it has one token or fewer.
+ */
+static void
+slaxDebugCmdLastArg (DC_ARGS)
+{
+    const char *line = commandline;
+    size_t len;
+    const char *token;
+
+    while (*line && !isspace((int) *line))
+	line += 1;
+    while (*line && isspace((int) *line))
+	line += 1;
+
+    token = slaxDebugLastToken(line, &len);
+    if (token == NULL)
+	slaxOutput("none");
+    else
+	slaxOutput("%.*s", (int) len, token);
 }
 
 static int
@@ -1010,7 +1715,7 @@ slaxDebugCheckDone (slaxDebugState_t *statep UNUSED)
 {
     int status = xsltGetDebuggerStatus();
     if (status == 0 || status == XSLT_DEBUG_DONE) {
-	slaxOutput("The script is not being run.");
+	slaxOutput("The script is not being run");
 	return TRUE;
     }
 
@@ -1027,7 +1732,7 @@ slaxDebugCheckStart (slaxDebugState_t *statep UNUSED)
 	return FALSE;
 
     } else if (status == XSLT_DEBUG_DONE) {
-	slaxOutput("The script is not being run.");
+	slaxOutput("The script is not being run");
 	return TRUE;
     }
 
@@ -1078,6 +1783,7 @@ slaxDebugCmdDelete (DC_ARGS)
      */
     if (argv[1] == NULL) {
 	cp = slaxInput(prompt, 0);
+	slaxDebugEchoInput(cp);
 
 	if (!streq(cp, "y") && !streq(cp, "yes"))
 	    return;
@@ -1100,9 +1806,7 @@ slaxDebugCmdDelete (DC_ARGS)
      */
     TAILQ_FOREACH(dbpp, &slaxDebugBreakpoints, dbp_link) {
 	if (dbpp->dbp_num == num) {
-	    xmlFreeAndEasy(dbpp->dbp_where);
-	    xmlFreeAndEasy(dbpp->dbp_condition);
-	    TAILQ_REMOVE(&slaxDebugBreakpoints, dbpp, dbp_link);
+	    slaxDebugFreeBreakpoint(dbpp);
 	    slaxOutput("Deleted breakpoint '%d'", num);
 	    return;
 	}
@@ -1112,44 +1816,144 @@ slaxDebugCmdDelete (DC_ARGS)
 }
 
 /*
- * 'help' command
+ * 'condition' command -- add, change, or clear the condition on an
+ * existing breakpoint, without deleting and recreating it.
+ */
+static void
+slaxDebugCmdCondition (DC_ARGS)
+{
+    slaxDebugBreakpoint_t *dbp;
+    uint num;
+    char *condition = NULL;
+    char *condition_user = NULL;
+    int found = FALSE;
+
+    if (argv[1] == NULL) {
+	slaxOutput("Missing breakpoint number");
+	return;
+    }
+
+    num = atoi(argv[1]);
+    if (num <= 0) {
+	slaxOutput("Invalid breakpoint number");
+	return;
+    }
+
+    TAILQ_FOREACH(dbp, &slaxDebugBreakpoints, dbp_link) {
+	if (dbp->dbp_num == num) {
+	    found = TRUE;
+	    break;
+	}
+    }
+
+    if (!found) {
+	slaxOutput("Breakpoint '%d' not found", num);
+	return;
+    }
+
+    /* If a new condition was given, make sure it parses */
+    if (argv[2]) {
+	condition = ALLOCADUP(commandline);
+	condition = slaxDebugFindCondition(condition);
+	if (*condition == '\0') {
+	    slaxOutput("Missing expression");
+	    return;
+	}
+
+	/* Keep the user's original SLAX spelling around for display */
+	condition_user = xmlStrdup2(condition);
+
+	condition = slaxSlaxToXpath("sdb", 1, condition, NULL);
+	if (condition == NULL) {
+	    slaxOutput("Invalid expression");
+	    xmlFreeAndEasy(condition_user);
+	    return;
+	}
+
+	xmlXPathCompExprPtr comp;
+	comp = xsltXPathCompile(statep->ds_script, (const xmlChar *) condition,
+				 NULL);
+	if (comp == NULL) {
+	    slaxOutput("Invalid expression");
+	    xmlFreeAndEasy(condition);
+	    xmlFreeAndEasy(condition_user);
+	    return;
+	}
+
+	xmlXPathFreeCompExpr(comp);
+    }
+
+    xmlFreeAndEasy(dbp->dbp_condition);
+    xmlFreeAndEasy(dbp->dbp_condition_user);
+    dbp->dbp_condition = condition;
+    dbp->dbp_condition_user = condition_user;
+    dbp->dbp_flags &= ~DBPF_COND_WARNED;
+
+    if (condition)
+	slaxOutput("Breakpoint %d now conditional on '%s'", num, condition_user);
+    else
+	slaxOutput("Breakpoint %d is now unconditional", num);
+}
+
+/*
+ * Show help for one command.  With "deep", recurse into every nested
+ * subcommand; without it, list only the immediate children's help.
+ */
+static void
+slaxDebugShowCommandHelp (slaxDebugState_t *statep, slaxDebugCommand_t *cmdp,
+                           int indent)
+{
+    if (cmdp == NULL)
+	cmdp = slaxDebugCmdTable;
+
+    slaxDebugCommand_t *np = cmdp->dc_nested;
+
+    if (cmdp->dc_helpfunc)
+        cmdp->dc_helpfunc(statep);
+    else if (np) {
+	slaxOutput("List of command under '%s':", cmdp->dc_command);
+	for (; np && np->dc_command; np++) {
+	    if (np->dc_help)
+		slaxOutput("%*s%-15s %s", indent + 2, "",
+			   np->dc_command, np->dc_help);
+	}
+
+    } else if (cmdp->dc_help)
+        slaxOutput("%*s%s", indent, "", cmdp->dc_help);
+    else
+        slaxOutput("No help is available");
+}
+
+/*
+ * 'help' command.  A target may be followed by nested subcommand
+ * names, e.g. "help watch variable".
  */
 static void
 slaxDebugCmdHelp (DC_ARGS)
 {
     slaxDebugCommand_t *cmdp;
 
-    if (argv[1]) {
-	cmdp = slaxDebugGetCommand(argv[1]);
-	if (cmdp == NULL)
-	    slaxOutput("Unknown command \"%s\".  Try \"help\".", argv[0]);
-	else if (cmdp->dc_helpfunc)
-	    cmdp->dc_helpfunc(statep);
-	else if (cmdp->dc_help)
-	    slaxOutput("  %s", cmdp->dc_help);
-	else 
-	    slaxOutput("No help is available");
-	
-    } else {
-	slaxOutput("List of commands:");
-	for (cmdp = slaxDebugCmdTable; cmdp->dc_command; cmdp++) {
-	    if (cmdp->dc_help)
-		slaxOutput("  %s", cmdp->dc_help);
-	}
-	slaxOutput("%s", "");	/* Avoid compiler warning */
-	slaxOutput("Command name abbreviations are allowed");
-    }
-}
+    argv += 1;			/* Skip "help" */
 
-static void
-slaxDebugHelpInfo (DH_ARGS)
-{
+    if (argv[0] == NULL) {
+        slaxOutput("List of commands:");
+        for (cmdp = slaxDebugCmdTable; cmdp->dc_command; cmdp++) {
+            if (cmdp->dc_help)
+                slaxOutput("  %-15s %s", cmdp->dc_command, cmdp->dc_help);
+        }
+        slaxOutput("%s", "");	/* Avoid compiler warning (empty string) */
+        slaxOutput("Command name abbreviations are allowed");
+        return;
+    }
+
+    cmdp = slaxDebugFindCommand(NULL, NULL, argv);
+    if (cmdp == NULL) {
+        slaxOutput("Unknown command \"%s\".  Try \"help\"", argv[0]);
+        return;
+    }
+
     slaxOutput("List of commands:");
-    slaxOutput("  info breakpoints  Display current breakpoints");
-    slaxOutput("  info insert       Display current insertion point");
-    slaxOutput("  info locals       Display local variables");
-    slaxOutput("  info output       Display output document");
-    slaxOutput("  info profile [brief | wall]  Report profiling information");
+    slaxDebugShowCommandHelp(statep, cmdp, 2);
 }
 
 static void
@@ -1169,11 +1973,11 @@ slaxDebugInfoBreakpoints (slaxDebugState_t *statep)
 	template = slaxDebugGetTemplate(statep, dbp->dbp_inst);
 
 	if (dbp->dbp_inst) {
-	    char *cond = dbp->dbp_condition;
+	    char *cond = dbp->dbp_condition_user;
 	    slaxOutput("    %s#%d %s at %s:%ld%s%s%s",
 		       tag, dbp->dbp_num,
 		       slaxDebugTemplateInfo(template, buf, sizeof(buf)),
-		       dbp->dbp_inst->doc ? dbp->dbp_inst->doc->URL : slaxNull,
+		       xmlNodeGetDoc(dbp->dbp_inst) ? xmlDocGetURL(xmlNodeGetDoc(dbp->dbp_inst)) : slaxNull,
 		       xmlGetLineNo(dbp->dbp_inst),
 		       cond ? " condition: '" : "", cond ?: "",
 		       cond ? "'" : "");
@@ -1182,62 +1986,299 @@ slaxDebugInfoBreakpoints (slaxDebugState_t *statep)
     }
 
     if (hit == 0)
-	slaxOutput("No breakpoints.");
+	slaxOutput("No breakpoints");
+}
+
+static void
+slaxDebugInfoWatch (void)
+{
+    slaxDebugWatch_t *dwp;
+    int hit = 0;
+
+    TAILQ_FOREACH(dwp, &slaxDebugWatches, dwp_link) {
+	if (++hit == 1)
+	    slaxOutput("List of watchpoints:");
+
+	slaxOutput("    #%d %s%s%s", dwp->dwp_num, dwp->dwp_where,
+		   dwp->dwp_have_value ? ", current value: " : "",
+		   dwp->dwp_have_value ? dwp->dwp_value : "");
+    }
+
+    if (hit == 0)
+	slaxOutput("No watchpoints");
+}
+
+static void
+slaxDebugInfoFilesOne (xmlDocPtr doc, xmlNodePtr source)
+{
+    const char *filename = (const char *) xmlDocGetURL(doc);
+
+    if (source)
+	slaxOutput("    %s\n        (included from %s:%ld)", filename,
+		   (const char *) xmlDocGetURL(xmlNodeGetDoc(source)),
+		   xmlGetLineNo(source));
+    else
+	slaxOutput("    %s", filename);
 }
 
 /*
- * Dump the variables in a context
+ * List every document open as part of the script: the main script,
+ * everything it (transitively) imports, and every xsl:include'd
+ * document merged into each of those, along with where each one was
+ * pulled in from.
  */
 static void
-slaxDebugContextVariables (xsltTransformContextPtr ctxt)
+slaxDebugInfoFiles (xsltStylesheetPtr style)
+{
+    xsltDocumentPtr xdoc;
+    xmlNodePtr source;
+
+    for ( ; style; style = xsltStylesheetGetNext(style)) {
+	source = xsltStylesheetGetParent(style)
+	    ? slaxDebugFindImportSource(xsltStylesheetGetParent(style),
+					 xsltStylesheetGetDoc(style))
+	    : NULL;
+
+	slaxDebugInfoFilesOne(xsltStylesheetGetDoc(style), source);
+
+	for (xdoc = xsltStylesheetGetDocList(style); xdoc;
+	     xdoc = xsltDocumentGetNext(xdoc)) {
+	    source = slaxDebugFindImportSource(style, xsltDocumentGetDoc(xdoc));
+	    slaxDebugInfoFilesOne(xsltDocumentGetDoc(xdoc), source);
+	}
+
+	if (xsltStylesheetGetImports(style))
+	    slaxDebugInfoFiles(xsltStylesheetGetImports(style));
+    }
+}
+
+/*
+ * Return the template/match name for a stack frame, or NULL if the
+ * frame has no name, such as a pseudo-frame pushed for an
+ * <xsl:call-template> instruction itself rather than for the
+ * template it calls.  This is the same test 'where' uses to decide
+ * which frames to show by default; 'up'/'down' use it too, so that
+ * frame offsets/numbers agree with what 'where' displays.  If
+ * "tagp" is non-NULL, it's filled in with the "()" suffix used for
+ * named (as opposed to matched) templates.
+ */
+static const char *
+slaxDebugFrameName (slaxDebugStackFrame_t *stp, const char **tagp)
+{
+    const char *name = NULL;
+    const char *tag = "";
+
+    if (stp->st_template) {
+	if (xsltTemplateGetMatch(stp->st_template)) {
+	    name = (const char *) xsltTemplateGetMatch(stp->st_template);
+	} else if (xsltTemplateGetName(stp->st_template)) {
+	    name = (const char *) xsltTemplateGetName(stp->st_template);
+	    tag = "()";
+	}
+    }
+
+    if (tagp)
+	*tagp = tag;
+
+    return name;
+}
+
+/*
+ * Return the stack frame "offset" (named) frames out from the
+ * innermost (live) frame.  Offset 0 is the innermost named frame,
+ * which is where execution is actually sitting right now; larger
+ * offsets walk toward the outermost (head) frame.  Unnamed
+ * pseudo-frames (see slaxDebugFrameName) are skipped entirely, so
+ * offsets here line up with the frame numbers 'where' displays.
+ * Returns NULL if the stack doesn't have that many named frames,
+ * including when the stack is empty.
+ */
+static slaxDebugStackFrame_t *
+slaxDebugFrameAt (int offset)
+{
+    slaxDebugStackFrame_t *stp;
+
+    if (offset < 0)
+	return NULL;
+
+    stp = TAILQ_LAST(&slaxDebugStack, slaxDebugStack_s);
+    while (stp != NULL && slaxDebugFrameName(stp, NULL) == NULL)
+	stp = TAILQ_PREV(stp, slaxDebugStack_s, st_link);
+
+    while (stp != NULL && offset-- > 0) {
+	do {
+	    stp = TAILQ_PREV(stp, slaxDebugStack_s, st_link);
+	} while (stp != NULL && slaxDebugFrameName(stp, NULL) == NULL);
+    }
+
+    return stp;
+}
+
+/*
+ * Resolve the local-variable range (ctxt, start, stop) for the
+ * currently selected frame (see "up"/"down").  The live/innermost
+ * frame (ds_frame_selected == 0) uses the live context's own
+ * current vars range, since its stack frame's st_locals_stop isn't
+ * finalized until a deeper frame is pushed; any other, outer frame
+ * uses its own recorded st_locals_start/st_locals_stop.  "templatep",
+ * if non-NULL, is filled in with the selected frame's template, so
+ * callers can report params that are declared but not yet bound
+ * (see slaxDebugUninitializedParams).  Returns FALSE (and prints a
+ * message) if there's no live context to fall back on.
+ */
+static int
+slaxDebugLocalsRange (slaxDebugState_t *statep, xsltTransformContextPtr *ctxtp,
+		      int *startp, int *stopp, xsltTemplatePtr *templatep)
+{
+    slaxDebugStackFrame_t *stp = slaxDebugFrameAt(statep->ds_frame_selected);
+
+    if (statep->ds_frame_selected == 0 || stp == NULL) {
+	xsltTransformContextPtr ctxt = statep->ds_ctxt;
+
+	if (ctxt == NULL) {
+	    slaxOutput("The script is not being run");
+	    return FALSE;
+	}
+
+	*ctxtp = ctxt;
+	*startp = xsltTransformContextGetVarsBase(ctxt);
+	*stopp = xsltTransformContextGetVarsNr(ctxt);
+	if (templatep)
+	    *templatep = statep->ds_template;
+
+    } else {
+	*ctxtp = stp->st_ctxt;
+	*startp = stp->st_locals_start;
+	*stopp = stp->st_locals_stop;
+	if (templatep)
+	    *templatep = stp->st_template;
+    }
+
+    return TRUE;
+}
+
+/*
+ * Report a template's own declared <xsl:param>s as "uninitialized".
+ * libxslt binds an xsl:param's value lazily, on first reference,
+ * rather than when the template is entered; if nothing in the
+ * template's own body (before the point we stopped at) has
+ * referenced a param yet, it has no slot in ctxt->varsTab[] at all,
+ * even though it's plainly declared.  This walks the template's own
+ * source element for direct <xsl:param> children and reports each
+ * by name, so "no local variables" doesn't hide the fact that the
+ * template does have declared parameters -- they just haven't been
+ * bound yet.
+ */
+static int
+slaxDebugUninitializedParams (xsltTemplatePtr template)
+{
+    xmlNodePtr elem, child;
+    int count = 0;
+
+    if (template == NULL)
+	return 0;
+
+    elem = xsltTemplateGetElem(template);
+    if (elem == NULL)
+	return 0;
+
+    for (child = xmlNodeGetChildren(elem); child;
+	 child = xmlNodeGetNext(child)) {
+	if (!slaxNodeIsXsl(child, ELT_PARAM))
+	    continue;
+
+	xmlChar *pname = xmlGetProp(child, (const xmlChar *) ATT_NAME);
+	if (pname) {
+	    if (count++ == 0)
+		slaxOutput("Local variables:");
+	    slaxOutput("param $%s = [uninitialized]", pname);
+	    xmlFree(pname);
+	}
+    }
+
+    return count;
+}
+
+/*
+ * Dump the variables in a context, over the range [start, stop)
+ * of ctxt->varsTab[].  "template", if non-NULL, is the frame's own
+ * template, used to report declared-but-not-yet-bound params (see
+ * slaxDebugUninitializedParams) when the range comes up empty.
+ */
+static void
+slaxDebugContextVariables (xsltTransformContextPtr ctxt, int start, int stop,
+			   xsltTemplatePtr template)
 {
     int i;
     const char *type, *name;
     char buf[BUFSIZ];
-   
+
     if (ctxt == NULL) {
-	slaxOutput("The script is not being run.");
+	slaxOutput("The script is not being run");
 	return;
     }
 
-    if (ctxt->varsNr <= ctxt->varsBase) {
-	slaxOutput("no local variables");
+    if (stop <= start) {
+	if (slaxDebugUninitializedParams(template) == 0)
+	    slaxOutput("no local variables");
 	return;
     }
 
     slaxOutput("Local variables:");
-    for (i = ctxt->varsNr; i > ctxt->varsBase; i--) {
-        xsltStackElemPtr cur;
+    for (i = stop; i > start; i--) {
+        xsltStackElemPtr cur = xsltTransformContextGetVarsEntry(ctxt, i - 1);
+	xmlXPathObjectPtr value;
+	xsltStylePreCompPtr comp;
+	const xmlChar *curName;
 
-        for (cur = ctxt->varsTab[i - 1]; cur != NULL; cur = cur->next) {
-	    type = "local";
-	    name = "unknown";
+	if (cur == NULL)
+	    continue;
 
-	    if (cur->name) {
-		const char mprefix[] = SLAX_MVAR_PREFIX;
+	/*
+	 * Each slot in the vars stack already holds exactly one
+	 * variable (xsltAddStackElem() pushes a chain by storing
+	 * each member in its own slot), but that member's own
+	 * "next" pointer still dangles into the slots that follow
+	 * it (the rest of the chain it was pushed with).  Those
+	 * slots are visited separately by this same loop, so we
+	 * must not follow "next" here -- doing so re-walks and
+	 * re-prints variables that belong to later (lower i) slots,
+	 * once for every slot that precedes them in the chain.
+	 */
+	value = xsltStackElemGetValue(cur);
+	comp = xsltStackElemGetComp(cur);
+	curName = xsltStackElemGetName(cur);
 
-		name = (const char *) cur->name;
-		if (strncmp(name, mprefix, sizeof(mprefix) - 1) == 0)
-		    continue;
-	    }
+	type = "local";
+	name = "unknown";
 
-            if (cur->comp == NULL) {
-                type = "invalid";
+	if (curName)
+	    name = (const char *) curName;
 
-            } else if (cur->comp->type == XSLT_FUNC_PARAM) {
-                type = "param";
+	if (comp == NULL) {
+	    type = "invalid";
 
-            } else if (cur->comp->type == XSLT_FUNC_VARIABLE) {
-                type = "var";
-            }
+	} else if (xsltStylePreCompGetType(comp) == XSLT_FUNC_PARAM
+		   || xsltStylePreCompGetType(comp) == XSLT_FUNC_WITHPARAM) {
+	    /*
+	     * A param whose value comes from the caller's
+	     * <xsl:with-param> (rather than from this template's own
+	     * default) is pushed with the with-param's own precomp,
+	     * not the <xsl:param>'s -- but it's still a parameter of
+	     * this template, so it gets the same "param" label.
+	     */
+	    type = "param";
 
-	    snprintf(buf, sizeof(buf), "%s $%s%s", type, name,
-		       cur->value ? " = " : " -- null value");
-            if (cur->value)
-                slaxDebugOutputXpath(cur->value, buf, TRUE);
-	    else
-		slaxOutput("%s", buf);
-        }
+	} else if (xsltStylePreCompGetType(comp) == XSLT_FUNC_VARIABLE) {
+	    type = "var";
+	}
+
+	snprintf(buf, sizeof(buf), "%s $%s%s", type, name,
+		   value ? " = " : " -- null value");
+	if (value)
+	    slaxDebugOutputXpath(value, buf, TRUE);
+	else
+	    slaxOutput("%s", buf);
     }
 }
 
@@ -1247,79 +2288,135 @@ slaxDebugContextVariables (xsltTransformContextPtr ctxt)
 static void
 slaxDebugCmdLocals (DC_ARGS)
 {
-    slaxDebugContextVariables(statep->ds_ctxt);
+    xsltTransformContextPtr ctxt;
+    int start, stop;
+    xsltTemplatePtr template;
+
+    if (!slaxDebugLocalsRange(statep, &ctxt, &start, &stop, &template))
+	return;
+
+    slaxDebugContextVariables(ctxt, start, stop, template);
 }
 
 static int
 slaxDebugCheckContext (xsltTransformContextPtr ctxt)
 {
     if (ctxt == NULL) {
-	slaxOutput("The script is not being run.");
+	slaxOutput("The script is not being run");
 	return TRUE;
     }
 
     return FALSE;
 }
 
+static void
+slaxDebugCmdInfoBreakpoints (DC_ARGS)
+{
+    slaxDebugInfoBreakpoints(statep);
+}
+
+static void
+slaxDebugCmdInfoInsert (DC_ARGS)
+{
+    xsltTransformContextPtr ctxt = statep->ds_ctxt;
+
+    if (slaxDebugCheckContext(ctxt))
+	return;
+
+    if (xsltTransformContextGetInsert(ctxt) == NULL) {
+	slaxOutput("context insertion point is NULL");
+    } else {
+	slaxOutput("[context insertion point]");
+	slaxOutputNode(xsltTransformContextGetInsert(ctxt));
+    }
+}
+
+static void
+slaxDebugCmdInfoNodes (DC_ARGS)
+{
+    if (statep->ds_script && xsltStylesheetGetDoc(statep->ds_script))
+	slaxDebugListNodeByLine(
+	    xmlDocGetChildren(xsltStylesheetGetDoc(statep->ds_script)));
+}
+
+static void
+slaxDebugCmdInfoFiles (DC_ARGS)
+{
+    if (statep->ds_script == NULL) {
+	slaxOutput("no script is loaded");
+	return;
+    }
+
+    slaxOutput("List of open files:");
+    slaxDebugInfoFiles(statep->ds_script);
+}
+
+static void
+slaxDebugCmdInfoOutput (DC_ARGS)
+{
+    xsltTransformContextPtr ctxt = statep->ds_ctxt;
+
+    if (slaxDebugCheckContext(ctxt))
+	return;
+
+    if (xsltTransformContextGetOutput(ctxt) == NULL) {
+	slaxOutput("context output document is NULL");
+    } else {
+	slaxOutput("[context output document]");
+	slaxDumpToFd(1, xsltTransformContextGetOutput(ctxt), FALSE);
+    }
+}
+
+static void
+slaxDebugCmdInfoLocals (DC_ARGS)
+{
+    xsltTransformContextPtr ctxt = statep->ds_ctxt;
+    xsltTransformContextPtr lctxt;
+    int start, stop;
+    xsltTemplatePtr ltemplate;
+
+    if (slaxDebugCheckContext(ctxt))
+	return;
+
+    if (!slaxDebugLocalsRange(statep, &lctxt, &start, &stop, &ltemplate))
+	return;
+
+    slaxDebugContextVariables(lctxt, start, stop, ltemplate);
+}
+
+static void
+slaxDebugCmdInfoProfile (DC_ARGS)
+{
+    slaxDebugFlags_t flags = 0;
+
+    if (argv[2] && slaxDebugIsAbbrev("brief", argv[2]))
+	flags |= SDBF_PROFILE_BRIEF;
+
+    if (argv[2] && slaxDebugIsAbbrev("wall", argv[2]))
+	flags |= SDBF_PROFILE_WALL;
+
+    slaxProfReport(flags, statep->ds_script_buffer);
+}
+
+static void
+slaxDebugCmdInfoWatch (DC_ARGS)
+{
+    slaxDebugInfoWatch();
+}
+
 /*
- * 'info' command
+ * 'info' command.  With no subcommand (or an unrecognized one), default
+ * to showing breakpoints, matching long-standing debugger convention.
  */
 static void
 slaxDebugCmdInfo (DC_ARGS)
 {
-    xsltTransformContextPtr ctxt = statep->ds_ctxt;
+    if (argv[1] == NULL || argv[1][0] == '\0') {
+	slaxDebugCmdInfoBreakpoints(statep, commandline, argv);
+	return;
+    }
 
-    if (argv[1] == NULL || slaxDebugIsAbbrev("breakpoints", argv[1])) {
-	slaxDebugInfoBreakpoints(statep);
-
-    } else if (slaxDebugIsAbbrev("insert", argv[1])) {
-	if (slaxDebugCheckContext(ctxt))
-	    return;
-
-	if (ctxt->insert == NULL) {
-	    slaxOutput("context insertion point is NULL");
-	} else {
-	    slaxOutput("[context insertion point]");
-	    slaxOutputNode(ctxt->insert);
-	}
-
-    } else if (slaxDebugIsAbbrev("nodes", argv[1])) {
-	if (statep->ds_script && statep->ds_script->doc)
-	    slaxDebugListNodeByLine(statep->ds_script->doc->children);
-
-    } else if (slaxDebugIsAbbrev("output", argv[1])) {
-	if (slaxDebugCheckContext(ctxt))
-	    return;
-
-	if (ctxt->output == NULL) {
-	    slaxOutput("context output document is NULL");
-	} else {
-	    slaxOutput("[context output document]");
-	    slaxDumpToFd(1, ctxt->output, FALSE);
-	}
-
-    } else if (slaxDebugIsAbbrev("locals", argv[1])) {
-	if (slaxDebugCheckContext(ctxt))
-	    return;
-
-	slaxDebugContextVariables(ctxt);
-
-    } else if (slaxDebugIsAbbrev("profile", argv[1])) {
-	slaxDebugFlags_t flags = 0;
-
-	if (argv[2] && slaxDebugIsAbbrev("brief", argv[2]))
-	    flags |= SDBF_PROFILE_BRIEF;
-
-	if (argv[2] && slaxDebugIsAbbrev("wall", argv[2]))
-	    flags |= SDBF_PROFILE_WALL;
-
-	slaxProfReport(flags, statep->ds_script_buffer);
-
-    } else if (slaxDebugIsAbbrev("help", argv[1])) {
-	slaxDebugHelpInfo(statep);
-
-    } else
-	slaxOutput("Undefined command: \"%s\".  Try \"help\".", argv[1]);
+    slaxOutput("Undefined command: \"%s\".  Try \"help\"", argv[1]);
 }
 
 /*
@@ -1338,23 +2435,33 @@ slaxDebugCmdList (DC_ARGS)
 	} else {
 	    line_no = atoi(argv[1]);
 	    if (line_no <= 0) {
-		slaxOutput("invalid target: %s", argv[1]);
-		return;
-	    }
+		/* Not a line number either; maybe it's just a filename */
+		xsltStylesheetPtr fstyle
+		    = slaxDebugGetFile(statep->ds_script, argv[1]);
 
-	    /* We have a line number but no node */
-	    if (statep->ds_list_node)
-		node = statep->ds_list_node;
+		if (fstyle == NULL) {
+		    slaxOutput("invalid target: %s", argv[1]);
+		    return;
+		}
 
-	    else if (statep->ds_inst)
-		node = statep->ds_inst;
+		node = xmlDocGetChildren(xsltStylesheetGetDoc(fstyle));
+		line_no = xmlGetLineNo(node) ?: 1;
 
-	    else if (statep->ds_script->doc)
-		node = xmlDocGetRootElement(statep->ds_script->doc);
+	    } else {
+		/* We have a line number but no node */
+		if (statep->ds_list_node)
+		    node = statep->ds_list_node;
 
-	    else {
-		slaxOutput("unknown location");
-		return;
+		else if (statep->ds_inst)
+		    node = statep->ds_inst;
+
+		else if (xsltStylesheetGetDoc(statep->ds_script))
+		    node = xmlDocGetRootElement(xsltStylesheetGetDoc(statep->ds_script));
+
+		else {
+		    slaxOutput("unknown location");
+		    return;
+		}
 	    }
 	}
 
@@ -1366,16 +2473,16 @@ slaxDebugCmdList (DC_ARGS)
 	node = statep->ds_inst;
 	line_no = xmlGetLineNo(node);
 
-    } else if (statep->ds_script->doc) {
-	node = statep->ds_script->doc->children;
+    } else if (xsltStylesheetGetDoc(statep->ds_script)) {
+	node = xmlDocGetChildren(xsltStylesheetGetDoc(statep->ds_script));
 	line_no = xmlGetLineNo(node) ?: 1;
     } else {
 	slaxOutput("no target");
 	return;
     }
 
-    if (node && node->doc) {
-	slaxDebugOutputScriptLines(statep, (const char *) node->doc->URL,
+    if (node && xmlNodeGetDoc(node)) {
+	slaxDebugOutputScriptLines(statep, (const char *) xmlDocGetURL(xmlNodeGetDoc(node)),
 				   line_no, line_no + DEBUG_LIST_COUNT);
 	statep->ds_list_node = node;
 	statep->ds_list_line = line_no + DEBUG_LIST_COUNT;
@@ -1482,13 +2589,66 @@ slaxDebugCmdOver (DC_ARGS)
 
     slaxDebugClearListInfo(statep);
 
-    xsltSetDebuggerStatus(XSLT_DEBUG_OVER);
-    statep->ds_flags |= DSF_OVER | DSF_DISPLAY;
+    if (slaxNodeIsXsl(statep->ds_inst, ELT_CALL_TEMPLATE)) {
+	xsltSetDebuggerStatus(XSLT_DEBUG_OVER);
+	statep->ds_flags |= DSF_OVER | DSF_DISPLAY;
+    } else {
+	xsltSetDebuggerStatus(XSLT_DEBUG_STEP);
+	statep->ds_flags |= DSF_DISPLAY;
+    }
 }
 
 /**
- * 
+ * If a non-live frame is selected (see "up"/"down"), temporarily narrow
+ * @ctxt's varsNr/varsBase to that frame's own local-variable range, so
+ * that variable lookups and evaluations against @ctxt see the selected
+ * frame's variables rather than always the innermost/live ones. Returns
+ * TRUE if the scope was narrowed (in which case the caller must restore
+ * it with slaxDebugUnscopeFrame(), passing back *old_nrp and *old_basep),
+ * FALSE otherwise (nothing to restore).
+ */
+static int
+slaxDebugScopeToFrame (slaxDebugState_t *statep, xsltTransformContextPtr ctxt,
+			int *old_nrp, int *old_basep)
+{
+    if (ctxt != NULL && statep->ds_frame_selected != 0) {
+	xsltTransformContextPtr fctxt;
+	int start, stop;
+
+	if (slaxDebugLocalsRange(statep, &fctxt, &start, &stop, NULL)
+	    && fctxt == ctxt) {
+	    *old_nrp = xsltTransformContextGetVarsNr(ctxt);
+	    *old_basep = xsltTransformContextGetVarsBase(ctxt);
+
+	    xsltTransformContextSetVarsNr(ctxt, stop);
+	    xsltTransformContextSetVarsBase(ctxt, start);
+	    return TRUE;
+	}
+    }
+
+    return FALSE;
+}
+
+/*
+ * Undo slaxDebugScopeToFrame(), restoring the vars range it saved.
+ */
+static void
+slaxDebugUnscopeFrame (xsltTransformContextPtr ctxt, int old_nr, int old_base)
+{
+    xsltTransformContextSetVarsNr(ctxt, old_nr);
+    xsltTransformContextSetVarsBase(ctxt, old_base);
+}
+
+/**
+ *
  * The caller must free the results with xmlXPathFreeObject(res);
+ *
+ * If a non-live frame is selected (see "up"/"down"), the live
+ * context's varsNr/varsBase are temporarily narrowed to that
+ * frame's own local-variable range for the duration of the
+ * evaluation, so "print" (and anything else built on this
+ * function) sees the selected frame's variables rather than always
+ * the innermost/live ones.
  */
 static xmlXPathObjectPtr
 slaxDebugEvalXpath (slaxDebugState_t *statep, const char *expr)
@@ -1498,16 +2658,36 @@ slaxDebugEvalXpath (slaxDebugState_t *statep, const char *expr)
 
     xsltTransformContextPtr ctxt = statep->ds_ctxt;
     xmlXPathContextPtr xpctxt;
+    xmlXPathObjectPtr res;
+    int old_nr = 0, old_base = 0;
+    int scoped;
 
     if (ctxt == NULL)
 	return NULL;
 
-    xpctxt = ctxt->xpathCtxt;
+    xpctxt = xsltTransformContextGetXpathCtxt(ctxt);
     if (xpctxt == NULL)
 	return NULL;
 
-    return slaxXpathEval(statep->ds_node, statep->ds_inst, xpctxt,
+    scoped = slaxDebugScopeToFrame(statep, ctxt, &old_nr, &old_base);
+
+    /*
+     * A failure evaluating this expression (e.g. an undefined
+     * variable in a breakpoint condition, or in something the user
+     * typed to "print"/"set") is not a script error, so tell
+     * slaxDebugErrorHandler() not to treat it as one.
+     */
+    statep->ds_flags |= DSF_INEVAL;
+
+    res = slaxXpathEval(statep->ds_node, statep->ds_inst, xpctxt,
 			 statep->ds_script, expr);
+
+    statep->ds_flags &= ~DSF_INEVAL;
+
+    if (scoped)
+	slaxDebugUnscopeFrame(ctxt, old_nr, old_base);
+
+    return res;
 }
 
 /*
@@ -1534,89 +2714,380 @@ slaxDebugCmdPrint (DC_ARGS)
     }
 }
 
+/*
+ * 'dump var $var ...' subcommand
+ */
 static void
-slaxDebugHelpDump (DH_ARGS)
+slaxDebugCmdDumpVar (DC_ARGS)
 {
-    slaxOutput("List of commands:");
-    slaxOutput("  dump var $var   Dump information on a variable");
-    slaxOutput("  dump expr $expr Dump an expression (nodeset)");
+    if (argv[2] == NULL) {
+	slaxOutput("missing variable name");
+	return;
+    }
+
+    for (argv += 2; *argv; argv++) {
+	const char *name = *argv;
+	if (name[0] == '$')
+	    name += 1;	/* Skip over leading $var */
+
+	xsltStackElemPtr var
+	    = slaxMvarLookupQname(statep->ds_ctxt,
+				  (const xmlChar *) name, NULL);
+	if (var == NULL) {
+	    slaxOutput("variable not found: $%s", name);
+	    return;
+	}
+
+	slaxOutput("variable: $%s/%p", name, var);
+	slaxDumpVar(var);
+    }
 }
 
 /*
- * 'print' command
- * @bugs need to be more like "eval" functionality (e.g. "print $x/name")
+ * 'dump expr $expr' subcommand
+ */
+static void
+slaxDebugCmdDumpExpr (DC_ARGS)
+{
+    /*
+     * Reconstruct the command line by taking the raw command and
+     * moving past the command name ("dump expr").
+     */
+    char *cp = ALLOCADUP(commandline);
+
+    while (*cp && !isspace((int) *cp))
+	cp += 1;
+    while (*cp && isspace((int) *cp)) /* "dump" */
+	cp += 1;
+    while (*cp && !isspace((int) *cp))
+	cp += 1;
+    while (*cp && isspace((int) *cp)) /* "expr" */
+	cp += 1;
+
+    xmlXPathObjectPtr res = slaxDebugEvalXpath(statep, cp);
+    if (res) {
+	slaxDebugOutputXpath(res, NULL, TRUE);
+	slaxDumpObject(res);
+	xmlXPathFreeObject(res);
+    }
+}
+
+/*
+ * 'dump' command; reached only for a bad/missing subcommand, since
+ * slaxDebugDumpCmdTable handles 'var' and 'expr'.
  */
 static void
 slaxDebugCmdDump (DC_ARGS)
 {
-    const char *arg = argv[1];
-
-    if (arg) {
-	if (slaxDebugIsAbbrev("var", arg)) {
-	    if (argv[2] == NULL) {
-		slaxOutput("missing variable name");
-		return;
-	    }
-
-	    for (argv += 2; *argv; argv++) {
-		const char *name = *argv;
-		if (name[0] == '$')
-		    name += 1;	/* Skip over leading $var */
-
-		xsltStackElemPtr var
-		    = slaxMvarLookupQname(statep->ds_ctxt,
-					  (const xmlChar *) name, NULL);
-		if (var == NULL) {
-		    slaxOutput("variable not found: $%s", name);
-		    return;
-		}
-
-		slaxOutput("variable: $%s/%p", name, var);
-		slaxDumpVar(var);
-	    }
-
-	} else if (slaxDebugIsAbbrev("expr", arg)) {
-	    /*
-	     * We need to reconstruct the command line by taking the
-	     * raw command, and moving over command name ("dump expr").
-	     */
-	    char *cp = ALLOCADUP(commandline);
-
-	    while (*cp && !isspace((int) *cp))
-		cp += 1;
-	    while (*cp && isspace((int) *cp)) /* "dump" */
-		cp += 1;
-	    while (*cp && !isspace((int) *cp))
-		cp += 1;
-	    while (*cp && isspace((int) *cp)) /* "expr" */
-		cp += 1;
-
-	    xmlXPathObjectPtr res = slaxDebugEvalXpath(statep, cp);
-	    if (res) {
-		slaxDebugOutputXpath(res, NULL, TRUE);
-		slaxDumpObject(res);
-		xmlXPathFreeObject(res);
-	    }
-
-	} else {
-	    slaxOutput("invalid command: %s", arg);
-	    return;
-	}
-    }
+    if (argv[1])
+	slaxOutput("invalid command: %s", argv[1]);
 }
 
-static void
-slaxDebugHelpProfile (DH_ARGS)
+static inline char *
+slaxDebugSkipToken (char *str)
 {
-    slaxOutput("List of commands:");
-    slaxOutput("  profile clear   Clear  profiling information");
-    slaxOutput("  profile off     Disable profiling");
-    slaxOutput("  profile on      Enable profiling");
-    slaxOutput("  profile report [brief | wall]  Report profiling information");
+    while (*str && !isspace((int) *str))
+	str += 1;
+
+    return str;
+}
+
+static inline char *
+slaxDebugSkipSpace (char *str)
+{
+    while (*str && isspace((int) *str))
+	str += 1;
+
+    return str;
 }
 
 /*
- * 'profiler [on|off]' command
+ * Shared implementation of the 'set' and 'append' commands: parse
+ * "$name = value" / "$name += value" ourselves (the grammar's
+ * M_PARSE_INITIAL_VALUE entry point only ever sees "value"), evaluate
+ * "value" against the live transform context, and store it into
+ * $name via slaxMvarSet()/slaxMvarAppend().
+ */
+static void
+slaxDebugCmdSetCommon (slaxDebugState_t *statep, const char *commandline,
+		       int is_append)
+{
+    char *cp = ALLOCADUP(commandline);
+    char name[BUFSIZ];
+    int i;
+
+    /* Move over the command word ("set" / "append"), same as print/dump */
+    cp = slaxDebugSkipToken(cp);
+    cp = slaxDebugSkipSpace(cp);
+
+    if (*cp++ != '$') {
+	slaxOutput("expected a variable name ($name)");
+	return;
+    }
+
+    for (i = 0; i < (int) sizeof(name) - 1 && slaxIsVarChar(*cp); i++, cp++)
+	name[i] = *cp;
+    name[i] = '\0';
+
+    if (i == 0) {
+	slaxOutput("expected a variable name ($name)");
+	return;
+    }
+
+    cp = slaxDebugSkipSpace(cp);
+
+    if (is_append) {
+	if (cp[0] != '+' || cp[1] != '=') {
+	    slaxOutput("usage: append $%s += value", name);
+	    return;
+	}
+	cp += 2;
+
+    } else {
+	if (cp[0] != '=') {
+	    slaxOutput("usage: set $%s = value", name);
+	    return;
+	}
+	cp += 1;
+    }
+
+    cp = slaxDebugSkipSpace(cp);
+    if (*cp == '\0') {
+	slaxOutput("missing value for variable '$%s'", name);
+	return;
+    }
+
+    /* Copy the remainder so we can safely extend it by one char */
+    size_t len = strlen(cp);
+    char *buf = alloca(len + 2);
+    memcpy(buf, cp, len + 1);
+
+    /*
+     * Trim trailing whitespace, then require a trailing ';' unless the
+     * value is a block/element-constructor/braced-call ending in '}' --
+     * that's the only thing initial_value's four alternatives need:
+     * xpath_value requires L_EOS; call_stmt's parens-only form needs
+     * it too (its braces form doesn't); block/element_stmt end in '}'
+     * and must NOT get an extra ';' appended.  The user may have
+     * already typed a trailing ';' themselves, so don't double it up.
+     */
+    char *end = buf + len;
+    while (end > buf && isspace((int) end[-1]))
+	end -= 1;
+    *end = '\0';
+
+    if (end == buf) {
+	slaxOutput("missing value for variable '$%s'", name);
+	return;
+    }
+
+    /* Add terminating semi-colon if needed */
+    if (end[-1] != '}' && end[-1] != ';') {
+	*end++ = ';';
+	*end = '\0';
+    }
+
+    if (statep->ds_inst == NULL) {
+	slaxOutput("no current context");
+	return;
+    }
+
+    xmlNodePtr context_node = xmlNodeGetParent(statep->ds_inst);
+    xmlNodePtr inst = slaxLoadBufferAt("sdb-set", buf, context_node,
+					M_PARSE_INITIAL_VALUE);
+    if (inst == NULL)
+	return;	/* slaxLoadBufferAt() already reported the parse error */
+
+    xmlXPathObjectPtr value = NULL;
+    xmlChar *sel = xmlGetNsProp(inst, (const xmlChar *) ATT_SELECT, NULL);
+
+    if (sel) {
+	value = slaxDebugEvalXpath(statep, (const char *) sel);
+	xmlFree(sel);
+
+    } else if (xmlNodeGetChildren(inst)) {
+	/*
+	 * inst's content was never run through the stylesheet's own
+	 * compile pass, so none of its xsl: instructions (value-of,
+	 * element, etc) have the precomputed "comp" info that
+	 * xsltApplyOneTemplate() (inside slaxMvarEvalBlock()) requires.
+	 * xsltParseTemplateContent() is the same call libxslt itself
+	 * uses to lazily compile content added after the initial parse
+	 * (e.g. EXSLT's func:function body). It also validates that
+	 * each xsl: instruction sits within a template/variable/param,
+	 * walking up inst's real ancestors to find one -- which requires
+	 * inst to be (temporarily) back in the live tree, since
+	 * slaxLoadBufferAt() already unlinked it.
+	 */
+	xmlAddChild(context_node, inst);
+	xsltParseTemplateContent(statep->ds_script, inst);
+	xmlUnlinkNode(inst);
+
+	xmlDocPtr tree = slaxMvarEvalBlock(statep->ds_ctxt, statep->ds_node,
+					   inst);
+	if (tree)
+	    value = xmlXPathNewValueTree((xmlNodePtr) tree);
+
+    } else {
+	slaxOutput("missing value for variable '$%s'", name);
+    }
+
+    xmlFreeNode(inst);
+
+    if (value == NULL)
+	return;
+
+    /*
+     * Look up the target variable/param within the selected frame's own
+     * scope (see slaxDebugScopeToFrame()) -- not always the live/innermost
+     * frame's -- so that "up"/"down" followed by "set $foo = ..." affects
+     * the $foo the user is actually looking at, rather than whichever
+     * (possibly unrelated) $foo happens to be in scope at the real,
+     * currently-running point of the script.
+     */
+    xsltTransformContextPtr ctxt = statep->ds_ctxt;
+    int old_nr = 0, old_base = 0;
+    int scoped = slaxDebugScopeToFrame(statep, ctxt, &old_nr, &old_base);
+
+    int local;
+    xsltStackElemPtr var = slaxMvarLookupQname(ctxt, (const xmlChar *) name,
+						&local);
+
+    if (scoped)
+	slaxDebugUnscopeFrame(ctxt, old_nr, old_base);
+
+    if (var == NULL) {
+	slaxOutput("variable not found: $%s", name);
+	xmlXPathFreeObject(value);
+	return;
+    }
+
+    if (is_append)
+	slaxMvarAppend(ctxt, (const xmlChar *) name, var, value);
+    else
+	slaxMvarSet((const xmlChar *) name, var, value);
+
+    slaxDebugCheckWatchpoints(name);
+
+    char tagbuf[BUFSIZ];
+    snprintf(tagbuf, sizeof(tagbuf), "$%s = ", name);
+    slaxDebugOutputXpath(xsltStackElemGetValue(var), tagbuf, TRUE);
+}
+
+/*
+ * 'set' command
+ */
+static void
+slaxDebugCmdSet (DC_ARGS)
+{
+    slaxDebugCmdSetCommon(statep, commandline, FALSE);
+}
+
+/*
+ * 'append' command
+ */
+static void
+slaxDebugCmdAppend (DC_ARGS)
+{
+    slaxDebugCmdSetCommon(statep, commandline, TRUE);
+}
+
+static void
+slaxDebugCmdProfileOn (DC_ARGS)
+{
+    statep->ds_flags |= DSF_PROFILER;
+    statep->ds_flags &= ~(DSF_PROFILE_CALLGRAPH | DSF_PROFILE_FLAMEGRAPH);
+    slaxOutput("Enabling profiler");
+}
+
+static void
+slaxDebugCmdProfileOff (DC_ARGS)
+{
+    statep->ds_flags &= ~DSF_PROFILER;
+    slaxOutput("Disabling profiler");
+}
+
+static void
+slaxDebugCmdProfileClear (DC_ARGS)
+{
+    slaxOutput("Clearing profile information");
+    slaxProfClear();
+}
+
+static void
+slaxDebugCmdProfileCallgraph (DC_ARGS)
+{
+    const char *file = argv[2];
+
+    if (file == NULL) {
+	slaxOutput("profile callgraph: missing <file> argument");
+	return;
+    }
+
+    slaxOutput("Enabling callgraph profiling, output to %s", file);
+
+    statep->ds_flags &= ~(DSF_PROFILER | DSF_PROFILE_FLAMEGRAPH);
+    statep->ds_flags |= DSF_PROFILE_CALLGRAPH;
+    slaxDebugSetProfileFile(file);
+}
+
+static void
+slaxDebugCmdProfileFlamegraph (DC_ARGS)
+{
+    const char *file = argv[2];
+
+    if (file == NULL) {
+	slaxOutput("profile flamegraph: missing <file> argument");
+	return;
+    }
+
+    slaxOutput("Enabling flame-graph profiling, output to %s", file);
+
+    statep->ds_flags &= ~(DSF_PROFILER | DSF_PROFILE_CALLGRAPH);
+    statep->ds_flags |= DSF_PROFILE_FLAMEGRAPH;
+    slaxDebugSetProfileFile(file);
+}
+
+static void
+slaxDebugCmdProfileReportCallgraph (DC_ARGS)
+{
+    const char *file = argv[3] ? argv[3] : statep->ds_profile_file;
+    slaxProfReportCallgraph(statep->ds_callgraph_buffer, file);
+}
+
+static void
+slaxDebugCmdProfileReportFlamegraph (DC_ARGS)
+{
+    const char *file = argv[3] ? argv[3] : statep->ds_profile_file;
+    slaxProfReportFlamegraph(statep->ds_flamegraph_hash, file);
+}
+
+static void
+slaxDebugCmdProfileReportBrief (DC_ARGS)
+{
+    slaxProfReport(SDBF_PROFILE_BRIEF, statep->ds_script_buffer);
+}
+
+static void
+slaxDebugCmdProfileReportWall (DC_ARGS)
+{
+    slaxProfReport(SDBF_PROFILE_WALL, statep->ds_script_buffer);
+}
+
+/*
+ * 'profile report' command; reached when no (or no recognized)
+ * reporting mode is given, since slaxDebugProfileReportCmdTable
+ * handles 'callgraph', 'flamegraph', 'brief', and 'wall'.
+ */
+static void
+slaxDebugCmdProfileReport (DC_ARGS)
+{
+    slaxProfReport(0, statep->ds_script_buffer);
+}
+
+/*
+ * 'profile [on|off]' command.  With no argument, toggles the profiler;
+ * "yes"/"enable" and "no"/"disable" are longer synonyms for on/off.
  */
 static void
 slaxDebugCmdProfiler (DC_ARGS)
@@ -1625,36 +3096,14 @@ slaxDebugCmdProfiler (DC_ARGS)
     int enable = !(statep->ds_flags & DSF_PROFILER);
 
     if (arg) {
-	if (streq("on", arg) || slaxDebugIsAbbrev("yes", arg)
-	    || slaxDebugIsAbbrev("enable", arg))
+	if (slaxDebugIsAbbrev("yes", arg) || slaxDebugIsAbbrev("enable", arg))
 	    enable = TRUE;
 
-	else if (streq("off", arg) || slaxDebugIsAbbrev("no", arg)
+	else if (slaxDebugIsAbbrev("no", arg)
 		 || slaxDebugIsAbbrev("disable", arg))
 	    enable = FALSE;
 
-	else if (slaxDebugIsAbbrev("clear", arg)) {
-	    slaxOutput("Clearing profile information");
-	    slaxProfClear();
-	    return;
-
-	} else if (slaxDebugIsAbbrev("report", arg)) {
-	    slaxDebugFlags_t flags = 0;
-
-	    if (argv[2] && slaxDebugIsAbbrev("brief", argv[2]))
-		flags |= SDBF_PROFILE_BRIEF;
-
-	    if (argv[2] && slaxDebugIsAbbrev("wall", argv[2]))
-		flags |= SDBF_PROFILE_WALL;
-
-	    slaxProfReport(flags, statep->ds_script_buffer);
-	    return;
-
-	} else if (slaxDebugIsAbbrev("help", arg)) {
-	    slaxDebugHelpProfile(statep);
-	    return;
-
-	} else {
+	else {
 	    slaxOutput("invalid setting: %s", arg);
 	    return;
 	}
@@ -1662,12 +3111,55 @@ slaxDebugCmdProfiler (DC_ARGS)
 
     if (enable) {
 	statep->ds_flags |= DSF_PROFILER;
+	statep->ds_flags &= ~(DSF_PROFILE_CALLGRAPH | DSF_PROFILE_FLAMEGRAPH);
 	slaxOutput("Enabling profiler");
     } else {
 	statep->ds_flags &= ~DSF_PROFILER;
 	slaxOutput("Disabling profiler");
     }
-    
+}
+
+/*
+ * Print the single summary line for one stack frame, in the same
+ * "#<num> <template> at <file>:<line>" format that 'where' uses.
+ * Shared with 'up'/'down' so the newly-selected frame is rendered
+ * identically to how 'where' would show it.
+ */
+static void
+slaxDebugPrintFrame (slaxDebugStackFrame_t *stp, int num)
+{
+    const char *tag;
+    const char *name = slaxDebugFrameName(stp, &tag);
+    const char *filename;
+    char template_info[BUFSIZ];
+    char from_info[BUFSIZ];
+    xmlNodePtr caller;
+
+    if (name)
+	slaxDebugTemplateInfo(stp->st_template,
+			      template_info, sizeof(template_info));
+    else snprintf(template_info, sizeof(template_info),
+		  "<%s%s%s>",
+		  (stp->st_inst && xmlNodeGetNs(stp->st_inst)
+		   && xmlNsGetPrefix(xmlNodeGetNs(stp->st_inst)))
+		  ? xmlNsGetPrefix(xmlNodeGetNs(stp->st_inst)) : slaxNull,
+		  (stp->st_inst && xmlNodeGetNs(stp->st_inst)
+		   && xmlNsGetPrefix(xmlNodeGetNs(stp->st_inst))) ? ":" : "",
+		  NAME(stp->st_inst));
+
+    caller = stp->st_caller ?: stp->st_inst;
+
+    const char *url = (const char *) xmlDocGetURL(xmlNodeGetDoc(caller));
+    filename = strrchr(url, '/');
+    filename = filename ? filename + 1
+	: (const char *) xmlDocGetURL(xmlNodeGetDoc(caller));
+
+    if (caller)
+	snprintf(from_info, sizeof(from_info),
+		 " at %s:%ld", filename ?: "", xmlGetLineNo(caller));
+    else from_info[0] = '\0';
+
+    slaxOutput("#%d %s%s%s", num, template_info, tag, from_info);
 }
 
 /*
@@ -1679,13 +3171,8 @@ slaxDebugCmdWhere (DC_ARGS)
 {
     slaxDebugStackFrame_t *stp;
     const char *name;
-    const char *filename;
-    const char *tag;
     int num = 0;
-    char template_info[BUFSIZ];
-    char from_info[BUFSIZ];
     int full;
-    xmlNodePtr caller;
 
     if (slaxDebugCheckDone(statep))
 	return;
@@ -1696,44 +3183,12 @@ slaxDebugCmdWhere (DC_ARGS)
      * Walk the stack linked list in reverse order and print it
      */
     TAILQ_FOREACH(stp, &slaxDebugStack, st_link) {
-	name = NULL;
-	tag = "";
-
-	if (stp->st_template) {
-	    if (stp->st_template->match) {
-		name = (const char *) stp->st_template->match;
-	    } else if (stp->st_template->name) {
-		name = (const char *) stp->st_template->name;
-		tag = "()";
-	    }
-	}
+	name = slaxDebugFrameName(stp, NULL);
 
 	if (name == NULL && !full)
 	    continue;
 
-	if (name)
-	    slaxDebugTemplateInfo(stp->st_template,
-				  template_info, sizeof(template_info));
-	else snprintf(template_info, sizeof(template_info),
-		      "<%s%s%s>",
-		      (stp->st_inst && stp->st_inst->ns
-		       && stp->st_inst->ns->prefix)
-		      ? stp->st_inst->ns->prefix : slaxNull,
-		      (stp->st_inst && stp->st_inst->ns
-		       && stp->st_inst->ns->prefix) ? ":" : "",
-		      NAME(stp->st_inst));
-
-	caller = stp->st_caller ?: stp->st_inst;
-
-	filename = strrchr((const char *) caller->doc->URL, '/');
-	filename = filename ? filename + 1 : (const char *) caller->doc->URL;
-
-	if (stp->st_template && stp->st_template->match)
-	    snprintf(from_info, sizeof(from_info),
-		     " at %s:%ld", filename ?: "", xmlGetLineNo(caller));
-	else from_info[0] = '\0';
-
-	slaxOutput("#%d %s%s%s", num, template_info, tag, from_info);
+	slaxDebugPrintFrame(stp, num);
 	slaxLog("  locals %d .. %d",
 		   stp->st_locals_start, stp->st_locals_stop);
 
@@ -1744,24 +3199,55 @@ slaxDebugCmdWhere (DC_ARGS)
 	    xsltTransformContextPtr ctxt = stp->st_ctxt;
 
 	    /*
-	     * We display the parameter list for the template
+	     * We display the parameter list for the template.  The
+	     * live (innermost) frame's st_locals_stop isn't finalized
+	     * until a deeper frame is pushed, so pull its range from
+	     * the live context instead, the same way
+	     * slaxDebugLocalsRange does for the same reason.
 	     */
-	    start = (stp->st_locals_start > 0) ? stp->st_locals_start : 0;
-	    stop = stp->st_locals_stop ?:
-		stp->st_locals_start ? ctxt->varsNr : 0;
+	    if (stp == TAILQ_LAST(&slaxDebugStack, slaxDebugStack_s)) {
+		start = xsltTransformContextGetVarsBase(ctxt);
+		stop = xsltTransformContextGetVarsNr(ctxt);
+	    } else {
+		start = stp->st_locals_start;
+		stop = stp->st_locals_stop;
+	    }
+
 	    for (i = start; i < stop; i++) {
-		cur = ctxt->varsTab[i];
+		const xmlChar *curName;
+		xmlXPathObjectPtr curValue;
+		xsltStylePreCompPtr curComp;
+		int curLevel;
+
+		cur = xsltTransformContextGetVarsEntry(ctxt, i);
 		if (cur == NULL)
 		    continue;
 
-		if (!full && cur->level >= 0)
+		/*
+		 * A caller-supplied value (xsl:with-param bound to a
+		 * matching xsl:param) keeps a negative level; a
+		 * template's own declared parameter, whether bound to
+		 * a passed value or its own default, is always an
+		 * XSLT_FUNC_PARAM stack element regardless of level.
+		 * Without "full", we want both of those (the template's
+		 * parameters) but not its plain xsl:variable locals.
+		 */
+		curLevel = xsltStackElemGetLevel(cur);
+		curComp = xsltStackElemGetComp(cur);
+		if (!full && curLevel >= 0
+		        && (curComp == NULL
+			    || xsltStylePreCompGetType(curComp)
+			        != XSLT_FUNC_PARAM))
 		    continue;
 
-		slaxLog("    $%s (%d)", cur->name, cur->level);
-		snprintf(tbuf, sizeof(tbuf), "    $%s = ", cur->name);
+		curName = xsltStackElemGetName(cur);
+		curValue = xsltStackElemGetValue(cur);
 
-		if (cur->value) {
-		    slaxDebugOutputXpath(cur->value, tbuf, FALSE);
+		slaxLog("    $%s (%d)", curName, curLevel);
+		snprintf(tbuf, sizeof(tbuf), "    $%s = ", curName);
+
+		if (curValue) {
+		    slaxDebugOutputXpath(curValue, tbuf, FALSE);
 		} else {
 		    slaxOutput("%sNULL", tbuf);
 		}
@@ -1773,6 +3259,98 @@ slaxDebugCmdWhere (DC_ARGS)
 
     if (num == 0)
 	slaxOutput("call stack is empty");
+}
+
+/*
+ * Return the total number of named frames currently on the call
+ * stack, i.e. the same set that 'where' numbers by default (see
+ * slaxDebugFrameName).
+ */
+static int
+slaxDebugFrameCount (void)
+{
+    slaxDebugStackFrame_t *stp;
+    int count = 0;
+
+    TAILQ_FOREACH(stp, &slaxDebugStack, st_link)
+	if (slaxDebugFrameName(stp, NULL) != NULL)
+	    count += 1;
+
+    return count;
+}
+
+/*
+ * Shared implementation of 'up' and 'down': move the selected frame
+ * (statep->ds_frame_selected) toward the outermost frame (direction
+ * == 1, for "up") or toward the innermost/live frame (direction ==
+ * -1, for "down") by "n" frames (default 1), printing the newly
+ * selected frame the same way 'where' would.
+ *
+ * Note that ds_frame_selected is an offset from the innermost
+ * (tail) frame (0 == live/current), but 'where' numbers frames the
+ * other way, from the outermost (head) frame.  We print the
+ * 'where'-style number here, not the raw offset, so a frame is
+ * labeled the same regardless of which command showed it.
+ */
+static void
+slaxDebugChangeFrame (DC_ARGS, int direction)
+{
+    int n = 1;
+    int new_offset;
+    slaxDebugStackFrame_t *stp;
+
+    if (slaxDebugCheckDone(statep))
+	return;
+
+    if (argv[1]) {
+	n = atoi(argv[1]);
+	if (n <= 0) {
+	    slaxOutput("Invalid frame count");
+	    return;
+	}
+    }
+
+    new_offset = statep->ds_frame_selected + (direction * n);
+
+    const char msg[] = "Current frame depth is #%d of %d; "
+                   "cannot '%s' more than %d";
+    int fnum = slaxDebugFrameCount() - statep->ds_frame_selected - 1;
+
+    if (new_offset < 0) {
+	slaxOutput(msg, fnum, slaxDebugFrameCount() - 1,
+                   "down", statep->ds_frame_selected);
+	return;
+    }
+
+    stp = slaxDebugFrameAt(new_offset);
+    if (stp == NULL) {
+	slaxOutput(msg, fnum, slaxDebugFrameCount() - 1,
+                   "up", fnum);
+	return;
+    }
+
+    statep->ds_frame_selected = new_offset;
+    slaxDebugPrintFrame(stp, slaxDebugFrameCount() - 1 - new_offset);
+}
+
+/*
+ * 'up' command
+ *  syntax: up [n]
+ */
+static void
+slaxDebugCmdUp (DC_ARGS)
+{
+    slaxDebugChangeFrame(statep, commandline, argv, 1);
+}
+
+/*
+ * 'down' command
+ *  syntax: down [n]
+ */
+static void
+slaxDebugCmdDown (DC_ARGS)
+{
+    slaxDebugChangeFrame(statep, commandline, argv, -1);
 }
 
 static void
@@ -1832,13 +3410,14 @@ slaxDebugCmdReload (DC_ARGS)
     if (status != 0 && status != XSLT_DEBUG_DONE
 		&& status != XSLT_DEBUG_QUIT) {
 	const char warning[] =
-	    "The script being debugged has been started already.";
+	    "The script being debugged has been started already";
 	const char prompt[]
 	    = "Reload and restart it from the beginning? (y or n) ";
 	char *input;
 
 	slaxOutput(warning);
 	input = slaxInput(prompt, 0);
+	slaxDebugEchoInput(input);
 	if (input == NULL)
 	    return;
 
@@ -1854,7 +3433,18 @@ slaxDebugCmdReload (DC_ARGS)
     /* Tell the xslt engine to stop */
     xsltStopEngine(statep->ds_ctxt);
 
-    xsltSetDebuggerStatus(XSLT_DEBUG_CONT);
+    /*
+     * Use XSLT_DEBUG_QUIT, not XSLT_DEBUG_CONT, so that the main
+     * loop's "status == XSLT_DEBUG_QUIT" check (right after the
+     * in-progress xsltApplyStylesheet() call returns) sees this as
+     * a stop needing attention and acts on DSF_RELOAD immediately --
+     * matching how 'run' (see slaxDebugCmdRun(), just below) uses
+     * XSLT_DEBUG_QUIT with DSF_RESTART.  With XSLT_DEBUG_CONT, that
+     * check never matches, so DSF_RELOAD then sits unconsumed until
+     * some later unrelated command's loop iteration happens to find
+     * it still set.
+     */
+    xsltSetDebuggerStatus(XSLT_DEBUG_QUIT);
     statep->ds_flags |= DSF_RELOAD;
 }
     
@@ -1870,12 +3460,13 @@ slaxDebugCmdRun (DC_ARGS)
     if (status != 0 && status != XSLT_DEBUG_DONE
 		&& status != XSLT_DEBUG_QUIT) {
 	const char warning[] =
-	    "The script being debugged has been started already.";
+	    "The script being debugged has been started already";
 	const char prompt[] = "Start it from the beginning? (y or n) ";
 	char *input;
 
 	slaxOutput(warning);
 	input = slaxInput(prompt, 0);
+	slaxDebugEchoInput(input);
 	if (input == NULL)
 	    return;
 
@@ -1947,20 +3538,14 @@ slaxDebugCmdQuit (DC_ARGS)
 
     if (status != 0 && status != XSLT_DEBUG_DONE) {
 	char *input = slaxInput(prompt, 0);
+	slaxDebugEchoInput(input);
 
 	if (input == NULL
 	    	|| !slaxDebugCheckAbbrev("yes", 1, input, strlen(input)))
 	    return;
     }
 
-    /*
-     * Some parts of libxslt tests the global debug status value and
-     * other parts use the context variable, so we have to set them
-     * both.  If we've "quit", then there's no context to set.
-     */
     xsltSetDebuggerStatus(XSLT_DEBUG_QUIT);
-    if (statep->ds_ctxt)
-	statep->ds_ctxt->debugStatus = XSLT_DEBUG_QUIT;
 
     slaxDebugClearListInfo(statep);
 
@@ -1970,157 +3555,437 @@ slaxDebugCmdQuit (DC_ARGS)
 
 /* ---------------------------------------------------------------------- */
 
-static slaxDebugCommand_t slaxDebugCmdTable[] = {
-    { "break",	       1, slaxDebugCmdBreak,
-      "break [loc]     Add a breakpoint at [file:]line or template",
-      NULL,
+/*
+ * Subcommands nested under 'watch'
+ */
+static slaxDebugCommand_t slaxDebugWatchCmdTable[] = {
+    { "variable",      1, slaxDebugCmdWatchVariable,
+      "Set a watchpoint on a variable $var",
+      NULL, NULL,
     },
 
-    { "bt",	       1, slaxDebugCmdWhere, NULL, NULL }, /* Hidden */
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'dump'
+ */
+static slaxDebugCommand_t slaxDebugDumpCmdTable[] = {
+    { "expr",	       1, slaxDebugCmdDumpExpr,
+      "Dump an expression (nodeset) $expr",
+      NULL, NULL,
+    },
+
+    { "var",	       1, slaxDebugCmdDumpVar,
+      "Dump information on a variable $var",
+      NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'clear watch'
+ */
+static slaxDebugCommand_t slaxDebugClearWatchCmdTable[] = {
+    { "variable",      1, slaxDebugCmdClearWatchVariable,
+      "Clear a watchpoint [$var | num]",
+      NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'clear'
+ */
+static slaxDebugCommand_t slaxDebugClearCmdTable[] = {
+    { "watch",	       1, slaxDebugCmdClearWatch,
+      "Clear a watchpoint watch variable [$var | num]",
+      NULL, slaxDebugClearWatchCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'info'
+ */
+static slaxDebugCommand_t slaxDebugInfoCmdTable[] = {
+    { "breakpoints",   1, slaxDebugCmdInfoBreakpoints,
+      "Display current breakpoints",
+      NULL, NULL,
+    },
+
+    { "files",	       1, slaxDebugCmdInfoFiles,
+      "Display open files (imports, includes)",
+      NULL, NULL,
+    },
+
+    { "insert",	       1, slaxDebugCmdInfoInsert,
+      "Display current insertion point",
+      NULL, NULL,
+    },
+
+    { "locals",	       1, slaxDebugCmdInfoLocals,
+      "Display local variables",
+      NULL, NULL,
+    },
+
+    { "nodes",	       1, slaxDebugCmdInfoNodes, NULL, NULL, NULL }, /* Hidden */
+
+    { "output",	       1, slaxDebugCmdInfoOutput,
+      "Display output document",
+      NULL, NULL,
+    },
+
+    { "profile",       1, slaxDebugCmdInfoProfile,
+      "Report profiling information: info profile [brief | wall]",
+      NULL, NULL,
+    },
+
+    { "watch",	       1, slaxDebugCmdInfoWatch,
+      "Display current watchpoints",
+      NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'profile report'
+ */
+static slaxDebugCommand_t slaxDebugProfileReportCmdTable[] = {
+    { "brief",	       1, slaxDebugCmdProfileReportBrief,
+      "Report profiling information, briefly",
+      NULL, NULL,
+    },
+
+    { "callgraph",     1, slaxDebugCmdProfileReportCallgraph,
+      "Report callgraph profiling information: profile report callgraph [<file>]",
+      NULL, NULL,
+    },
+
+    { "flamegraph",    1, slaxDebugCmdProfileReportFlamegraph,
+      "Report flame-graph profiling information: profile report flamegraph [<file>]",
+      NULL, NULL,
+    },
+
+    { "wall",	       1, slaxDebugCmdProfileReportWall,
+      "Report profiling information, wall-clock",
+      NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'profile'
+ */
+static slaxDebugCommand_t slaxDebugProfileCmdTable[] = {
+    { "brief",	       1, slaxDebugCmdProfileReportBrief,
+      "Report profiling information, briefly",
+      NULL, NULL,
+    },
+
+    { "callgraph",     1, slaxDebugCmdProfileCallgraph,
+      "Enable callgraph profiling, writing output "
+      "to <file>",
+      NULL, NULL,
+    },
+
+    { "clear",	       1, slaxDebugCmdProfileClear,
+      "Clear profiling information",
+      NULL, NULL,
+    },
+
+    { "flamegraph",    1, slaxDebugCmdProfileFlamegraph,
+      "Enable flame-graph profiling, writing output "
+      "to <file>",
+      NULL, NULL,
+    },
+
+    { "off",	       3, slaxDebugCmdProfileOff,
+      "Disable profiling",
+      NULL, NULL,
+    },
+
+    { "on",	       2, slaxDebugCmdProfileOn,
+      "Enable profiling",
+      NULL, NULL,
+    },
+
+    { "report",	       1, slaxDebugCmdProfileReport,
+      "Report profiling information "
+      "[brief | wall | callgraph | flamegraph] [<file>]",
+      NULL, slaxDebugProfileReportCmdTable,
+    },
+
+    { "wall",	       1, slaxDebugCmdProfileReportWall,
+      "Report profiling information, wall-clock",
+      NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugCmdTable[] = {
+    { "append",        2, slaxDebugCmdAppend,
+      "Append a value to a variable: append $<var> += <value>",
+      NULL, NULL,
+    },
+
+    { "backtrace",     2, slaxDebugCmdWhere,
+      "Show the backtrace of template calls (alias: bt): backtrace [full]",
+      NULL, NULL,
+    },
+
+    { "break",	       1, slaxDebugCmdBreak,
+      "Add a breakpoint, optionally conditional: break [loc] [if expr]",
+      NULL, NULL,
+    },
+
+    { "bt",	       1, slaxDebugCmdWhere, NULL, NULL, NULL }, /* Hidden */
 
     { "callflow",      2, slaxDebugCmdCallFlow,
-      "callflow [val]  Enable call flow tracing",
-      slaxDebugHelpCallFlow,
+      "Enable/Disable call flow tracing: callflow [on | off]",
+      slaxDebugHelpCallFlow, NULL,
+    },
+
+    { "clear",	       2, slaxDebugCmdClear,
+      "Clear a watchpoint watch variable: clear [$var | num]",
+      NULL, slaxDebugClearCmdTable,
+    },
+
+    { "complete",      8, slaxDebugCmdComplete, NULL, NULL, NULL }, /* Hidden */
+    { "completeall",  11, slaxDebugCmdCompleteAll, NULL, NULL, NULL }, /* Hidden */
+
+    { "condition",     4, slaxDebugCmdCondition,
+      "Set, change, or clear a breakpoint's condition: condition <num> [expr]",
+      NULL, NULL,
     },
 
     { "continue",      1, slaxDebugCmdContinue,
-      "continue [loc]  Continue running the script",
-      NULL,
+      "Continue running the script: continue [loc]",
+      NULL, NULL,
     },
 
     { "delete",	       1, slaxDebugCmdDelete,
-      "delete [num]    Delete all (or one) breakpoints",
-      NULL,
+      "Delete all (or one) breakpoints: delete [num]",
+      NULL, NULL,
+    },
+
+    { "down",	       1, slaxDebugCmdDown,
+      "Move the selected frame toward the innermost frame: down [n]",
+      NULL, NULL,
     },
 
     { "dump",	       1, slaxDebugCmdDump,
-      "dump            Dump internal information about libxml2 objects",
-      slaxDebugHelpDump,
+      "Dump internal information about libxml2 objects: dump [<options>]",
+      NULL, slaxDebugDumpCmdTable,
     },
- 
+
     { "finish",	       1, slaxDebugCmdFinish,
-      "finish          Finish the current template",
-      NULL,
+      "Finish the current template",
+      NULL, NULL,
     },
 
     { "help",	       1, slaxDebugCmdHelp,
-      "help            Show this help message",
-      NULL,
+      "Show this help message: help [cmd ...] [all]",
+      NULL, NULL,
     },
 
     { "info",	       1, slaxDebugCmdInfo,
-      "info            Showing info about the script being debugged",
-      slaxDebugHelpInfo,
+      "Showing info about the script being debugged: info [<options>]",
+      NULL, slaxDebugInfoCmdTable,
     },
 
-    { "?",	       1, slaxDebugCmdHelp, NULL, NULL }, /* Hidden */
-
     { "list",	       1, slaxDebugCmdList,
-      "list [loc]      List contents of the current script",
-      NULL,
+      "List contents of the current script: list [loc]",
+      NULL, NULL,
     },
 
     { "locals",	       2, slaxDebugCmdLocals,
-      "locals          List contents of local variables",
-      NULL,
+      "List contents of local variables",
+      NULL, NULL,
     },
 
-    { "mode",	       1, slaxDebugCmdMode, NULL, NULL }, /* Hidden */
+    { "mode",	       1, slaxDebugCmdMode, NULL, NULL, NULL }, /* Hidden */
 
     { "next",	       1, slaxDebugCmdNext,
-      "next            Execute the over instruction, stepping over calls",
-      NULL,
+      "Execute the over instruction, stepping over calls",
+      NULL, NULL,
     },
 
     { "over",	       1, slaxDebugCmdOver,
-      "over            Execute the current instruction hierarchy",
-      NULL,
+      "Execute the current instruction hierarchy",
+      NULL, NULL,
     },
 
     { "print",	       1, slaxDebugCmdPrint,
-      "print <xpath>   Print the value of an XPath expression",
-      NULL,
+      "Print the value of an XPath expression: print <xpath>",
+      NULL, NULL,
     },
 
     { "profile",       2, slaxDebugCmdProfiler,
-      "profile [val]   Turn profiler on or off",
-      slaxDebugHelpProfile,
-    },
-
-    { "reload",	       3, slaxDebugCmdReload,
-      "reload          Reload the script contents",
-      NULL,
-    },
-
-    { "run",	       3, slaxDebugCmdRun,
-      "run             Restart the script",
-      NULL,
-    },
-
-    { "step",	       1, slaxDebugCmdStep,
-      "step            Execute the next instruction, stepping into calls",
-      NULL,
-    },
-
-    { "verbose",       1, slaxDebugCmdVerbose,
-      "verbose         Turn on verbose (-v) output logging",
-      slaxDebugHelpVerbose,
-    },
-
-    { "where",	       1, slaxDebugCmdWhere,
-      "where           Show the backtrace of template calls",
-      NULL,
+      "Profiler subcommand: profile [<options>]",
+      NULL, slaxDebugProfileCmdTable,
     },
 
     { "quit",	       1, slaxDebugCmdQuit,
-      "quit            Quit debugger",
-      NULL,
+      "Quit debugger",
+      NULL, NULL,
     },
 
-    { NULL, 0, NULL, NULL, NULL }
+    { "reload",	       3, slaxDebugCmdReload,
+      "Reload the script contents",
+      NULL, NULL,
+    },
+
+    { "run",	       3, slaxDebugCmdRun,
+      "Restart the script",
+      NULL, NULL,
+    },
+
+    { "set",	       2, slaxDebugCmdSet,
+      "Set a variable to a new value: set $<var> = <value>",
+      NULL, NULL,
+    },
+
+    { "step",	       1, slaxDebugCmdStep,
+      "Execute the next instruction, stepping into calls",
+      NULL, NULL,
+    },
+
+    { "tbreak",	       2, slaxDebugCmdTbreak,
+      "Add a temporary breakpoint, deleted when hit: tbreak [loc] [if expr]",
+      NULL, NULL,
+    },
+
+    { "up",	       1, slaxDebugCmdUp,
+      "Move the selected frame toward the outermost frame: up [n]",
+      NULL, NULL,
+    },
+
+    { "verbose",       1, slaxDebugCmdVerbose,
+      "Turn on verbose (-v) output logging",
+      slaxDebugHelpVerbose, NULL,
+    },
+
+    { "watch",	       2, slaxDebugCmdWatch,
+      "Set a watchpoint on a variable: watch variable $var",
+      NULL, slaxDebugWatchCmdTable,
+    },
+
+    { "where",	       1, slaxDebugCmdWhere,
+      "Show the backtrace of template calls (alias: bt)",
+      NULL, NULL,
+    },
+
+    /*
+     * These hidden commands are here to allow the test jig
+     * (tests/sdb/XXX.cmd) a means of triggering them to test their
+     * behavior.  See slaxDebugAllowHidden.
+     */
+    { "?",	       1, slaxDebugCmdHelp, NULL, NULL, NULL }, /* Hidden */
+    { "dabbrev",       7, slaxDebugCmdDabbrev, NULL, NULL, NULL }, /* Hidden */
+    { "inquote",       7, slaxDebugCmdInQuote, NULL, NULL, NULL }, /* Hidden */
+    { "lastarg",       7, slaxDebugCmdLastArg, NULL, NULL, NULL }, /* Hidden */
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
 };
-
-/**
- * Find a command with the given name
- * @name name of command
- * @return command structure for that command
- */
-static slaxDebugCommand_t *
-slaxDebugGetCommand (const char *name)
-{
-    slaxDebugCommand_t *cmdp;
-    int len = strlen(name);
-
-    for (cmdp = slaxDebugCmdTable; cmdp->dc_command; cmdp++) {
-	if (slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min, name, len))
-	    return cmdp;
-    }
-
-    return NULL;
-}
 
 /**
  * Run the command entered by user
  * @input the command to be run
  */
 static void
+slaxDebugCountAmbig (const char *name UNUSED, const char *help UNUSED,
+	size_t wordlen UNUSED, void *arg)
+{
+    int *countp = arg;
+
+    *countp += 1;
+}
+
+static void
+slaxDebugListAmbig (const char *name, const char *help,
+	size_t wordlen UNUSED, void *arg UNUSED)
+{
+    slaxOutput("  %-15s %s", name, help ?: "");
+}
+
+static void
 slaxDebugRunCommand (slaxDebugState_t *statep, char *input)
 {
     const char *argv[MAXARGS];
-    slaxDebugCommand_t *cmdp = NULL;
+    const char **cmdv = argv;
+    slaxDebugCommand_t *cmdp;
     char *input_copy = ALLOCADUP(input);
+    int help = FALSE;
+    int count = 0;
 
-    slaxDebugSplitArgs(input, argv, MAXARGS);
-    if (argv[0] == NULL)
+    /*
+     * Ask slaxDebugComplete() whether the line is an abbreviation
+     * dc_min lets more than one command claim, on the untouched line,
+     * before slaxDebugSplitArgs() below tokenizes "input" in place.
+     * A trailing space leaves the final word empty, which isn't an
+     * abbreviation attempt at all (just a prompt to pick a
+     * subcommand), so it's skipped rather than treated as ambiguous
+     * among every entry in that table.
+     */
+    size_t input_len = strlen(input_copy);
+
+    if (input_len > 0 && !isspace((int) input_copy[input_len - 1])) {
+	slaxDebugComplete(input_copy, slaxDebugCountAmbig, &count, 1);
+	if (count > 1) {
+	    slaxOutput("ambiguous command");
+	    slaxOutput("%s", "");
+	    slaxOutput("List of commands:");
+	    slaxDebugComplete(input_copy, slaxDebugListAmbig, NULL, 1);
+	    return;
+	}
+    }
+
+    int argc = slaxDebugSplitArgs(input, argv, MAXARGS);
+    if (argc <= 0)
 	return;
 
-    cmdp = slaxDebugGetCommand(argv[0]);
-    if (cmdp) {
-	cmdp->dc_func(statep, input_copy, argv);
+    /* Allow "help a b c" or "a b c help" */
+    if (slaxDebugIsAbbrev("help", argv[0])) {
+	help = TRUE;
+	cmdv = argv + 1;	/* Skip "help" */
 
-    } else {
-	slaxOutput("Unknown command \"%s\".  Try \"help\".", argv[0]);
+    } else if (slaxDebugIsAbbrev("help", argv[argc - 1])) {
+	help = TRUE;
+	argv[--argc] = NULL;	/* Drop the trailing "help" */
     }
+
+    if (help && cmdv[0] == NULL) {
+	slaxDebugCmdHelp(statep, input_copy, argv);
+	return;
+    }	
+
+    cmdp = slaxDebugFindCommand(NULL, NULL, cmdv);
+    if (cmdp == NULL) {
+	slaxOutput("Unknown command \"%s\".  Try \"help\"", cmdv[0] ?: "");
+	return;
+    }
+
+    if (help) {
+	slaxDebugShowCommandHelp(statep, cmdp, 2);
+	return;
+    }
+
+    if (cmdp->dc_func == NULL) {
+	slaxOutput("incomplete command");
+	slaxOutput("%s", "");
+	slaxOutput("List of commands:");
+	slaxDebugShowCommandHelp(statep, cmdp, 2);
+	return;
+    }
+
+    cmdp->dc_func(statep, input_copy, argv);
 }
 
 /**
@@ -2141,7 +4006,7 @@ slaxDebugShell (slaxDebugState_t *statep)
     }
 
     if ((statep->ds_flags & DSF_DISPLAY) && statep->ds_inst != NULL) {
-	const char *filename = (const char *) statep->ds_inst->doc->URL;
+	const char *filename = (const char *) xmlDocGetURL(xmlNodeGetDoc(statep->ds_inst));
 	int line_no = xmlGetLineNo(statep->ds_inst);
 	slaxDebugOutputScriptLines(statep, filename, line_no, line_no + 1);
 	statep->ds_flags &= ~DSF_DISPLAY;
@@ -2168,6 +4033,8 @@ slaxDebugShell (slaxDebugState_t *statep)
 	strlcpy(prev_input, cp, sizeof(prev_input));
     }
 
+    slaxDebugEchoInput(cp);
+
     statep->ds_flags |= DSF_INSHELL;
     slaxDebugRunCommand(statep, cp);
     statep->ds_flags &= ~DSF_INSHELL;
@@ -2192,17 +4059,34 @@ slaxDebugEvalCondition (slaxDebugState_t *statep,
     int res = FALSE;
 
     xpobj = slaxDebugEvalXpath(statep, dbp->dbp_condition);
-    if (xpobj == NULL)
+    if (xpobj == NULL) {
+	/*
+	 * The condition failed to evaluate (e.g. a variable that's out
+	 * of scope at this call site) rather than evaluating to false.
+	 * Without this, that's indistinguishable from a condition that
+	 * legitimately evaluated to false, and the only other signal is
+	 * libxml2/libxslt's generic error handler printing to stderr --
+	 * on every single pass through this breakpoint.  Warn once per
+	 * breakpoint (reset if the condition is changed via 'condition')
+	 * instead of letting a broken condition on a hot code path spam
+	 * the same message every iteration.
+	 */
+	if (!(dbp->dbp_flags & DBPF_COND_WARNED)) {
+	    slaxOutput("warning: breakpoint %d condition failed to "
+		       "evaluate: '%s'", dbp->dbp_num, dbp->dbp_condition_user);
+	    dbp->dbp_flags |= DBPF_COND_WARNED;
+	}
 	return FALSE;		/* Failure means don't stop */
+    }
 
     if (print)
 	slaxDebugOutputXpath(xpobj, NULL, TRUE); /* Debug output */
 
-    if (xpobj->type != XPATH_BOOLEAN)
+    if (xmlXPathObjectGetType(xpobj) != XPATH_BOOLEAN)
 	xpobj = xmlXPathConvertBoolean(xpobj);
 
-    if (xpobj->type == XPATH_BOOLEAN) /* Otherwise, it can't be converted */
-	res = xpobj->boolval ? TRUE : FALSE;
+    if (xmlXPathObjectGetType(xpobj) == XPATH_BOOLEAN) /* Otherwise, it can't be converted */
+	res = xmlXPathObjectGetBoolval(xpobj) ? TRUE : FALSE;
 
     xmlXPathFreeObject(xpobj);
 
@@ -2229,7 +4113,7 @@ slaxDebugSameSlax (slaxDebugState_t *statep, xmlNodePtr inst)
     if (statep->ds_inst == inst)
 	return TRUE;
 
-    if (statep->ds_inst->doc && statep->ds_inst->doc == inst->doc) {
+    if (xmlNodeGetDoc(statep->ds_inst) && xmlNodeGetDoc(statep->ds_inst) == xmlNodeGetDoc(inst)) {
 	int lineno = xmlGetLineNo(inst);
 	if (lineno > 0 && lineno == xmlGetLineNo(statep->ds_inst))
 	    return TRUE;
@@ -2265,13 +4149,13 @@ slaxDebugHandler (xmlNodePtr inst, xmlNodePtr node,
     slaxLog("handleFrame: template %p/[%s], node %p/%s/%d, "
 	      "inst %p/%s/%ld ctxt %p",
 	      template, slaxDebugTemplateInfo(template, buf, sizeof(buf)),
-	      node, NAME(node), node ? node->type : 0,
+	      node, NAME(node), node ? xmlNodeGetType(node) : 0,
 	      inst, NAME(inst), inst ? xmlGetLineNo(inst) : 0, ctxt);
 
     /*
      * We do not debug text nodes
      */
-    if (inst && inst->type == XML_TEXT_NODE)
+    if (inst && xmlNodeGetType(inst) == XML_TEXT_NODE)
 	return;
 
     /*
@@ -2301,6 +4185,7 @@ slaxDebugHandler (xmlNodePtr inst, xmlNodePtr node,
     statep->ds_node = node;
     statep->ds_template = template;
     statep->ds_ctxt = ctxt;
+    statep->ds_frame_selected = 0;	/* Snap back to the live frame */
 
     /*
      * The addFrame callback doesn't get passed the context pointer
@@ -2313,20 +4198,21 @@ slaxDebugHandler (xmlNodePtr inst, xmlNodePtr node,
 	stp = TAILQ_LAST(&slaxDebugStack, slaxDebugStack_s);
 	if (stp) {
 	    stp->st_ctxt = ctxt;
-	    stp->st_locals_start = ctxt->varsNr;
+	    stp->st_locals_start = xsltTransformContextGetVarsNr(ctxt);
 
 	    stp = TAILQ_PREV(stp, slaxDebugStack_s, st_link);
 	    if (stp) {
 		stp->st_ctxt = ctxt;
-		stp->st_locals_start = ctxt->varsBase;
-		stp->st_locals_stop = ctxt->varsNr;
+		stp->st_locals_start = xsltTransformContextGetVarsBase(ctxt);
+		stp->st_locals_stop = xsltTransformContextGetVarsNr(ctxt);
 
 		/*
 		 * Record the last local index for the previous stack frame.
 		 */
 		stp = TAILQ_PREV(stp, slaxDebugStack_s, st_link);
 		if (stp && stp->st_ctxt == ctxt)
-		    stp->st_locals_stop = ctxt->varsBase;
+		    stp->st_locals_stop
+			= xsltTransformContextGetVarsBase(ctxt);
 	    }
 	}
     }
@@ -2341,6 +4227,11 @@ slaxDebugHandler (xmlNodePtr inst, xmlNodePtr node,
     }
 
     slaxDebugAnnounceBreakpoint(statep, inst);
+
+    if (dbp && (dbp->dbp_flags & DBPF_TEMPORARY)) {
+	slaxOutput("Deleted temporary breakpoint %d", dbp->dbp_num);
+	slaxDebugFreeBreakpoint(dbp);
+    }
 
 #if 0
     if (statep->ds_flags & DSF_OVER) {
@@ -2395,13 +4286,332 @@ slaxDebugHandler (xmlNodePtr inst, xmlNodePtr node,
 }
 
 /**
+ * Called as callback function from libxslt when a fatal runtime error
+ * is about to abort the transform (e.g. a variable's expression fails
+ * to evaluate, or an expression anywhere references an undeclared
+ * variable).  Unlike slaxDebugHandler(), this is called unconditionally
+ * -- regardless of the current debugger status or any breakpoint --
+ * so we always stop here and let the user inspect the still-live
+ * frame (e.g. "print" or "info locals") before the transform unwinds
+ * and that context is torn down.
+ *
+ * A single logical failure can end up reporting itself more than once
+ * as it propagates (e.g. an undefined-variable lookup failure is
+ * reported both at the point of the lookup and then again by the
+ * instruction whose expression evaluation came back empty); since
+ * ctxt->state never resets back to XSLT_STATE_OK once a fatal error
+ * has set it, and the transform unwinds quickly once that happens, we
+ * only need to stop for the *first* such report per run -- so we
+ * latch DSF_ERRORSTOP here and skip re-entering the shell on any
+ * later call until the next "run" clears it.
+ *
+ * @cur instruction where the error occurred
+ * @ctxt transformation context
+ * @message a short, specific description of the failure
+ * @note an optional, more specific detail about the failure (e.g.
+ *       the underlying XPath error), or NULL if none is available
+ *
+ * Returns TRUE if we actually reported the error (via
+ * xsltReportFatalError()), FALSE if we declined (e.g. we're
+ * mid-eval on our own behalf, or already shutting down) -- our
+ * caller (xslHandleDebuggerError(), and transitively the libxslt
+ * code that calls it) uses this to decide whether its own, less
+ * informative error message is still needed as the only report this
+ * failure will get.
+ */
+static int
+slaxDebugErrorHandler (xmlNodePtr cur, xsltTransformContextPtr ctxt,
+			const char *message, const char *note)
+{
+    slaxDebugState_t *statep = slaxDebugGetState();
+    int status;
+
+    /*
+     * Only the first report of a given failure should stop us; every
+     * later call for that same failure (including one arriving after
+     * the user has already quit, e.g. from a caller we don't put in
+     * DSF_INEVAL) is just noise we've already reported once, so say
+     * so before any of the checks below.
+     */
+    if (statep->ds_flags & DSF_ERRORSTOP)
+	return TRUE;
+
+    /* We don't want to be recursive (via the 'print' command) */
+    if (statep->ds_flags & DSF_INSHELL)
+	return FALSE;
+
+    /*
+     * A failure evaluating an expression on the debugger's own
+     * behalf (print/set/breakpoint condition) is not a script
+     * error -- slaxDebugCheckCondition() and friends already report
+     * and recover from these themselves.
+     */
+    if (statep->ds_flags & DSF_INEVAL)
+	return FALSE;
+
+    status = xsltGetDebuggerStatus();
+
+    /* If we're already shutting down, there's nothing useful to do */
+    if (status == XSLT_DEBUG_DONE || status == XSLT_DEBUG_QUIT)
+	return FALSE;
+
+    statep->ds_flags |= DSF_ERRORSTOP;
+
+    if (statep->ds_flags & DSF_PROFILER)
+	slaxProfExit();
+
+    statep->ds_inst = cur;
+    statep->ds_ctxt = ctxt;
+
+    xsltReportFatalError(cur, message, note, statep->ds_script_buffer);
+
+    /*
+     * slaxDebugShell() only processes a single command per call; a
+     * command like "print" or "info locals" leaves the status at
+     * XSLT_DEBUG_INIT so we loop back for another command, while a
+     * stepping/continue/quit command changes the status, telling us
+     * it's time to stop looping and return (letting the fatal error
+     * unwind the transform, or honoring an explicit "quit").
+     */
+    for (;;) {
+	if (slaxDebugShell(statep) < 0) {
+	    xsltSetDebuggerStatus(XSLT_DEBUG_QUIT);
+	    return TRUE;
+	}
+
+	if (xsltGetDebuggerStatus() != XSLT_DEBUG_INIT)
+	    return TRUE;
+    }
+}
+
+/*
+ * Make a standalone, deep copy of the sibling chain starting at
+ * "first", owned by a throwaway document, so a watchpoint can keep
+ * comparing against it after the live value (an RTF that may be
+ * replaced or freed by the next assignment) has moved on
+ */
+static xmlDocPtr
+slaxDebugSnapshotNodes (xmlNodePtr first)
+{
+    xmlDocPtr docp = xmlNewDoc(NULL);
+    xmlNodePtr np, copy;
+
+    if (docp == NULL)
+	return NULL;
+
+    for (np = first; np != NULL; np = xmlNodeGetNext(np)) {
+	copy = xmlCopyNode(np, 1);
+	if (copy != NULL)
+	    xmlAddChild((xmlNodePtr) docp, copy);
+    }
+
+    return docp;
+}
+
+/**
+ * Called whenever a variable is assigned a new value, from both
+ * slaxMvarElement() (an <xsl:variable>/<xsl:param> executing
+ * normally) and slaxDebugCmdSetCommon() (an interactive
+ * "set"/"append").  If "name" matches a watched variable and its
+ * value actually changed, force an interactive stop, the same way a
+ * breakpoint hit does.
+ *
+ * Unlike slaxDebugHandler() and slaxDebugErrorHandler(), this can be
+ * called while DSF_INSHELL is set (an interactive "set" runs with it
+ * set the entire time), so we can't use that flag to guard against
+ * recursion the way they do.  That's fine here: a nested stop (e.g.
+ * typing "set $y = 2" while already stopped at a watchpoint on $y)
+ * is just another level of C-stack recursion, and each level's own
+ * loop below independently exits once the status leaves
+ * XSLT_DEBUG_INIT, so a "continue" at the innermost stop unwinds
+ * cleanly back out through all of them.
+ *
+ * @name bare name (no leading "$") of the variable just assigned
+ */
+void
+slaxDebugCheckWatchpoints (const char *name)
+{
+    slaxDebugState_t *statep = slaxDebugGetState();
+    slaxDebugWatch_t *dwp;
+    int status;
+
+    if (TAILQ_EMPTY(&slaxDebugWatches))
+	return;
+
+    status = xsltGetDebuggerStatus();
+    if (status == XSLT_DEBUG_DONE || status == XSLT_DEBUG_QUIT)
+	return;
+
+    TAILQ_FOREACH(dwp, &slaxDebugWatches, dwp_link) {
+	if (!streq(dwp->dwp_name, name))
+	    continue;
+
+	xmlXPathObjectPtr xpath = slaxDebugEvalXpath(statep, dwp->dwp_condition);
+	if (xpath == NULL)
+	    continue;	/* Out of scope or otherwise unevaluable; skip quietly */
+
+	int is_nodeset = (xmlXPathObjectGetType(xpath) == XPATH_NODESET);
+	xmlNodeSetPtr nset = is_nodeset
+	    ? xmlXPathObjectGetNodesetval(xpath) : NULL;
+	xmlNodePtr new_nodes = (nset != NULL && xmlNodeSetGetNodeNr(nset) > 0)
+	    ? xmlNodeSetGetNodeEntry(nset, 0) : NULL;
+
+	char *value = (char *) xmlXPathCastToString(xpath);
+	xmlXPathFreeObject(xpath);
+
+	/*
+	 * xpath is gone, but new_nodes still points into the live
+	 * document -- freeing the xmlXPathObjectPtr only frees the
+	 * node-set wrapper, not the nodes it referenced -- so reading
+	 * or deep-copying it below is still safe.
+	 */
+
+	if (!dwp->dwp_have_value) {
+	    /* First evaluation just records a baseline; no stop */
+	    dwp->dwp_value = value;
+	    dwp->dwp_nodes = is_nodeset
+		? slaxDebugSnapshotNodes(new_nodes) : NULL;
+	    dwp->dwp_have_value = TRUE;
+	    continue;
+	}
+
+	int changed = is_nodeset
+	    ? !slaxNodeListEqual(dwp->dwp_nodes
+				 ? xmlDocGetChildren(dwp->dwp_nodes) : NULL,
+				 new_nodes)
+	    : !streq(dwp->dwp_value, value);
+
+	if (!changed) {
+	    xmlFreeAndEasy(value);
+	    continue;
+	}
+
+	slaxOutput("Watchpoint %d: %s", dwp->dwp_num, dwp->dwp_where);
+	slaxOutput("Old value: %s", dwp->dwp_value);
+	slaxOutput("New value: %s", value);
+
+	xmlFreeAndEasy(dwp->dwp_value);
+	dwp->dwp_value = value;
+
+	if (dwp->dwp_nodes != NULL)
+	    xmlFreeDoc(dwp->dwp_nodes);
+	dwp->dwp_nodes = is_nodeset ? slaxDebugSnapshotNodes(new_nodes) : NULL;
+
+	if (statep->ds_flags & DSF_PROFILER)
+	    slaxProfExit();
+
+	for (;;) {
+	    if (slaxDebugShell(statep) < 0) {
+		xsltSetDebuggerStatus(XSLT_DEBUG_QUIT);
+		break;
+	    }
+
+	    if (xsltGetDebuggerStatus() != XSLT_DEBUG_INIT)
+		break;
+	}
+
+	if (statep->ds_flags & DSF_PROFILER)
+	    slaxProfEnter(statep->ds_inst);
+    }
+}
+
+/*
+ * Build a ';'-joined folded-stack path string for the live call
+ * stack, from the outermost frame down through (and including)
+ * "stp" -- the format flamegraph.pl and speedscope.app both expect
+ * as input.  Caller must xmlFree() the result.
+ */
+static char *
+slaxDebugFlamegraphPath (slaxDebugStackFrame_t *stp)
+{
+    slaxDebugStackFrame_t *fp;
+    char *path = NULL;
+    size_t len = 0;
+    char buf[BUFSIZ];
+
+    for (fp = TAILQ_FIRST(&slaxDebugStack); fp; fp = TAILQ_NEXT(fp, st_link)) {
+	const char *name = slaxDebugTemplateInfo(fp->st_template, buf,
+						  sizeof(buf));
+	size_t namelen = strlen(name);
+	char *newpath = xmlMalloc(len + namelen + 2); /* ';' and NUL */
+
+	if (newpath == NULL) {
+	    if (path)
+		xmlFree(path);
+	    return NULL;
+	}
+
+	if (path) {
+	    memcpy(newpath, path, len);
+	    newpath[len] = ';';
+	    memcpy(newpath + len + 1, name, namelen);
+	    newpath[len + 1 + namelen] = '\0';
+	    xmlFree(path);
+	    len = len + 1 + namelen;
+	} else {
+	    memcpy(newpath, name, namelen);
+	    newpath[namelen] = '\0';
+	    len = namelen;
+	}
+
+	path = newpath;
+
+	if (fp == stp)
+	    break;
+    }
+
+    return path;
+}
+
+/*
+ * xmlHashFree() deallocator for the malloc'd psu_time_usecs_t
+ * accumulators we store as values in ds_flamegraph_hash.
+ */
+static void
+slaxDebugFlamegraphFreeEntry (void *payload, const xmlChar *name UNUSED)
+{
+    xmlFree(payload);
+}
+
+/*
+ * Add "self" microseconds to the accumulated self time for the full
+ * call path ending at "stp", creating the hash table and/or this
+ * path's entry on first use.
+ */
+static void
+slaxDebugFlamegraphAccum (slaxDebugState_t *statep, slaxDebugStackFrame_t *stp,
+			   psu_time_usecs_t self)
+{
+    char *path = slaxDebugFlamegraphPath(stp);
+    psu_time_usecs_t *valp;
+
+    if (path == NULL)
+	return;
+
+    if (statep->ds_flamegraph_hash == NULL)
+	statep->ds_flamegraph_hash = xmlHashCreate(0);
+
+    valp = xmlHashLookup(statep->ds_flamegraph_hash, (const xmlChar *) path);
+    if (valp == NULL) {
+	valp = xmlMalloc(sizeof(*valp));
+	*valp = self;
+	xmlHashAddEntry(statep->ds_flamegraph_hash, (const xmlChar *) path,
+			valp);
+    } else {
+	*valp += self;
+    }
+
+    xmlFree(path);
+}
+
+/**
  * Called from libxslt as callback function when template is executed.
  *
  * @template  template being executed (if NULL, we're called while
  *        evaluating a global variable)
  * @inst instruction node
  */
-static int 
+static int
 slaxDebugAddFrame (xsltTemplatePtr template, xmlNodePtr inst)
 {
     slaxDebugState_t *statep = slaxDebugGetState();
@@ -2445,8 +4655,8 @@ slaxDebugAddFrame (xsltTemplatePtr template, xmlNodePtr inst)
      * instruction is the same one we recorded in Handler.
      */
     if (inst == statep->ds_inst
-	&& (streq((const char *) inst->name, ELT_CALL_TEMPLATE)
-	    || streq((const char *) inst->name, ELT_TEMPLATE)))
+	&& (streq((const char *) xmlNodeGetName(inst), ELT_CALL_TEMPLATE)
+	    || streq((const char *) xmlNodeGetName(inst), ELT_TEMPLATE)))
 	return 0;
 
     if (statep->ds_flags & DSF_CALLFLOW)
@@ -2467,9 +4677,12 @@ slaxDebugAddFrame (xsltTemplatePtr template, xmlNodePtr inst)
     stp->st_inst = inst;
     stp->st_caller = statep->ds_inst;
 
-    if (inst->ns && inst->ns->href && inst->name
-	&& streq((const char *) inst->ns->href, XSL_URI)) {
-	if (streq((const char *) inst->name, ELT_WITH_PARAM))
+    if (statep->ds_flags & DSF_PROFILE_FLAMEGRAPH)
+	stp->st_enter_time = psu_get_time();
+
+    if (xmlNodeGetNs(inst) && xmlNsGetHref(xmlNodeGetNs(inst)) && xmlNodeGetName(inst)
+	&& streq((const char *) xmlNsGetHref(xmlNodeGetNs(inst)), XSL_URI)) {
+	if (streq((const char *) xmlNodeGetName(inst), ELT_WITH_PARAM))
 	    stp->st_flags |= STF_PARAM;
     }
 
@@ -2523,15 +4736,29 @@ slaxDebugDropFrame (void)
     slaxLog("dropFrame: %s (%p), inst <%s%s%s> (%p; line %ld%s)",
 	      slaxDebugTemplateInfo(template, buf, sizeof(buf)),
 	      template, 
-	      (inst && inst->ns && inst->ns->prefix)
-	    		? inst->ns->prefix : slaxNull,
-	      (inst && inst->ns && inst->ns->prefix) ? ":" : "",
+	      (inst && xmlNodeGetNs(inst) && xmlNsGetPrefix(xmlNodeGetNs(inst)))
+	    		? xmlNsGetPrefix(xmlNodeGetNs(inst)) : slaxNull,
+	      (inst && xmlNodeGetNs(inst) && xmlNsGetPrefix(xmlNodeGetNs(inst))) ? ":" : "",
 	      NAME(stp->st_inst), inst,
 	      stp->st_inst ? xmlGetLineNo(stp->st_inst) : 0,
 	      (stp->st_flags & STF_STOPWHENPOP) ? " stopwhenpop" : "");
 
     if (stp->st_flags & STF_STOPWHENPOP)
 	xsltSetDebuggerStatus(XSLT_DEBUG_INIT);
+
+    if (statep->ds_flags & DSF_PROFILE_FLAMEGRAPH) {
+	psu_time_usecs_t now = psu_get_time();
+	psu_time_usecs_t elapsed = now - stp->st_enter_time;
+	psu_time_usecs_t self = (elapsed > stp->st_child_time)
+	    ? elapsed - stp->st_child_time : 0;
+	slaxDebugStackFrame_t *parent;
+
+	slaxDebugFlamegraphAccum(statep, stp, self);
+
+	parent = TAILQ_PREV(stp, slaxDebugStack_s, st_link);
+	if (parent)
+	    parent->st_child_time += elapsed;
+    }
 
     /* 'Pop' the stack frame */
     TAILQ_REMOVE(&slaxDebugStack, stp, st_link);
@@ -2566,6 +4793,7 @@ slaxDebugInitFlags (slaxDebugFlags_t flags)
 
     TAILQ_INIT(&slaxDebugRestartList);
     TAILQ_INIT(&slaxDebugBreakpoints);
+    TAILQ_INIT(&slaxDebugWatches);
     TAILQ_INIT(&slaxDebugStack);
 
     /* Start with the current line */
@@ -2573,14 +4801,15 @@ slaxDebugInitFlags (slaxDebugFlags_t flags)
 
     xsltSetDebuggerStatus(XSLT_DEBUG_INIT);
     xsltSetDebuggerCallbacksHelper(slaxDebugHandler, slaxDebugAddFrame,
-				   slaxDebugDropFrame);
+				   slaxDebugDropFrame, slaxDebugErrorHandler);
 
     if (flags & SDBF_PROFILE_ONLY) {
 	slaxDebugDisplayMode = DEBUG_MODE_PROFILER;
 
     } else {
 	slaxDebugDisplayMode = DEBUG_MODE_CLI;
-	slaxOutput("sdb: The SLAX Debugger (version %s)", LIBSLAX_VERSION);
+	if (!(slaxDebugFlags & SDBF_ECHO_INPUT))
+	    slaxOutput("sdb: The SLAX Debugger (version %s)", LIBSLAX_VERSION);
 	slaxOutput("Type 'help' for help");
     }
 
@@ -2622,6 +4851,23 @@ slaxDebugSetScriptBuffer (const char *buffer)
 	statep->ds_script_buffer = strdup(buffer);
 }
 
+void
+slaxDebugSetProfileFile (const char *filename)
+{
+    slaxDebugState_t *statep = slaxDebugGetState();
+
+    if (statep == NULL)
+	return;
+
+    if (statep->ds_profile_file) {
+	free(statep->ds_profile_file);
+	statep->ds_profile_file = NULL;
+    }
+
+    if (filename)
+	statep->ds_profile_file = strdup(filename);
+}
+
 /**
  * Set a search path for included and imported files
  *
@@ -2651,11 +4897,11 @@ slaxDebugReload (const char *scriptname)
 	    slaxOutput("could not parse file '%s'", scriptname);
 	} else {
 	    newp = xsltParseStylesheetDoc(docp);
-	    if (newp && newp->errors == 0)
+	    if (newp && xsltStylesheetGetErrors(newp) == 0)
 		return newp;
-		
+
 	    slaxOutput("%d errors parsing script: '%s'",
-		       newp ? newp->errors : 1, scriptname);
+		       newp ? xsltStylesheetGetErrors(newp) : 1, scriptname);
 	    if (newp) {
 		xsltFreeStylesheet(newp);
 		newp = NULL;
@@ -2665,7 +4911,7 @@ slaxDebugReload (const char *scriptname)
 	}
     }
 
-    slaxOutput("Reload failed.");
+    slaxOutput("Reload failed");
     return NULL;
 }
 
@@ -2686,11 +4932,23 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
     xmlDocPtr res = NULL;
     int status;
     xsltStylesheetPtr new_style, save_style = NULL;
-    int indent = style->indent;	/* Save indent value */
+    int indent = xsltStylesheetGetIndent(style); /* Save indent value */
 
     slaxDebugSetStylesheet(style);
-    slaxProfOpen(style->doc);
+    slaxProfOpen(xsltStylesheetGetDoc(style));
     statep->ds_flags |= DSF_PROFILER;
+
+    /* A "--profile-mode callgraph" CLI run arms this before any "run" */
+    if (slaxDebugFlags & SDBF_PROFILE_CALLGRAPH) {
+	statep->ds_flags &= ~DSF_PROFILER;
+	statep->ds_flags |= DSF_PROFILE_CALLGRAPH;
+    }
+
+    /* A "--profile-mode flamegraph" CLI run arms this before any "run" */
+    if (slaxDebugFlags & SDBF_PROFILE_FLAMEGRAPH) {
+	statep->ds_flags &= ~DSF_PROFILER;
+	statep->ds_flags |= DSF_PROFILE_FLAMEGRAPH;
+    }
 
     xsltSetDebuggerStatus(0);
 
@@ -2703,7 +4961,8 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 
 	xsltSetDebuggerStatus(XSLT_DEBUG_QUIT);
 	statep->ds_flags |= DSF_RESTART | DSF_DISPLAY | DSF_CONTINUE;
-	statep->ds_flags |= DSF_PROFILER;
+	if (!(statep->ds_flags & (DSF_PROFILE_CALLGRAPH | DSF_PROFILE_FLAMEGRAPH)))
+	    statep->ds_flags |= DSF_PROFILER;
     }
 
     int working = TRUE; 
@@ -2729,6 +4988,17 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 
 	    slaxProfClear();
 	    slaxRestartListCall();
+
+	    if (statep->ds_callgraph_buffer) {
+		free(statep->ds_callgraph_buffer);
+		statep->ds_callgraph_buffer = NULL;
+	    }
+
+	    if (statep->ds_flamegraph_hash) {
+		xmlHashFree(statep->ds_flamegraph_hash,
+			    slaxDebugFlamegraphFreeEntry);
+		statep->ds_flamegraph_hash = NULL;
+	    }
 
 	} else if (statep->ds_flags & DSF_RELOAD) {
 	reload:
@@ -2759,16 +5029,16 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 
 		/* In with the new */
 		style = new_style;
-		style->indent = indent; /* Restore indent value */
+		xsltStylesheetSetIndent(style, indent); /* Restore indent value */
 		slaxDebugSetStylesheet(style);
 		slaxDebugReloadBreakpoints(statep);
 
-		slaxProfOpen(style->doc);
+		slaxProfOpen(xsltStylesheetGetDoc(style));
 
 		statep->ds_flags &= ~(DSF_RESTART & DSF_DISPLAY);
 		xsltSetDebuggerStatus(0);
 
-		slaxOutput("Reloading complete.");
+		slaxOutput("Reloading complete");
 
 		if (res) {
 		    xmlFreeDoc(res);
@@ -2789,7 +5059,25 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 	if (res)		/* Free doc from last run */
 	    xmlFreeDoc(res);
 
-	res = xsltApplyStylesheet(style, doc, params);
+	/* Each run gets its own chance to stop on a fatal error */
+	statep->ds_flags &= ~DSF_ERRORSTOP;
+
+	if (statep->ds_flags & DSF_PROFILE_CALLGRAPH) {
+	    char *buf = NULL;
+	    size_t buflen = 0;
+	    FILE *memfp = open_memstream(&buf, &buflen);
+
+	    res = xsltApplyStylesheetUser(style, doc, params, NULL, memfp,
+					  NULL);
+	    fclose(memfp);
+
+	    if (statep->ds_callgraph_buffer)
+		free(statep->ds_callgraph_buffer);
+	    statep->ds_callgraph_buffer = buf;
+
+	} else {
+	    res = xsltApplyStylesheet(style, doc, params);
+	}
 
 	status = xsltGetDebuggerStatus();
 	if (status == XSLT_DEBUG_QUIT) {
@@ -2802,7 +5090,7 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 		goto reload;
 
 	    } else if (statep->ds_flags & DSF_RESTART) {
-		slaxOutput("Restarting script.");
+		slaxOutput("Restarting script");
 		slaxProfClear();
 		slaxDebugClearStacktrace();
 		goto restart;
@@ -2826,7 +5114,14 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 	 * the report and then stop the loop.
 	 */
 	if (slaxDebugDisplayMode == DEBUG_MODE_PROFILER) {
-	    slaxProfReport(slaxDebugFlags, statep->ds_script_buffer);
+	    if (statep->ds_flags & DSF_PROFILE_CALLGRAPH)
+		slaxProfReportCallgraph(statep->ds_callgraph_buffer,
+					statep->ds_profile_file);
+	    else if (statep->ds_flags & DSF_PROFILE_FLAMEGRAPH)
+		slaxProfReportFlamegraph(statep->ds_flamegraph_hash,
+					 statep->ds_profile_file);
+	    else
+		slaxProfReport(slaxDebugFlags, statep->ds_script_buffer);
 	    working = FALSE;
 	}
 
@@ -2838,7 +5133,7 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 	statep->ds_last_inst = NULL;
 	statep->ds_stop_at = NULL;
 
-	slaxOutput("Script exited normally.");
+	slaxOutput("Script exited normally");
 
 	statep->ds_flags &= ~(DSF_RESTART & DSF_DISPLAY);
 	xsltSetDebuggerStatus(XSLT_DEBUG_DONE);
@@ -2846,11 +5141,86 @@ slaxDebugApplyStylesheet (const char *scriptname, xsltStylesheetPtr style,
 
     /* Free our resources */
     slaxDebugClearBreakpoints();
+    slaxDebugClearWatches();
     slaxDebugClearStacktrace();
     slaxProfClose();
+
+    if (statep->ds_callgraph_buffer) {
+	free(statep->ds_callgraph_buffer);
+	statep->ds_callgraph_buffer = NULL;
+    }
+
+    if (statep->ds_flamegraph_hash) {
+	xmlHashFree(statep->ds_flamegraph_hash, slaxDebugFlamegraphFreeEntry);
+	statep->ds_flamegraph_hash = NULL;
+    }
+
+    if (statep->ds_profile_file) {
+	free(statep->ds_profile_file);
+	statep->ds_profile_file = NULL;
+    }
 
     if (save_style)
 	xsltFreeStylesheet(save_style);
 
     return res;
 }
+
+#else /* WITH_SLAX_DEBUGGER */
+
+/*
+ * This build was configured without the slax/sdb source-level debugger
+ * (--without-slax-debugger), so none of the real code above was built.
+ * Without these stubs, sdb would either fail to link or crash the first
+ * time it tried to call into a debugger that was never built.  Fail
+ * cleanly instead.
+ */
+
+int
+slaxDebugInitFlags (slaxDebugFlags_t flags UNUSED)
+{
+    slaxError("sdb: debugger support was not compiled into this build "
+	      "(rebuild with --with-bxslt-components=\"default +slax-debugger\")");
+    return TRUE;
+}
+
+int
+slaxDebugInit (void)
+{
+    return slaxDebugInitFlags(0);
+}
+
+void
+slaxDebugSetStylesheet (xsltStylesheetPtr script UNUSED)
+{
+    /* nothing to do; debugger support isn't compiled in */
+}
+
+void
+slaxDebugSetScriptBuffer (const char *buffer UNUSED)
+{
+    /* nothing to do; debugger support isn't compiled in */
+}
+
+void
+slaxDebugSetProfileFile (const char *filename UNUSED)
+{
+    /* nothing to do; debugger support isn't compiled in */
+}
+
+void
+slaxDebugSetIncludes (const char **includes UNUSED)
+{
+    /* nothing to do; debugger support isn't compiled in */
+}
+
+xmlDocPtr
+slaxDebugApplyStylesheet (const char *scriptname UNUSED,
+			  xsltStylesheetPtr style UNUSED,
+			  const char *docname UNUSED, xmlDocPtr doc UNUSED,
+			  const char **params UNUSED)
+{
+    return NULL;
+}
+
+#endif /* WITH_SLAX_DEBUGGER */

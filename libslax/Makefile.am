@@ -13,6 +13,7 @@ if HAVE_GCC
 GCC_WARNINGS = yes
 endif
 include ${top_srcdir}/warnings.mk
+include ${top_srcdir}/lto.mk
 
 BISON_COMMAND = ${BISON} -kvd -b slaxparser
 ECHO_BISON_0 = @echo "  BISON " $@;
@@ -26,29 +27,30 @@ AM_CFLAGS = \
     -I${top_builddir} \
     -I${top_builddir}/libpin \
     -I${top_srcdir} \
-    ${LIBXO_CFLAGS} \
+    -I${top_srcdir}/libbxml/include \
+    -I${top_srcdir}/libbxslt \
     ${LIBXSLT_CFLAGS} \
     ${LIBXML_CFLAGS} \
+    ${LIBXO_CFLAGS} \
     ${WARNINGS}
 
 AM_CFLAGS += \
     -DLIBSLAX_XMLSOFT_NEED_PRIVATE \
-    -DSLAX_EXTDIR=\"${SLAX_EXTDIR}\"
+    -DSLAX_EXTDIR=\"${SLAX_EXTDIR}\" \
+    $(LTO_CFLAGS)
 
 lib_LTLIBRARIES = libslax.la
+libslax_la_LDFLAGS = $(LTO_LDFLAGS)
 libslax_la_LIBADD = $(top_builddir)/libpsu/libpsu.la
 libslax_la_LIBADD += $(top_builddir)/parrotdb/libparrotdb.la
 libslax_la_LIBADD += $(top_builddir)/libpin/libpin.la
-# ${LIBXO_LIBS} comes before the libxslt/libxml2 -L directories, which
-# may also hold an older libxo; the first -L directory listed wins
 libslax_la_LIBADD += ${LIBXO_LIBS}
-libslax_la_LIBADD += ${LIBXSLT_LIBS} -lexslt ${LIBXML_LIBS}
+libslax_la_LIBADD += ${LIBXSLT_LIBS} ${LIBXML_LIBS}
 
 slaxinc_HEADERS = \
      slax.h \
      slaxdata.h \
      slaxdyn.h \
-     slaxversion.h \
      xmlsoft.h
 
 noinst_HEADERS = \
@@ -88,6 +90,33 @@ libslax_la_SOURCES = \
 slaxparser.h: slaxparser.c
 ${libslax_la_SOURCES:.c=.o}: ${SLAXHEADERS}
 ${libslax_la_SOURCES:.c=.lo}: ${SLAXHEADERS}
+
+if WITH_ISOCLINE
+AM_CFLAGS += ${ISOCLINE_CFLAGS}
+libslax_la_SOURCES += slaxisocline.c
+
+ISOCLINE_AMALGAM_SRCS = \
+    ${ISOCLINE_DIR}/src/attr.c \
+    ${ISOCLINE_DIR}/src/bbcode.c \
+    ${ISOCLINE_DIR}/src/editline.c \
+    ${ISOCLINE_DIR}/src/editline_help.c \
+    ${ISOCLINE_DIR}/src/editline_history.c \
+    ${ISOCLINE_DIR}/src/editline_completion.c \
+    ${ISOCLINE_DIR}/src/highlight.c \
+    ${ISOCLINE_DIR}/src/undo.c \
+    ${ISOCLINE_DIR}/src/history.c \
+    ${ISOCLINE_DIR}/src/keybind.c \
+    ${ISOCLINE_DIR}/src/completers.c \
+    ${ISOCLINE_DIR}/src/completions.c \
+    ${ISOCLINE_DIR}/src/term.c \
+    ${ISOCLINE_DIR}/src/tty_esc.c \
+    ${ISOCLINE_DIR}/src/tty.c \
+    ${ISOCLINE_DIR}/src/stringbuf.c \
+    ${ISOCLINE_DIR}/src/common.c
+
+slaxisocline.$(OBJEXT): ${ISOCLINE_AMALGAM_SRCS}
+slaxisocline.lo: ${ISOCLINE_AMALGAM_SRCS}
+endif
 
 SED_ARGS = \
 -e 's:int yyparse (void);::' \

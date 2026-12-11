@@ -29,25 +29,233 @@
 #include <libslax/slax.h>
 
 #if defined(HAVE_READLINE) || defined(HAVE_LIBEDIT)
-#if 0
 /*
  * The readline header files contain function prototypes that
  * won't compile with our warning level.  We take the "lesser
  * of two evils" approach and fake a prototype here instead
  * of turning down our warning levels.
- *
- * (...Hmmmm.... when this was a one-line extern for readline, I
- * didn't feel guilty, but it's getting longer....)
  */
-#include <readline/readline.h>
-#include <readline/history.h>
-#else /* 0 */
 extern char *readline (const char *);
 extern void add_history (const char *);
 extern FILE *rl_instream;
 extern FILE *rl_outstream;
-#endif /* 0 */
 #endif /* defined(HAVE_READLINE) || defined(HAVE_LIBEDIT) */
+
+#if defined(WITH_ISOCLINE)
+#include <isocline.h>
+
+/*
+ * Forward a completion match from slaxDebugComplete() to isocline,
+ * replacing the "wordlen" bytes of the in-progress word already
+ * typed.
+ */
+static void
+slaxIoCompleteEmit (const char *name, const char *help, size_t wordlen,
+	void *arg)
+{
+    ic_add_completion_prim(arg, name, NULL, help, (long) wordlen, 0);
+}
+
+/*
+ * isocline completer for sdb commands: "prefix" is the input text up
+ * to the cursor, from which slaxDebugComplete() resolves which command
+ * table applies and the in-progress word to complete.  Every command
+ * whose name the word is a prefix of is listed, regardless of its
+ * dc_min: this is the display question ("what could this still turn
+ * into?"), not the resolution question dc_min answers at accept time.
+ * Display/help text passed here is raw text, not bbcode markup;
+ * isocline escapes it before rendering.
+ */
+static void
+slaxIoCompleter (ic_completion_env_t *cenv, const char *prefix)
+{
+    slaxDebugComplete(prefix, slaxIoCompleteEmit, cenv, 0);
+}
+
+/*
+ * "?": inside an open quote, self-insert the literal "?" so quoted
+ * text (e.g. an XPath string) isn't interrupted; otherwise open the
+ * same live completion list TAB would, below the prompt, leaving the
+ * prompt and cursor exactly where they are.  The quote-scan itself is
+ * slaxDebugInQuote(), an isocline-agnostic function tested headlessly
+ * via the hidden 'inquote' command.
+ */
+static void
+slaxIoKeyHelp (ic_keyaction_env_t *kenv)
+{
+    long cursor;
+    const char *input = ic_keyaction_input(kenv, &cursor);
+
+    if (slaxDebugInQuote(input, (size_t) cursor)) {
+	ic_keyaction_replace(kenv, "?", 0, 0);
+	return;
+    }
+
+    ic_keyaction_open_completions(kenv);
+}
+
+static char *slaxIoDabbrevPrefix;
+static long slaxIoDabbrevNext;
+static long slaxIoDabbrevSuffixLen;
+
+/*
+ * ESC-/: dabbrev-style expansion of the word before the cursor,
+ * searching backward through history (skipping history index 0, the
+ * in-progress line's own placeholder entry) for a word that properly
+ * extends it.  Repeated presses continue the same search, replacing
+ * the previous expansion with the next match further back.  The word
+ * match itself is slaxDebugDabbrevMatch(), an isocline-agnostic
+ * function tested headlessly via the hidden 'dabbrev' command; only
+ * the history walk and per-callback search state are isocline-side.
+ */
+static void
+slaxIoKeyDabbrevExpand (ic_keyaction_env_t *kenv)
+{
+    long cursor;
+    const char *input = ic_keyaction_input(kenv, &cursor);
+    long wordstart = cursor;
+    long wordlen;
+    size_t prefixlen;
+    long count;
+    const char *match = NULL;
+    size_t matchlen = 0;
+    bool continuing;
+
+    while (wordstart > 0 && !isspace((unsigned char) input[wordstart - 1]))
+	wordstart -= 1;
+
+    wordlen = cursor - wordstart;
+    prefixlen = slaxIoDabbrevPrefix ? strlen(slaxIoDabbrevPrefix) : 0;
+    continuing = slaxIoDabbrevPrefix != NULL
+	    && (size_t) wordlen == prefixlen + (size_t) slaxIoDabbrevSuffixLen
+	    && strncmp(input + wordstart, slaxIoDabbrevPrefix, prefixlen) == 0;
+
+    if (!continuing) {
+	free(slaxIoDabbrevPrefix);
+	slaxIoDabbrevPrefix = strndup(input + wordstart, (size_t) wordlen);
+	slaxIoDabbrevNext = 1;
+	slaxIoDabbrevSuffixLen = 0;
+    }
+
+    prefixlen = strlen(slaxIoDabbrevPrefix);
+    count = ic_history_count();
+
+    for ( ; slaxIoDabbrevNext < count; slaxIoDabbrevNext += 1) {
+	const char *entry = ic_history_get(slaxIoDabbrevNext);
+
+	if (entry == NULL)
+	    continue;
+
+	match = slaxDebugDabbrevMatch(entry, slaxIoDabbrevPrefix, prefixlen,
+		&matchlen);
+	if (match != NULL) {
+	    slaxIoDabbrevNext += 1;
+	    break;
+	}
+    }
+
+    if (match != NULL) {
+	size_t suffixlen = matchlen - prefixlen;
+	char *suffix = (char *) alloca(suffixlen + 1);
+
+	memcpy(suffix, match + prefixlen, suffixlen);
+	suffix[suffixlen] = '\0';
+
+	ic_keyaction_replace(kenv, suffix, slaxIoDabbrevSuffixLen, 0);
+	slaxIoDabbrevSuffixLen = (long) suffixlen;
+    }
+}
+
+/*
+ * ESC-.: insert the last token of the most recent multi-token history
+ * entry, skipping single-token entries and the in-progress line's own
+ * placeholder at history index 0.  The token itself is found by
+ * slaxDebugLastToken(), an isocline-agnostic function tested
+ * headlessly via the hidden 'lastarg' command; only the history walk
+ * is isocline-side.
+ */
+static void
+slaxIoKeyLastArg (ic_keyaction_env_t *kenv)
+{
+    long count = ic_history_count();
+    long i;
+
+    for (i = 1; i < count; i += 1) {
+	const char *entry = ic_history_get(i);
+	size_t len;
+	const char *token;
+	char *copy;
+
+	if (entry == NULL)
+	    continue;
+
+	token = slaxDebugLastToken(entry, &len);
+	if (token == NULL)
+	    continue;
+
+	copy = (char *) alloca(len + 1);
+	memcpy(copy, token, len);
+	copy[len] = '\0';
+
+	ic_keyaction_replace(kenv, copy, 0, 0);
+	return;
+    }
+}
+
+/*
+ * CTRL-G: dismiss completions for the word being edited; the
+ * suppress-until-next-word-boundary behavior itself lives in
+ * isocline's keybind/editline code.
+ */
+static void
+slaxIoKeyDismiss (ic_keyaction_env_t *kenv)
+{
+    ic_keyaction_dismiss_completions(kenv);
+}
+
+/*
+ * Bind the "?"/ESC-//ESC-./CTRL-G keys once, alongside the completer,
+ * the first time isocline is used.
+ */
+static void
+slaxIoBindKeys (void)
+{
+    static bool bound;
+
+    if (bound)
+	return;
+
+    bound = true;
+
+    ic_bind_key('?', &slaxIoKeyHelp, NULL);
+    ic_bind_key(IC_KEY_MOD_ALT | '/', &slaxIoKeyDabbrevExpand, NULL);
+    ic_bind_key(IC_KEY_MOD_ALT | '.', &slaxIoKeyLastArg, NULL);
+    ic_bind_key(7, &slaxIoKeyDismiss, NULL);
+
+    /* The sdb prompt is complete on its own; drop isocline's "> " marker. */
+    ic_set_prompt_marker("", "");
+
+    /*
+     * With an empty continuation marker, disabling multiline indent
+     * gives wrapped lines a zero-width indent instead of lining up
+     * under the prompt.
+     */
+    ic_enable_multiline_indent(false);
+
+    /* Wrap at word boundaries, with no mid-word wrap glyph. */
+    ic_enable_wrap_marker(false);
+    ic_enable_wrap_word_boundary(true);
+
+    /* No filename: history is kept in memory only, for this session. */
+    ic_set_history(NULL, -1);
+
+    ic_enable_completion_live_list(true);
+    ic_enable_completion_accept_on_space(true);
+    ic_no_numbers(true);
+    ic_no_selection_arrow(true);
+    ic_inverse_selection(true);
+}
+#endif /* defined(WITH_ISOCLINE) */
 
 /* Callback functions for input and output */
 static slaxInputCallback_t slaxInputCallback;
@@ -56,6 +264,7 @@ static xmlOutputWriteCallback slaxWriteCallback;
 static slaxErrorCallback_t slaxErrorCallback;
 
 static int slaxIoNoReadline UNUSED; /* If set, don't use readline/libedit */
+static int slaxIoNoTty UNUSED;	/* If set, avoid isocline's raw tty mode */
 
 static FILE *slaxIoTty;
 
@@ -192,8 +401,8 @@ slaxOutputNodeset (xmlNodeSetPtr nodeset)
 {
     int i;
 
-    for (i = 0; i < nodeset->nodeNr; i++)
-	slaxOutputNode(nodeset->nodeTab[i]);
+    for (i = 0; i < xmlNodeSetGetNodeNr(nodeset); i++)
+	slaxOutputNode(xmlNodeSetGetNodeEntry(nodeset, i));
 }
 
 /*
@@ -273,8 +482,32 @@ slaxIoStdioInputCallback (const char *prompt, unsigned flags UNUSED)
 	res = (char *) xmlStrdup((xmlChar *) cp);
 	free(cp);
 	return res;
-    
-#endif /* HAVE_READLINE || HAVE_LIBEDIT */
+
+#elif defined(WITH_ISOCLINE)
+    } else if (!slaxIoNoReadline && !slaxIoNoTty) {
+	char *res;
+
+	slaxIoBindKeys();
+	cp = ic_readline_ex(prompt, slaxIoCompleter, NULL, NULL, NULL);
+	if (cp == NULL)
+	    return NULL;
+
+	/*
+	 * ic_readline_ex() always records the line into isocline's
+	 * own history, regardless of SIF_HISTORY; remove it again
+	 * when the caller didn't ask for history, matching the
+	 * add_history() behavior above.  isocline itself skips empty
+	 * and single-character lines, so there's nothing to remove
+	 * for those.
+	 */
+	if (!(flags & SIF_HISTORY) && strlen(cp) > 1)
+	    ic_history_remove_last();
+
+	res = (char *) xmlStrdup((xmlChar *) cp);
+	free(cp);
+	return res;
+
+#endif /* HAVE_READLINE || HAVE_LIBEDIT || WITH_ISOCLINE */
 
     } else {
 	char buf[BUFSIZ];
@@ -284,7 +517,7 @@ slaxIoStdioInputCallback (const char *prompt, unsigned flags UNUSED)
 	fflush(stderr);
 
 	buf[0] = '\0';
-	if (fgets(buf, sizeof(buf), slaxIoTty) == NULL)
+	if (fgets(buf, sizeof(buf), slaxIoTty ?: stdin) == NULL)
 	    return NULL;
 
 	len = strlen(buf);
@@ -328,6 +561,8 @@ void
 slaxIoUseStdio (unsigned flags)
 {
     FILE *inst UNUSED = slaxIoTty;
+
+    slaxIoNoTty = (flags & SIF_NO_TTY) ? TRUE : FALSE;
 
 #if defined(HAVE_READLINE) || defined(HAVE_LIBEDIT)
     inst = rl_instream;
@@ -425,7 +660,7 @@ slaxProcTrace (void *vfp, xmlNodePtr nodep, const char *fmt, ...)
     if (nodep) {
 	xmlSaveCtxt *handle;
 
-	fprintf(fp, "XML Content (%d)\n", nodep->type);
+	fprintf(fp, "XML Content (%d)\n", xmlNodeGetType(nodep));
 	fflush(fp);
 	handle = xmlSaveToFd(fileno(fp), NULL,
 			     XML_SAVE_FORMAT | XML_SAVE_NO_DECL);
@@ -462,17 +697,17 @@ slaxDumpToFd (int fd, xmlDocPtr docp, int partial)
 {
     xmlSaveCtxtPtr handle;
 
-    handle = xmlSaveToFd(fd, "UTF-8", XML_SAVE_FORMAT);
+    handle = xmlSaveToFd(fd, "UTF-8", XML_SAVE_FORMAT | XML_SAVE_FORCE_INDENT);
 
     if (!partial)
 	xmlSaveDoc(handle, docp);
     else {
 	xmlNodePtr nodep = xmlDocGetRootElement(docp);
 	if (nodep)
-	    nodep = nodep->children;
+	    nodep = xmlNodeGetChildren(nodep);
 
-	for ( ; nodep; nodep = nodep->next) {
-	    if (nodep->type == XML_ELEMENT_NODE) {
+	for ( ; nodep; nodep = xmlNodeGetNext(nodep)) {
+	    if (xmlNodeGetType(nodep) == XML_ELEMENT_NODE) {
 		xmlSaveTree(handle, nodep);
 		xmlSaveFlush(handle);
 		int rc = write(fd, "\n", 1);
@@ -613,57 +848,67 @@ static const char *slaxNodeTypeNames[] = {
 static void
 slaxDumpNodeIndent (xmlNodePtr node, const char *tag, int indent)
 {
-    const char *name = (node->type < NUM_ARRAY(slaxNodeTypeNames))
-	? slaxNodeTypeNames[node->type] : "(unknown)";
+    xmlElementType type0 = xmlNodeGetType(node);
+    const char *name = (type0 < NUM_ARRAY(slaxNodeTypeNames))
+	? slaxNodeTypeNames[type0] : "(unknown)";
 
-    for ( ; node; node = node->next) {
-	if (node->type == XML_DOCUMENT_NODE) {
+    for ( ; node; node = xmlNodeGetNext(node)) {
+	if (xmlNodeGetType(node) == XML_DOCUMENT_NODE) {
 	    xmlDocPtr docp = (xmlDocPtr) node;
-	    
+
 	    slaxOutput("%*sdoc %p: type %s/%d, name '%s'/%p",
-		       indent, tag, docp, name, docp->type,
-		       docp->name, docp->name);
+		       indent, tag, docp, name, xmlDocGetType(docp),
+		       xmlDocGetName(docp), xmlDocGetName(docp));
 
 	    slaxOutput("%*schildren %p, last %p, parent %p, "
 		       "next %p, prev %p, doc %p",
-		       indent + 2, tag, docp->children, docp->last,
-		       docp->parent, docp->next, docp->prev, docp->doc);
+		       indent + 2, tag, xmlDocGetChildren(docp),
+		       xmlDocGetLast(docp), xmlDocGetParent(docp),
+		       xmlDocGetNext(docp), xmlDocGetPrev(docp),
+		       xmlDocGetDoc(docp));
 
 	    slaxOutput("%*sstandalone %d, ns %p, dict %p, "
 		       "psvi %p, parseflax %#x, properties %#x",
 		       indent + 2, tag,
-		       docp->standalone, docp->oldNs, docp->dict,
-		       docp->psvi, docp->parseFlags, docp->properties);
+		       xmlDocGetStandalone(docp), xmlDocGetOldNs(docp),
+		       xmlDocGetDict(docp), xmlDocGetPsvi(docp),
+		       xmlDocGetParseFlags(docp), xmlDocGetProperties(docp));
 
 	} else {
 	    slaxOutput("%*snode %p: type %s/%d, name '%s'/%p",
-		       indent, tag, node, name, node->type, 
-		       slaxIntoString(node->name), node->name);
+		       indent, tag, node, name, xmlNodeGetType(node),
+		       slaxIntoString(xmlNodeGetName(node)),
+		       xmlNodeGetName(node));
 
 	    slaxOutput("%*schildren %p, last %p, parent %p, "
 		       "next %p, prev %p, doc %p",
-		       indent + 2, tag, node->children, node->last,
-		       node->parent, node->next, node->prev, node->doc);
+		       indent + 2, tag, xmlNodeGetChildren(node),
+		       xmlNodeGetLast(node), xmlNodeGetParent(node),
+		       xmlNodeGetNext(node), xmlNodeGetPrev(node),
+		       xmlNodeGetDoc(node));
 
 	    slaxOutput("%*sns %p/%p, properties %p, psvi %p, line %d, extra %d",
-		       indent + 2, tag, node->ns, node->nsDef, node->properties,
-		       node->psvi, node->line, node->extra);
+		       indent + 2, tag, xmlNodeGetNs(node),
+		       xmlNodeGetNsDef(node), xmlNodeGetProperties(node),
+		       xmlNodeGetPsvi(node), xmlNodeGetLine(node),
+		       xmlNodeGetExtra(node));
 	}
 
-	if (node->content) {
+	if (xmlNodeGetContentRaw(node)) {
 	    slaxOutput("%*scontent %p: '%s'",
 		       indent + 2, tag,
-		       node->content, slaxIntoString(node->content));
+		       xmlNodeGetContentRaw(node),
+		       slaxIntoString(xmlNodeGetContentRaw(node)));
 	}
 
-	if (node->children) {
+	if (xmlNodeGetChildren(node)) {
 	    slaxOutput("%*schildren %p:",
-		       indent + 2, tag, node->children);
-	    slaxDumpNodeIndent(node->children, tag, indent + 4);
+		       indent + 2, tag, xmlNodeGetChildren(node));
+	    slaxDumpNodeIndent(xmlNodeGetChildren(node), tag, indent + 4);
 	}
 
 	/* RTFs use the "next" pointer as a to-be-freed list; don't follow it */
-	if (XSLT_IS_RES_TREE_FRAG(node))
+	if (xsltIsResultTreeFragment(node))
 	    break;
     }
 }
@@ -677,35 +922,38 @@ slaxDumpNode (xmlNodePtr node)
 static void
 slaxDumpDocIndent (xmlDocPtr node, const char *tag, int indent)
 {
-    const char *name = (node->type < NUM_ARRAY(slaxNodeTypeNames))
-	? slaxNodeTypeNames[node->type] : "(unknown)";
+    xmlElementType type0 = xmlDocGetType(node);
+    const char *name = (type0 < NUM_ARRAY(slaxNodeTypeNames))
+	? slaxNodeTypeNames[type0] : "(unknown)";
 
     slaxOutput("%*snode %p: type %s/%d, name '%s'/%p",
-	       indent, tag, node, name, node->type,
-	       node->name, node->name);
+	       indent, tag, node, name, xmlDocGetType(node),
+	       xmlDocGetName(node), xmlDocGetName(node));
 
     slaxOutput("%*schildren %p, last %p, parent %p, "
 	       "next %p, prev %p, doc %p",
-	       indent + 2, tag, node->children, node->last, node->parent,
-	       node->next, node->prev, node->doc);
+	       indent + 2, tag, xmlDocGetChildren(node), xmlDocGetLast(node),
+	       xmlDocGetParent(node), xmlDocGetNext(node), xmlDocGetPrev(node),
+	       xmlDocGetDoc(node));
 
     slaxOutput("%*sstandalone %d, ns %p, dict %p, "
 	       "psvi %p, parseflax %#x, properties %#x",
-	       indent + 2, tag, node->standalone, node->oldNs, node->dict,
-	       node->psvi, node->parseFlags, node->properties);
+	       indent + 2, tag, xmlDocGetStandalone(node), xmlDocGetOldNs(node),
+	       xmlDocGetDict(node), xmlDocGetPsvi(node),
+	       xmlDocGetParseFlags(node), xmlDocGetProperties(node));
 
-    if (node->children) {
+    if (xmlDocGetChildren(node)) {
 	slaxOutput("%*schildren %p:",
-		   indent + 2, tag, node->children);
-	slaxDumpNodeIndent(node->children, tag, indent + 4);
+		   indent + 2, tag, xmlDocGetChildren(node));
+	slaxDumpNodeIndent(xmlDocGetChildren(node), tag, indent + 4);
     }
 
     /*
      * "next" is not a doc, just a node, and it most likely just NULL,
      * but if it's something else, we want to know.
      */
-    if (node->next)
-	slaxDumpNodeIndent(node->next, tag, indent);
+    if (xmlDocGetNext(node))
+	slaxDumpNodeIndent(xmlDocGetNext(node), tag, indent);
 }
 
 void
@@ -717,8 +965,8 @@ slaxDumpDoc (xmlDocPtr node)
 static void
 slaxDumpNodesetIndent (xmlNodeSetPtr nsp, const char *tag, int indent)
 {
-    for (int i = 0; i < nsp->nodeNr; i++)
-        slaxDumpNodeIndent(nsp->nodeTab[i], tag, indent);
+    for (int i = 0; i < xmlNodeSetGetNodeNr(nsp); i++)
+        slaxDumpNodeIndent(xmlNodeSetGetNodeEntry(nsp, i), tag, indent);
 }
 
 void
@@ -744,8 +992,8 @@ slaxDumpObjectIndent (xmlXPathObjectPtr xop, const char *tag, int indent)
 	"XPATH_XSLT_TREE",
     };
 
-    const char *name = (xop->type < NUM_ARRAY(names))
-	? names[xop->type] : "unknown";
+    const char *name = (xmlXPathObjectGetType(xop) < NUM_ARRAY(names))
+	? names[xmlXPathObjectGetType(xop)] : "unknown";
 
     char buf[BUFSIZ];
     const char *value = buf;
@@ -754,12 +1002,12 @@ slaxDumpObjectIndent (xmlXPathObjectPtr xop, const char *tag, int indent)
 
     buf[0] = '\0';
 
-    switch (xop->type) {
+    switch (xmlXPathObjectGetType(xop)) {
     case XPATH_UNDEFINED:
 	value = "(undefined)";
 	break;
 
-#ifdef LIBXML_XPTR_LOCS_ENABLED
+#if 0 /* def LIBXML_XPTR_LOCS_ENABLED */
     case XPATH_RANGE:
     case XPATH_LOCATIONSET:
 #endif /* LIBXML_XPTR_LOCS_ENABLED */
@@ -771,17 +1019,17 @@ slaxDumpObjectIndent (xmlXPathObjectPtr xop, const char *tag, int indent)
 	break;
 
     case XPATH_BOOLEAN:
-	value = xop->boolval ? "true" : "false";
+	value = xmlXPathObjectGetBoolval(xop) ? "true" : "false";
 	break;
 
     case XPATH_NUMBER:
-	snprintf(buf, sizeof(buf), "%lf", xop->floatval);
+	snprintf(buf, sizeof(buf), "%lf", xmlXPathObjectGetFloatval(xop));
 	break;
 
     case XPATH_STRING:
-	if (xop->stringval) {
+	if (xmlXPathObjectGetStringval(xop)) {
 	    quote = "'";
-	    value = (const char *) xop->stringval;
+	    value = (const char *) xmlXPathObjectGetStringval(xop);
 	} else
 	    value = "(string-null)";
 	break;
@@ -791,15 +1039,15 @@ slaxDumpObjectIndent (xmlXPathObjectPtr xop, const char *tag, int indent)
     }
 
     slaxOutput("%*sobject %p: type %s/%u%s%s%s%s (user %p/%p, index %u/%u)",
-	       indent, tag, xop, name, xop->type,
+	       indent, tag, xop, name, xmlXPathObjectGetType(xop),
 	       value ? ", value " : "", quote, value ?: "", value ? quote : "",
-	       xop->user, xop->user2, xop->index, xop->index2);
+	       xmlXPathObjectGetUser(xop), xmlXPathObjectGetUser2(xop), xmlXPathObjectGetIndex(xop), xmlXPathObjectGetIndex2(xop));
 
-    if (xop->type == XPATH_NODESET || xop->type == XPATH_XSLT_TREE) {
-	nset = xop->nodesetval;
-	slaxOutput("%*snodesetval: %p -> %p/%d", indent + 2, tag,
-		   nset, nset ? nset->nodeTab : NULL, nset ? nset->nodeNr : 0);
-	slaxDumpNodesetIndent(xop->nodesetval, tag, indent + 4);
+    if (xmlXPathObjectGetType(xop) == XPATH_NODESET || xmlXPathObjectGetType(xop) == XPATH_XSLT_TREE) {
+	nset = xmlXPathObjectGetNodesetval(xop);
+	slaxOutput("%*snodesetval: %p -> %d", indent + 2, tag,
+		   nset, nset ? xmlNodeSetGetNodeNr(nset) : 0);
+	slaxDumpNodesetIndent(xmlXPathObjectGetNodesetval(xop), tag, indent + 4);
     }
 }
 
@@ -812,27 +1060,31 @@ slaxDumpObject (xmlXPathObjectPtr xop)
 static void
 slaxDumpVarIndent (xsltStackElemPtr var, const char *tag, int indent)
 {
-    for (; var; var = var->next) {
+    for (; var; var = xsltStackElemGetNext(var)) {
 	slaxOutput("%*svar %p: comp %p, computed %d, name '%s', uri '%s'",
-		   indent, tag, var, var->comp, var->computed,
-		   slaxIntoString(var->name) ?: "",
-		   slaxIntoString(var->nameURI) ?: "");
+		   indent, tag, var, xsltStackElemGetComp(var),
+		   xsltStackElemGetComputed(var),
+		   slaxIntoString(xsltStackElemGetName(var)) ?: "",
+		   slaxIntoString(xsltStackElemGetNameURI(var)) ?: "");
 	slaxOutput("%*sselect '%s', level %d, flags %#04x, context %p",
-		   indent + 2, tag, slaxIntoString(var->select) ?: "",
-		   var->level, var->flags, var->context);
+		   indent + 2, tag, slaxIntoString(xsltStackElemGetSelect(var)) ?: "",
+		   xsltStackElemGetLevel(var), xsltStackElemGetFlags(var),
+		   xsltStackElemGetContext(var));
 
-	if (var->tree) {
-	    slaxOutput("%*stree (constructor): %p", indent + 2, tag, var->tree);
+	if (xsltStackElemGetTree(var)) {
+	    slaxOutput("%*stree (constructor): %p", indent + 2, tag,
+		       xsltStackElemGetTree(var));
 	}
 
-        if (var->value) {
-	    slaxOutput("%*svalue: %p", indent + 2, tag, var->value);
-	    slaxDumpObjectIndent(var->value, tag, indent + 4);
+        if (xsltStackElemGetValue(var)) {
+	    slaxOutput("%*svalue: %p", indent + 2, tag, xsltStackElemGetValue(var));
+	    slaxDumpObjectIndent(xsltStackElemGetValue(var), tag, indent + 4);
 	}
 
-	if (var->fragment) {
-	    slaxOutput("%*sfragment %p:", indent + 2, tag, var->fragment);
-	    slaxDump(var->fragment);
+	if (xsltStackElemGetFragment(var)) {
+	    slaxOutput("%*sfragment %p:", indent + 2, tag,
+		       xsltStackElemGetFragment(var));
+	    slaxDump(xsltStackElemGetFragment(var));
 	}
     }
 }
