@@ -1,1 +1,0 @@
-../../../tests/pin/pin_08.104.in:21: warning: XPath expression reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered: preceding-sibling::t

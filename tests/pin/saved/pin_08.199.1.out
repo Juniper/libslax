@@ -1,0 +1,8 @@
+compiled 5 patterns
+<out>
+   <g>u0<first>a1</first>u1<a>a2</a><last>a3</last></g>
+   <g>
+      <last>b1</last>
+   </g>
+   <g>none</g>
+</out>

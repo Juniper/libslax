@@ -5,9 +5,8 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    preceding-sibling::t uses the preceding-sibling axis, which
-    reaches outside the context node's subtree and ancestors, so pin
-    warns and keeps the whole input.
+    preceding-sibling::t reads the template's siblings, so a parent's
+    children are kept from its first t on, and run at its close.
     Expected (xsltproc, one line):
       <out><g/><g/></out>
   -->

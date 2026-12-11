@@ -5,8 +5,9 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    A positional pattern (t[1]) needs the element's siblings, so pin
-    warns and keeps the whole input; each g's first t gets t[1].
+    A positional pattern (t[1]) needs the element's siblings, so a g's
+    children are kept from its first t on, and run at its close; each
+    g's first t gets t[1].
     Expected (xsltproc, one line):
       <out><first>a1</first><a>a2</a><a>a3</a><first>b1</first></out>
   -->

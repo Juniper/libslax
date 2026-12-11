@@ -5,8 +5,8 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    Positional patterns (todo P1): pin warns and keeps the whole
-    input, and matches each step against its parent's children.
+    Positional patterns: a parent's children are kept from the first
+    one the patterns name, and run at its close.
     "t|u" gives each alternative its own default priority (0), so it
     loses to the 0.5 patterns.
     Expected (xsltproc, one line):

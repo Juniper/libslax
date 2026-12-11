@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.198.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A sibling-counting template under a streamed apply-templates.
+    The p children, and the "other" after them, run at team's close.
+
+    Expected (xsltproc, one line):
+      <out><t id="1"><nm>T1</nm><p n="a" c="1"/><p n="b" c="0"/><p n="c" c="2"/>o</t><t id="2"><p n="d" c="0"/></t></out>
+  -->
+
+<xsl:template match="doc"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="team"><t id="{@id}"><xsl:apply-templates/></t></xsl:template>
+<xsl:template match="name"><nm><xsl:value-of select="."/></nm></xsl:template>
+<xsl:template match="p"><xsl:variable name="s" select="@s"/><p n="{@n}" c="{count(../p[@s &gt; $s])}"/></xsl:template>
+</xsl:stylesheet>
