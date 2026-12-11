@@ -20,6 +20,21 @@
  * Yes, exactly.  That was an apologetical defense of the following
  * code, which implements mutable variables.  Dio, abbi piet della mia
  * anima.
+ *
+ * mvars are backed by ordinary RVT (Result Tree Fragment) documents,
+ * the same kind xsl:variable uses, except that xmlDoc now carries a
+ * small refcount (see mvars-redo.md, Section 6) that keeps a value's
+ * docs alive for as long as anything still references them -- a plain
+ * variable that captured an mvar's value, or the mvar itself before a
+ * reassignment finishes. That refcounting (xsltStackElemReplaceValue()
+ * and friends, in libbxslt/libxslt/variables.c) is what makes a
+ * reassignment safe without first copying the old value somewhere else
+ * "just in case": there's no second variable to find or maintain, and
+ * no explicit "retire" call needed. This file used to also maintain a
+ * compiler-synthesized "shadow" variable as a history mechanism for
+ * exactly that purpose; it's gone now, along with any ability to look
+ * at an mvar's past values (there isn't one -- $book only ever yields
+ * $book's current value).
  */
 
 #include "slaxinternals.h"
@@ -42,130 +57,19 @@ typedef struct mvar_precomp_s {
     xmlChar *mp_name;		   /* Name of the variable */
     xmlChar *mp_localname;	   /* Pointer to localname _in_ mp_name */
     xmlChar *mp_uri;		   /* Namespace of the variable */
-    xmlChar *mp_svarname;	   /* Name of the shadow variable */
 } mvar_precomp_t;
 
-/*
- * Make the variable name for the shadow variable.
- */
-static xmlChar *
-slaxMvarSvarName (const char *varname, int init)
-{
-    char buf[BUFSIZ], *cp;
-    const char *tag = init ? "init-" : "";
-
-    cp = strchr(varname, ':');
-    if (cp)
-	snprintf(buf, sizeof(buf), "%*s:" SLAX_MVAR_PREFIX "%s%s",
-		 (int) (cp - varname), varname, tag, cp);
-    else
-	snprintf(buf, sizeof(buf), SLAX_MVAR_PREFIX "%s%s", tag, varname);
-
-    return xmlStrdup((const xmlChar *) buf);
-}
-
 /**
- * Called from the parser grammar to rewrite a variable definition into
- * a mutable variable (mvar) and its shadow variable (svar).  The shadow
- * variable is used as a "history" mechanism, keeping previous values
- * of the mvar so references to those contents don't dangle when the
- * mvar value changes.
+ * Called from the parser grammar for a "mvar $foo ...;" declaration to
+ * mark the resulting <xsl:variable> as mutable. See the file header for
+ * why there's no shadow variable to synthesize any more.
  *
  * @sdp: main slax parsing data structure
- * @varname: variable name (mvar)
  */
 void
-slaxMvarCreateSvar (slax_data_t *sdp, const char *mvarname)
+slaxMvarMarkMutable (slax_data_t *sdp)
 {
-    xmlNodePtr mvar = sdp->sd_ctxt->node, svar, ivar = NULL;
-    xmlChar *ivarname = NULL;
-    char buf[BUFSIZ];
-    char *sel = NULL;
-
-    xmlChar *svarname = slaxMvarSvarName(mvarname, FALSE);
-    if (svarname == NULL)
-	return;
-
-    /* The "shadow" variable holds old values */
-    svar = xmlNewDocNode(sdp->sd_docp, sdp->sd_xsl_ns,
-			 (const xmlChar *) ELT_VARIABLE, NULL);
-    if (svar == NULL)
-	goto fail;
-
-    /* Set the line number so the debugger can find us */
-    svar->line = mvar->line;
-
-    /* Set the name of the shadow variable */
-    xmlSetNsProp(svar, NULL, (const xmlChar *) ATT_NAME,
-		 (const xmlChar *) svarname);
-    xmlSetNsProp(svar, NULL, (const xmlChar *) ATT_MVARNAME,
-	       (const xmlChar *) mvarname);
-
-    /* Create the shadow variable (svar) as a copy of the mvar*/
-    if (mvar->children) {
-	/*
-	 * We have an initial value; put it in an "init" variable
-	 */
-	ivarname = slaxMvarSvarName(mvarname, TRUE);
-	if (ivarname == NULL)
-	    goto fail;
-
-	ivar = xmlDocCopyNode(mvar, mvar->doc, 1);
-	if (ivar == NULL)
-	    goto fail;
-
-	ivar->line = mvar->line; /* Let the debugger know where we are */
-	xmlSetNsProp(ivar, NULL, (const xmlChar *) ATT_NAME,
-		     (const xmlChar *) ivarname);
-	xmlSetNsProp(ivar, NULL, (const xmlChar *) ATT_MVARNAME,
-		     (const xmlChar *) mvarname);
-    }
-
-    /*
-     * Put some finishing touches on the mvar:
-     * - Mark it as mutable
-     * - Add select attribute
-     * - Clear children
-     */
     slaxAttribAddLiteral(sdp, ATT_MUTABLE, "yes");
-
-    /* Set the 'select' attribute to our init function */
-    if (mvar->children == NULL)
-	sel = (char *) xmlGetNsProp(mvar,
-				    (const xmlChar *) ATT_SELECT, NULL);
-    
-
-    snprintf(buf, sizeof(buf),
-	     SLAX_PREFIX ":" FUNC_MVAR_INIT "(\"%s\", \"%s\", $%s%s%s)",
-	     mvarname, svarname, ivarname ?: svarname,
-	     sel ? ", " : "", sel ?: "");
-
-    xmlFreeAndEasy(sel);
-
-    xmlSetNsProp(mvar, NULL,
-		 (const xmlChar *) ATT_SELECT, (const xmlChar *) buf);
-    slaxSetSlaxNs(sdp, mvar, FALSE);
-
-    /* Remove the children (copies are under the svar) */
-    xmlFreeNodeList(mvar->children);
-    mvar->children = NULL;
-
-    /* Leave a pointer to our svar's name */
-    xmlSetNsProp(mvar, NULL, (const xmlChar *) ATT_SVARNAME,
-		 (const xmlChar *) svarname);
-
-    if (ivar)
-	xmlSetNsProp(mvar, NULL, (const xmlChar *) ATT_IVARNAME,
-		     (const xmlChar *) ivarname);
-
-    /* Add the svar to the tree */
-    xmlAddPrevSibling(mvar, svar);
-    if (ivar)
-	xmlAddPrevSibling(mvar, ivar);
-
- fail:
-    xmlFreeAndEasy(svarname);
-    xmlFreeAndEasy(ivarname);
 }
 
 /**
@@ -182,7 +86,6 @@ slaxMvarFreeComp (mvar_precomp_t *comp)
     if (comp->mp_select)
 	xmlXPathFreeCompExpr(comp->mp_select);
 
-    xmlFreeAndEasy(comp->mp_svarname);
     xmlFreeAndEasy(comp->mp_uri);
     xmlFreeAndEasy(comp->mp_name);
     xmlFreeAndEasy(comp->mp_nslist);
@@ -207,10 +110,12 @@ slaxMvarGlobalLookup (xsltTransformContextPtr ctxt,
     /*
      * Lookup the global variables in XPath global variable hash table
      */
-    if (ctxt->xpathCtxt == NULL || ctxt->globalVars == NULL)
+    if (xsltTransformContextGetXpathCtxt(ctxt) == NULL
+	|| xsltTransformContextGetGlobalVars(ctxt) == NULL)
 	return NULL;
 
-    elem = (xsltStackElemPtr) xmlHashLookup2(ctxt->globalVars, name, uri);
+    elem = (xsltStackElemPtr)
+	xmlHashLookup2(xsltTransformContextGetGlobalVars(ctxt), name, uri);
     return elem;
 }
 
@@ -229,7 +134,8 @@ slaxMvarLocalLookup (xsltTransformContextPtr ctxt,
     xsltStackElemPtr cur;
     int i;
 
-    if (ctxt == NULL || name == NULL || ctxt->varsNr == 0)
+    if (ctxt == NULL || name == NULL
+	|| xsltTransformContextGetVarsNr(ctxt) == 0)
 	return NULL;
 
     /*
@@ -238,11 +144,15 @@ slaxMvarLocalLookup (xsltTransformContextPtr ctxt,
      * name and URI strings to come from the dictionary and hence
      * pointer comparison.
      */
-    slaxLog("local lookup: ctxt %p %d..%d %p", ctxt, ctxt->varsNr,
-	      ctxt->varsBase, ctxt->varsTab);
-    for (i = ctxt->varsNr; i > ctxt->varsBase; i--) {
-	for (cur = ctxt->varsTab[i - 1]; cur != NULL; cur = cur->next) {
-	    if (cur->name == name && cur->nameURI == uri)
+    slaxLog("local lookup: ctxt %p %d..%d", ctxt,
+	      xsltTransformContextGetVarsNr(ctxt),
+	      xsltTransformContextGetVarsBase(ctxt));
+    for (i = xsltTransformContextGetVarsNr(ctxt);
+	 i > xsltTransformContextGetVarsBase(ctxt); i--) {
+	for (cur = xsltTransformContextGetVarsEntry(ctxt, i - 1); cur != NULL;
+	     cur = xsltStackElemGetNext(cur)) {
+	    if (xsltStackElemGetName(cur) == name
+		&& xsltStackElemGetNameURI(cur) == uri)
 		return cur;
 	}
     }
@@ -263,8 +173,10 @@ static xsltStackElemPtr
 slaxMvarLookup (xsltTransformContextPtr ctxt, const xmlChar *name,
 		const xmlChar *uri, int *localp)
 {
-    const xmlChar *dname = xmlDictLookup(ctxt->dict, name, -1);
-    const xmlChar *duri = uri ? xmlDictLookup(ctxt->dict, uri, -1) : NULL;
+    const xmlChar *dname = xmlDictLookup(xsltTransformContextGetDict(ctxt),
+					  name, -1);
+    const xmlChar *duri = uri
+	? xmlDictLookup(xsltTransformContextGetDict(ctxt), uri, -1) : NULL;
     xsltStackElemPtr res;
 
     res = slaxMvarLocalLookup(ctxt, dname, duri);
@@ -318,285 +230,131 @@ slaxValueIsScalar (xmlXPathObjectPtr value)
     if (value == NULL)
 	return TRUE;		/* Odd, but.... */
 
-    if (value->type == XPATH_NODESET || value->type == XPATH_XSLT_TREE)
+    if (xmlXPathObjectGetType(value) == XPATH_NODESET
+	    || xmlXPathObjectGetType(value) == XPATH_XSLT_TREE)
 	return FALSE;		/* Node sets are not scalar */
 
     return TRUE;
 }
 
-#if 0
 /*
- * Returns an allocated strings _OR_ stringval.
+ * Set a mutable variable to the given value. @value becomes @var's new
+ * value outright -- xsltStackElemReplaceMvarValue() takes care of
+ * promoting any brand-new RTF @value introduces to mvar-owned, and of
+ * releasing whatever @var held before (down to zero and freed, unless
+ * something else -- e.g. a plain variable that captured $foo's old
+ * value -- still references it).
  */
-static xmlChar *
-slaxCastValueToString (xmlXPathObjectPtr value, int *freep)
+int
+slaxMvarSet (const xmlChar *name, xsltStackElemPtr var,
+	     xmlXPathObjectPtr value)
 {
-    if (value->type == XPATH_NUMBER) {
-	if (freep)
-	    *freep = TRUE;
-	return xmlXPathCastNumberToString(value->floatval);
-    }
+    slaxLog("mvar: set: %s --> %p (%p)", name, value,
+	    xsltStackElemGetValue(var));
 
-    if (value->type == XPATH_BOOLEAN) {
-	if (freep)
-	    *freep = TRUE;
-	return xmlXPathCastBooleanToString(value->boolval);
-    }
+    xsltStackElemReplaceMvarValue(var, value);
 
-    return value->stringval;
-}
-#endif
-
-/*
- * Return the root document for a shadow variable (svar)
- */
-static xsltStackElemPtr
-slaxMvarGetSvar (xsltTransformContextPtr ctxt,
-		 const xmlChar *svarname, int *localp)
-{
-    return slaxMvarLookupQname(ctxt, svarname, localp);
+    return FALSE;
 }
 
 /*
- * Return the root document of the shadow variable's value.  If
- * there isn't one, make it by hand.
+ * Deep-copies @cur into @container and appends the copy as a new child.
  */
-static xmlDocPtr
-slaxMvarGetSvarRoot (xsltTransformContextPtr ctxt, xsltStackElemPtr svar)
-{
-    xmlXPathObjectPtr value = svar->value;
-    xmlDocPtr container;
-
-    if (value && value->nodesetval && value->nodesetval->nodeNr > 0
-	    && value->nodesetval->nodeTab)
-	return (xmlDocPtr) value->nodesetval->nodeTab[0];
-
-    container = xsltCreateRVT(ctxt);
-    if (container == NULL)
-	return NULL;
-
-    /*
-     * We need to register the new RVT with the context to allow
-     * for garbage collection.  This means the context passed in
-     * MUST be the context the variable appears in.  We force this
-     * by having every mvar initialized (via slax:mvar-init()).
-     */
-    xsltRegisterPersistRVT(ctxt, container);
-
-    if (value)
-	xmlXPathFreeObject(value);
-
-    svar->value = value = xmlXPathNewNodeSet((xmlNodePtr) container);
-
-    /* If the nodeset create worked, return the container */
-    if (value->nodesetval && value->nodesetval->nodeNr > 0
-	    && value->nodesetval->nodeTab)
-	return (xmlDocPtr) value->nodesetval->nodeTab[0];
-
-    return NULL;
-}
-
-static xmlDocPtr
-slaxMvarNewContainer (xsltTransformContextPtr ctxt, xsltStackElemPtr svar,
-		      int local)
-{
-    xmlXPathObjectPtr value = svar->value;
-    xmlDocPtr container;
-    xmlNodePtr prev;
-
-    /* If this is the first value, make the nodeset */
-    if (value == NULL || value->nodesetval == NULL
-	    || value->nodesetval->nodeNr == 0
-	    || value->nodesetval->nodeTab == NULL)
-	return slaxMvarGetSvarRoot(ctxt, svar);
-
-    container = xsltCreateRVT(ctxt);
-    if (container == NULL)
-	return NULL;
-
-    /* Mark if this context is local of not */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wint-conversion"
-    container->psvi = local ? XSLT_RVT_LOCAL : XSLT_RVT_GLOBAL;
-#pragma GCC diagnostic pop
-
-    /*
-     * The garbage collection list is linked via the next/prev or
-     * RTFs.
-     */
-    prev = value->nodesetval->nodeTab[value->nodesetval->nodeNr - 1];
-    prev->next = (xmlNodePtr) container;
-
-    xmlXPathNodeSetAdd(value->nodesetval, (xmlNodePtr) container);
-
-    return container;
-}
-
-static xmlDocPtr
-slaxMvarLastContainer (xsltTransformContextPtr ctxt, xsltStackElemPtr svar)
-{
-    xmlXPathObjectPtr value = svar->value;
-    xmlNodePtr nodep;
-
-    /* If this is the first value, make the nodeset */
-    if (value->nodesetval == NULL || value->nodesetval->nodeNr == 0
-	    || value->nodesetval->nodeTab == NULL)
-	return slaxMvarGetSvarRoot(ctxt, svar);
-
-    nodep = value->nodesetval->nodeTab[value->nodesetval->nodeNr - 1];
-    return (xmlDocPtr) nodep;
-}
-
 static void
-slaxMvarAdd (xmlDocPtr container, xmlNodeSetPtr res, xmlNodePtr cur)
+slaxMvarAddChild (xmlDocPtr container, xmlNodePtr cur)
 {
-    xmlNodePtr newp;
+    xmlNodePtr newp = xmlDocCopyNode(cur, container, 1);
 
-    newp = xmlDocCopyNode(cur, container, 1);
-    if (newp) {
+    if (newp)
 	xmlAddChild((xmlNodePtr) container, newp);
-	if (res)
-	    xmlXPathNodeSetAdd(res, newp);
-    }
 }
 
-static xmlNodeSetPtr
-slaxMvarCloneNodeset (xmlDocPtr container, xmlNodeSetPtr nset, int limit)
+/*
+ * Deep-copies every node in @nset as new children of @container. Used
+ * only when slaxMvarAppendContainer() must start a fresh container but
+ * needs to carry forward content from a value it can no longer safely
+ * grow in place (see there for why). RTF entries are copied by their
+ * children, since RTFs use "next" as a free list.
+ */
+static void
+slaxMvarCopyInto (xmlDocPtr container, xmlNodeSetPtr nset)
 {
-    xmlNodeSetPtr res = xmlXPathNodeSetCreate(NULL);
-    if (res == NULL)
-	return NULL;
+    int i;
 
-    for (int i = 0; nset && i < nset->nodeNr; i++) {
-	if (limit && i >= limit)
-	    break;
+    for (i = 0; nset && i < xmlNodeSetGetNodeNr(nset); i++) {
+	xmlNodePtr cur = xmlNodeSetGetNodeEntry(nset, i);
 
-	xmlNodePtr cur = nset->nodeTab[i];
 	if (cur == NULL)
 	    continue;
 
-	if (XSLT_IS_RES_TREE_FRAG(cur)) {
-	    for (cur = cur->children; cur; cur = cur->next)
-		slaxMvarAdd(container, NULL, cur);
-	    xmlXPathNodeSetAdd(res, (xmlNodePtr) container);
-	    break;		/* RTFs use "next" as a free list */
+	if (xsltIsResultTreeFragment(cur)) {
+	    for (cur = xmlNodeGetChildren(cur); cur; cur = xmlNodeGetNext(cur))
+		slaxMvarAddChild(container, cur);
 	} else {
-	    slaxMvarAdd(container, res, cur);
+	    slaxMvarAddChild(container, cur);
 	}
     }
-
-    return res;
-}
-
-static xmlXPathObjectPtr
-slaxMvarRecord (xsltTransformContextPtr ctxt, const xmlChar *name,
-		const xmlChar *svarname,
-		xmlXPathObjectPtr value)
-{
-    if (!slaxValueIsScalar(value)) {
-	/*
-	 * Value is not a scalar; copy it to our shadow variable's RTF
-	 * and build a node set for the real value.
-	 */
-	xmlDocPtr container;
-	xsltStackElemPtr svar;
-	xmlNodeSetPtr res = NULL;
-	xmlNodeSetPtr nset = value->nodesetval;
-	int local = FALSE;
-
-	svar = slaxMvarGetSvar(ctxt, svarname, &local);
-	if (svar == NULL) {
-	    slaxTransformError2(ctxt,
-				"could not find shadow variable for %s (%s)",
-				name, svarname);
-	    return NULL;
-	}
-
-	container = slaxMvarNewContainer(ctxt, svar, local);
-	if (container == NULL) {
-	    slaxTransformError2(ctxt,
-				"could not find shadow container for %s (%s)",
-				name, svarname);
-	    return NULL;
-	}
-
-	res = slaxMvarCloneNodeset(container, nset, 0);
-	if (res == NULL) {
-	    slaxTransformError2(ctxt,
-				"found not make node set for %s (%s)",
-				name, svarname);
-	    return NULL;
-	}
-
-	/* We need to free the new value, since we've copied its contents */
-	xmlXPathFreeObject(value);
-
-	value = xmlXPathWrapNodeSet(res);
-    }
-
-    return value;
 }
 
 /*
- * Set a mutable variable to the given value
+ * Returns the RTF container that new content should be appended into
+ * for @var's current (non-scalar) value, creating one if needed.
+ *
+ * If that value's nodeset already ends in an RTF we exclusively own
+ * (mvarRefcount == 1, meaning nothing else -- e.g. a plain variable
+ * that captured $foo's value -- references it), we grow it in place:
+ * new content becomes new children, with nothing new to refcount, since
+ * the container itself isn't changing.
+ *
+ * Otherwise -- this is the first append, or @var's value is shared
+ * (refcount > 1) or isn't an owned RTF at all (e.g. fresh off
+ * "set $foo = some/xpath;") -- growing it in place would risk
+ * corrupting whatever else references it, or isn't even ours to grow.
+ * A fresh, exclusively-owned container is created instead, any existing
+ * content is carried forward into it, and it's installed as @var's new
+ * value via xsltStackElemReplaceMvarValue().
  */
-static int
-slaxMvarSet (xsltTransformContextPtr ctxt, const xmlChar *name,
-	     const xmlChar *svarname, const xmlChar *uri UNUSED,
-	     xsltStackElemPtr var, xmlXPathObjectPtr value)
+static xmlDocPtr
+slaxMvarAppendContainer (xsltTransformContextPtr ctxt, xsltStackElemPtr var)
 {
-    xmlXPathObjectPtr old_value;
+    xmlXPathObjectPtr val = xsltStackElemGetValue(var);
+    xmlNodeSetPtr nset = val ? xmlXPathObjectGetNodesetval(val) : NULL;
+    int nr = nset ? xmlNodeSetGetNodeNr(nset) : 0;
+    xmlDocPtr container;
+    xmlNodeSetPtr res;
 
-    slaxLog("mvar: set: %s --> %p (%p)", name, value, var->value);
+    if (nr > 0) {
+	xmlNodePtr last = xmlNodeSetGetNodeEntry(nset, nr - 1);
 
-#if 0
-    slaxOutput("slaxMvarSet: enter: variable '%s'", name);
-    slaxDumpVar(var);
-    slaxOutput("slaxMvarSet: enter: value");
-    slaxDumpObject(value);
-#endif
+	if (xsltIsResultTreeFragment(last)
+		&& xmlDocGetMvarRefcount((xmlDocPtr) last) == 1)
+	    return (xmlDocPtr) last;
+    }
 
-    value = slaxMvarRecord(ctxt, name, svarname, value);
-
-    /* Substitute our new value into the variable */
-    old_value = var->value;
-    var->value = value;
-    var->computed = 1;
+    container = xsltCreateRVT(ctxt);
+    if (container == NULL)
+	return NULL;
 
     /*
-     * The old value is never an RTF, so we can free it without worrying
-     * leaving someone with dangling references to our value.  The real
-     * value lies in the shadow variable.
+     * Deliberately not registered on ctxt's persist-RVT list: this
+     * container's lifetime is governed entirely by mvar refcounting from
+     * the moment xsltStackElemReplaceMvarValue() below attaches it, and
+     * that machinery frees a doc early (via xsltReleaseRVT(), which
+     * reuses its "next" field for an unrelated free list) as soon as its
+     * refcount reaches zero. A doc can't safely be on both lists at
+     * once.
      */
-    xmlXPathFreeObject(old_value);
+    if (nset != NULL)
+	slaxMvarCopyInto(container, nset);
 
-#if 0
-    slaxOutput("slaxMvarSet: exit: variable '%s'", name);
-    slaxDumpVar(var);
-#endif
+    res = xmlXPathNodeSetCreate((xmlNodePtr) container);
+    if (res == NULL)
+	return NULL;
 
-    return FALSE;
+    xsltStackElemReplaceMvarValue(var, xmlXPathWrapNodeSet(res));
+
+    return container;
 }
-
-#if 0
-/*
- * Are we adding to a nodeset that already has the container we are
- * also adding to? This will make the node appear twice so we want to
- * avoid it.
- */
-static int
-slaxMvarAlreadyPresent (xmlNodeSetPtr res, xmlDocPtr container)
-{
-    xmlNodePtr nodep = (xmlNodePtr) container; /* Force conversion */
-
-    for (int i = 0; i < res->nodeNr; i++) {
-	if (res->nodeTab[i] == nodep)
-	    return TRUE;
-    }
-
-    return FALSE;
-}
-#endif
 
 /*
  * Append a value to a variable.  There are four possibilities here:
@@ -609,30 +367,27 @@ slaxMvarAlreadyPresent (xmlNodeSetPtr res, xmlDocPtr container)
  * In case 2, the scalar value will be placed inside a <text> element
  * and that node will be used as a node set.
  */
-static int
+int
 slaxMvarAppend (xsltTransformContextPtr ctxt, const xmlChar *name,
-		const xmlChar *svarname UNUSED, const xmlChar *uri UNUSED,
-		xsltStackElemPtr var, xmlXPathObjectPtr value, xmlDocPtr tree)
+		xsltStackElemPtr var, xmlXPathObjectPtr value)
 {
     xmlNodePtr newp = NULL, cur;
     xmlDocPtr container;
-    xsltStackElemPtr svar;
-    xmlNodeSetPtr res;
     xmlNodeSetPtr nset = NULL;
     int i;
 
-    if (value == NULL && tree == NULL) /* Must have one or the other */
+    if (value == NULL)
 	return TRUE;
 
-    slaxLog("mvar: append: %s, old %p --> new %p, tree %p",
-	    name, var->value, value, tree);
+    slaxLog("mvar: append: %s, old %p --> new %p",
+	    name, xsltStackElemGetValue(var), value);
 
-    if (slaxValueIsScalar(var->value)) {
+    if (slaxValueIsScalar(xsltStackElemGetValue(var))) {
 	if (value && slaxValueIsScalar(value)) {
 	    /*
 	     * case #1: [ scalar var / scalar value ] -> string concatenation
 	     */
-	    xmlChar *old_str = xmlXPathCastToString(var->value);
+	    xmlChar *old_str = xmlXPathCastToString(xsltStackElemGetValue(var));
 	    xmlChar *new_str = xmlXPathCastToString(value);
 	    int old_len = old_str ? xmlStrlen(old_str) : 0;
 	    int new_len = new_str ? xmlStrlen(new_str) : 0;
@@ -643,26 +398,28 @@ slaxMvarAppend (xsltTransformContextPtr ctxt, const xmlChar *name,
 		memcpy(buf + old_len, new_str, new_len);
 		buf[old_len + new_len] = '\0';
 
-		xmlXPathFreeObject(var->value);
-		var->value = xmlXPathWrapString(buf);
+		xsltStackElemReplaceValue(var, xmlXPathWrapString(buf));
 	    }
 
 	    /* Free the values if we allocated them */
 	    xmlFreeAndEasy(old_str);
 	    xmlFreeAndEasy(new_str);
+	    xmlXPathFreeObject(value);
 
 	    return FALSE;
 
 	} else {
 	    /*
-	     * case #2: [ scalar var / non-scalar value ] -> discard var
+	     * case #2: [ scalar var / non-scalar value ] -> discard var;
+	     * @value's own RTF(s) become $var's new value outright, no
+	     * copying needed.
 	     */
-
-	    nset = value ? value->nodesetval : NULL;
+	    xsltStackElemReplaceMvarValue(var, value);
+	    return FALSE;
 	}
 
     } else {
-	if (value && slaxValueIsScalar(value)) {
+	if (slaxValueIsScalar(value)) {
 	    /*
 	     * case #3: [ non-scalar var / scalar value ] -> use
 	     * <text> for value
@@ -673,95 +430,56 @@ slaxMvarAppend (xsltTransformContextPtr ctxt, const xmlChar *name,
 		newp = xmlNewText(new_str);
 
 	    xmlFreeAndEasy(new_str);
+	    xmlXPathFreeObject(value);
+	    value = NULL;
 
 	} else {
 	    /*
 	     * case #4: [ non-scalar var / non-scalar value ] ->
 	     * append to node set
 	     */
-	    nset = value ? value->nodesetval : NULL;
+	    nset = xmlXPathObjectGetNodesetval(value);
 	}
     }
 
-    int local = FALSE;
-
-    svar = slaxMvarGetSvar(ctxt, svarname, &local);
-    if (svar == NULL) {
-	slaxTransformError2(ctxt,
-			    "found not find shadow variable for %s (%s)",
-			    name, svarname);
-	return TRUE;
-    }
-
-    container = slaxMvarLastContainer(ctxt, svar);
+    container = slaxMvarAppendContainer(ctxt, var);
     if (container == NULL) {
-	slaxTransformError2(ctxt,
-			    "found not find shadow container for %s (%s)",
-			    name, svarname);
+	slaxTransformError2(ctxt, "could not find append container for %s",
+			    name);
+	if (newp)
+	    xmlFreeNode(newp);
+	if (value)
+	    xmlXPathFreeObject(value);
 	return TRUE;
     }
-
-    /* Make a node set */
-    res = xmlXPathNodeSetCreate(NULL);
-    if (res == NULL) {
-	slaxTransformError2(ctxt,
-			    "found not make node set for %s (%s)",
-			    name, svarname);
-	return TRUE;
-    }
-
-    var->value->nodesetval = res;
-    var->value->type = XPATH_NODESET;
-    var->value->boolval = FALSE;
-    if (var->value->stringval) {
-	xmlFree(var->value->stringval);
-	var->value->stringval = NULL;
-    }
-
-    /*
-     * If we are appending to an emtpy set, we need to add the
-     * container to the variable's node set.
-     */
-    if (res->nodeNr == 0)
-        xmlXPathNodeSetAdd(res, (xmlNodePtr) container);
 
     if (newp) {
 	cur = xmlNewDocNode(container, NULL, (const xmlChar *) ELT_TEXT, NULL);
 	if (cur) {
 	    xmlAddChild(cur, newp);
-
-	    /* Add one node to the variable */
-	    slaxMvarAdd(container, NULL, cur);
-
-	    /*
-	     * Since slaxMvarAdd has copied cur into the container tree,
-	     * we need to release cur.
-	     */
+	    slaxMvarAddChild(container, cur);
 	    xmlFreeNode(cur);
 	} else
 	    xmlFreeNode(newp); /* Clean up on error */
 
-    } else if (tree) {
-	/* Add all the nodes in a tree to the show variable and the nodeset */
-	for (cur = tree->children; cur; cur = cur->next) {
-	    slaxMvarAdd(container, NULL, cur);
-	}
-
     } else if (nset) {
-	/* Add everything in the node set to the variable */
-	for (i = 0; i < nset->nodeNr; i++) {
-	    cur = nset->nodeTab[i];
+	/* Add everything in the node set to the container */
+	for (i = 0; i < xmlNodeSetGetNodeNr(nset); i++) {
+	    cur = xmlNodeSetGetNodeEntry(nset, i);
 	    if (cur == NULL)
 		continue;
 
-	    if (XSLT_IS_RES_TREE_FRAG(cur)) {
-		for (cur = cur->children; cur; cur = cur->next)
-		    slaxMvarAdd(container, NULL, cur);
+	    if (xsltIsResultTreeFragment(cur)) {
+		for (cur = xmlNodeGetChildren(cur); cur;
+		     cur = xmlNodeGetNext(cur))
+		    slaxMvarAddChild(container, cur);
 
 	    } else {
-		slaxMvarAdd(container, NULL, cur);
+		slaxMvarAddChild(container, cur);
 	    }
 	}
+
+	xmlXPathFreeObject(value);
     }
 
     return FALSE;
@@ -774,24 +492,27 @@ slaxFindVariable (xsltStylesheetPtr style UNUSED, xmlNodePtr inst,
     xmlNodePtr parent, child;
     xmlChar *vname, *local;
 
-    for (parent = inst; parent; parent = parent->parent) {
-	for (child = parent->children; child; child = child->next) {
-	    if (child->type != XML_ELEMENT_NODE)
+    for (parent = inst; parent; parent = xmlNodeGetParent(parent)) {
+	for (child = xmlNodeGetChildren(parent); child;
+	     child = xmlNodeGetNext(child)) {
+	    if (xmlNodeGetType(child) != XML_ELEMENT_NODE)
 		continue;
+
+	    xmlNsPtr child_ns = xmlNodeGetNs(child);
 
 	    slaxLog("findVariable: %s:%s -> %s:%s (%d)",
 		      uri ?: slaxNull, name,
-		      (child->ns && child->ns->prefix)
-		      	? child->ns->prefix : slaxNull,
-		      child->name, child->type);
+		      (child_ns && xmlNsGetPrefix(child_ns))
+		      	? xmlNsGetPrefix(child_ns) : slaxNull,
+		      xmlNodeGetName(child), xmlNodeGetType(child));
 
-	    if (!streq((const char *) child->name, ELT_VARIABLE))
+	    if (!streq((const char *) xmlNodeGetName(child), ELT_VARIABLE))
 		continue;
 
-	    if (child->ns == NULL || child->ns->href == NULL)
+	    if (child_ns == NULL || xmlNsGetHref(child_ns) == NULL)
 		continue;
 
-	    if (!streq((const char *) child->ns->href, XSL_URI))
+	    if (!streq((const char *) xmlNsGetHref(child_ns), XSL_URI))
 		continue;
 
 	    vname = xmlGetNsProp(child, (const xmlChar *) ATT_NAME, NULL);
@@ -825,27 +546,6 @@ slaxFindVariable (xsltStylesheetPtr style UNUSED, xmlNodePtr inst,
     return NULL;
 }
 
-/*
- * Add the "svarname" attribute to a node
- */
-void
-slaxMvarAddSvarName (slax_data_t *sdp UNUSED, xmlNodePtr nodep)
-{
-    char *mvarname = (char *) xmlGetProp(nodep, (const xmlChar *) ATT_NAME);
-
-    if (mvarname) {
-	xmlChar *svarname = slaxMvarSvarName(mvarname ?: "bad-svarname", FALSE);
-	if (svarname) {
-	    xmlSetNsProp(nodep, NULL,
-		 (const xmlChar *) ATT_SVARNAME, (const xmlChar *) svarname);
-	    xmlFree(svarname);
-	}
-
-	xmlFree(mvarname);
-    }
-}
-
-
 /**
  * Set a mutable variable
  *
@@ -877,7 +577,7 @@ slaxMvarCompile (xsltStylesheetPtr style, xmlNodePtr inst,
 	comp->mp_name = name;
     else {
 	xsltTransformError(NULL, style, inst, "mvar: missing variable name\n");
-	style->errors += 1;
+	xsltStylesheetIncrementErrors(style);
     }
 
     /* Deal with setting mp_uri */
@@ -902,12 +602,12 @@ slaxMvarCompile (xsltStylesheetPtr style, xmlNodePtr inst,
 	    xsltTransformError(NULL, style, inst,
 			 "immutable variable cannot be changed (var): '%s'.\n",
 			       comp->mp_localname);
-	    style->errors += 1;
+	    xsltStylesheetIncrementErrors(style);
 	} else {
 	    if (!streq((const char *) mutable, "yes")) {
 		xsltTransformError(NULL, style, inst,
 		    "immutable variable cannot be changed: '%s'.\n", name);
-		style->errors += 1;
+		xsltStylesheetIncrementErrors(style);
 	    }
 
 	    xmlFree(mutable);
@@ -921,29 +621,21 @@ slaxMvarCompile (xsltStylesheetPtr style, xmlNodePtr inst,
 	if (comp->mp_select == NULL) {
 	    xsltTransformError(NULL, style, inst,
 	       "invalid XPath expression for mvar '%s': '%s'.\n", name, sel);
-	    style->errors += 1;
+	    xsltStylesheetIncrementErrors(style);
 	}
 
-	if (inst->children != NULL) {
+	if (xmlNodeGetChildren(inst) != NULL) {
 	    xsltTransformError(NULL, style, inst,
 		"mvar cannot have child nodes when the "
 		"attribute 'select' is used.\n");
-	    style->errors += 1;
+	    xsltStylesheetIncrementErrors(style);
 	}
 
 	xmlFree(sel);
     }
 
-    comp->mp_svarname = xmlGetNsProp(inst, (const xmlChar *) ATT_SVARNAME,
-				     NULL);
-    if (comp->mp_svarname == NULL) {
-	xsltTransformError(NULL, style, inst,
-	   "missing 'svarname' attribute for mvar: '%s'.\n", name);
-	style->errors += 1;
-    }
-
     /* Prebuild the namespace list */
-    comp->mp_nslist = xmlGetNsList(inst->doc, inst);
+    comp->mp_nslist = xmlGetNsList(xmlNodeGetDoc(inst), inst);
     if (comp->mp_nslist != NULL) {
 	int i = 0;
 	while (comp->mp_nslist[i] != NULL)
@@ -966,24 +658,25 @@ slaxMvarEvalString (xsltTransformContextPtr ctxt, xmlNodePtr node,
      * install fake ones, eval the expression, then restore
      * the saved values.
      */
-    xmlNsPtr *save_nslist = ctxt->xpathCtxt->namespaces;
-    int save_nscount = ctxt->xpathCtxt->nsNr;
-    xmlNodePtr save_context = ctxt->xpathCtxt->node;
+    xmlXPathContextPtr xpathCtxt = xsltTransformContextGetXpathCtxt(ctxt);
+    xmlNsPtr *save_nslist = xmlXPathContextGetNamespaces(xpathCtxt);
+    int save_nscount = xmlXPathContextGetNsNr(xpathCtxt);
+    xmlNodePtr save_context = xmlXPathContextGetNode(xpathCtxt);
 
-    ctxt->xpathCtxt->namespaces = nslist;
-    ctxt->xpathCtxt->nsNr = nscount;
-    ctxt->xpathCtxt->node = node;
+    xmlXPathContextSetNamespaces(xpathCtxt, nslist);
+    xmlXPathContextSetNsNr(xpathCtxt, nscount);
+    xmlXPathContextSetNode(xpathCtxt, node);
 
-    value = xmlXPathCompiledEval(expr, ctxt->xpathCtxt);
+    value = xmlXPathCompiledEval(expr, xpathCtxt);
 
-    ctxt->xpathCtxt->node = save_context;
-    ctxt->xpathCtxt->nsNr = save_nscount;
-    ctxt->xpathCtxt->namespaces = save_nslist;
+    xmlXPathContextSetNode(xpathCtxt, save_context);
+    xmlXPathContextSetNsNr(xpathCtxt, save_nscount);
+    xmlXPathContextSetNamespaces(xpathCtxt, save_nslist);
 
     return value;
 }
 
-static xmlDocPtr
+xmlDocPtr
 slaxMvarEvalBlock (xsltTransformContextPtr ctxt, xmlNodePtr node,
 		   xmlNodePtr inst)
 {
@@ -1001,13 +694,13 @@ slaxMvarEvalBlock (xsltTransformContextPtr ctxt, xmlNodePtr node,
 	return NULL;
     }
 
-    save_insert = ctxt->insert;
-    ctxt->insert = (xmlNodePtr) container;
+    save_insert = xsltTransformContextGetInsert(ctxt);
+    xsltTransformContextSetInsert(ctxt, (xmlNodePtr) container);
 
     /* Apply the template code inside the element */
-    xsltApplyOneTemplate(ctxt, node, inst->children, NULL, NULL);
+    xsltApplyOneTemplate(ctxt, node, xmlNodeGetChildren(inst), NULL, NULL);
 
-    ctxt->insert = save_insert;
+    xsltTransformContextSetInsert(ctxt, save_insert);
 
     return container;
 }
@@ -1037,45 +730,58 @@ slaxMvarElement (xsltTransformContextPtr ctxt,
 	if (value == NULL)
 	    return;
 
-    } else if (inst->children) {
+    } else if (xmlNodeGetChildren(inst)) {
 	tree = slaxMvarEvalBlock(ctxt, node, inst);
 	if (tree == NULL)
 	    return;
 
+	/*
+	 * Wrap the freshly rendered RTF as a value, same as any other
+	 * mvar content -- its lifetime from here on is governed purely
+	 * by mvar refcounting (xsltStackElemReplaceMvarValue() and
+	 * friends), not by any persist-RVT registration, so there's
+	 * nothing further to do with the raw doc pointer itself.
+	 */
+	value = xmlXPathNewValueTree((xmlNodePtr) tree);
+	if (value == NULL) {
+	    xmlFreeDoc(tree);
+	    return;
+	}
+
     } else
 	return;
+
+    /*
+     * mvars must support stepping through their content directly (e.g.
+     * "$book/child::*"), which XPath's CHECK_TYPE0() refuses for
+     * XPATH_XSLT_TREE -- that type is only transparent to node-set
+     * -accepting functions/operators, not to location-step evaluation
+     * (see xmlXPathNodeCollectAndTest()). A value can come out tagged
+     * XPATH_XSLT_TREE either from slaxMvarEvalBlock()'s RTF above, or
+     * from a "select" expression that itself evaluates to one (e.g.
+     * calling a SLAX function that returns a result tree fragment); in
+     * either case, retag it in place as a plain node-set, exactly like
+     * exsl:node-set() does for the same type (see xsltFunctionNodeSet()
+     * in extra.c) -- the two types share the same internal layout.
+     */
+    if (xmlXPathObjectGetType(value) == XPATH_XSLT_TREE)
+	xmlXPathObjectSetType(value, XPATH_NODESET);
 
     var = slaxMvarLookup (ctxt, comp->mp_name, comp->mp_uri, &local);
     if (var == NULL) {
 	xsltGenericError(xsltGenericErrorContext,
 			 "mvar variable not found: %s\n", comp->mp_name);
-	if (value)
-	    xmlXPathFreeObject(value);
+	xmlXPathFreeObject(value);
 	return;
     }
 
-    if (append) {
-	slaxMvarAppend(ctxt, comp->mp_localname, comp->mp_svarname,
-		       comp->mp_uri, var, value, tree);
+    /* slaxMvarSet()/slaxMvarAppend() consume value, so don't free it */
+    if (append)
+	slaxMvarAppend(ctxt, comp->mp_localname, var, value);
+    else
+	slaxMvarSet(comp->mp_localname, var, value);
 
-	if (tree)
-	    xmlFreeDoc(tree);
-	if (value)
-	    xmlXPathFreeObject(value);
-
-    } else {
-	if (tree) {
-	    value = xmlXPathNewValueTree((xmlNodePtr) tree);
-	    if (value == NULL) {
-		xmlFreeDoc(tree);
-		return;
-	    }
-	}
-
-	/* slaxMvarSet() consumes value and/or table, so don't free them */
-	slaxMvarSet(ctxt, comp->mp_localname, comp->mp_svarname,
-		    comp->mp_uri, var, value);
-    }
+    slaxDebugCheckWatchpoints((const char *) comp->mp_localname);
 }
 
 static xsltElemPreCompPtr
@@ -1108,117 +814,9 @@ slaxMvarAppendElement (xsltTransformContextPtr ctxt,
     slaxMvarElement(ctxt, node, inst, comp, TRUE);
 }
 
-/*
- * Initialize a variable from a shadow variable's contents.  We are
- * passed the name of shadow variable, 
- */
-static void
-slaxMvarInit (xmlXPathParserContextPtr ctxt, int nargs)
-{
-    xsltTransformContextPtr tctxt;
-    xmlChar *svarname = NULL;
-    xmlChar *mvarname = NULL;
-    xsltStackElemPtr svar;
-    xmlXPathObjectPtr ret = NULL;
-    xmlNodePtr nodep;
-    xmlXPathObjectPtr xop = NULL;
-    xmlXPathObjectPtr varg = NULL;
-
-    if (nargs < 3 || nargs > 4) {
-	xmlXPathSetArityError(ctxt);
-	return;
-    }
-
-    /* If we have an initial value, fetch it.  If null, no problemo */
-    if (nargs == 4)
-	xop = valuePop(ctxt);
-
-    /*
-     * vop is a reference to either our empty shadow variable, or to our
-     * "init" variable, which would contain an RTF of data, which we'll
-     * copy into the shadow variable.
-     */
-    varg = valuePop(ctxt);
-    if (varg) {
-	if (xop)
-	    xmlFree(varg);	/* Should not occur; ignore varg */
-	else
-	    xop = varg;
-    }
-
-    /* The first two parameters are the names of our variable and shadow */
-    svarname = xmlXPathPopString(ctxt);
-    mvarname = xmlXPathPopString(ctxt);
-    if (svarname == NULL || mvarname == NULL) {
-	slaxTransformError(ctxt, "slax:mvar-init: variable names are NULL");
-	goto fail;
-    }
-
-    slaxLog("mvar: init: %s/%s (%p)", mvarname, svarname, xop);
-
-    tctxt = xsltXPathGetTransformContext(ctxt);
-    if (tctxt == NULL) {
-	slaxTransformError(ctxt, "slax:mvar-init: tctxt is NULL");
-	goto fail;
-    }
-
-    svar = slaxMvarLookupQname(tctxt, svarname, NULL);
-    if (svar == NULL) {
-	slaxTransformError(ctxt, "slax:mvar-init: svarname not found: %s",
-			   svarname);
-	goto fail;
-    }
-
-    /*
-     * We have to have an initial value, even if the assigned value
-     * is a string or number.  So if the value isn't kocher, force it
-     * into being a real and usable root.  This is required for append
-     * to work, since we have to have the document allocated in the
-     * original context.
-     */
-    if (xop) {
-	ret = slaxMvarRecord(tctxt, mvarname, svarname, xop);
-
-    } else {
-	/*
-	 * If we don't have an initial value, do not give outselves
-	 * an empty RTF.  Use an empty string instead.
-	 */
-	nodep = NULL;
-	if (svar->value && svar->value->nodesetval
-	    && svar->value->nodesetval->nodeTab[0])
-	    nodep = svar->value->nodesetval->nodeTab[0];
-
-	if (nodep == NULL || nodep->children == NULL) {
-	    xmlFreeAndEasy(mvarname);
-	    xmlFreeAndEasy(svarname);
-	    xmlXPathReturnEmptyString(ctxt);
-	    return;
-	}
-
-	/*
-	 * Now we have the shadow variable and just need to build a nodeset
-	 * containing its nodes.
-	 */
-	ret = xmlXPathNewNodeSet(nodep);
-	if (ret == NULL)
-	    goto fail;
-    }
-
-fail:
-    xmlFreeAndEasy(mvarname);
-    xmlFreeAndEasy(svarname);
-
-    if (ret)
-	valuePush(ctxt, ret);
-    else 
-	valuePush(ctxt, xmlXPathNewNodeSet(NULL));
-}
-
 void
 slaxMvarRegister (void)
 {
-
     xsltRegisterExtModuleElement ((const xmlChar *) ELT_SET_VARIABLE,
 				  (const xmlChar *) SLAX_URI,
 			  (xsltPreComputeFunction) slaxMvarSetCompile,
@@ -1228,8 +826,4 @@ slaxMvarRegister (void)
 				  (const xmlChar *) SLAX_URI,
 			  (xsltPreComputeFunction) slaxMvarAppendCompile,
 			  (xsltTransformFunction) slaxMvarAppendElement);
-
-    xsltRegisterExtModuleFunction((const xmlChar *) FUNC_MVAR_INIT,
-				  (const xmlChar *) SLAX_URI,
-				  slaxMvarInit);
 }

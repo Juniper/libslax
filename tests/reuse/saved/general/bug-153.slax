@@ -1,0 +1,14 @@
+version 1.2;
+
+match cp {
+    apply-templates c;
+}
+
+match c {
+    <p> document("bug-153.doc")/ch/v[@name == current()/v];
+}
+
+key k {
+    match u/p;
+    value un;
+}

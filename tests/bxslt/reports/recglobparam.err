@@ -1,0 +1,3 @@
+runtime error: file ./recglobparam.xsl line 4 element param
+Recursive definition of ok
+no result for ./recglobparam.xml

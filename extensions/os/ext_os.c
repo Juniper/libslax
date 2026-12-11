@@ -491,22 +491,22 @@ extOsMkdir (xmlXPathParserContext *ctxt, int nargs)
 
     if (nargs == 2) {
 	xmlXPathObject *xop = valuePop(ctxt);
-	if (!xop->nodesetval || !xop->nodesetval->nodeNr) {
+	if (!xmlXPathObjectGetNodesetval(xop) || !xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop))) {
 	    LX_ERR("os:mkdir invalid second parameter\n");
 	    xmlXPathFreeObject(xop);
 	    xmlXPathReturnEmptyString(ctxt);
 	    return;
 	}
 
-	for (i = 0; i < xop->nodesetval->nodeNr; i++) {
+	for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)); i++) {
 	    xmlNodePtr nop, cop;
 
-	    nop = xop->nodesetval->nodeTab[i];
-	    if (nop->children == NULL)
+	    nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), i);
+	    if (xmlNodeGetChildren(nop) == NULL)
 		continue;
 
-	    for (cop = nop->children; cop; cop = cop->next) {
-		if (cop->type != XML_ELEMENT_NODE)
+	    for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 		    continue;
 
 		key = xmlNodeName(cop);
@@ -649,27 +649,27 @@ extOsWorker (slax_os_callback_t func, const char *action, void *opaque,
 
     while (nargs-- > 0) {
 	xmlXPathObject *xop = valuePop(ctxt);
-	if (xop->stringval) {
+	if (xmlXPathObjectGetStringval(xop)) {
 	    extOsWorkerOne(func, action, opaque, results, ctxt,
-			   "file", (const char *) xop->stringval);
+			   "file", (const char *) xmlXPathObjectGetStringval(xop));
 	    xmlXPathFreeObject(xop);
 	    continue;
 	}
 
-	if (!xop->nodesetval || !xop->nodesetval->nodeNr) {
+	if (!xmlXPathObjectGetNodesetval(xop) || !xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop))) {
 	    xmlXPathFreeObject(xop);
 	    continue;
 	}
 
-	for (i = 0; i < xop->nodesetval->nodeNr; i++) {
+	for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)); i++) {
 	    xmlNodePtr nop, cop;
 
-	    nop = xop->nodesetval->nodeTab[i];
-	    if (nop->children == NULL)
+	    nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), i);
+	    if (xmlNodeGetChildren(nop) == NULL)
 		continue;
 
-	    for (cop = nop->children; cop; cop = cop->next) {
-		if (cop->type != XML_ELEMENT_NODE)
+	    for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 		    continue;
 
 		key = xmlNodeName(cop);
@@ -766,8 +766,8 @@ extOsChmod (xmlXPathParserContext *ctxt, int nargs)
 
     bzero(&eoc, sizeof(eoc));
 
-    if (xop->stringval) {
-	const char *cp = (const char *) xop->stringval;
+    if (xmlXPathObjectGetStringval(xop)) {
+	const char *cp = (const char *) xmlXPathObjectGetStringval(xop);
 	char *sp = NULL;
 
 	eoc.eoc_off = S_MODE_ALL;
@@ -818,8 +818,8 @@ extOsChmod (xmlXPathParserContext *ctxt, int nargs)
 	    }
 	}
 
-    } else if (xop->floatval) {
-	eoc.eoc_on = xop->floatval;
+    } else if (xmlXPathObjectGetFloatval(xop)) {
+	eoc.eoc_on = xmlXPathObjectGetFloatval(xop);
 	eoc.eoc_off = S_MODE_ALL;
 
     } else {
@@ -878,8 +878,8 @@ extOsChown (xmlXPathParserContext *ctxt, int nargs)
     unsigned long ul;
     char *np;
 
-    if (xop->stringval) {
-	const char *cp = (const char *) xop->stringval;
+    if (xmlXPathObjectGetStringval(xop)) {
+	const char *cp = (const char *) xmlXPathObjectGetStringval(xop);
 	char *sp = NULL;
 
 	ul = strtoul(cp, &sp, 10);
@@ -964,8 +964,8 @@ extOsChown (xmlXPathParserContext *ctxt, int nargs)
 	    }
 	}
 
-    } else if (xop->floatval) {
-	eoc.eoc_uid = xop->floatval;
+    } else if (xmlXPathObjectGetFloatval(xop)) {
+	eoc.eoc_uid = xmlXPathObjectGetFloatval(xop);
 
     } else {
 	LX_ERR("invalid argument\n");
@@ -1126,7 +1126,7 @@ extOsStatInfo (xmlDocPtr docp, xmlNodePtr parent,
 	snprintf(buf, sizeof(buf), "%llu", (long long unsigned) stp->st_size);
 	slaxMakeNode(docp, parent, ELT_SIZE, buf, NULL, NULL);
 
-#if HAVE_MTIMESPEC
+#ifdef HAVE_MTIMESPEC
 	mtime = stp->st_mtimespec;
 #else /* HAVE_MTIMESPEC */
 	bzero(&mtime, sizeof(mtime));
@@ -1238,25 +1238,25 @@ extOsStat (xmlXPathParserContext *ctxt, int nargs)
 
 	xop = stack[ndx];
 
-	if (xop->stringval) {
-	    rc = glob((const char *) xop->stringval, gflags, NULL, &gl);
+	if (xmlXPathObjectGetStringval(xop)) {
+	    rc = glob((const char *) xmlXPathObjectGetStringval(xop), gflags, NULL, &gl);
 	    if (rc) {
 		slaxLog("glob returned %d (%d) for %s",
-			rc, errno, (const char *) xop->stringval);
+			rc, errno, (const char *) xmlXPathObjectGetStringval(xop));
 		/* XXX But we otherwise ignore and continue */
 	    }
 
-	} else if (xop->nodesetval) {
-	    for (i = 0; i < xop->nodesetval->nodeNr; i++) {
+	} else if (xmlXPathObjectGetNodesetval(xop)) {
+	    for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)); i++) {
 		xmlNodePtr nop, cop;
 		const char *value, *key;
 
-		nop = xop->nodesetval->nodeTab[i];
-		if (nop->children == NULL)
+		nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), i);
+		if (xmlNodeGetChildren(nop) == NULL)
 		    continue;
 
-		for (cop = nop->children; cop; cop = cop->next) {
-		    if (cop->type != XML_ELEMENT_NODE)
+		for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		    if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 			continue;
 
 		    key = xmlNodeName(cop);

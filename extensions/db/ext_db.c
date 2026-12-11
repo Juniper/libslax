@@ -300,28 +300,28 @@ db_input_parse (xmlXPathObject *ostack[], int nargs)
 	for (osi = nargs - 1; osi >= 0; osi--) {
 	    xmlXPathObject *xop = ostack[osi];
 
-	    if (xop->nodesetval) {
+	    if (xmlXPathObjectGetNodesetval(xop)) {
 		xmlNodeSetPtr nodeset;
 		xmlNodePtr nop, cop;
 		int i;
 
-		nodeset = xop->nodesetval;
-		for (i = 0; i < nodeset->nodeNr; i++) {
-		    nop = nodeset->nodeTab[i];
+		nodeset = xmlXPathObjectGetNodesetval(xop);
+		for (i = 0; i < xmlNodeSetGetNodeNr(nodeset); i++) {
+		    nop = xmlNodeSetGetNodeEntry(nodeset, i);
 
-		    if (nop->type == XML_ELEMENT_NODE)
+		    if (xmlNodeGetType(nop) == XML_ELEMENT_NODE)
 			db_parse_node(input, nop);
 
-		    for (cop = nop->children; cop; cop = cop->next) {
-			if (cop->type != XML_ELEMENT_NODE)
+		    for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+			if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 			    continue;
 
 			db_parse_node(input, cop);
 		    }
 		}
-	    } else if (xop->stringval) {
-		slaxExtPrintAppend(&input->di_buf, xop->stringval,
-				   xmlStrlen(xop->stringval));
+	    } else if (xmlXPathObjectGetStringval(xop)) {
+		slaxExtPrintAppend(&input->di_buf, xmlXPathObjectGetStringval(xop),
+				   xmlStrlen(xmlXPathObjectGetStringval(xop)));
 	    }
 	}
     }
@@ -869,13 +869,13 @@ extDbFindAndFetch (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 	     * output and append it to result
 	     */
 	    if (streq(xmlNodeName(childp), "output")) {
-		childp = childp->children;
+		childp = xmlNodeGetChildren(childp);
 		while (childp) {
 		    newp = xmlDocCopyNode(childp, container, 1);
 		    if (newp) {
 			xmlAddChild(resultp, newp);
 		    }
-		    childp = childp->next;
+		    childp = xmlNodeGetNext(childp);
 		}
 	    } else {
 		newp = xmlDocCopyNode(childp, container, 1);
