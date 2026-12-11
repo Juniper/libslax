@@ -21,8 +21,8 @@ AM_CFLAGS = \
     -I${top_builddir} \
     -I${top_builddir}/parrotdb \
     -I${top_builddir}/libpin \
-    ${LIBXO_CFLAGS} \
     ${LIBXML_CFLAGS} \
+    ${LIBXO_CFLAGS} \
     ${WARNINGS}
 
 # Ick: maintained by hand!
@@ -82,14 +82,14 @@ pin_08_test_LDADD = \
 # pin09 calls slaxEnable(), the one real one-time application-startup
 # hook, which registers libslax's pin_dyn_ops_t provider with libpin
 # (slaxDynSetPinOps()); unlike pin01-pin08, it needs libslax itself and
-# libslax's own libxslt/libexslt dependencies
+# libslax's own libbxslt/libexslt dependencies
 pin_09_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
     ${top_builddir}/libpin/libpin.la \
     ${top_builddir}/libslax/libslax.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS} \
-    ${LIBXSLT_LIBS} -lexslt
+    ${LIBXSLT_LIBS}
 
 # TEST_CASES := $(shell cd ${srcdir} ; echo *.c )
 SAVEDDATA := $(shell cd ${srcdir} ; echo saved/pin_*.out saved/pin_*.err)
@@ -109,6 +109,8 @@ EXTRA_DIST = \
     pin_03.02.in \
     pin_04.01.in \
     pin_04.02.in \
+    pin_04.03.in \
+    gen-data-xi04.py \
     pin_05.01.in \
     pin_05.02.in \
     pin_05.03.in \
@@ -562,20 +564,22 @@ scribble:
 
 RUN_TESTS = ${srcdir}/../run-tests.sh -d ${srcdir}
 
-test tests: ${bin_PROGRAMS}
+tests-run: ${bin_PROGRAMS}
 	@${MKDIR} -p out
-	@sh ${RUN_TESTS} $(if $(CHECKER),-C "$(CHECKER)") run ${TEST_FILES}
+	@${BASH} ${RUN_TESTS} $(if $(CHECKER),-C "$(CHECKER)") run ${TEST_FILES}
 
 one:
 
 accept:
 	@${MKDIR} -p ${srcdir}/saved
-	@sh ${RUN_TESTS} accept ${TEST_FILES}
+	@${BASH} ${RUN_TESTS} accept ${TEST_FILES}
 
 .c.test:
 	$(AM_V_CC)$(LTCOMPILE) -MT $@ -MD -MP -MF $(DEPDIR)/$*.Tpo -o $@ $<
 
 CLEANFILES = ${TEST_CASES:.c=.test}
+
+include ${top_srcdir}/tests/report.mk
 CLEANDIRS = out
 
 clean-local:
@@ -607,5 +611,5 @@ slax-convert:
 		done
 
 slax-test: slax-convert
-	BASEDIR=${BASEDIR} sh ${RUN_TESTS} \
+	BASEDIR=${BASEDIR} ${BASH} ${RUN_TESTS} \
 		run-slax out/core/*.xsl

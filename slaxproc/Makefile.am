@@ -19,9 +19,9 @@ AM_CFLAGS = \
     -I${top_srcdir}/libslax \
     -I${top_builddir}/parrotdb \
     -I${top_builddir}/libpin \
-    ${LIBXO_CFLAGS} \
-    ${LIBXML_CFLAGS} \
     ${LIBXSLT_CFLAGS} \
+    ${LIBXML_CFLAGS} \
+    ${LIBXO_CFLAGS} \
     ${WARNINGS} \
     $(LTO_CFLAGS)
 

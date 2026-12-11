@@ -175,8 +175,8 @@ main (int argc, char **argv)
     /*
      * Resolve a bare xml filename (no slashes) relative to the XSLT file's
      * directory, so tests can name their XML file without a path and have it
-     * found alongside the stylesheet.  Paths that already contain a '/' —
-     * whether absolute or relative-to-cwd — are used unchanged.
+     * found alongside the stylesheet.  Paths that already contain a '/' --
+     * whether absolute or relative-to-cwd -- are used unchanged.
      */
     char xml_path[PATH_MAX];
     if (strchr(opt_xml, '/') == NULL) {

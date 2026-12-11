@@ -12,7 +12,7 @@
 
     Verifies:
       - '-' flag prefix in sort-key spec produces descending walk
-      - Frames pushed in ascending order (LIFO → descending output)
+      - Frames pushed in ascending order (LIFO -> descending output)
   -->
   <xsl:template match="scores">
     <ranking>

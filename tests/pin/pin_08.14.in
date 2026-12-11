@@ -22,7 +22,7 @@
     confirming that op execution continues correctly after a no-output choose.
 
     Code paths hit:
-      xsl:choose (no otherwise) - final IF.po_alt → join JUMP directly
+      xsl:choose (no otherwise) - final IF.po_alt -> join JUMP directly
       all-false choose - join reached without emitting the inner block
       @critical alone / @warning alone / @info alone
       @info false after @warning true - second IF never reached (GOTO fires)

@@ -7,7 +7,7 @@
   <!--
     xsl:import test.
     The imported stylesheet has templates for both "entry" and "item".
-    This stylesheet overrides "entry" — main-entry must appear in output,
+    This stylesheet overrides "entry" - main-entry must appear in output,
     not imp-entry.  The imported "item" template has no override and fires.
   -->
 
