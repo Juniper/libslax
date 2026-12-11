@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A parenthesized variable is still a variable: a step or predicate
+    below "($v)", where $v holds a result tree fragment, is refused at
+    compile time, as for "$v/a" (pin_08.151).  The check reads the
+    variable from the parse tree, so the parentheses don't hide it.
+    libxslt fails at run time with "Invalid type".
+    Expected: two "holds a result tree fragment" errors, for ($v)/a
+    and count(($v)[1]), and no output.
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a>
+        <b>vb</b>
+      </a>
+    </xsl:variable>
+    <out>
+      <v>
+        <xsl:value-of select="($v)/a"/>
+      </v>
+      <p>
+        <xsl:value-of select="count(($v)[1])"/>
+      </p>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

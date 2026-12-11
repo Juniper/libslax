@@ -12,7 +12,7 @@
  *
  * Exercises the filter integration in pin_parse:
  *   Phase 2: xfdo_value_of (attribute lookup for predicate evaluation)
- *   Phase 3: pin_filter_add_with_action + three-way DEAD/FULL/TRACK dispatch
+ *   Rule actions in the trie + three-way DEAD/FULL/TRACK dispatch
  *
  * Command-line args (one set per '#' line in each .in file):
  *   input <file>     XML file to parse
@@ -44,6 +44,9 @@
 #include <libpin/pin_rules.h>
 #include <libpin/pin_tree.h>
 #include <libpin/pin_parse.h>
+#include <libxo/xo.h>
+#include <libxo/xo_buf.h>
+#include <libxo/xo_filter.h>
 #include <libpin/pin_filter.h>
 
 #define PIN05_DB_FILE	"/tmp/pin05.sxb"
@@ -157,13 +160,21 @@ main (int argc, char **argv)
 	    dp->pr_action = PIA_DISCARD;
 	}
 
+	uint32_t save_action = pa_fixed_atom_of(pin_rule_id_atom_of(save_rid));
+	uint32_t discard_action
+	    = pa_fixed_atom_of(pin_rule_id_atom_of(discard_rid));
+
 	for (int i = 0; i < n_pats; i++) {
 	    if (pats[i].type == PAT_FILTER)
-		pin_filter_add(xfp, pats[i].xpath);
+		xo_filter_walk_add(NULL, xfp, pats[i].xpath);
 	    else if (pats[i].type == PAT_SAVE)
-		pin_filter_add_with_action(xfp, pats[i].xpath, save_rid, 0.0, 0);
+		xo_filter_walk_add_with_action_priority(NULL, xfp,
+						pats[i].xpath, save_action,
+						0.0, 0);
 	    else
-		pin_filter_add_with_action(xfp, pats[i].xpath, discard_rid, 0.0, 0);
+		xo_filter_walk_add_with_action_priority(NULL, xfp,
+						pats[i].xpath, discard_action,
+						0.0, 0);
 	}
     }
 

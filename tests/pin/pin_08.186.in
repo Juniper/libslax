@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:x="http://xmlsoft.org/XSLT/namespace" xmlns:exsl="http://exslt.org/common" version="1.0">
+
+  <!--
+    node-set() is found by its namespace, not its prefix: "x" here is
+    bound to the libxslt URI, and "exsl" to the EXSLT common URI.  A
+    whole select of "p:node-set($v)" loads the variable; inside a
+    larger expression the function runs.  The RTF check passes in
+    each case, since a path below node-set() is fine.
+
+    Expected (xsltproc):
+      <out><bare>vb1vb2</bare><path>vb2</path><count>2</count>
+      <each>[vb1][vb2]</each><copy><a><b>vb1</b><b>vb2</b></a></copy>
+      <g>gb</g></out>
+  -->
+
+  <xsl:variable name="g">
+    <a>
+      <b>gb</b>
+    </a>
+  </xsl:variable>
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a>
+        <b>vb1</b>
+        <b>vb2</b>
+      </a>
+    </xsl:variable>
+    <xsl:variable name="ns" select="x:node-set($v)"/>
+    <out>
+      <bare>
+        <xsl:value-of select="exsl:node-set($v)"/>
+      </bare>
+      <path>
+        <xsl:value-of select="$ns/a/b[2]"/>
+      </path>
+      <count>
+        <xsl:value-of select="count(exsl:node-set($v)//b)"/>
+      </count>
+      <each>
+        <xsl:for-each select="x:node-set($v)/a/b">
+          <xsl:text>[</xsl:text>
+          <xsl:value-of select="."/>
+          <xsl:text>]</xsl:text>
+        </xsl:for-each>
+      </each>
+      <copy>
+        <xsl:copy-of select="exsl:node-set($v)"/>
+      </copy>
+      <g>
+        <xsl:value-of select="exsl:node-set($g)/a/b"/>
+      </g>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
