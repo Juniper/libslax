@@ -1026,6 +1026,18 @@ pin_rulebook_get_eval_filter (pin_rulebook_t *prbp)
     return prbp->prb_eval_xfp;
 }
 
+void
+pin_rulebook_set_rtfs (pin_rulebook_t *prbp, bool rtfs)
+{
+    prbp->prb_rtfs = rtfs;
+}
+
+bool
+pin_rulebook_get_rtfs (pin_rulebook_t *prbp)
+{
+    return prbp->prb_rtfs;
+}
+
 uint32_t
 pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
 			      const pin_ns_map_t *ns_bindings,
