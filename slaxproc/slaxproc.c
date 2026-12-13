@@ -794,6 +794,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "slaxproc");
 
+    /* "--rtfs" restores the refusal to step into a fragment */
+    pin_rulebook_set_rtfs(rb, opt_rtfs);
+
     int count = pin_compile(docp, xfp, rb, PIA_DISCARD, 0);
 
     /* Extension functions build their transform context from it */
