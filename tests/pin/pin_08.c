@@ -92,6 +92,7 @@ main (int argc, char **argv)
     int opt_passthru = 1;
     int opt_highwater = 0;
     int opt_fraghigh = 0;
+    int opt_rtfs = 0;
 
     /* Collected param name=value overrides */
     const char *opt_param_names[64];
@@ -126,6 +127,8 @@ main (int argc, char **argv)
 	    opt_highwater = 1;
 	} else if (strcmp(cp, "fraghigh") == 0) {
 	    opt_fraghigh = 1;
+	} else if (strcmp(cp, "rtfs") == 0) {
+	    opt_rtfs = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -199,6 +202,9 @@ main (int argc, char **argv)
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "pin08");
+
+    /* "rtfs" restores the refusal to step into a fragment */
+    pin_rulebook_set_rtfs(rb, opt_rtfs);
 
     int count = pin_compile(docp, xfp, rb, opt_action, 0);
     xmlFreeDoc(docp);
