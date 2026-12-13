@@ -110,6 +110,7 @@ psvi:void *
 line:unsigned short
 column:short
 extra:unsigned short
+data_type:unsigned char:xmlNodeGetDataType:xmlNodeSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNs/xmlDoc _private row below).
 '
 
 ns_tag=Ns ; ns_ptr=xmlNsPtr ; ns_var=ns

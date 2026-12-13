@@ -660,6 +660,29 @@ struct _xmlRef {
 };
 /** @endcond */
 
+/**
+ * Classification of the value an xmlNode's content holds, as
+ * inferred from an XPath evaluation. This is pure in-memory
+ * bookkeeping for callers that want to recover a scalar's kind after
+ * it has been stringified into node content -- it is never read or
+ * written by any parser or serializer, and never appears in the XML
+ * itself.
+ */
+typedef enum {
+    /** No classification has been recorded */
+    XML_DATA_TYPE_NONE = 0,
+    /** Content is a string, or mixed/concatenated content */
+    XML_DATA_TYPE_STRING,
+    /** Content is a whole number that fits in int64_t */
+    XML_DATA_TYPE_INT64,
+    /** Content is a whole number that needs uint64_t (exceeds INT64_MAX) */
+    XML_DATA_TYPE_UINT64,
+    /** Content is a non-integral or out-of-range number */
+    XML_DATA_TYPE_DOUBLE,
+    /** Content is "true" or "false" */
+    XML_DATA_TYPE_BOOLEAN
+} xmlDataType;
+
 /** Generic node type in an XML or HTML tree */
 typedef struct _xmlNode xmlNode;
 typedef xmlNode *xmlNodePtr;
@@ -757,6 +780,8 @@ struct _xmlNode {
     short column;
     /** Extra data for XPath/XSLT */
     unsigned short extra;
+    /** Classification of this node's content, an xmlDataType value */
+    unsigned char data_type;
 };
 
 /**

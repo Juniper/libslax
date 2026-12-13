@@ -934,6 +934,148 @@ extXutilDistinct (xmlXPathParserContext *ctxt, int nargs)
     extXutilCheck(ctxt, nargs, FALSE);
 }
 
+/*
+ * Return the first node of a popped argument's node-set, or NULL if
+ * it has none. Frees xop either way.
+ */
+static xmlNodePtr
+extXutilFirstNode (xmlXPathObjectPtr xop)
+{
+    xmlNodeSetPtr tab = xmlXPathObjectGetNodesetval(xop);
+    xmlNodePtr nop = (tab != NULL && xmlNodeSetGetNodeNr(tab) > 0)
+        ? xmlNodeSetGetNodeEntry(tab, 0) : NULL;
+
+    xmlXPathFreeObject(xop);
+
+    return nop;
+}
+
+/*
+ * Name for an xmlDataType value, as used by node-type()/
+ * set-node-type(); "" for XML_DATA_TYPE_NONE and anything else
+ * unrecognized.
+ */
+static const char *
+extXutilDataTypeName (unsigned char data_type)
+{
+    switch (data_type) {
+    case XML_DATA_TYPE_STRING:
+        return "string";
+    case XML_DATA_TYPE_INT64:
+        return "int64";
+    case XML_DATA_TYPE_UINT64:
+        return "uint64";
+    case XML_DATA_TYPE_DOUBLE:
+        return "double";
+    case XML_DATA_TYPE_BOOLEAN:
+        return "boolean";
+    default:
+        return "";
+    }
+}
+
+/*
+ * Reverse of extXutilDataTypeName(): the xmlDataType for a name, or
+ * -1 if name isn't one of the recognized ones. "" (or NULL) maps to
+ * XML_DATA_TYPE_NONE, the reset value -- handled directly, since
+ * streq() assumes a non-empty first character on both sides.
+ */
+static int
+extXutilDataTypeByName (const char *name)
+{
+    if (name == NULL || name[0] == '\0')
+        return XML_DATA_TYPE_NONE;
+
+    if (streq(name, "string"))
+        return XML_DATA_TYPE_STRING;
+    if (streq(name, "int64"))
+        return XML_DATA_TYPE_INT64;
+    if (streq(name, "uint64"))
+        return XML_DATA_TYPE_UINT64;
+    if (streq(name, "double"))
+        return XML_DATA_TYPE_DOUBLE;
+    if (streq(name, "boolean"))
+        return XML_DATA_TYPE_BOOLEAN;
+
+    return -1;
+}
+
+/*
+ * node-type: report the in-memory data-type tag that xsltValueOf()/
+ * xsltCopyOf() (or set-node-type(), below) recorded for a node's
+ * content. "" means no tag was ever recorded.
+ *
+ *    string xutil:node-type($node)
+ */
+static void
+extXutilNodeType (xmlXPathParserContext *ctxt, int nargs)
+{
+    xmlNodePtr nop;
+
+    if (nargs != 1) {
+        xmlXPathSetArityError(ctxt);
+        return;
+    }
+
+    nop = extXutilFirstNode(valuePop(ctxt));
+    if (nop == NULL) {
+        LX_ERR("xutil:node-type: invalid parameter\n");
+        xmlXPathReturnEmptyString(ctxt);
+        return;
+    }
+
+    xmlXPathReturnString(ctxt, xmlStrdup(
+        (const xmlChar *) extXutilDataTypeName(xmlNodeGetDataType(nop))));
+}
+
+/*
+ * set-node-type: set the in-memory data-type tag on a node directly,
+ * for code that computes a value some other way (e.g. string
+ * concatenation known to be numeric) and wants it to serialize
+ * accordingly. An unrecognized $data-type is an error; "" resets the
+ * tag to unset.
+ *
+ *    xutil:set-node-type($node, $data-type)
+ */
+static void
+extXutilSetNodeType (xmlXPathParserContext *ctxt, int nargs)
+{
+    xmlXPathObjectPtr type_xop;
+    xmlNodePtr nop;
+    xmlChar *name;
+    int data_type;
+
+    if (nargs != 2) {
+        xmlXPathSetArityError(ctxt);
+        return;
+    }
+
+    type_xop = valuePop(ctxt);
+    name = xmlXPathCastToString(type_xop);
+    xmlXPathFreeObject(type_xop);
+
+    nop = extXutilFirstNode(valuePop(ctxt));
+
+    if (nop == NULL) {
+        LX_ERR("xutil:set-node-type: invalid first parameter\n");
+        xmlFree(name);
+        xmlXPathReturnEmptyString(ctxt);
+        return;
+    }
+
+    data_type = extXutilDataTypeByName((const char *) name);
+    xmlFree(name);
+
+    if (data_type < 0) {
+        LX_ERR("xutil:set-node-type: invalid data-type parameter\n");
+        xmlXPathReturnEmptyString(ctxt);
+        return;
+    }
+
+    xmlNodeSetDataType(nop, data_type);
+    xmlXPathReturnEmptyString(ctxt);
+}
+
 slax_function_table_t slaxXutilTable[] = {
     {
 	"xml-to-string", extXutilXmlToString,
@@ -979,6 +1121,16 @@ slax_function_table_t slaxXutilTable[] = {
 	"distinct", extXutilDistinct,
 	"Return the nodes that appear only in the first nodeset",
 	"(ns1, ns2, ...)", XPATH_NODESET, -1, -1,
+    },
+    {
+	"node-type", extXutilNodeType,
+	"Returns the in-memory data-type tag recorded for a node's value",
+	"(node)", XPATH_STRING, -1, -1,
+    },
+    {
+	"set-node-type", extXutilSetNodeType,
+	"Sets the in-memory data-type tag on a node directly",
+	"(node, data-type)", XPATH_STRING, -1, -1,
     },
     { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 }
 };

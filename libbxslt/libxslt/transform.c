@@ -37,6 +37,8 @@
 #include <libxml/HTMLtree.h>
 #include <libxml/debugXML.h>
 #include <libxml/uri.h>
+#include <math.h>
+#include <stdint.h>
 #include "xslt.h"
 #include "xsltInternals.h"
 #include "xsltutils.h"
@@ -4348,6 +4350,39 @@ error:
         xmlFree(value);
 }
 
+/*
+ * Classify an XPath result's value as one of the xmlDataType kinds,
+ * for recording on a node after the value has been stringified into
+ * its content (see xsltValueOf/xsltCopyOf below). This only
+ * classifies the already-computed double behind an XPATH_NUMBER
+ * object; it can't recover precision libxml2's double-based XPath
+ * arithmetic has already lost, so it's a round-tripping/display aid,
+ * not a precision upgrade to arithmetic.
+ */
+static xmlDataType
+xsltGetXPathDataType (xmlXPathObjectPtr res)
+{
+    double fval;
+
+    if (xmlXPathObjectGetType(res) == XPATH_BOOLEAN)
+        return XML_DATA_TYPE_BOOLEAN;
+
+    if (xmlXPathObjectGetType(res) == XPATH_NUMBER) {
+        fval = xmlXPathObjectGetFloatval(res);
+
+        if (!isfinite(fval) || fval != trunc(fval))
+            return XML_DATA_TYPE_DOUBLE;
+        if (fval >= (double) INT64_MIN && fval <= (double) INT64_MAX)
+            return XML_DATA_TYPE_INT64;
+        if (fval >= 0 && fval <= (double) UINT64_MAX)
+            return XML_DATA_TYPE_UINT64;
+
+        return XML_DATA_TYPE_DOUBLE;
+    }
+
+    return XML_DATA_TYPE_STRING;
+}
+
 /**
  * xsltCopyOf:
  * @ctxt:  an XSLT transformation context
@@ -4466,10 +4501,13 @@ xsltCopyOf (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
                 ctxt->state = XSLT_STATE_STOPPED;
             } else {
                 if (value[0] != 0) {
+                    int had_children = (xmlNodeGetChildren(ctxt->insert) != NULL);
                     /*
 		    * Append content as text node.
 		    */
                     xsltCopyTextString(ctxt, ctxt->insert, value, 0);
+                    xmlNodeSetDataType(ctxt->insert, had_children
+                        ? XML_DATA_TYPE_STRING : xsltGetXPathDataType(res));
                 }
                 xmlFree(value);
 
@@ -4534,7 +4572,11 @@ xsltValueOf (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
             goto error;
         }
         if (value[0] != 0) {
+            int had_children = (xmlNodeGetChildren(ctxt->insert) != NULL);
+
             xsltCopyTextString(ctxt, ctxt->insert, value, comp->noescape);
+            xmlNodeSetDataType(ctxt->insert, had_children
+                ? XML_DATA_TYPE_STRING : xsltGetXPathDataType(res));
         }
     } else {
         int handled = 0;
