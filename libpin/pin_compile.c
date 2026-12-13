@@ -2679,10 +2679,12 @@ pin_expr_is_null (const char *expr)
  * libxo's usual union of location paths) and returns its root, which
  * is what xo_eval_compile() wants for 'root'.
  *
- * libxslt refuses a step or predicate applied to a result tree
- * fragment, so we do too, rather than quietly reading the fragment as
- * a node set.  node-set() of one is fine; pin_filter.c makes it a
- * function that hands back its argument.
+ * By default a variable with a body is a node-set (a pin fragment
+ * is one at run time), so a path may step into it.  In "rtfs" mode
+ * (pin_rulebook_get_rtfs) it is a result tree fragment, and we refuse
+ * a step or predicate applied to it, as libxslt does.  node-set() of
+ * one is fine; pin_filter.c makes it a function that hands back its
+ * argument.
  */
 static int
 pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
@@ -2695,7 +2697,8 @@ pin_op_push_eval (pin_op_cursor_t *cur, pin_op_t *push, const char *expr)
 	return -1;
     }
 
-    for (int i = 0; i < xexp->px_path_var_count; i++) {
+    for (int i = 0; pin_rulebook_get_rtfs(rb)
+	     && i < xexp->px_path_var_count; i++) {
 	const char *var = xexp->px_path_vars[i];
 
 	if (pin_var_is_rtf(cur->poc_node, var, strlen(var))) {
