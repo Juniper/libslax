@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A with-param body is a result tree fragment; the callee's param
+    reads it as a node-set, for call-template and apply-templates.
+    Expected: <called>pb</called>, <applied>mb:2</applied>.
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <xsl:call-template name="show">
+        <xsl:with-param name="p">
+          <a>
+            <b>pb</b>
+          </a>
+        </xsl:with-param>
+      </xsl:call-template>
+      <xsl:apply-templates select="config" mode="m">
+        <xsl:with-param name="p">
+          <a>
+            <b>mb</b>
+          </a>
+        </xsl:with-param>
+      </xsl:apply-templates>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="show">
+    <xsl:param name="p"/>
+    <called>
+      <xsl:value-of select="$p/a/b"/>
+    </called>
+  </xsl:template>
+
+  <xsl:template match="config" mode="m">
+    <xsl:param name="p"/>
+    <applied>
+      <xsl:value-of select="concat($p/a/b, ':', count(x))"/>
+    </applied>
+  </xsl:template>
+</xsl:stylesheet>

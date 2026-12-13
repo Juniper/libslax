@@ -1,0 +1,15 @@
+compiled 2 patterns
+<out>
+   <each>231</each>
+   <apply>
+      <got pos="1">2</got>
+      <got pos="2">3</got>
+      <got pos="3">1</got>
+   </apply>
+   <copy>
+      <a>
+         <b>2</b>
+      </a>
+   </copy>
+   <sorted>321</sorted>
+</out>

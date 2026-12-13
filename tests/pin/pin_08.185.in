@@ -6,12 +6,10 @@
 
   <!--
     A parenthesized variable is still a variable: a step or predicate
-    below "($v)", where $v holds a result tree fragment, is refused at
-    compile time, as for "$v/a" (pin_08.151).  The check reads the
-    variable from the parse tree, so the parentheses don't hide it.
-    libxslt fails at run time with "Invalid type".
-    Expected: two "holds a result tree fragment" errors, for ($v)/a
-    and count(($v)[1]), and no output.
+    below "($v)", where $v holds a result tree fragment, reads it as a
+    node-set, as for "$v/a" (pin_08.151).  pin_08.202 is this test
+    with "rtfs".
+    Expected: <v>vb</v>, <p>1</p>.
   -->
 
   <xsl:template match="top">

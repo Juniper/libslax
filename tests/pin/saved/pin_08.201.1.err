@@ -1,0 +1,4 @@
+../../../tests/pin/pin_08.201.in:29: error: variable '$v' holds a result tree fragment, which a path can't step into; use ext:node-set($v) or an mvar: $v/a/b
+../../../tests/pin/pin_08.201.in:32: error: variable '$g' holds a result tree fragment, which a path can't step into; use ext:node-set($g) or an mvar: $g//b
+../../../tests/pin/pin_08.201.in:35: error: variable '$v' holds a result tree fragment, which a path can't step into; use ext:node-set($v) or an mvar: count($v[1])
+pin_08.test: pin_compile failed

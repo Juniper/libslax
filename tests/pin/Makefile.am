@@ -47,6 +47,13 @@ pin_07_test_SOURCES = pin_07.c
 pin_08_test_SOURCES = pin_08.c
 pin_09_test_SOURCES = pin_09.c
 
+# pin_09 sets libslax's "rtfs" mode, which is in libslax's internals.
+# These paths go first, ahead of any installed libxslt headers.
+pin_09_test_CFLAGS = \
+    -I${top_srcdir}/libslax \
+    ${LIBXSLT_CFLAGS} \
+    ${AM_CFLAGS}
+
 # pin04 needs parrotdb; pin01 only needs libpin
 pin_04_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
@@ -508,6 +515,12 @@ EXTRA_DIST = \
     pin_08.199.xml \
     pin_08.200.in \
     pin_08.200.xml \
+    pin_08.201.in \
+    pin_08.202.in \
+    pin_08.204.in \
+    pin_08.205.in \
+    pin_08.206.in \
+    pin_08.207.in \
     pin_09.01.in \
     pin_09.01.xml \
     pin_09.02.in \
@@ -544,6 +557,7 @@ EXTRA_DIST = \
     pin_09.17.xml \
     pin_09.18.in \
     pin_09.18.xml \
+    pin_09.19.in \
     ${SAVEDDATA}
 
 S2O = | ${SED} '1,/@@/d'
