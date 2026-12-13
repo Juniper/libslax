@@ -153,8 +153,8 @@ pin_filter_set_compile_ns (xo_filter_t *xfp, const pin_ns_map_t *bindings,
 
 /*
  * Return TRUE if name, a function name as written, is a node-set()
- * that turns a result tree fragment into a node-set, resolving its
- * prefix with the bindings in scope.
+ * or slax-ext:no-rtf() that turns a result tree fragment into a
+ * node-set, resolving its prefix with the bindings in scope.
  */
 int
 pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
