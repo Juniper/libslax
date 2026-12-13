@@ -668,20 +668,20 @@ struct _xmlRef {
  * written by any parser or serializer, and never appears in the XML
  * itself.
  */
-typedef enum {
-    /** No classification has been recorded */
-    XML_DATA_TYPE_NONE = 0,
-    /** Content is a string, or mixed/concatenated content */
-    XML_DATA_TYPE_STRING,
-    /** Content is a whole number that fits in int64_t */
-    XML_DATA_TYPE_INT64,
-    /** Content is a whole number that needs uint64_t (exceeds INT64_MAX) */
-    XML_DATA_TYPE_UINT64,
-    /** Content is a non-integral or out-of-range number */
-    XML_DATA_TYPE_DOUBLE,
-    /** Content is "true" or "false" */
-    XML_DATA_TYPE_BOOLEAN
-} xmlDataType;
+typedef unsigned char xmlDataType;
+
+/** No classification has been recorded */
+#define XML_DATA_TYPE_NONE    0
+/** Content is a string, or mixed/concatenated content */
+#define XML_DATA_TYPE_STRING  1
+/** Content is a whole number that fits in int64_t */
+#define XML_DATA_TYPE_INT64   2
+/** Content is a whole number that needs uint64_t (exceeds INT64_MAX) */
+#define XML_DATA_TYPE_UINT64  3
+/** Content is a non-integral or out-of-range number */
+#define XML_DATA_TYPE_DOUBLE  4
+/** Content is "true" or "false" */
+#define XML_DATA_TYPE_BOOLEAN 5
 
 /** Generic node type in an XML or HTML tree */
 typedef struct _xmlNode xmlNode;
