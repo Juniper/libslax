@@ -2402,7 +2402,8 @@ pin_filter_find_stylesheet_function (xo_filter_data_t *dp, const char *local,
 
 /*
  * Namespaces whose node-set() turns a result tree fragment into a
- * node-set: libxslt's own and EXSLT's common.
+ * node-set: libxslt's own and EXSLT's common.  The first is also
+ * slax-ext's, which holds no-rtf().
  */
 static const char *const pin_filter_node_set_uris[] = {
     "http://xmlsoft.org/XSLT/namespace",
@@ -2431,23 +2432,36 @@ pin_filter_node_set_call (xo_filter_data_t *dp, int argc,
     return rv;
 }
 
-/* Return the node-set() function if local and uri name it */
+/*
+ * Return the node-set() function if local and uri name it.
+ * slax-ext:no-rtf() gets the same identity function: it only retypes
+ * a fragment, and ours are already node-sets.
+ */
 static xo_eval_ext_fn2_t
 pin_filter_find_node_set (const char *local, const char *uri, int *nargsp,
 			  int *min_argsp)
 {
-    if (strcmp(local, "node-set") != 0)
+    if (strcmp(local, "no-rtf") == 0) {
+	if (strcmp(uri, pin_filter_node_set_uris[0]) != 0)
+	    return NULL;
+
+    } else if (strcmp(local, "node-set") == 0) {
+	int i;
+
+	for (i = 0; pin_filter_node_set_uris[i]; i++) {
+	    if (strcmp(uri, pin_filter_node_set_uris[i]) == 0)
+		break;
+	}
+
+	if (pin_filter_node_set_uris[i] == NULL)
+	    return NULL;
+
+    } else
 	return NULL;
 
-    for (int i = 0; pin_filter_node_set_uris[i]; i++) {
-	if (strcmp(uri, pin_filter_node_set_uris[i]) == 0) {
-	    *nargsp = 1;
-	    *min_argsp = 1;
-	    return pin_filter_node_set_call;
-	}
-    }
-
-    return NULL;
+    *nargsp = 1;
+    *min_argsp = 1;
+    return pin_filter_node_set_call;
 }
 
 int
