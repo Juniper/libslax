@@ -64,6 +64,11 @@ variable.  It never holds output written to the result.
   (``set``); output already written to the result can't change.  So
   output always has a destination: the sinks, or a fragment in the
   store.
+* **A fragment is a node-set.**  A path may step into it (``$f/top``),
+  as under slaxproc's default.  With the rulebook's "rtfs" mode
+  (``pin_rulebook_set_rtfs()``, set by "slaxproc --rtfs"), such a
+  path is refused at compile time, as XSLT 1.0 does for a result tree
+  fragment; ``node-set()`` or ``slax-ext:no-rtf()`` allows it.
 * **The sink table is the output API.**  Everything that makes output
   calls the callbacks of the current destination.  One sink writes
   XML to a file; another builds a fragment in the store.  The code
