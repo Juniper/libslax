@@ -36,12 +36,7 @@
 #include <parrotdb/pacommon.h>
 #include <libpin/pin_value.h>
 #include <libpin/pin_node.h>
-
-/* pin_rstate_id_t -- needed for pes_rb[]; does not pull in pin_rules.h */
-#include "gen/pin_rstate_id_gen.h"
-
-/* Generated typed atom for op ids (wraps pa_fixed_atom_t) */
-#include "gen/pin_op_id_gen.h"
+#include <libpin/pin_code.h>
 
 /* Forward declarations; definitions are in pin_rules.h and pin_parse.h */
 struct pin_rulebook_s;
@@ -59,8 +54,6 @@ typedef struct pin_exec_state_s pin_exec_state_t;
  * that reports errors gives one, and the streaming trial compile
  * gives up on streaming.
  */
-
-typedef uint16_t pin_op_type_t;
 
 #define PIN_OP_NONE         0   /* Sentinel / null op -- never emitted */
 
@@ -134,26 +127,6 @@ typedef uint16_t pin_op_type_t;
 #define PIN_APPLY_SELF      3   /* The context node itself, in the parse's mode */
 #define PIN_APPLY_KIND_MASK 0x3 /* po_count's PIN_APPLY_* bits */
 #define PIN_APPLY_PARAM_SHIFT 2 /* po_count above it: number of WITH_PARAMs */
-
-/*
- * Compiled op node (stored in prb_ops pa_fixed pool)
- */
-
-typedef struct pin_op_s {
-    pin_op_id_t    po_next;      /* Next op in sequence; null = end of list */
-    pin_op_id_t    po_alt;       /* Branch target: IF false / GOTO / join */
-    pin_op_type_t  po_type;      /* Opcode -- index into pin_op_table[] */
-    uint16_t       po_count;     /* CALL: number of preceding WITH_PARAM ops;
-				    FOR_EACH, COPY_OF: 1 = pop the selection;
-				    APPLY: PIN_APPLY_* and param count;
-				    ELEMENT_OPEN, EMIT_ATTRIB: PIN_NS_PUSHED */
-    pin_name_id_t  po_name;      /* Primary operand: tag / attr / string atom */
-    pin_name_id_t  po_name2;     /* Secondary operand (e.g. attribute value);
-				    EMIT_ATTRIB: the prefix's uri */
-    pin_name_id_t  po_prefix;    /* EMIT_OPEN, EMIT_ATTRIB: name's prefix */
-    pin_name_id_t  po_src_file;  /* Namepool atom: source XSLT filename */
-    uint32_t       po_src_line;  /* Source line number */
-} pin_op_t;
 
 /*
  * Op dispatch table
@@ -425,12 +398,6 @@ const char *pin_exec_value_str (pin_exec_state_t *esp, pin_workspace_t *pwp,
 				pin_value_t v);
 
 struct xo_buffer_s;
-const char *pin_exec_node_text (pin_workspace_t *pwp, pin_node_id_t nid,
-				struct xo_buffer_s *bufp);
-pin_node_id_t pin_exec_node_at_path (pin_workspace_t *pwp, pin_node_id_t start,
-                                     const char *path, size_t plen);
-void pin_exec_emit_node (struct pin_parse_s *parsep, pin_workspace_t *pwp,
-                         pin_node_id_t nid);
 void pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
                      const char *spec, pin_node_id_t *nodes, uint32_t count);
 void pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,

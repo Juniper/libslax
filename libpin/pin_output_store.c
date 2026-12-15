@@ -29,7 +29,6 @@
 #include <parrotdb/paistr.h>
 #include <parrotdb/papat.h>
 #include <libpin/pin_common.h>
-#include <libpin/pin_rules.h>
 #include <libpin/pin_tree.h>
 #include <libpin/pin_workspace.h>
 #include <libpin/pin_output_store.h>

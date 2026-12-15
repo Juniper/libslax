@@ -31,15 +31,11 @@
 #include <libpin/pin_node.h>
 #include <libxo/xo.h>
 #include <libxo/xo_buf.h>
-
-/* Generated typed atom for body instruction ids (wraps pa_fixed_atom_t) */
-#include "gen/pin_body_instr_id_gen.h"
+#include <libpin/pin_code.h>
 
 /*
  * Body instruction type codes.
  */
-typedef uint8_t pin_body_instr_type_t;
-
 #define BIA_NONE        0   /* Sentinel / null instruction */
 #define BIA_EMIT_OPEN   1   /* Emit static open tag to output */
 #define BIA_EMIT_TEXT   2   /* Emit static text content to output */
@@ -60,27 +56,6 @@ typedef uint8_t pin_body_instr_type_t;
 #define BIA_COMMENT_CLOSE 21  /* xsl:comment: flush capture as XML comment */
 #define BIA_APPLY         22  /* Streaming apply-templates of the children
 				 (see PBMODE_APPLY_STREAM) */
-
-/*
- * A single compiled body instruction.
- * Instructions form a singly-linked list via bi_next.
- */
-typedef struct pin_body_instr_s {
-    pin_body_instr_id_t bi_next;    /* Next instruction; null = end of list */
-    pin_body_instr_id_t bi_else;    /* BIA_IF: first instruction after the true-body */
-    pin_body_instr_type_t bi_type;
-    pin_name_id_t bi_tag;           /* BIA_EMIT_OPEN / BIA_EMIT_CLOSE: tag name atom */
-    pin_name_id_t bi_text;          /* BIA_EMIT_TEXT: text content atom */
-    pin_name_id_t bi_select;        /* BIA_EMIT_OPEN: attribute string;
-				       BIA_VALUE_OF: attribute name;
-				       BIA_FOR_EACH: select;
-				       BIA_ELEMENT_OPEN: name AVT */
-    pin_name_id_t bi_prefix;        /* BIA_EMIT_OPEN: tag's prefix atom */
-    uint32_t bi_filter_idx;         /* BIA_IF: index into prb_if_filters[] */
-    uint32_t bi_eval_idx;           /* BIA_FOR_EACH: its keep-set, an
-				       index into prb_keeps[], or
-				       PIN_KEEP_ALL */
-} pin_body_instr_t;
 
 /*
  * A streamed for-each item's descendants are kept by its keep-set (see

@@ -37,10 +37,14 @@ libpinincdir = ${includedir}/libpin
 
 libpininc_HEADERS = \
     pin_body.h \
+    pin_code.h \
     pin_common.h \
     pin_dyn.h \
+    pin_engine.h \
     pin_exec.h \
     pin_filter.h \
+    pin_insert.h \
+    pin_nav.h \
     pin_nodeset.h \
     pin_output.h \
     pin_output_store.h \
@@ -51,12 +55,12 @@ libpininc_HEADERS = \
     pin_source.h \
     pin_tree.h \
     pin_value.h \
-    pin_whiffle.h \
     pin_workspace.h
 
 libpin_la_SOURCES = \
     pin_exec.c \
     pin_filter.c \
+    pin_nav.c \
     pin_compile.c \
     pin_sort.c \
     pin_source.c \
@@ -73,9 +77,6 @@ libpin_la_LIBADD = \
     $(top_builddir)/parrotdb/libparrotdb.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
-
-XXXX=\
-    pinwhiffle.c
 
 GEN_CODE = ${top_srcdir}/bin/gen-code.sh
 GEN_STAMP = gen/.stamp

@@ -27,13 +27,13 @@
 #include <parrotdb/pafixed.h>
 #include <parrotdb/pabitmap.h>
 #include <libpin/pin_node.h>
+#include <libpin/pin_code.h>
+#include <libpin/pin_engine.h>
 #include <libpin/pin_body.h>
 #include <libpin/pin_exec.h>
 
 typedef struct xo_filter_s xo_filter_t;
 typedef struct xo_eval_prog_s xo_eval_prog_t;
-
-typedef uint8_t pin_action_type_t;
 
 /* Values for pin_action_type_t */
 #define PIA_NONE	0
@@ -48,40 +48,6 @@ typedef uint8_t pin_action_type_t;
 #define PIA_SAVE_ALL	9	/* Save node and entire subtree unconditionally */
 #define PIA_BUILTIN	10	/* XSLT built-in template: pass the content through */
 
-/* Generated typed atoms for rule, state, and apply-entry ids */
-#include "gen/pin_rule_id_gen.h"
-#include "gen/pin_rstate_id_gen.h"
-#include "gen/pin_apply_id_gen.h"
-
-/*
- * A rule defines a behavior for an incoming token.  A token can be
- * copied, saved, or discarded.  Or a function callback can triggered.
- */
-typedef struct pin_rule_s {
-    pin_rule_id_t pr_next;	/* Next rule for this state */
-    uint32_t pr_flags;		/* Flags for this rule */
-    pa_bitmap_id_t pr_bitmap;	/* Elements affected by this rule */
-    pin_action_type_t pr_action;	/* What to do when the rule matches */
-    pin_name_id_t pr_mode;	/* Mode (namepool atom; null = default mode) */
-
-    pin_rstate_id_t pr_child_state; /* Rulebook state for children */
-    pin_op_id_t pr_close_ops;	/* Op sequence to run on CLOSE; null = use pr_action */
-    pin_op_id_t pr_tree_ops;	/* The whole body as ops, run when an
-				   apply-templates in a retained subtree
-				   reaches the element; null if the body
-				   needs more than the op engine has */
-    pin_name_id_t pr_src_file;	/* Namepool atom: source XSLT filename (for debugging) */
-    uint32_t pr_src_line;	/* Source line number (for debugging) */
-
-    /* Fields for the literal, wrap and body actions */
-    pin_name_id_t pr_use_tag;	/* For PIA_LITERAL: namepool atom of literal element name */
-    pin_rstate_id_t pr_new_state;/* New state to enter on OPEN (for-each containers) */
-    pin_name_id_t pr_literal_text; /* For PIA_LITERAL/PIA_WRAP: text of pre-emit literal content */
-    pin_name_id_t pr_pre_tag;	/* For PIA_WRAP: pre-emit element name (before the wrap) */
-    pin_body_instr_id_t pr_body; /* First body instruction; null = use pr_action */
-    uint8_t pr_reach;		/* XO_REACH_* mask of the op sequence's XPath */
-} pin_rule_t;
-
 /* Flags for pr_flags */
 #define PRF_MATCH_ALL	(1<<0)	/* Wildcard match */
 #define PRF_TREE_PAT_FAIL (1<<1) /* An alternative of the match pattern
@@ -89,15 +55,6 @@ typedef struct pin_rule_s {
 #define PRF_STREAM_APPLY (1<<2)	/* pr_body streams its apply-templates
 				    (BIA_APPLY); used instead of
 				    pr_close_ops when prb_apply_stream */
-
-/*
- * A state represents a set of associated rules
- */
-typedef struct pin_rstate_s {
-    pin_rule_id_t prbs_first_rule; /* Number of first rule (in xb_rules) */
-    pin_rule_id_t prbs_default_rule; /* Number of default rule (in xb_rules) */
-    uint16_t prbs_flags;	/* Flags for this state */
-} pin_rstate_t;
 
 /* Flags for prbs_flags */
 #define PRBSF_INUSE	(1<<0)	/* State is used/defined */
@@ -199,37 +156,12 @@ typedef struct pin_output_settings_s {
 } pin_output_settings_t;
 
 /*
- * Patricia-tree key for pin_apply_entry_t: (mode, name), mode leading.
- * Every entry is indexed by this key, not just default-mode ones; the
- * mode-scoped apply-templates dispatch in pin_parse.c looks entries up
- * directly by (apply_mode, name) instead of scanning the linked list.
- */
-typedef struct pin_apply_key2_s {
-    uint32_t pak_mode_be;   /* Mode atom (0 = default mode) */
-    uint32_t pak_name_be;   /* Element name atom */
-} pin_apply_key2_t;
-
-/*
  * Builds the (mode, name) Patricia key used both by pin_rulebook_apply_add
  * (when inserting) and by pin_parse.c's apply-templates dispatch (when
  * looking a candidate up via pa_pat_get); the two must agree byte-for-byte.
  */
 void pin_apply_key2_build (pin_apply_key2_t *key, pin_name_id_t mode_id,
 			   pin_name_id_t name_id);
-
-/*
- * One entry in the apply-templates dispatch patricia tree.
- * Keyed by pae_key2 (mode, name); see pin_apply_key2_t.
- */
-typedef struct pin_apply_entry_s {
-    pin_name_id_t  pae_name;         /* Element name atom */
-    pin_name_id_t  pae_mode;         /* Mode atom (null = default mode) */
-    pin_apply_key2_t pae_key2;       /* Patricia tree key: (pae_mode, pae_name) */
-    pin_rule_id_t  pae_rule;         /* Rule to dispatch to via apply-templates */
-    pin_apply_id_t pae_next;         /* Next entry in all-entries linked list */
-    float          pae_priority;     /* Explicit or default priority (XSLT section 5.5) */
-    int16_t        pae_import_prec;  /* 0 = main; -1,-2,... = imported depth */
-} pin_apply_entry_t;
 
 /*
  * A match pattern that isn't a bare name, for op dispatch's
@@ -298,25 +230,6 @@ typedef struct pin_xexpr_s {
 /* Fixed-point scale/clamp for folding a float priority into pmk_priority_inv_be */
 #define PIN_PRI_SCALE	100.0	/* two decimal digits of precision */
 #define PIN_PRI_MAX	300.0	/* clamp range: [-PIN_PRI_MAX, PIN_PRI_MAX] */
-
-/*
- * Patricia-tree key for pin_mode_entry_t (prb_mode_pat).  Partitions
- * xsl:template match patterns by mode (the leading field, so ascending
- * pa_pat_find_next traversal visits all of one mode's entries together,
- * with the default mode's atom 0 sorting first) and, within a mode, orders
- * them by decreasing priority, then decreasing import precedence, then
- * insertion order -- the same order pin_compile_build_mode_filters replays
- * them into pin_filter_add_parsed, so its own last-wins tie-break
- * reproduces "later definition wins" on an exact priority/import_prec tie.
- * All fields are stored big-endian so ascending traversal order matches
- * the numeric order described above.
- */
-typedef struct pin_mode_key_s {
-    uint32_t pmk_mode_be;             /* Mode atom (0 = default mode) */
-    uint16_t pmk_priority_inv_be;     /* UINT16_MAX - scaled/biased priority */
-    uint16_t pmk_import_prec_inv_be;  /* UINT16_MAX - biased import_prec */
-    uint32_t pmk_uniq_be;             /* Insertion-order uniquifier: final tiebreak */
-} pin_mode_key_t;
 
 /*
  * One alternative of an xsl:template match pattern, registered by

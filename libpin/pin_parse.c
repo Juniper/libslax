@@ -780,48 +780,6 @@ pin_insert_attribs (pin_parse_t *parsep, pin_node_t *nodep, const char *data)
     nodep->pn_flags |= PNF_ATTRIBS_PRESENT;
 }
 
-size_t
-pin_parse_format_attrib (char *buf, size_t size, size_t pos,
-			 const char *name, const char *value)
-{
-    size_t start = pos;
-
-    if (pos > 0 && pos < size)
-	buf[pos++] = ' ';
-
-    for (const char *cp = name; *cp && pos < size; cp++)
-	buf[pos++] = *cp;
-    if (pos < size)
-	buf[pos++] = '=';
-    if (pos < size)
-	buf[pos++] = '"';
-
-    for (const char *cp = value; *cp && pos < size; cp++) {
-	const char *esc = pin_output_escape_char((unsigned char) *cp, 1);
-	if (esc == NULL) {
-	    buf[pos++] = *cp;
-	} else {
-	    size_t elen = strlen(esc);
-	    if (pos + elen <= size) {
-		memcpy(buf + pos, esc, elen);
-		pos += elen;
-	    } else {
-		pos = size;
-	    }
-	}
-    }
-
-    if (pos + 2 > size) {
-	if (start < size)
-	    buf[start] = '\0';
-	return start;
-    }
-
-    buf[pos++] = '"';
-    buf[pos] = '\0';
-    return pos;
-}
-
 /*
  * Returns NULL for success, or static error message text
  */

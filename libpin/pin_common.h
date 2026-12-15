@@ -66,8 +66,6 @@ typedef off_t pin_offset_t;	/* Offset in file or buffer */
 
 /* Define opaque types for function prototypes */
 struct pin_source_s; typedef struct pin_source_s pin_source_t;
-struct pin_parse_s; typedef struct pin_parse_s pin_parse_t;
-struct pin_insert_s; typedef struct pin_insert_s pin_insert_t;
 struct pin_rstate_s; typedef struct pin_rstate_s pin_rstate_t;
 struct pin_rule_s; typedef struct pin_rule_s pin_rule_t;
 struct pin_node_s; typedef struct pin_node_s pin_node_t;

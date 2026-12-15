@@ -33,6 +33,7 @@
 #include <libpin/pin_common.h>
 #include <libpin/pin_rules.h>
 #include <libpin/pin_tree.h>
+#include <libpin/pin_nav.h>
 #include <libpin/pin_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
@@ -47,65 +48,6 @@
 
 static void pin_exec_str_free (pin_exec_state_t *esp, uint32_t idx);
 static void pin_exec_strs_free (pin_exec_state_t *esp, uint32_t count);
-
-/*
- * Append the text children of nodep to buf, in document order.  With
- * "deep", text in descendant elements is included too.
- */
-static void
-pin_exec_text_collect (pin_workspace_t *pwp, pin_node_t *nodep,
-                       xo_buffer_t *bufp, pin_boolean_t deep)
-{
-    pin_depth_t depth = nodep->pn_depth;
-
-    for (pin_node_id_t cid = pin_node_child(nodep); !pin_node_id_is_null(cid); ) {
-        pin_node_t *child = pin_node_addr(pwp, cid);
-        if (child == NULL || child->pn_depth <= depth)
-            break;
-
-        if (child->pn_type == PIN_TYPE_TEXT || child->pn_type == PIN_TYPE_UNESC) {
-            const char *text = pin_textpool_string(pwp,
-                    pa_arb_atom_of(pin_node_text(child)));
-            if (text)
-                xo_buf_append(bufp, text, (ssize_t) strlen(text));
-        } else if (deep && child->pn_type == PIN_TYPE_ELT) {
-            pin_exec_text_collect(pwp, child, bufp, deep);
-        }
-
-        cid = child->pn_next;
-    }
-}
-
-/*
- * The string value of the node at nid: an attribute's or text node's
- * own text, or all its descendant text, which is collected into bufp
- * (initialized and cleaned up by the caller).  Returns NULL when there
- * is no text.  Nothing is interned, so the result is good until bufp
- * changes or the node goes away.
- */
-const char *
-pin_exec_node_text (pin_workspace_t *pwp, pin_node_id_t nid,
-                    xo_buffer_t *bufp)
-{
-    pin_node_t *nodep = pin_node_addr(pwp, nid);
-    if (nodep == NULL)
-        return NULL;
-
-    if (nodep->pn_type == PIN_TYPE_ATTRIB || nodep->pn_type == PIN_TYPE_TEXT
-            || nodep->pn_type == PIN_TYPE_UNESC) {
-        const char *text = pin_textpool_string(pwp,
-                pa_arb_atom_of(pin_node_text(nodep)));
-        return (text && *text) ? text : NULL;
-    }
-
-    xo_off_t off = xo_buf_offset(bufp);
-    pin_exec_text_collect(pwp, nodep, bufp, TRUE);
-    if (xo_buf_offset(bufp) == off)
-        return NULL;
-
-    xo_buf_append(bufp, "", 1);
-    return xo_buf_data(bufp, off);
-}
 
 /*
  * Check whether a node is truly a boolean-true nodeset value
@@ -297,7 +239,7 @@ pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
     if (pin_node_id_is_null(nid))
         return "";
 
-    return pin_exec_node_text(pwp, nid, bufp) ?: "";
+    return pin_nav_node_text(pwp, nid, bufp) ?: "";
 }
 
 /*
@@ -745,7 +687,7 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
                 pin_node_id_t nid = pin_node_id(nsp->pne_nodes[0]);
                 xo_buffer_t buf;
                 xo_buf_init(&buf);
-                const char *str = pin_exec_node_text(pwp, nid, &buf);
+                const char *str = pin_nav_node_text(pwp, nid, &buf);
                 if (str)
                     pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
                 xo_buf_cleanup(&buf);
@@ -764,7 +706,7 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
         if (nodep) {
             xo_buffer_t buf;
             xo_buf_init(&buf);
-            pin_exec_text_collect(pwp, nodep, &buf, TRUE);
+            pin_nav_text_collect(pwp, nodep, &buf);
             if (xo_buf_offset(&buf) > 0)
                 pin_insert_text(parsep, xo_buf_data(&buf, 0),
                                 xo_buf_offset(&buf), PIN_TYPE_TEXT);
@@ -806,69 +748,6 @@ pin_op_push_attr (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
-/*
- * Walk a slash-separated element path from start, returning the node at
- * the end of the path.  Each step descends to the first direct child
- * element with that name; a "." step leaves the current node unchanged,
- * and ".." moves to its parent.  Returns null_atom if any non-trivial
- * step is not found.
- */
-pin_node_id_t
-pin_exec_node_at_path (pin_workspace_t *pwp, pin_node_id_t start,
-                       const char *path, size_t plen)
-{
-    pin_node_id_t target = start;
-    const char *p = path;
-    size_t remaining = plen;
-
-    while (remaining > 0) {
-        const char *slash = memchr(p, '/', remaining);
-        size_t step_len = slash ? (size_t)(slash - p) : remaining;
-
-        if (step_len == 2 && p[0] == '.' && p[1] == '.') {
-            pin_node_t *node = pin_node_addr(pwp, target);
-            if (node == NULL || pin_node_id_is_null(node->pn_parent))
-                return pin_node_id_null_atom();
-            target = node->pn_parent;
-        } else if (step_len > 0 && !(step_len == 1 && p[0] == '.')) {
-            char stepbuf[step_len + 1];
-            memcpy(stepbuf, p, step_len);
-            stepbuf[step_len] = '\0';
-
-            pin_name_id_t step_name = pin_namepool_atom(pwp, stepbuf, FALSE);
-            pin_node_t *node = pin_node_addr(pwp, target);
-            if (node == NULL || pin_name_id_is_null(step_name))
-                return pin_node_id_null_atom();
-
-            pin_depth_t depth = node->pn_depth;
-            pin_node_id_t found = pin_node_id_null_atom();
-            for (pin_node_id_t kid = pin_node_child(node);
-                    !pin_node_id_is_null(kid); ) {
-                pin_node_t *child = pin_node_addr(pwp, kid);
-                if (child == NULL || child->pn_depth <= depth)
-                    break;
-                if (child->pn_type == PIN_TYPE_ELT
-                        && child->pn_ns_map == PA_NULL_ATOM
-                        && pin_name_id_equal(child->pn_name, step_name)) {
-                    found = kid;
-                    break;
-                }
-                kid = child->pn_next;
-            }
-            if (pin_node_id_is_null(found))
-                return pin_node_id_null_atom();
-            target = found;
-        }
-
-        if (!slash)
-            break;
-        remaining -= step_len + 1;
-        p = slash + 1;
-    }
-
-    return target;
-}
-
 static pin_value_t
 pin_op_push_text (PIN_OP_FUNC_ARGS)
 {
@@ -877,13 +756,13 @@ pin_op_push_text (PIN_OP_FUNC_ARGS)
 
     const char *sel = pin_namepool_string(pwp, opp->po_name);
     size_t slen = sel ? strlen(sel) : 0;
-    pin_node_id_t target = pin_exec_node_at_path(pwp, ctx, sel ? sel : ".",
+    pin_node_id_t target = pin_nav_node_at_path(pwp, ctx, sel ? sel : ".",
                                                  slen ? slen : 1);
     pin_value_t result = pin_value_string(0);
     if (!pin_node_id_is_null(target)) {
         xo_buffer_t buf;
         xo_buf_init(&buf);
-        const char *str = pin_exec_node_text(pwp, target, &buf);
+        const char *str = pin_nav_node_text(pwp, target, &buf);
         if (str)
             result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
         xo_buf_cleanup(&buf);
@@ -1257,12 +1136,12 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
         if (pin_eval_arith(pwp, cid, expr, llen, &tmp))
             lval = tmp;
         else {
-            pin_node_id_t tgt = pin_exec_node_at_path(pwp, cid, expr, llen);
+            pin_node_id_t tgt = pin_nav_node_at_path(pwp, cid, expr, llen);
             if (pin_node_id_is_null(tgt))
                 return 0;
             xo_buffer_t tbuf;
             xo_buf_init(&tbuf);
-            const char *tx = pin_exec_node_text(pwp, tgt, &tbuf);
+            const char *tx = pin_nav_node_text(pwp, tgt, &tbuf);
             if (tx)
                 snprintf(lbuf, sizeof(lbuf), "%s", tx);
             xo_buf_cleanup(&tbuf);
@@ -1278,12 +1157,12 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
         if (pin_eval_arith(pwp, cid, rhs, rlen, &tmp))
             rval = tmp;
         else {
-            pin_node_id_t tgt = pin_exec_node_at_path(pwp, cid, rhs, rlen);
+            pin_node_id_t tgt = pin_nav_node_at_path(pwp, cid, rhs, rlen);
             if (pin_node_id_is_null(tgt))
                 return 0;
             xo_buffer_t tbuf;
             xo_buf_init(&tbuf);
-            const char *tx = pin_exec_node_text(pwp, tgt, &tbuf);
+            const char *tx = pin_nav_node_text(pwp, tgt, &tbuf);
             if (tx)
                 snprintf(rbuf, sizeof(rbuf), "%s", tx);
             xo_buf_cleanup(&tbuf);
@@ -1352,7 +1231,7 @@ pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
         }
     }
     if (at != NULL) {
-        pin_node_id_t owner = pin_exec_node_at_path(pwp, ctx_node, expr,
+        pin_node_id_t owner = pin_nav_node_at_path(pwp, ctx_node, expr,
                                                     (size_t) (at - expr - 1));
         pin_node_t *nodep = pin_node_addr(pwp, owner);
         size_t alen = elen - (size_t) (at - expr) - 1;
@@ -1370,12 +1249,12 @@ pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
         return;
     }
 
-    pin_node_id_t target = pin_exec_node_at_path(pwp, ctx_node, expr, elen);
+    pin_node_id_t target = pin_nav_node_at_path(pwp, ctx_node, expr, elen);
     if (!pin_node_id_is_null(target)) {
-        /* pin_exec_node_text collects into bufp; a text node's own
+        /* pin_nav_node_text collects into bufp; a text node's own
          * string comes back instead, so append that */
         xo_off_t off = xo_buf_offset(bufp);
-        const char *text = pin_exec_node_text(pwp, target, bufp);
+        const char *text = pin_nav_node_text(pwp, target, bufp);
         if (text && xo_buf_offset(bufp) == off)
             xo_buf_append_str(bufp, text);
         else if (text)
@@ -2203,238 +2082,57 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * The prefix and URI of a node's namespace, or NULLs for none
+ * The sink pin_nav_emit_node writes the copy to: the insert stack of
+ * the parse in "opaque".  An element with attributes is opened with
+ * PIA_SAVE_ATTRIB so they're kept; otherwise it takes the action of
+ * the frame it lands in.
  */
 static void
-pin_exec_node_ns (pin_workspace_t *pwp, pin_node_t *nodep,
-                  const char **prefixp, const char **urip)
+pin_exec_sink_open (void *opaque, pin_name_id_t name_id, const char *prefix,
+                    const char *name, char *attribs)
 {
-    *prefixp = *urip = NULL;
+    pin_parse_t *parsep = opaque;
+    pin_action_type_t act = attribs ? PIA_SAVE_ATTRIB
+        : pin_insert_top_frame(parsep->pp_insert)->ps_action;
 
-    if (nodep->pn_ns_map == PA_NULL_ATOM)
-        return;
-
-    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_ns_map_id(nodep->pn_ns_map));
-    if (mp == NULL)
-        return;
-
-    *prefixp = pin_namepool_string(pwp, mp->pnm_prefix);
-    *urip = pin_namepool_string(pwp, mp->pnm_uri);
+    pin_insert_open(parsep, name_id, prefix, name, attribs, act);
 }
 
-/*
- * Add an element's namespace declaration (a PIN_TYPE_NS node) to
- * the attribute text in "buf", as an "xmlns" pair.
- */
-static size_t
-pin_exec_format_ns (pin_workspace_t *pwp, pin_node_t *nsp,
-                    char *buf, size_t size, size_t pos)
+static void
+pin_exec_sink_close (void *opaque, const char *name)
 {
-    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_node_ns_contents(nsp));
-    if (mp == NULL)
-        return pos;
-
-    const char *prefix = pin_namepool_string(pwp, mp->pnm_prefix);
-    const char *uri = pin_namepool_string(pwp, mp->pnm_uri);
-    char name[256];
-
-    if (prefix == NULL || *prefix == '\0')
-        snprintf(name, sizeof(name), "xmlns");
-    else if (snprintf(name, sizeof(name), "xmlns:%s", prefix)
-             >= (int) sizeof(name))
-        return pos;
-
-    return pin_parse_format_attrib(buf, size, pos, name, uri ? uri : "");
+    pin_insert_close(opaque, NULL, name);
 }
 
-/*
- * True if a namespace node for "prefix" is on an element from
- * "nodep" up to, but not including, "stop": a nearer declaration
- * that hides one on "stop".
- */
-static bool
-pin_exec_ns_hidden (pin_workspace_t *pwp, pin_node_t *nodep,
-                    pin_node_t *stop, pin_name_id_t prefix)
+static void
+pin_exec_sink_attrib (void *opaque, const char *prefix, const char *uri,
+                      const char *name, const char *value)
 {
-    for (pin_node_t *curp = nodep; curp && curp != stop;
-            curp = pin_node_addr(pwp, curp->pn_parent)) {
-        for (pin_node_t *cp = pin_node_addr(pwp, pin_node_child(curp));
-                cp && cp->pn_type == PIN_TYPE_NS;
-                cp = pin_node_addr(pwp, cp->pn_next)) {
-            pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_node_ns_contents(cp));
-            if (mp && pin_name_id_equal(mp->pnm_prefix, prefix))
-                return true;
-        }
-
-        if (pin_node_id_is_null(curp->pn_parent))
-            break;
-    }
-
-    return false;
+    pin_insert_attrib_ns(opaque, prefix, uri, name, value);
 }
 
-/*
- * Add the namespaces in scope on an element from its ancestors, less
- * any it or a nearer ancestor declares, to the attribute text in
- * "buf".  The output drops any already in scope there.
- */
-static size_t
-pin_exec_format_inherited_ns (pin_workspace_t *pwp, pin_node_t *nodep,
-                              char *buf, size_t size, size_t pos)
+static void
+pin_exec_sink_text (void *opaque, const char *data, size_t len,
+                    pin_node_type_t type)
 {
-    for (pin_node_t *ancp = pin_node_addr(pwp, nodep->pn_parent); ancp;
-            ancp = pin_node_addr(pwp, ancp->pn_parent)) {
-        for (pin_node_t *cp = pin_node_addr(pwp, pin_node_child(ancp));
-                cp && cp->pn_type == PIN_TYPE_NS;
-                cp = pin_node_addr(pwp, cp->pn_next)) {
-            pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_node_ns_contents(cp));
-            if (mp && !pin_exec_ns_hidden(pwp, nodep, ancp, mp->pnm_prefix))
-                pos = pin_exec_format_ns(pwp, cp, buf, size, pos);
-        }
-
-        if (pin_node_id_is_null(ancp->pn_parent))
-            break;
-    }
-
-    return pos;
+    pin_insert_text(opaque, data, len, type);
 }
 
+static const pin_nav_sink_t pin_exec_sink = {
+    .pnvs_open = pin_exec_sink_open,
+    .pnvs_close = pin_exec_sink_close,
+    .pnvs_attrib = pin_exec_sink_attrib,
+    .pnvs_text = pin_exec_sink_text,
+};
+
 /*
- * Recursively emit one node and its full subtree to the output
- * stream.  Children are walked via pin_node_child + pn_next (sibling
- * chain), never pn_next of the root, which links to siblings.  An
- * element keeps its prefix, its attributes' prefixes and its
- * namespace nodes; the top one of the copy ("top") also gets those
- * it inherits, as copy-of copies every namespace node in scope.
+ * Copy the node at nid and its subtree to the output
  */
 static void
-pin_exec_emit_node_r (pin_parse_t *parsep, pin_workspace_t *pwp,
-                      pin_node_id_t nid, bool top)
-{
-    pin_node_t *nodep = pin_node_addr(pwp, nid);
-    if (nodep == NULL)
-        return;
-
-    pin_insert_t *pip = parsep->pp_insert;
-
-    if (nodep->pn_type == PIN_TYPE_ELT) {
-        char abuf[4096];
-        size_t apos = 0;
-        pin_depth_t elt_depth = nodep->pn_depth;
-        const char *tag = pin_namepool_string(pwp, nodep->pn_name);
-        const char *prefix, *uri;
-        pin_exec_node_ns(pwp, nodep, &prefix, &uri);
-
-        for (pin_node_id_t aid = pin_node_child(nodep);
-                !pin_node_id_is_null(aid); ) {
-            pin_node_t *ap = pin_node_addr(pwp, aid);
-            if (ap == NULL || ap->pn_depth <= elt_depth)
-                break;
-            if (ap->pn_type == PIN_TYPE_NS) {
-                apos = pin_exec_format_ns(pwp, ap, abuf, sizeof(abuf), apos);
-
-            } else if (ap->pn_type == PIN_TYPE_ATTRIB) {
-                const char *aname = pin_namepool_string(pwp, ap->pn_name);
-                const char *aval = pin_textpool_string(pwp,
-                        pa_arb_atom_of(pin_node_text(ap)));
-                const char *apfx, *auri;
-                char qname[512];
-
-                pin_exec_node_ns(pwp, ap, &apfx, &auri);
-                if (aname && apfx && auri
-                        && snprintf(qname, sizeof(qname), "%s:%s", apfx, aname)
-                        < (int) sizeof(qname))
-                    aname = qname;
-
-                if (aname && aval)
-                    apos = pin_parse_format_attrib(abuf, sizeof(abuf), apos,
-                                                   aname, aval);
-            }
-            aid = ap->pn_next;
-        }
-
-        if (top)
-            apos = pin_exec_format_inherited_ns(pwp, nodep, abuf,
-                                                sizeof(abuf), apos);
-
-        char *attribs = apos > 0 ? strndup(abuf, apos) : NULL;
-        pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
-        if (attribs)
-            act = PIA_SAVE_ATTRIB;
-        pin_insert_open(parsep, nodep->pn_name, uri ? prefix : NULL, tag,
-                        attribs, act);
-        free(attribs);
-
-        for (pin_node_id_t cid = pin_node_child(nodep);
-                !pin_node_id_is_null(cid); ) {
-            pin_node_t *child = pin_node_addr(pwp, cid);
-            if (child == NULL || child->pn_depth <= elt_depth)
-                break;
-            if (child->pn_type != PIN_TYPE_ATTRIB
-                    && child->pn_type != PIN_TYPE_NS)
-                pin_exec_emit_node_r(parsep, pwp, cid, false);
-            cid = child->pn_next;
-        }
-
-        pin_insert_close(parsep, NULL, tag);
-
-    } else if (nodep->pn_type == PIN_TYPE_ATTRIB) {
-        /* A copied attribute goes on the open output element */
-        const char *aname = pin_namepool_string(pwp, nodep->pn_name);
-        const char *aval = pin_textpool_string(pwp,
-                pa_arb_atom_of(pin_node_text(nodep)));
-        const char *prefix, *uri;
-        pin_exec_node_ns(pwp, nodep, &prefix, &uri);
-        if (aname)
-            pin_insert_attrib_ns(parsep, prefix, uri, aname, aval ? aval : "");
-
-    } else if (nodep->pn_type == PIN_TYPE_TEXT
-            || nodep->pn_type == PIN_TYPE_UNESC) {
-        const char *text = pin_textpool_string(pwp,
-                pa_arb_atom_of(pin_node_text(nodep)));
-        if (text)
-            pin_insert_text(parsep, text, strlen(text), nodep->pn_type);
-    } else if (nodep->pn_type == PIN_TYPE_COMMENT
-            || nodep->pn_type == PIN_TYPE_PI) {
-        const char *text = pin_textpool_string(pwp, nodep->pn_contents);
-        if (text)
-            pin_insert_text(parsep, text, strlen(text), nodep->pn_type);
-    } else if (nodep->pn_type == PIN_TYPE_ROOT) {
-        /*
-         * A fragment emits its children.  Stop at the child that was
-         * last when we started, since a fragment can be appended to
-         * itself.
-         */
-        pin_depth_t root_depth = nodep->pn_depth;
-        pin_node_id_t last = pin_node_id_null_atom();
-        for (pin_node_id_t cid = pin_node_child(nodep);
-                !pin_node_id_is_null(cid); ) {
-            pin_node_t *child = pin_node_addr(pwp, cid);
-            if (child == NULL || child->pn_depth <= root_depth)
-                break;
-            last = cid;
-            cid = child->pn_next;
-        }
-
-        for (pin_node_id_t cid = pin_node_child(nodep);
-                !pin_node_id_is_null(last) && !pin_node_id_is_null(cid); ) {
-            pin_node_t *child = pin_node_addr(pwp, cid);
-            if (child == NULL || child->pn_depth <= root_depth)
-                break;
-            pin_node_id_t next = child->pn_next;
-            pin_exec_emit_node_r(parsep, pwp, cid, true);
-            if (pin_node_id_equal(cid, last))
-                break;
-            cid = next;
-        }
-    }
-}
-
-void
 pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
                     pin_node_id_t nid)
 {
-    pin_exec_emit_node_r(parsep, pwp, nid, true);
+    pin_nav_emit_node(pwp, nid, &pin_exec_sink, parsep);
 }
 
 static void

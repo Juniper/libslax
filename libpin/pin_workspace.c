@@ -39,12 +39,9 @@
 #include <parrotdb/papat.h>
 #include <parrotdb/pabitmap.h>
 #include <libpin/pin_common.h>
-#include <libpin/pin_source.h>
-#include <libpin/pin_rules.h>
 #include <libpin/pin_tree.h>
 #include <libpin/pin_workspace.h>
 #include <libpin/pin_nodeset.h>
-#include <libpin/pin_parse.h>
 
 pin_workspace_t *
 pin_workspace_open (pa_mmap_t *pmp, const char *name)

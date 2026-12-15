@@ -34,7 +34,6 @@
 #include <parrotdb/papat.h>
 #include <parrotdb/pabitmap.h>
 #include <libpin/pin_common.h>
-#include <libpin/pin_rules.h>
 #include <libpin/pin_tree.h>
 #include <libpin/pin_workspace.h>
 
