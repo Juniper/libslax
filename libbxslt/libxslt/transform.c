@@ -4383,6 +4383,24 @@ xsltGetXPathDataType (xmlXPathObjectPtr res)
     return XML_DATA_TYPE_STRING;
 }
 
+/*
+ * Record a scalar value-of/copy-of result's classification on the
+ * current insertion point.  That point can be the xmlDoc of a result
+ * tree fragment instead of a real xmlNode -- e.g. an <xsl:variable>
+ * whose whole body is one <xsl:value-of> -- so this dispatches to the
+ * matching struct's own data_type field instead of writing xmlNode's
+ * data_type through a doc pointer, which would corrupt an unrelated
+ * field past the two structs' shared common part.
+ */
+static void
+xsltSetInsertDataType (xmlNodePtr insert, unsigned char data_type)
+{
+    if (xmlNodeGetType(insert) == XML_DOCUMENT_NODE)
+        xmlDocSetDataType((xmlDocPtr) insert, data_type);
+    else
+        xmlNodeSetDataType(insert, data_type);
+}
+
 /**
  * xsltCopyOf:
  * @ctxt:  an XSLT transformation context
@@ -4506,7 +4524,7 @@ xsltCopyOf (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
 		    * Append content as text node.
 		    */
                     xsltCopyTextString(ctxt, ctxt->insert, value, 0);
-                    xmlNodeSetDataType(ctxt->insert, had_children
+                    xsltSetInsertDataType(ctxt->insert, had_children
                         ? XML_DATA_TYPE_STRING : xsltGetXPathDataType(res));
                 }
                 xmlFree(value);
@@ -4575,7 +4593,7 @@ xsltValueOf (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
             int had_children = (xmlNodeGetChildren(ctxt->insert) != NULL);
 
             xsltCopyTextString(ctxt, ctxt->insert, value, comp->noescape);
-            xmlNodeSetDataType(ctxt->insert, had_children
+            xsltSetInsertDataType(ctxt->insert, had_children
                 ? XML_DATA_TYPE_STRING : xsltGetXPathDataType(res));
         }
     } else {

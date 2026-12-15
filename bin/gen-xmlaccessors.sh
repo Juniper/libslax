@@ -137,6 +137,7 @@ atype:xmlAttributeType
 psvi:void *
 line:unsigned short
 column:short
+data_type:unsigned char:xmlAttrGetDataType:xmlAttrSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNode data_type row above).
 '
 
 doc_tag=Doc ; doc_ptr=xmlDocPtr ; doc_var=doc
@@ -165,6 +166,7 @@ dict:xmlDictPtr
 parseFlags:int
 properties:int
 mvarRefcount:int::::the reference count for a doc owned by an mvar container; see libslax mvars-redo plan.
+data_type:unsigned char:xmlDocGetDataType:xmlDocSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNode data_type row above).
 '
 
 dtd_tag=Dtd ; dtd_ptr=xmlDtdPtr ; dtd_var=dtd
@@ -177,6 +179,7 @@ parent:xmlDocPtr::none
 next:xmlNodePtr::none
 prev:xmlNodePtr::none
 doc:xmlDocPtr::none
+data_type:unsigned char:xmlDtdGetDataType:xmlDtdSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNode data_type row above).
 '
 
 structs="node ns attr doc dtd"

@@ -4143,6 +4143,7 @@ xmlStaticCopyNode (xmlNode *node, xmlDoc *doc, xmlNode *parent, int extended)
         if (node->type == XML_ELEMENT_NODE) {
             ret->line = node->line;
             ret->column = node->column;
+            ret->data_type = node->data_type;
         }
     }
 
