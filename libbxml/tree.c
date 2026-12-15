@@ -47,6 +47,64 @@
 #include "private/parser.h"
 #include "private/tree.h"
 
+
+/*
+ * A doc's data_type (from XML_NODE_COMMON_FIELDS) is set when this
+ * doc is the root of a result tree fragment whose entire body is a
+ * scalar value-of/copy-of result, e.g.
+ * `<xsl:variable name="x"><xsl:value-of select="1"/></xsl:variable>`:
+ * xsltValueOf()/xsltCopyOf() then tag `ctxt->insert`, which is the
+ * fragment's xmlDoc itself in that case, not a real xmlNode.
+ */
+
+/*
+ * Every cast site that treats an xmlDoc/xmlAttr/xmlDtd as an
+ * xmlNode (or back) is trusting that XML_NODE_COMMON_FIELDS put the
+ * ten common fields at the same offset in all four structs.  Check
+ * that directly, field by field, against xmlNode, instead of
+ * trusting the macro expansion by eye.
+ */
+#define XML_ASSERT_COMMON_OFFSET(_type, _field)                       \
+    _Static_assert(offsetof(struct _xmlNode, _field)                 \
+                       == offsetof(_type, _field),                    \
+                   "xmlNode/" #_type " offset mismatch for " #_field)
+
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, _private);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, name);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, children);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, last);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, parent);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, next);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, prev);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, doc);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, data_type);
+
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, _private);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, name);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, children);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, last);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, parent);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, next);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, prev);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, doc);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, data_type);
+
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, _private);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, name);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, children);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, last);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, parent);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, next);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, prev);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, doc);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, data_type);
+
+#undef XML_ASSERT_COMMON_OFFSET
+
+
 #ifndef SIZE_MAX
 #define SIZE_MAX ((size_t) -1)
 #endif
