@@ -1,0 +1,4 @@
+test-json-05.slax:12:27: fatal error: XPath evaluation returned no result
+12 |         <two-type> { expr xutil:node-type($foo/two); }
+   |                           ^
+   note: Cannot apply an XPath expression to a result tree fragment; convert it with the exslt:node-set() function first: xutil:node-type($foo/two)

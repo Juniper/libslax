@@ -5,24 +5,15 @@
     <distinct/>
   </one>
   <two>
-    <common>
-      <item>5</item>
-      <item>seven</item>
-    </common>
+    <common/>
     <distinct>
+      <item>5</item>
       <item>6</item>
+      <item>seven</item>
     </distinct>
   </two>
   <results>
     <common>
-      <has-spaces>
-        <lots-of-spaces>
-          <here>yes</here>
-        </lots-of-spaces>
-        <lots-of-spaces>
-          <here>too</here>
-        </lots-of-spaces>
-      </has-spaces>
       <in-both>
         <interface>
           <name>ge-1/1/1</name>
@@ -64,56 +55,56 @@
         <a>alpha</a>
         <b>bravo</b>
       </also-not-the-same>
+      <has-spaces>
+        <lots-of-spaces>
+          <here>yes</here>
+        </lots-of-spaces>
+        <lots-of-spaces>
+          <here>too</here>
+        </lots-of-spaces>
+      </has-spaces>
     </distinct>
   </results>
   <results>
     <common>
       <a>5</a>
+      <b>6</b>
       <d>8</d>
+      <d>9</d>
       <e>
           <f x="a" y="b">10</f>
           <g>12</g>
         </e>
-    </common>
-    <distinct>
-      <b>6</b>
-      <c>7</c>
-      <d>9</d>
       <e>
           <f>11</f>
           <g>12</g>
         </e>
+    </common>
+    <distinct>
+      <c>7</c>
     </distinct>
   </results>
   <results>
     <common>
       <a2>5</a2>
+      <b>6</b>
       <d>8</d>
+      <d>9</d>
       <e>
           <f x="a" y="b">10</f>
           <g>12</g>
         </e>
-    </common>
-    <distinct>
-      <b>6</b>
-      <c>7</c>
-      <d>9</d>
       <e>
           <f>11</f>
           <g>12</g>
         </e>
+    </common>
+    <distinct>
+      <c>7</c>
     </distinct>
   </results>
   <more>
     <common>
-      <has-spaces>
-        <lots-of-spaces>
-          <here>yes</here>
-        </lots-of-spaces>
-        <lots-of-spaces>
-          <here>too</here>
-        </lots-of-spaces>
-      </has-spaces>
       <in-both>
         <interface>
           <name>ge-1/1/1</name>
@@ -155,6 +146,14 @@
         <a>alpha</a>
         <b>bravo</b>
       </also-not-the-same>
+      <has-spaces>
+        <lots-of-spaces>
+          <here>yes</here>
+        </lots-of-spaces>
+        <lots-of-spaces>
+          <here>too</here>
+        </lots-of-spaces>
+      </has-spaces>
     </distinct>
   </more>
   <even-more>

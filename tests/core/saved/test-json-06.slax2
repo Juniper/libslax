@@ -1,0 +1,16 @@
+version 1.2;
+
+/*
+ * A value typed only via xsltValueOf (not JSON construction) must
+ * serialize as a bare JSON number/boolean under output-method json,
+ * the same way it does through xutil:xml-to-json().
+ */
+output-method xml;
+
+main <top> {
+    var $n = 4 + 5;
+    
+    <num> $n;
+    <flag> true();
+    <label> "hello";
+}

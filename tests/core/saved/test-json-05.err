@@ -1,0 +1,4 @@
+test-json-05.slax:12:27: fatal error: XPath evaluation returned no result
+12 |         <two-type> { expr xutil:node-type($foo/two); }
+   |                           ^
+   note: Unregistered function: xutil:node-type
