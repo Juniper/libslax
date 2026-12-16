@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <limits.h>
 #include <stddef.h>
+#include <libpsu/psucommon.h>
 #include <libxml/xmlversion.h>
 #include <libxml/xmlstring.h>
 #include <libxml/xmlmemory.h>
@@ -906,50 +907,53 @@ struct _xmlDoc {
 static inline xmlNodePtr
 xmlDocAsNode (xmlDocPtr doc)
 {
+    PSU_ASSERT(doc == NULL || doc->type == XML_DOCUMENT_NODE
+               || doc->type == XML_HTML_DOCUMENT_NODE);
     return (xmlNodePtr) doc;
 }
 
 static inline xmlDocPtr
 xmlNodeAsDoc (xmlNodePtr node)
 {
+    PSU_ASSERT(node == NULL || node->type == XML_DOCUMENT_NODE
+               || node->type == XML_HTML_DOCUMENT_NODE);
     return (xmlDocPtr) node;
 }
 
 static inline xmlNodePtr
 xmlAttrAsNode (xmlAttrPtr attr)
 {
+    PSU_ASSERT(attr == NULL || attr->type == XML_ATTRIBUTE_NODE);
     return (xmlNodePtr) attr;
 }
 
 static inline xmlAttrPtr
 xmlNodeAsAttr (xmlNodePtr node)
 {
+    PSU_ASSERT(node == NULL || node->type == XML_ATTRIBUTE_NODE);
     return (xmlAttrPtr) node;
 }
 
 static inline xmlNodePtr
 xmlDtdAsNode (xmlDtdPtr dtd)
 {
+    PSU_ASSERT(dtd == NULL || dtd->type == XML_DTD_NODE);
     return (xmlNodePtr) dtd;
 }
 
 static inline xmlDtdPtr
 xmlNodeAsDtd (xmlNodePtr node)
 {
+    PSU_ASSERT(node == NULL || node->type == XML_DTD_NODE);
     return (xmlDtdPtr) node;
 }
 
-static inline xmlNodePtr
-xmlEntityAsNode (xmlEntityPtr entity)
-{
-    return (xmlNodePtr) entity;
-}
-
-static inline xmlEntityPtr
-xmlNodeAsEntity (xmlNodePtr node)
-{
-    return (xmlEntityPtr) node;
-}
+/*
+ * xmlEntityAsNode/xmlNodeAsEntity live in entities.h, not here: tree.h
+ * only forward-declares "struct _xmlEntity", so the PSU_ASSERT() type
+ * check needs the full struct from entities.h, which always includes
+ * this file first.
+ */
 
 /** Context for DOM wrapper operations */
 typedef struct _xmlDOMWrapCtxt xmlDOMWrapCtxt;
