@@ -50,8 +50,6 @@ config: looking for 'pin08.mode.index.shift' (default 12)
 config: looking for 'pin08.mode.index.atom-size' (default 16)
 config: looking for 'pin08.mode.index.max-atoms' (default 67108864)
 pi [xml] [version="1.0" encoding="UTF-8"]
-text [
-] (6)
 open tag [root] []
 pin_insert_open: [root] 262 / 0 (depth 1)
 text [
@@ -115,5 +113,3 @@ pin_insert_close: [member] 263 (depth 0)
 pin_insert_close: [members] 265 (depth 0)
 pin_insert_close: [out] 261 (depth 0)
 pin_insert_release: 2 (depth 1)
-text [
-] (6)

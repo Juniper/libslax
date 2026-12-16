@@ -53,6 +53,7 @@
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
+#include <libnus/nus_output_stream.h>
 
 #define PIN08_DB_FILE	"/tmp/pin08.sxb"
 
@@ -228,9 +229,11 @@ main (int argc, char **argv)
     for (int i = 0; i < opt_param_count; i++)
 	pin_parse_set_param(parsep, opt_param_names[i], opt_param_values[i]);
 
-    /* Output is written as it is made */
-    if (opt_dump && pin_parse_add_output_xml(parsep, stdout) < 0)
-	errx(1, "pin_parse_add_output_xml failed");
+    /* Output is written as it is made, in the stylesheet's method */
+    nus_output_stream_t stream;
+    if (opt_dump && (nus_output_stream_file_init(&stream, stdout) < 0
+            || pin_parse_add_output_method(parsep, NULL, &stream, 0) < 0))
+        errx(1, "pin_parse_add_output_method failed");
 
     pin_parse(parsep);
 
