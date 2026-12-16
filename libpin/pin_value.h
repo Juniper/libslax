@@ -13,7 +13,7 @@
  *
  * PVT_NODE holds a single live parrotdb node atom.
  * PVT_NODESET holds an index into pin_exec_state_t.pes_nodesets[], which
- * is a heap-allocated array of pin_node_id_t atoms.  Nodesets are not
+ * is a heap-allocated array of nus_node_id_t atoms.  Nodesets are not
  * in parrotdb because they are temporary and session-scoped.  The same
  * nodeset table is reused for select results, xsl:variable bindings, and
  * mutable variables.
@@ -39,7 +39,7 @@ typedef uint16_t pin_value_type_t;
 #define PVT_BOOLEAN  1   /* pv_flags has PVF_TRUE or PVF_FALSE; pv_atom unused */
 #define PVT_STRING   2   /* pv_atom is a namepool atom, or see PVF_RSTR */
 #define PVT_NUMBER   3   /* Like PVT_STRING, holding its XPath string */
-#define PVT_NODE     4   /* pv_atom is a pin_node_id_t atom (live parrotdb node) */
+#define PVT_NODE     4   /* pv_atom is a nus_node_id_t atom (live parrotdb node) */
 #define PVT_NODESET  5   /* pv_atom is index into pes_nodesets[] in exec state */
 
 /*
@@ -117,7 +117,7 @@ pin_value_is_true (pin_value_t v)
  * Holds a heap-allocated growable array of node atoms.
  */
 typedef struct pin_ns_entry_s {
-    uint32_t *pne_nodes;    /* heap-allocated array of pin_node_id pv_atom values */
+    uint32_t *pne_nodes;    /* heap-allocated array of nus_node_id pv_atom values */
     uint32_t  pne_count;    /* nodes used */
     uint32_t  pne_size;      /* allocated capacity */
     uint32_t  pne_freed;    /* Freed, but below a slot still in use */

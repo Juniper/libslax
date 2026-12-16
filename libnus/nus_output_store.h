@@ -8,38 +8,38 @@
  *
  * Phil Shafer, November 2026
  *
- * pin_output_store -- the store sink: builds the output events it is
+ * nus_output_store -- the store sink: builds the output events it is
  * sent as nodes in the store, under a fragment root.  A fragment is
  * content built for a value (a variable, parameter or mvar), not for
- * the result.  Its root is a PIN_TYPE_ROOT node with no parent, so
+ * the result.  Its root is a NUS_TYPE_ROOT node with no parent, so
  * it is never reachable from the input tree.
  */
 
-#ifndef LIBSLAX_PIN_OUTPUT_STORE_H
-#define LIBSLAX_PIN_OUTPUT_STORE_H
+#ifndef LIBSLAX_NUS_OUTPUT_STORE_H
+#define LIBSLAX_NUS_OUTPUT_STORE_H
 
-#include <libnus/pin_common.h>
-#include <libnus/pin_node.h>
-#include <libnus/pin_output.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_node.h>
+#include <libnus/nus_output.h>
 
 /* Make an empty fragment root; returns the null atom on failure */
-pin_node_id_t
-pin_output_store_root (pin_workspace_t *pwp);
+nus_node_id_t
+nus_output_store_root (nus_workspace_t *pwp);
 
 /*
  * Set up a sink that appends to the fragment at "root", after the
  * children it already has.  Freeing the sink leaves the fragment.
  */
 int
-pin_output_store_init (pin_output_t *sinkp, pin_workspace_t *pwp,
-		       pin_node_id_t root);
+nus_output_store_init (nus_output_t *sinkp, nus_workspace_t *pwp,
+		       nus_node_id_t root);
 
 /* The root of the fragment a store sink appends to */
-pin_node_id_t
-pin_output_store_root_of (const pin_output_t *sinkp);
+nus_node_id_t
+nus_output_store_root_of (const nus_output_t *sinkp);
 
 /* Free a fragment: the root and everything under it */
 void
-pin_output_store_free_root (pin_workspace_t *pwp, pin_node_id_t root);
+nus_output_store_free_root (nus_workspace_t *pwp, nus_node_id_t root);
 
-#endif /* LIBSLAX_PIN_OUTPUT_STORE_H */
+#endif /* LIBSLAX_NUS_OUTPUT_STORE_H */

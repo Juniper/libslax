@@ -46,10 +46,10 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libnus/pin_common.h>
-#include <libnus/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libnus/pin_tree.h>
+#include <libnus/nus_tree.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
@@ -83,7 +83,7 @@ main (int argc, char **argv)
     const char *opt_xslt = NULL;
     const char *opt_xml = NULL;
     const char *opt_db = PIN08_DB_FILE;
-    pin_action_type_t opt_action = PIA_DISCARD;
+    nus_action_type_t opt_action = PIA_DISCARD;
     int opt_quiet = 0;
     int opt_dump = 0;
     int opt_clean = 0;
@@ -196,9 +196,9 @@ main (int argc, char **argv)
     if (pmp == NULL)
 	errx(1, "%s: pa_mmap_open failed", opt_db);
 
-    pin_workspace_t *workp = pin_workspace_open(pmp, "pin08");
+    nus_workspace_t *workp = nus_workspace_open(pmp, "pin08");
     if (workp == NULL)
-	errx(1, "%s: pin_workspace_open failed", opt_db);
+	errx(1, "%s: nus_workspace_open failed", opt_db);
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "pin08");
@@ -244,7 +244,7 @@ main (int argc, char **argv)
     pin_parse_destroy(parsep);
     pin_filter_destroy(xfp);
     pin_rulebook_close(rb);
-    pin_workspace_close(workp);
+    nus_workspace_close(workp);
     pa_mmap_close(pmp);
 
     return 0;

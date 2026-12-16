@@ -30,10 +30,10 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libnus/pin_common.h>
-#include <libnus/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libnus/pin_tree.h>
+#include <libnus/nus_tree.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
@@ -787,9 +787,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     if (pmp == NULL)
         errx(1, "%s: pa_mmap_open failed", db ?: "(anonymous)");
 
-    pin_workspace_t *workp = pin_workspace_open(pmp, "slaxproc");
+    nus_workspace_t *workp = nus_workspace_open(pmp, "slaxproc");
     if (workp == NULL)
-        errx(1, "pin_workspace_open failed");
+        errx(1, "nus_workspace_open failed");
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "slaxproc");
@@ -852,7 +852,7 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     pin_parse_destroy(parsep);
     pin_filter_destroy(xfp);
     pin_rulebook_close(rb);
-    pin_workspace_close(workp);
+    nus_workspace_close(workp);
     pa_mmap_close(pmp);
     slaxDynSetPinScript(NULL);
 

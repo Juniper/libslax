@@ -30,15 +30,15 @@
 #include <parrotdb/papat.h>
 #include <parrotdb/pabitmap.h>
 
-#include <libnus/pin_common.h>
+#include <libnus/nus_common.h>
 #include <libpin/pin_rules.h>
-#include <libnus/pin_tree.h>
-#include <libnus/pin_nav.h>
-#include <libnus/pin_workspace.h>
+#include <libnus/nus_tree.h>
+#include <libnus/nus_nav.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
-#include <libnus/pin_output.h>
-#include <libnus/pin_output_store.h>
+#include <libnus/nus_output.h>
+#include <libnus/nus_output_store.h>
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
 
@@ -171,8 +171,8 @@ pin_op_nop (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_stub (PIN_OP_FUNC_ARGS)
 {
-    if (opp->po_type < PIN_OP_MAX)
-        psu_log("pin_exec: stub: %s", pin_op_table[opp->po_type].pod_name);
+    if (opp->nop_type < PIN_OP_MAX)
+        psu_log("pin_exec: stub: %s", pin_op_table[opp->nop_type].pod_name);
 
     return pin_value_null();
 }
@@ -180,16 +180,16 @@ pin_op_stub (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_emit_open (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    const char *tag = pin_namepool_string(pwp, opp->po_name);
-    const char *prefix = pin_namepool_string(pwp, opp->po_prefix);
-    const char *astr = pin_namepool_string(pwp, opp->po_name2);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    const char *tag = nus_namepool_string(pwp, opp->nop_name);
+    const char *prefix = nus_namepool_string(pwp, opp->nop_prefix);
+    const char *astr = nus_namepool_string(pwp, opp->nop_name2);
     char *attribs = astr ? strdup(astr) : NULL;
     pin_insert_t *pip = parsep->pp_insert;
-    pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
-    if (attribs || opp->po_count)
+    nus_action_type_t act = pin_insert_top_frame(pip)->ps_action;
+    if (attribs || opp->nop_count)
 	act = PIA_SAVE_ATTRIB;
-    pin_insert_open(parsep, opp->po_name, prefix, tag, attribs, act);
+    pin_insert_open(parsep, opp->nop_name, prefix, tag, attribs, act);
     free(attribs);
     return pin_value_null();
 }
@@ -197,8 +197,8 @@ pin_op_emit_open (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_emit_close (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    const char *tag = pin_namepool_string(pwp, opp->po_name);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    const char *tag = nus_namepool_string(pwp, opp->nop_name);
     pin_insert_close(parsep, NULL, tag);
     return pin_value_null();
 }
@@ -209,10 +209,10 @@ pin_op_emit_close (PIN_OP_FUNC_ARGS)
  * so the result is good until bufp changes.
  */
 static const char *
-pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
+pin_exec_value_string (pin_exec_state_t *esp, nus_workspace_t *pwp,
                        pin_value_t v, xo_buffer_t *bufp)
 {
-    pin_node_id_t nid = pin_node_id_null_atom();
+    nus_node_id_t nid = nus_node_id_null_atom();
 
     switch (v.pv_type) {
     case PVT_STRING:
@@ -223,23 +223,23 @@ pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
         return (v.pv_flags & PVF_TRUE) ? "true" : "false";
 
     case PVT_NODE:
-        nid = pin_node_id(v.pv_atom);
+        nid = nus_node_id(v.pv_atom);
         break;
 
     case PVT_NODESET:
         if (v.pv_atom < (uint32_t) esp->pes_nodeset_count
                 && esp->pes_nodesets[v.pv_atom].pne_count > 0)
-            nid = pin_node_id(esp->pes_nodesets[v.pv_atom].pne_nodes[0]);
+            nid = nus_node_id(esp->pes_nodesets[v.pv_atom].pne_nodes[0]);
         break;
 
     default:
         break;
     }
 
-    if (pin_node_id_is_null(nid))
+    if (nus_node_id_is_null(nid))
         return "";
 
-    return pin_nav_node_text(pwp, nid, bufp) ?: "";
+    return nus_nav_node_text(pwp, nid, bufp) ?: "";
 }
 
 /*
@@ -247,16 +247,16 @@ pin_exec_value_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
  * stylesheet where the running op is, or NULL if it isn't bound.
  */
 static const char *
-pin_exec_ns_uri (pin_exec_state_t *esp, pin_workspace_t *pwp,
+pin_exec_ns_uri (pin_exec_state_t *esp, nus_workspace_t *pwp,
 		 const char *prefix)
 {
     for (uint32_t i = esp->pes_ns_cur; i > 0; i--) {
-	pin_ns_map_t *np = &esp->pes_ns[i - 1];
-	const char *cp = pin_namepool_string(pwp, np->pnm_prefix);
+	nus_ns_map_t *np = &esp->pes_ns[i - 1];
+	const char *cp = nus_namepool_string(pwp, np->nnm_prefix);
 	if (cp == NULL)
 	    cp = "";
 	if (strcmp(cp, prefix ? prefix : "") == 0)
-	    return pin_namepool_string(pwp, np->pnm_uri);
+	    return nus_namepool_string(pwp, np->nnm_uri);
     }
 
     return NULL;
@@ -272,7 +272,7 @@ pin_exec_ns_uri (pin_exec_state_t *esp, pin_workspace_t *pwp,
  * namespace=, the prefix is dropped.
  */
 static const char *
-pin_exec_qname_ns (pin_exec_state_t *esp, pin_workspace_t *pwp,
+pin_exec_qname_ns (pin_exec_state_t *esp, nus_workspace_t *pwp,
 		   const char *qname, const char *ns, bool elt,
 		   xo_buffer_t *pbp, const char **prefixp, const char **urip)
 {
@@ -304,30 +304,30 @@ pin_exec_qname_ns (pin_exec_state_t *esp, pin_workspace_t *pwp,
 }
 
 /*
- * Pop the value and emit it as attribute po_name.  A null po_name
+ * Pop the value and emit it as attribute nop_name.  A null nop_name
  * means the name was computed (an AVT): it was pushed under the value.
  * With PIN_NS_PUSHED, a namespace= value is between them.  A name from
- * xsl:attribute ("prefix:local", no po_name2) takes its namespace as
+ * xsl:attribute ("prefix:local", no nop_name2) takes its namespace as
  * pin_exec_qname_ns says; a literal element's has its own.
  */
 static pin_value_t
 pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
     xo_buffer_t buf, nbuf, nsbuf, pbuf, gbuf;
     const char *aname, *prefix, *uri, *ns = NULL;
 
     xo_buf_init(&nbuf);
     xo_buf_init(&nsbuf);
-    if (opp->po_count & PIN_NS_PUSHED)
+    if (opp->nop_count & PIN_NS_PUSHED)
 	ns = pin_exec_value_string(esp, pwp, pin_exec_pop(esp), &nsbuf);
 
-    if (pin_name_id_is_null(opp->po_name)) {
+    if (nus_name_id_is_null(opp->nop_name)) {
 	pin_value_t nv = pin_exec_pop(esp);
 	aname = pin_exec_value_string(esp, pwp, nv, &nbuf);
     } else {
-	aname = pin_namepool_string(pwp, opp->po_name);
+	aname = nus_namepool_string(pwp, opp->nop_name);
     }
 
     if (aname == NULL || *aname == '\0') {
@@ -338,9 +338,9 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 
     xo_buf_init(&pbuf);
     xo_buf_init(&gbuf);
-    if (!pin_name_id_is_null(opp->po_name2)) {
-	prefix = pin_namepool_string(pwp, opp->po_prefix);
-	uri = pin_namepool_string(pwp, opp->po_name2);
+    if (!nus_name_id_is_null(opp->nop_name2)) {
+	prefix = nus_namepool_string(pwp, opp->nop_prefix);
+	uri = nus_namepool_string(pwp, opp->nop_name2);
     } else {
 	aname = pin_exec_qname_ns(esp, pwp, aname, ns, false, &pbuf,
 				  &prefix, &uri);
@@ -360,7 +360,7 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * Open an element from xsl:element: po_name, or a computed name
+ * Open an element from xsl:element: nop_name, or a computed name
  * popped from the stack.  With PIN_NS_PUSHED, a namespace= value was
  * pushed over it.  The namespace (pin_exec_qname_ns) is declared in
  * the element's attribute string; the output drops it if it is
@@ -369,18 +369,18 @@ pin_op_emit_attrib (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_element_open (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_insert_t *pip = parsep->pp_insert;
     xo_buffer_t nsbuf, pbuf, abuf;
     const char *tag, *prefix, *uri, *ns = NULL;
 
     xo_buf_init(&nsbuf);
-    if (opp->po_count & PIN_NS_PUSHED)
+    if (opp->nop_count & PIN_NS_PUSHED)
 	ns = pin_exec_value_string(esp, pwp, pin_exec_pop(esp), &nsbuf);
 
-    if (!pin_name_id_is_null(opp->po_name)) {
+    if (!nus_name_id_is_null(opp->nop_name)) {
         /* Static element name */
-        tag = pin_namepool_string(pwp, opp->po_name);
+        tag = nus_namepool_string(pwp, opp->nop_name);
     } else {
         /* Computed element name: pop string from value stack */
         pin_value_t v = pin_exec_pop(esp);
@@ -397,8 +397,8 @@ pin_op_element_open (PIN_OP_FUNC_ARGS)
     xo_buf_init(&abuf);
     tag = pin_exec_qname_ns(esp, pwp, tag, ns, true, &pbuf, &prefix, &uri);
 
-    pin_name_id_t tag_id = pin_namepool_atom(pwp, tag, TRUE);
-    tag = pin_namepool_string(pwp, tag_id);
+    nus_name_id_t tag_id = nus_namepool_atom(pwp, tag, TRUE);
+    tag = nus_namepool_string(pwp, tag_id);
 
     if (uri) {
 	xo_buffer_t dbuf;
@@ -409,11 +409,11 @@ pin_op_element_open (PIN_OP_FUNC_ARGS)
 	    xo_buf_append_str(&dbuf, prefix);
 	}
 	xo_buf_force_nul(&dbuf);
-	pin_output_append_attrib(&abuf, xo_buf_data(&dbuf, 0), uri);
+	nus_output_append_attrib(&abuf, xo_buf_data(&dbuf, 0), uri);
 	xo_buf_cleanup(&dbuf);
     }
 
-    const char *astr = pin_namepool_string(pwp, opp->po_name2);
+    const char *astr = nus_namepool_string(pwp, opp->nop_name2);
     if (astr) {
 	if (!xo_buf_is_empty(&abuf))
 	    xo_buf_append(&abuf, " ", 1);
@@ -426,7 +426,7 @@ pin_op_element_open (PIN_OP_FUNC_ARGS)
 	attribs = xo_buf_data(&abuf, 0);
     }
 
-    pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
+    nus_action_type_t act = pin_insert_top_frame(pip)->ps_action;
     if (attribs)
         act = PIA_SAVE_ATTRIB;
     if (tag)
@@ -442,10 +442,10 @@ static pin_value_t
 pin_op_element_close (PIN_OP_FUNC_ARGS)
 {
     pin_insert_t *pip = parsep->pp_insert;
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_name_id_t top_name = pin_insert_top_name(pip);
-    if (!pin_name_id_is_null(top_name)) {
-        const char *tag = pin_namepool_string(pwp, top_name);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_name_id_t top_name = pin_insert_top_name(pip);
+    if (!nus_name_id_is_null(top_name)) {
+        const char *tag = nus_namepool_string(pwp, top_name);
         if (tag)
             pin_insert_close(parsep, NULL, tag);
     }
@@ -455,22 +455,22 @@ pin_op_element_close (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_copy_open (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     int top = esp->pes_seq_top;
     if (top <= 0)
         return pin_value_null();
-    pin_node_id_t ctx = esp->pes_seq[top - 1].psf_context;
-    pin_node_t *ctx_node = pin_node_addr(pwp, ctx);
+    nus_node_id_t ctx = esp->pes_seq[top - 1].psf_context;
+    nus_node_t *ctx_node = nus_node_addr(pwp, ctx);
     if (ctx_node == NULL)
         return pin_value_null();
 
-    const char *tag = pin_namepool_string(pwp, ctx_node->pn_name);
+    const char *tag = nus_namepool_string(pwp, ctx_node->nn_name);
     if (tag == NULL)
         return pin_value_null();
 
     pin_insert_t *pip = parsep->pp_insert;
-    pin_action_type_t act = pin_insert_top_frame(pip)->ps_action;
-    pin_insert_open(parsep, ctx_node->pn_name, NULL, tag, NULL, act);
+    nus_action_type_t act = pin_insert_top_frame(pip)->ps_action;
+    pin_insert_open(parsep, ctx_node->nn_name, NULL, tag, NULL, act);
     return pin_value_null();
 }
 
@@ -485,7 +485,7 @@ static pin_value_t
 pin_op_message_close (PIN_OP_FUNC_ARGS)
 {
     pin_capture_flush(parsep);
-    if (!pin_name_id_is_null(opp->po_name))
+    if (!nus_name_id_is_null(opp->nop_name))
         exit(1);
     return pin_value_null();
 }
@@ -507,7 +507,7 @@ pin_op_comment_close (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_pi_open (PIN_OP_FUNC_ARGS)
 {
-    unsigned name_atom = (unsigned) pin_name_id_atom_of(opp->po_name);
+    unsigned name_atom = (unsigned) nus_name_id_atom_of(opp->nop_name);
     pin_capture_start(parsep, 3, name_atom);
     return pin_value_null();
 }
@@ -585,7 +585,7 @@ pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
 
 /*
  * xsl:number with a value: the popped value, as a number rounded to
- * an integer, written by the format.  po_name2 holds the format, the
+ * an integer, written by the format.  nop_name2 holds the format, the
  * grouping-separator and the grouping-size, split by newlines.  The
  * format's leading and trailing punctuation is kept around the number.
  * A negative value is written as 0, and NaN and infinity by name, as
@@ -594,7 +594,7 @@ pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
 static pin_value_t
 pin_op_number (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
     double n;
 
@@ -618,7 +618,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
     if (v.pv_type == PVT_NODESET)
 	pin_exec_nodeset_free(esp, v.pv_atom);
 
-    const char *spec = pin_namepool_string(pwp, opp->po_name2);
+    const char *spec = nus_namepool_string(pwp, opp->nop_name2);
     char *copy = strdup(spec ? spec : "");
     if (copy == NULL)
 	return pin_value_null();
@@ -666,7 +666,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
     xo_buf_force_nul(&xb);
     const char *out = xo_buf_data(&xb, 0);
     if (*out)
-	pin_insert_text(parsep, out, strlen(out), PIN_TYPE_TEXT);
+	pin_insert_text(parsep, out, strlen(out), NUS_TYPE_TEXT);
 
     xo_buf_cleanup(&xb);
     free(copy);
@@ -676,7 +676,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_emit (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
 
     if (v.pv_type == PVT_NODESET) {
@@ -684,32 +684,32 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
         if (v.pv_atom < (uint32_t) esp->pes_nodeset_count) {
             pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
             if (nsp->pne_count > 0) {
-                pin_node_id_t nid = pin_node_id(nsp->pne_nodes[0]);
+                nus_node_id_t nid = nus_node_id(nsp->pne_nodes[0]);
                 xo_buffer_t buf;
                 xo_buf_init(&buf);
-                const char *str = pin_nav_node_text(pwp, nid, &buf);
+                const char *str = nus_nav_node_text(pwp, nid, &buf);
                 if (str)
-                    pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
+                    pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
                 xo_buf_cleanup(&buf);
             }
         }
     } else if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER) {
         const char *str = pin_exec_value_str(esp, pwp, v);
         if (*str)
-            pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
+            pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
     } else if (v.pv_type == PVT_BOOLEAN) {
         const char *str = (v.pv_flags & PVF_TRUE) ? "true" : "false";
-        pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
+        pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
     } else if (v.pv_type == PVT_NODE) {
         /* A node's string value is the text of its whole subtree */
-        pin_node_t *nodep = pin_node_addr(pwp, pin_node_id(v.pv_atom));
+        nus_node_t *nodep = nus_node_addr(pwp, nus_node_id(v.pv_atom));
         if (nodep) {
             xo_buffer_t buf;
             xo_buf_init(&buf);
-            pin_nav_text_collect(pwp, nodep, &buf);
+            nus_nav_text_collect(pwp, nodep, &buf);
             if (xo_buf_offset(&buf) > 0)
                 pin_insert_text(parsep, xo_buf_data(&buf, 0),
-                                xo_buf_offset(&buf), PIN_TYPE_TEXT);
+                                xo_buf_offset(&buf), NUS_TYPE_TEXT);
             xo_buf_cleanup(&buf);
         }
     }
@@ -719,27 +719,27 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_push_string (PIN_OP_FUNC_ARGS)
 {
-    pin_exec_push(esp, pin_value_string(pin_name_id_atom_of(opp->po_name)));
+    pin_exec_push(esp, pin_value_string(nus_name_id_atom_of(opp->nop_name)));
     return pin_value_null();
 }
 
 static pin_value_t
 pin_op_push_number (PIN_OP_FUNC_ARGS)
 {
-    pin_exec_push(esp, pin_value_number(pin_name_id_atom_of(opp->po_name)));
+    pin_exec_push(esp, pin_value_number(nus_name_id_atom_of(opp->nop_name)));
     return pin_value_null();
 }
 
 static pin_value_t
 pin_op_push_attr (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_t *nodep = pin_node_addr(pwp,
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_t *nodep = nus_node_addr(pwp,
             esp->pes_seq[esp->pes_seq_top - 1].psf_context);
 
     pin_value_t result = pin_value_string(0);
     if (nodep) {
-        const char *str = pin_get_attrib_string(pwp, nodep, opp->po_name);
+        const char *str = nus_get_attrib_string(pwp, nodep, opp->nop_name);
         if (str)
             result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
     }
@@ -751,18 +751,18 @@ pin_op_push_attr (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_push_text (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
 
-    const char *sel = pin_namepool_string(pwp, opp->po_name);
+    const char *sel = nus_namepool_string(pwp, opp->nop_name);
     size_t slen = sel ? strlen(sel) : 0;
-    pin_node_id_t target = pin_nav_node_at_path(pwp, ctx, sel ? sel : ".",
+    nus_node_id_t target = nus_nav_node_at_path(pwp, ctx, sel ? sel : ".",
                                                  slen ? slen : 1);
     pin_value_t result = pin_value_string(0);
-    if (!pin_node_id_is_null(target)) {
+    if (!nus_node_id_is_null(target)) {
         xo_buffer_t buf;
         xo_buf_init(&buf);
-        const char *str = pin_nav_node_text(pwp, target, &buf);
+        const char *str = nus_nav_node_text(pwp, target, &buf);
         if (str)
             result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
         xo_buf_cleanup(&buf);
@@ -778,8 +778,8 @@ pin_op_push_text (PIN_OP_FUNC_ARGS)
  * A "." step leaves the current node unchanged; an empty step is a no-op.
  */
 static void
-pin_exec_collect_path (pin_workspace_t *pwp, pin_exec_state_t *esp,
-                       pin_node_id_t start, const char *path, size_t plen,
+pin_exec_collect_path (nus_workspace_t *pwp, pin_exec_state_t *esp,
+                       nus_node_id_t start, const char *path, size_t plen,
                        uint32_t ns_idx)
 {
     const char *slash = memchr(path, '/', plen);
@@ -792,7 +792,7 @@ pin_exec_collect_path (pin_workspace_t *pwp, pin_exec_state_t *esp,
     if (step_len == 0 || (step_len == 1 && path[0] == '.')) {
         if (last_step)
             pin_exec_nodeset_append(esp, ns_idx,
-                    pa_fixed_atom_of(pin_node_id_atom_of(start)));
+                    pa_fixed_atom_of(nus_node_id_atom_of(start)));
         else
             pin_exec_collect_path(pwp, esp, start, rest, rest_len, ns_idx);
         return;
@@ -803,39 +803,39 @@ pin_exec_collect_path (pin_workspace_t *pwp, pin_exec_state_t *esp,
     memcpy(stepbuf, path, step_len);
     stepbuf[step_len] = '\0';
 
-    pin_name_id_t step_name = pin_namepool_atom(pwp, stepbuf, FALSE);
-    if (pin_name_id_is_null(step_name))
+    nus_name_id_t step_name = nus_namepool_atom(pwp, stepbuf, FALSE);
+    if (nus_name_id_is_null(step_name))
         return;  /* name not in pool -> no such elements exist */
 
-    pin_node_t *node = pin_node_addr(pwp, start);
+    nus_node_t *node = nus_node_addr(pwp, start);
     if (node == NULL)
         return;
 
-    pin_depth_t target_depth = node->pn_depth + 1;
-    for (pin_node_id_t cid = pin_node_child(node);
-            !pin_node_id_is_null(cid); ) {
-        pin_node_t *child = pin_node_addr(pwp, cid);
-        if (child == NULL || child->pn_depth < target_depth)
+    nus_depth_t target_depth = node->nn_depth + 1;
+    for (nus_node_id_t cid = nus_node_child(node);
+            !nus_node_id_is_null(cid); ) {
+        nus_node_t *child = nus_node_addr(pwp, cid);
+        if (child == NULL || child->nn_depth < target_depth)
             break;
-        if (child->pn_depth == target_depth
-                && child->pn_type == PIN_TYPE_ELT
-                && child->pn_ns_map == PA_NULL_ATOM
-                && pin_name_id_equal(child->pn_name, step_name)) {
+        if (child->nn_depth == target_depth
+                && child->nn_type == NUS_TYPE_ELT
+                && child->nn_ns_map == PA_NULL_ATOM
+                && nus_name_id_equal(child->nn_name, step_name)) {
             if (last_step)
                 pin_exec_nodeset_append(esp, ns_idx,
-                        pa_fixed_atom_of(pin_node_id_atom_of(cid)));
+                        pa_fixed_atom_of(nus_node_id_atom_of(cid)));
             else
                 pin_exec_collect_path(pwp, esp, cid, rest, rest_len, ns_idx);
         }
-        cid = child->pn_next;
+        cid = child->nn_next;
     }
 }
 
 static pin_value_t
 pin_op_push_nodes (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
 
     uint32_t ns_idx = pin_exec_nodeset_alloc(esp);
     if (ns_idx == UINT32_MAX) {
@@ -843,7 +843,7 @@ pin_op_push_nodes (PIN_OP_FUNC_ARGS)
         return pin_value_null();
     }
 
-    const char *path = pin_namepool_string(pwp, opp->po_name);
+    const char *path = nus_namepool_string(pwp, opp->nop_name);
     if (path && path[0] != '\0')
         pin_exec_collect_path(pwp, esp, ctx, path, strlen(path), ns_idx);
 
@@ -858,7 +858,7 @@ pin_op_push_nodes (PIN_OP_FUNC_ARGS)
  */
 static int
 pin_exec_value_is_true (pin_exec_state_t *esp, pin_value_t v,
-			pin_workspace_t *pwp)
+			nus_workspace_t *pwp)
 {
     if (v.pv_type == PVT_NODESET)
 	return pin_exec_nodeset_is_true(esp, v);
@@ -875,7 +875,7 @@ pin_exec_value_is_true (pin_exec_state_t *esp, pin_value_t v,
 static pin_value_t
 pin_op_push_bool (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
     pin_exec_push(esp, pin_value_bool(pin_exec_value_is_true(esp, v, pwp)));
     return pin_value_null();
@@ -884,8 +884,8 @@ pin_op_push_bool (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_push_node (PIN_OP_FUNC_ARGS)
 {
-    pin_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
-    pin_exec_push(esp, pin_value_node(pa_fixed_atom_of(pin_node_id_atom_of(ctx))));
+    nus_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
+    pin_exec_push(esp, pin_value_node(pa_fixed_atom_of(nus_node_id_atom_of(ctx))));
     return pin_value_null();
 }
 
@@ -900,12 +900,12 @@ pin_op_complex_expr (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_if (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
     int truth = pin_exec_value_is_true(esp, v, pwp);
 
     if (!truth && esp->pes_seq_top > 0)
-        esp->pes_seq[esp->pes_seq_top - 1].psf_pc = opp->po_alt;
+        esp->pes_seq[esp->pes_seq_top - 1].psf_pc = opp->nop_alt;
 
     return pin_value_null();
 }
@@ -914,7 +914,7 @@ static pin_value_t
 pin_op_goto (PIN_OP_FUNC_ARGS)
 {
     if (esp->pes_seq_top > 0)
-        esp->pes_seq[esp->pes_seq_top - 1].psf_pc = opp->po_alt;
+        esp->pes_seq[esp->pes_seq_top - 1].psf_pc = opp->nop_alt;
     return pin_value_null();
 }
 
@@ -937,15 +937,15 @@ pin_op_store_var (PIN_OP_FUNC_ARGS)
     pin_value_t v = pin_exec_pop(esp);
 
     /* A global parameter given a value at run time takes that value */
-    if (opp->po_count) {
-        pin_name_id_t ov = pin_rulebook_global_override_find(
-                parsep->pp_rulebook, opp->po_name);
-        if (!pin_name_id_is_null(ov))
-            v = pin_value_string(pin_name_id_atom_of(ov));
+    if (opp->nop_count) {
+        nus_name_id_t ov = pin_rulebook_global_override_find(
+                parsep->pp_rulebook, opp->nop_name);
+        if (!nus_name_id_is_null(ov))
+            v = pin_value_string(nus_name_id_atom_of(ov));
     }
 
     pin_var_binding_t *vp = pin_exec_var_bind(esp,
-            pin_name_id_atom_of(opp->po_name));
+            nus_name_id_atom_of(opp->nop_name));
     if (vp)
         vp->pvb_value = v;
     return pin_value_null();
@@ -956,7 +956,7 @@ pin_op_set_var (PIN_OP_FUNC_ARGS)
 {
     pin_value_t v = pin_exec_pop(esp);
     pin_var_binding_t *vp = pin_exec_var_alloc(esp,
-            pin_name_id_atom_of(opp->po_name));
+            nus_name_id_atom_of(opp->nop_name));
     if (vp)
         vp->pvb_value = v;
     return pin_value_null();
@@ -969,45 +969,45 @@ pin_op_set_var (PIN_OP_FUNC_ARGS)
  */
 static pin_value_t
 pin_exec_var_value (pin_exec_state_t *esp, pin_parse_t *parsep,
-                    pin_name_id_t name)
+                    nus_name_id_t name)
 {
     pin_var_binding_t *vp = pin_exec_var_find(esp,
-                                              pin_name_id_atom_of(name));
+                                              nus_name_id_atom_of(name));
     if (vp)
         return vp->pvb_value;
 
-    pin_name_id_t gval = pin_rulebook_global_find(parsep->pp_rulebook, name);
-    if (pin_name_id_is_null(gval))
+    nus_name_id_t gval = pin_rulebook_global_find(parsep->pp_rulebook, name);
+    if (nus_name_id_is_null(gval))
         return pin_value_null();
 
-    return pin_value_string(pin_name_id_atom_of(gval));
+    return pin_value_string(nus_name_id_atom_of(gval));
 }
 
 static pin_value_t
 pin_op_load_var (PIN_OP_FUNC_ARGS)
 {
-    pin_exec_push(esp, pin_exec_var_value(esp, parsep, opp->po_name));
+    pin_exec_push(esp, pin_exec_var_value(esp, parsep, opp->nop_name));
     return pin_value_null();
 }
 
 /*
- * Evaluate an AVT (Attribute Value Template) string stored in po_name2.
+ * Evaluate an AVT (Attribute Value Template) string stored in nop_name2.
  * Text outside braces is copied literally; {$var} and {@attr} are expanded.
  * {{ and }} are escapes for literal braces.  The result is pushed as a string.
  */
 static pin_value_t
 pin_op_push_avt (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    const char *tmpl = pin_namepool_string(pwp, opp->po_name2);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    const char *tmpl = nus_namepool_string(pwp, opp->nop_name2);
     if (tmpl == NULL) {
         pin_exec_push(esp, pin_value_null());
         return pin_value_null();
     }
 
     int top = esp->pes_seq_top;
-    pin_node_id_t ctx = (top > 0) ? esp->pes_seq[top - 1].psf_context
-                                   : pin_node_id_null_atom();
+    nus_node_id_t ctx = (top > 0) ? esp->pes_seq[top - 1].psf_context
+                                   : nus_node_id_null_atom();
     xo_buffer_t buf;
     xo_buf_init(&buf);
 
@@ -1029,10 +1029,10 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
 
             if (expr[0] == '$') {
                 /* Variable reference: look up in exec vars then globals */
-                pin_name_id_t nid = pin_namepool_atom(pwp, expr + 1, FALSE);
-                if (!pin_name_id_is_null(nid)) {
+                nus_name_id_t nid = nus_namepool_atom(pwp, expr + 1, FALSE);
+                if (!nus_name_id_is_null(nid)) {
                     pin_var_binding_t *vp = pin_exec_var_find(esp,
-                            pin_name_id_atom_of(nid));
+                            nus_name_id_atom_of(nid));
                     if (vp) {
                         xo_buffer_t tbuf;
                         xo_buf_init(&tbuf);
@@ -1042,9 +1042,9 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
                         xo_buf_cleanup(&tbuf);
                     } else {
                         pin_rulebook_t *rb = parsep->pp_rulebook;
-                        pin_name_id_t gval = pin_rulebook_global_find(rb, nid);
-                        if (!pin_name_id_is_null(gval)) {
-                            const char *gs = pin_namepool_string(pwp, gval);
+                        nus_name_id_t gval = pin_rulebook_global_find(rb, nid);
+                        if (!nus_name_id_is_null(gval)) {
+                            const char *gs = nus_namepool_string(pwp, gval);
                             if (gs)
                                 xo_buf_append_str(&buf, gs);
                         }
@@ -1078,8 +1078,8 @@ static int pin_exec_seq_grow (pin_exec_state_t *esp);
  * Returns 0 on success, -1 if realloc fails.
  */
 int
-pin_exec_push_seq_frame (pin_exec_state_t *esp, pin_op_id_t pc,
-			 pin_node_id_t ctx)
+pin_exec_push_seq_frame (pin_exec_state_t *esp, nus_op_id_t pc,
+			 nus_node_id_t ctx)
 {
     if (pin_exec_seq_grow(esp) < 0)
         return -1;
@@ -1107,7 +1107,7 @@ pin_exec_push_seq_frame (pin_exec_state_t *esp, pin_op_id_t pc,
  * Returns 1 on success with result in *outp; 0 if not arithmetic.
  */
 static int
-pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
+pin_eval_arith (nus_workspace_t *pwp, nus_node_id_t cid,
                 const char *expr, size_t elen, long *outp)
 {
     /* Scan for " OP " pattern (spaces required around operator) */
@@ -1136,12 +1136,12 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
         if (pin_eval_arith(pwp, cid, expr, llen, &tmp))
             lval = tmp;
         else {
-            pin_node_id_t tgt = pin_nav_node_at_path(pwp, cid, expr, llen);
-            if (pin_node_id_is_null(tgt))
+            nus_node_id_t tgt = nus_nav_node_at_path(pwp, cid, expr, llen);
+            if (nus_node_id_is_null(tgt))
                 return 0;
             xo_buffer_t tbuf;
             xo_buf_init(&tbuf);
-            const char *tx = pin_nav_node_text(pwp, tgt, &tbuf);
+            const char *tx = nus_nav_node_text(pwp, tgt, &tbuf);
             if (tx)
                 snprintf(lbuf, sizeof(lbuf), "%s", tx);
             xo_buf_cleanup(&tbuf);
@@ -1157,12 +1157,12 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
         if (pin_eval_arith(pwp, cid, rhs, rlen, &tmp))
             rval = tmp;
         else {
-            pin_node_id_t tgt = pin_nav_node_at_path(pwp, cid, rhs, rlen);
-            if (pin_node_id_is_null(tgt))
+            nus_node_id_t tgt = nus_nav_node_at_path(pwp, cid, rhs, rlen);
+            if (nus_node_id_is_null(tgt))
                 return 0;
             xo_buffer_t tbuf;
             xo_buf_init(&tbuf);
-            const char *tx = pin_nav_node_text(pwp, tgt, &tbuf);
+            const char *tx = nus_nav_node_text(pwp, tgt, &tbuf);
             if (tx)
                 snprintf(rbuf, sizeof(rbuf), "%s", tx);
             xo_buf_cleanup(&tbuf);
@@ -1191,10 +1191,10 @@ pin_eval_arith (pin_workspace_t *pwp, pin_node_id_t cid,
  * Used for xsl:variable and attribute-value expressions.
  */
 void
-pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
+pin_exec_eval_expr_append (nus_workspace_t *pwp, nus_node_id_t ctx_node,
                            const char *expr, size_t elen, xo_buffer_t *bufp)
 {
-    if (elen == 0 || pin_node_id_is_null(ctx_node))
+    if (elen == 0 || nus_node_id_is_null(ctx_node))
         return;
 
     long arith_result;
@@ -1206,14 +1206,14 @@ pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
     }
 
     if (elen > 1 && expr[0] == '@') {
-        pin_node_t *nodep = pin_node_addr(pwp, ctx_node);
+        nus_node_t *nodep = nus_node_addr(pwp, ctx_node);
         if (nodep) {
             char aname[elen];
             memcpy(aname, expr + 1, elen - 1);
             aname[elen - 1] = '\0';
-            pin_name_id_t anid = pin_namepool_atom(pwp, aname, FALSE);
-            if (!pin_name_id_is_null(anid)) {
-                const char *val = pin_get_attrib_string(pwp, nodep, anid);
+            nus_name_id_t anid = nus_namepool_atom(pwp, aname, FALSE);
+            if (!nus_name_id_is_null(anid)) {
+                const char *val = nus_get_attrib_string(pwp, nodep, anid);
                 if (val)
                     xo_buf_append_str(bufp, val);
             }
@@ -1231,17 +1231,17 @@ pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
         }
     }
     if (at != NULL) {
-        pin_node_id_t owner = pin_nav_node_at_path(pwp, ctx_node, expr,
+        nus_node_id_t owner = nus_nav_node_at_path(pwp, ctx_node, expr,
                                                     (size_t) (at - expr - 1));
-        pin_node_t *nodep = pin_node_addr(pwp, owner);
+        nus_node_t *nodep = nus_node_addr(pwp, owner);
         size_t alen = elen - (size_t) (at - expr) - 1;
         if (nodep && alen > 0) {
             char aname[alen + 1];
             memcpy(aname, at + 1, alen);
             aname[alen] = '\0';
-            pin_name_id_t anid = pin_namepool_atom(pwp, aname, FALSE);
-            if (!pin_name_id_is_null(anid)) {
-                const char *val = pin_get_attrib_string(pwp, nodep, anid);
+            nus_name_id_t anid = nus_namepool_atom(pwp, aname, FALSE);
+            if (!nus_name_id_is_null(anid)) {
+                const char *val = nus_get_attrib_string(pwp, nodep, anid);
                 if (val)
                     xo_buf_append_str(bufp, val);
             }
@@ -1249,12 +1249,12 @@ pin_exec_eval_expr_append (pin_workspace_t *pwp, pin_node_id_t ctx_node,
         return;
     }
 
-    pin_node_id_t target = pin_nav_node_at_path(pwp, ctx_node, expr, elen);
-    if (!pin_node_id_is_null(target)) {
-        /* pin_nav_node_text collects into bufp; a text node's own
+    nus_node_id_t target = nus_nav_node_at_path(pwp, ctx_node, expr, elen);
+    if (!nus_node_id_is_null(target)) {
+        /* nus_nav_node_text collects into bufp; a text node's own
          * string comes back instead, so append that */
         xo_off_t off = xo_buf_offset(bufp);
-        const char *text = pin_nav_node_text(pwp, target, bufp);
+        const char *text = nus_nav_node_text(pwp, target, bufp);
         if (text && xo_buf_offset(bufp) == off)
             xo_buf_append_str(bufp, text);
         else if (text)
@@ -1323,9 +1323,9 @@ pin_sort_parse_number (const char *val, double *dp)
 /*
  * Does match pattern "pmp" match "node"?
  */
-static pin_boolean_t
+static nus_boolean_t
 pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
-                    pin_match_pat_t *pmp, pin_node_id_t node)
+                    pin_match_pat_t *pmp, nus_node_id_t node)
 {
     xo_filter_t *xfp = rb->prb_eval_xfp;
     if (xfp == NULL || pmp->pmp_prog >= rb->prb_eval_prog_count)
@@ -1334,7 +1334,7 @@ pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
     pin_filter_set_esp(xfp, esp);
 
     uint32_t ns_count = 0;
-    const pin_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb,
+    const nus_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb,
             pmp->pmp_prog, &ns_count);
     pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
 
@@ -1349,7 +1349,7 @@ pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
                                      rb->prb_eval_progs[pmp->pmp_prog],
                                      &ctx, &is_boolean, &bool_value,
                                      &is_missing);
-    pin_boolean_t matched = is_boolean ? (bool_value != 0)
+    nus_boolean_t matched = is_boolean ? (bool_value != 0)
         : (str != NULL && strcmp(str, "true") == 0);
     free(str);
 
@@ -1363,44 +1363,44 @@ pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
  * starting best; a pattern is run only when it could beat that.  Rule
  * ids are allocated in document order, so they give the order.
  *
- * *pcp gets the rule's pr_tree_ops.  A rule whose body the op engine
+ * *pcp gets the rule's nr_tree_ops.  A rule whose body the op engine
  * can't run gets a warning, and the child is skipped.
  */
-static pin_rule_t *
-pin_exec_apply_rule (pin_workspace_t *pwp, pin_rulebook_t *rb,
-                     pin_exec_state_t *esp, pin_name_id_t mode,
-                     pin_node_id_t nid, pin_node_t *child, pin_op_id_t *pcp)
+static nus_rule_t *
+pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
+                     pin_exec_state_t *esp, nus_name_id_t mode,
+                     nus_node_id_t nid, nus_node_t *child, nus_op_id_t *pcp)
 {
-    *pcp = pin_op_id_null_atom();
+    *pcp = nus_op_id_null_atom();
 
-    pin_rule_id_t best = pin_rule_id_null_atom();
+    nus_rule_id_t best = nus_rule_id_null_atom();
     float best_pri = 0;
     int16_t best_prec = 0;
 
     /* A simple-name entry is unprefixed: it's in no namespace */
-    pin_apply_entry_t *ep = NULL;
-    if (child->pn_ns_map == PA_NULL_ATOM)
-        ep = pin_rulebook_apply_find_entry(rb, mode, child->pn_name);
+    nus_apply_entry_t *ep = NULL;
+    if (child->nn_ns_map == PA_NULL_ATOM)
+        ep = pin_rulebook_apply_find_entry(rb, mode, child->nn_name);
     if (ep != NULL) {
-        best = ep->pae_rule;
-        best_pri = ep->pae_priority;
-        best_prec = ep->pae_import_prec;
+        best = ep->nae_rule;
+        best_pri = ep->nae_priority;
+        best_prec = ep->nae_import_prec;
     }
 
     for (uint32_t i = 0; i < rb->prb_match_pat_count; i++) {
         pin_match_pat_t *pmp = &rb->prb_match_pats[i];
-        if (!pin_name_id_equal(pmp->pmp_mode, mode))
+        if (!nus_name_id_equal(pmp->pmp_mode, mode))
             continue;
 
-        if (!pin_rule_id_is_null(best)) {
+        if (!nus_rule_id_is_null(best)) {
             if (pmp->pmp_import_prec != best_prec) {
                 if (pmp->pmp_import_prec < best_prec)
                     continue;
             } else if (pmp->pmp_priority != best_pri) {
                 if (pmp->pmp_priority < best_pri)
                     continue;
-            } else if (pa_fixed_atom_of(pin_rule_id_atom_of(pmp->pmp_rule))
-                       < pa_fixed_atom_of(pin_rule_id_atom_of(best))) {
+            } else if (pa_fixed_atom_of(nus_rule_id_atom_of(pmp->pmp_rule))
+                       < pa_fixed_atom_of(nus_rule_id_atom_of(best))) {
                 continue;
             }
         }
@@ -1413,17 +1413,17 @@ pin_exec_apply_rule (pin_workspace_t *pwp, pin_rulebook_t *rb,
         best_prec = pmp->pmp_import_prec;
     }
 
-    if (pin_rule_id_is_null(best))
+    if (nus_rule_id_is_null(best))
         return NULL;
 
-    pin_rule_t *rule = pin_rulebook_rule(rb, best);
+    nus_rule_t *rule = pin_rulebook_rule(rb, best);
     if (rule == NULL)
         return NULL;
 
-    *pcp = rule->pr_tree_ops;
-    if (pin_op_id_is_null(*pcp)) {
-        const char *name = (child->pn_type == PIN_TYPE_ELT)
-            ? pin_namepool_string(pwp, child->pn_name) : NULL;
+    *pcp = rule->nr_tree_ops;
+    if (nus_op_id_is_null(*pcp)) {
+        const char *name = (child->nn_type == NUS_TYPE_ELT)
+            ? nus_namepool_string(pwp, child->nn_name) : NULL;
         psu_log("pin_exec: apply-templates: the template for \"%s\" "
                 "can't run in a retained subtree; skipping",
                 name ?: "text()");
@@ -1435,12 +1435,12 @@ pin_exec_apply_rule (pin_workspace_t *pwp, pin_rulebook_t *rb,
 /*
  * Does a child belong to a PEIK_CHILD loop?
  */
-static pin_boolean_t
-pin_exec_iter_wants (pin_exec_iter_t *iterp, pin_node_t *child)
+static nus_boolean_t
+pin_exec_iter_wants (pin_exec_iter_t *iterp, nus_node_t *child)
 {
-    return child->pn_type == PIN_TYPE_ELT
-        && child->pn_ns_map == PA_NULL_ATOM
-        && pin_name_id_equal(child->pn_name, iterp->pei_name);
+    return child->nn_type == NUS_TYPE_ELT
+        && child->nn_ns_map == PA_NULL_ATOM
+        && nus_name_id_equal(child->nn_name, iterp->pei_name);
 }
 
 /*
@@ -1450,31 +1450,31 @@ pin_exec_iter_wants (pin_exec_iter_t *iterp, pin_node_t *child)
  * XSLT's: an element with no rule applies templates to its children,
  * text is copied, and anything else gives nothing.
  */
-static pin_node_id_t
+static nus_node_id_t
 pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                          pin_exec_iter_t *iterp, pin_op_id_t *pcp)
+                          pin_exec_iter_t *iterp, nus_op_id_t *pcp)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_rulebook_t *rb = parsep->pp_rulebook;
 
     while (iterp->pei_pos < esp->pes_nodesets[iterp->pei_ns].pne_count) {
         pin_ns_entry_t *nsp = &esp->pes_nodesets[iterp->pei_ns];
-        pin_node_id_t nid = pin_node_id(nsp->pne_nodes[iterp->pei_pos]);
+        nus_node_id_t nid = nus_node_id(nsp->pne_nodes[iterp->pei_pos]);
         iterp->pei_pos += 1;
 
-        pin_node_t *nodep = pin_node_addr(pwp, nid);
+        nus_node_t *nodep = nus_node_addr(pwp, nid);
         if (nodep == NULL)
             continue;
 
-        if (nodep->pn_type == PIN_TYPE_ELT) {
+        if (nodep->nn_type == NUS_TYPE_ELT) {
             if (pin_exec_apply_rule(pwp, rb, esp, iterp->pei_name, nid,
                                     nodep, pcp) == NULL)
                 *pcp = rb->prb_apply_builtin;
-            if (!pin_op_id_is_null(*pcp))
+            if (!nus_op_id_is_null(*pcp))
                 return nid;
 
-        } else if (nodep->pn_type == PIN_TYPE_TEXT
-                   || nodep->pn_type == PIN_TYPE_UNESC) {
+        } else if (nodep->nn_type == NUS_TYPE_TEXT
+                   || nodep->nn_type == NUS_TYPE_UNESC) {
             /*
              * A text() or node() pattern's rule runs for text; an
              * empty one (no ops) drops it.
@@ -1482,26 +1482,26 @@ pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
             if (rb->prb_node_pats
                     && pin_exec_apply_rule(pwp, rb, esp, iterp->pei_name,
                                            nid, nodep, pcp) != NULL) {
-                if (!pin_op_id_is_null(*pcp))
+                if (!nus_op_id_is_null(*pcp))
                     return nid;
                 continue;
             }
 
-            const char *text = pin_textpool_string(pwp,
-                    pa_arb_atom_of(pin_node_text(nodep)));
+            const char *text = nus_textpool_string(pwp,
+                    pa_arb_atom_of(nus_node_text(nodep)));
             if (text && *text)
-                pin_insert_text(parsep, text, strlen(text), nodep->pn_type);
+                pin_insert_text(parsep, text, strlen(text), nodep->nn_type);
         }
     }
 
-    return pin_node_id_null_atom();
+    return nus_node_id_null_atom();
 }
 
-static pin_node_id_t
+static nus_node_id_t
 pin_exec_iter_next_item (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                         pin_exec_iter_t *iterp, pin_op_id_t *pcp)
+                         pin_exec_iter_t *iterp, nus_op_id_t *pcp)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
 
     *pcp = iterp->pei_body;
 
@@ -1513,39 +1513,39 @@ pin_exec_iter_next_item (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
         uint32_t pos = iterp->pei_pos;
         iterp->pei_pos += 1;
-        return pin_node_id(nsp->pne_nodes[pos]);
+        return nus_node_id(nsp->pne_nodes[pos]);
 
     case PEIK_APPLY:
         return pin_exec_iter_next_apply(esp, parsep, iterp, pcp);
 
     case PEIK_CHILD:
         /*
-         * The last child's pn_next points back at the parent, so the
+         * The last child's nn_next points back at the parent, so the
          * walk ends on depth, not on a null link.
          */
-        while (!pin_node_id_is_null(iterp->pei_next)) {
-            pin_node_id_t cid = iterp->pei_next;
-            pin_node_t *child = pin_node_addr(pwp, cid);
-            if (child == NULL || child->pn_depth <= iterp->pei_depth)
+        while (!nus_node_id_is_null(iterp->pei_next)) {
+            nus_node_id_t cid = iterp->pei_next;
+            nus_node_t *child = nus_node_addr(pwp, cid);
+            if (child == NULL || child->nn_depth <= iterp->pei_depth)
                 break;
 
-            iterp->pei_next = child->pn_next;
+            iterp->pei_next = child->nn_next;
             if (pin_exec_iter_wants(iterp, child))
                 return cid;
         }
-        iterp->pei_next = pin_node_id_null_atom();
+        iterp->pei_next = nus_node_id_null_atom();
         break;
     }
 
-    return pin_node_id_null_atom();
+    return nus_node_id_null_atom();
 }
 
-static pin_node_id_t
+static nus_node_id_t
 pin_exec_iter_next (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                    pin_exec_iter_t *iterp, pin_op_id_t *pcp)
+                    pin_exec_iter_t *iterp, nus_op_id_t *pcp)
 {
-    pin_node_id_t item = pin_exec_iter_next_item(esp, parsep, iterp, pcp);
-    if (pin_node_id_is_null(item))
+    nus_node_id_t item = pin_exec_iter_next_item(esp, parsep, iterp, pcp);
+    if (nus_node_id_is_null(item))
         return item;
 
     /* An apply loop's position counts the nodes it ran nothing for */
@@ -1568,7 +1568,7 @@ pin_exec_iter_size (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     if (iterp->pei_size != 0)
         return iterp->pei_size;
 
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     uint32_t size = iterp->pei_count;
 
     switch (iterp->pei_kind) {
@@ -1578,14 +1578,14 @@ pin_exec_iter_size (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         break;
 
     case PEIK_CHILD:
-        for (pin_node_id_t cid = iterp->pei_next; !pin_node_id_is_null(cid); ) {
-            pin_node_t *child = pin_node_addr(pwp, cid);
-            if (child == NULL || child->pn_depth <= iterp->pei_depth)
+        for (nus_node_id_t cid = iterp->pei_next; !nus_node_id_is_null(cid); ) {
+            nus_node_t *child = nus_node_addr(pwp, cid);
+            if (child == NULL || child->nn_depth <= iterp->pei_depth)
                 break;
 
             if (pin_exec_iter_wants(iterp, child))
                 size += 1;
-            cid = child->pn_next;
+            cid = child->nn_next;
         }
         break;
     }
@@ -1605,7 +1605,7 @@ pin_exec_eval_ctx (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                    xo_eval_ctx_t *ctxp)
 {
     int top = esp->pes_seq_top - 1;
-    pin_node_id_t ctx = esp->pes_seq[top].psf_context;
+    nus_node_id_t ctx = esp->pes_seq[top].psf_context;
 
     ctxp->xec_node = pin_filter_eval_node(ctx);
     ctxp->xec_position = 1;
@@ -1616,7 +1616,7 @@ pin_exec_eval_ctx (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         pin_exec_iter_t *iterp = frame->psf_iter;
 
         if (iterp != NULL) {
-            if (pin_node_id_equal(frame->psf_context, ctx)) {
+            if (nus_node_id_equal(frame->psf_context, ctx)) {
                 ctxp->xec_position = iterp->pei_count;
                 ctxp->xec_size = pin_exec_iter_size(esp, parsep, iterp);
             }
@@ -1646,10 +1646,10 @@ static void
 pin_exec_push_iter (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                     pin_exec_iter_t *iterp)
 {
-    pin_op_id_t pc;
-    pin_node_id_t item = pin_exec_iter_next(esp, parsep, iterp, &pc);
+    nus_op_id_t pc;
+    nus_node_id_t item = pin_exec_iter_next(esp, parsep, iterp, &pc);
 
-    if (pin_node_id_is_null(item)
+    if (nus_node_id_is_null(item)
             || pin_exec_push_seq_frame(esp, pc, item) < 0) {
         pin_exec_iter_free(esp, iterp);
         return;
@@ -1723,7 +1723,7 @@ pin_sort_compare (const void *ap, const void *bp)
  */
 static char *
 pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
-                   pin_node_id_t node, uint32_t position, uint32_t size)
+                   nus_node_id_t node, uint32_t position, uint32_t size)
 {
     char *str = NULL;
 
@@ -1732,7 +1732,7 @@ pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
         pin_filter_set_esp(xfp, esp);
 
         uint32_t ns_count = 0;
-        const pin_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
+        const nus_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
                                                                     &ns_count);
         pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
 
@@ -1762,7 +1762,7 @@ pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
  */
 void
 pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
-                const char *spec, pin_node_id_t *nodes, uint32_t count)
+                const char *spec, nus_node_id_t *nodes, uint32_t count)
 {
     if (spec == NULL || *spec == '\0' || count < 2)
         return;
@@ -1794,7 +1794,7 @@ pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
     char **text = calloc(nvals, sizeof(*text));
     double *num = calloc(nvals, sizeof(*num));
     uint32_t *order = calloc(count, sizeof(*order));
-    pin_node_id_t *sorted = calloc(count, sizeof(*sorted));
+    nus_node_id_t *sorted = calloc(count, sizeof(*sorted));
     if (text == NULL || num == NULL || order == NULL || sorted == NULL)
         goto done;
 
@@ -1847,7 +1847,7 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
      * in XSLT; here it selects nothing.
      */
     uint32_t sel_ns = UINT32_MAX;
-    if (opp->po_count) {
+    if (opp->nop_count) {
         pin_value_t v = pin_exec_pop(esp);
         if (v.pv_type == PVT_NODESET)
             sel_ns = v.pv_atom;
@@ -1855,32 +1855,32 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
             psu_log("pin_exec: for-each: select is not a node-set");
     }
 
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_id_t parent_id = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
-    pin_node_t *parent = pin_node_addr(pwp, parent_id);
-    if (pin_op_id_is_null(opp->po_alt) || parent == NULL
-            || (opp->po_count && sel_ns == UINT32_MAX)) {
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_id_t parent_id = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
+    nus_node_t *parent = nus_node_addr(pwp, parent_id);
+    if (nus_op_id_is_null(opp->nop_alt) || parent == NULL
+            || (opp->nop_count && sel_ns == UINT32_MAX)) {
         if (sel_ns != UINT32_MAX)
             pin_exec_nodeset_free(esp, sel_ns);
         return pin_value_null();
     }
 
-    const char *spec = pin_namepool_string(pwp, opp->po_name2);
+    const char *spec = nus_namepool_string(pwp, opp->nop_name2);
     bool has_sort = (spec && *spec);
 
     pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
     if (iterp == NULL)
         return pin_value_null();
 
-    iterp->pei_body = opp->po_alt;
-    iterp->pei_name = opp->po_name;
+    iterp->pei_body = opp->nop_alt;
+    iterp->pei_name = opp->nop_name;
 
     /*
      * A single step is matched against the context node's children as
      * the loop goes.  A multi-step path ("a/b/c") is collected in
      * document order by pin_exec_collect_path().
      */
-    const char *path = pin_namepool_string(pwp, opp->po_name);
+    const char *path = nus_namepool_string(pwp, opp->nop_name);
     if (sel_ns != UINT32_MAX) {
         iterp->pei_ns = sel_ns;
         iterp->pei_kind = PEIK_NODESET;
@@ -1895,8 +1895,8 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
         iterp->pei_kind = PEIK_NODESET;
     } else {
         iterp->pei_kind = PEIK_CHILD;
-        iterp->pei_depth = parent->pn_depth;
-        iterp->pei_next = pin_node_child(parent);
+        iterp->pei_depth = parent->nn_depth;
+        iterp->pei_next = nus_node_child(parent);
     }
 
     /*
@@ -1905,17 +1905,17 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
      */
     if (has_sort) {
         uint32_t count = 0, size = 0;
-        pin_node_id_t *items = NULL;
+        nus_node_id_t *items = NULL;
         for (;;) {
-            pin_op_id_t pc;
-            pin_node_id_t item = pin_exec_iter_next_item(esp, parsep, iterp,
+            nus_op_id_t pc;
+            nus_node_id_t item = pin_exec_iter_next_item(esp, parsep, iterp,
                                                          &pc);
-            if (pin_node_id_is_null(item))
+            if (nus_node_id_is_null(item))
                 break;
 
             if (count >= size) {
                 uint32_t newsize = size ? size * 2 : 16;
-                pin_node_id_t *np = realloc(items, newsize * sizeof(*np));
+                nus_node_id_t *np = realloc(items, newsize * sizeof(*np));
                 if (np == NULL)
                     break;
                 items = np;
@@ -1938,7 +1938,7 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
         }
         for (uint32_t i = 0; i < count; i++)
             pin_exec_nodeset_append(esp, iterp->pei_ns,
-                    pa_fixed_atom_of(pin_node_id_atom_of(items[i])));
+                    pa_fixed_atom_of(nus_node_id_atom_of(items[i])));
         free(items);
 
         iterp->pei_kind = PEIK_NODESET;
@@ -1962,19 +1962,19 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     if (count < 2)
         return;
 
-    pin_node_id_t *items = calloc(count, sizeof(*items));
+    nus_node_id_t *items = calloc(count, sizeof(*items));
     if (items == NULL)
         return;
 
     for (uint32_t i = 0; i < count; i++)
-        items[i] = pin_node_id(esp->pes_nodesets[idx].pne_nodes[i]);
+        items[i] = nus_node_id(esp->pes_nodesets[idx].pne_nodes[i]);
 
     pin_sort_nodes(parsep, esp, spec, items, count);
 
     /* The keys can make node-sets, so the array may have moved */
     uint32_t *nodes = esp->pes_nodesets[idx].pne_nodes;
     for (uint32_t i = 0; i < count; i++)
-        nodes[i] = pa_fixed_atom_of(pin_node_id_atom_of(items[i]));
+        nodes[i] = pa_fixed_atom_of(nus_node_id_atom_of(items[i]));
 
     free(items);
 }
@@ -1993,12 +1993,12 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 static pin_value_t
 pin_op_apply (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_exec_seq_frame_t *frame = &esp->pes_seq[esp->pes_seq_top - 1];
-    pin_node_id_t parent_id = frame->psf_context;
-    pin_name_id_t mode = opp->po_name;
-    unsigned kind = opp->po_count & PIN_APPLY_KIND_MASK;
-    uint32_t nparams = opp->po_count >> PIN_APPLY_PARAM_SHIFT;
+    nus_node_id_t parent_id = frame->psf_context;
+    nus_name_id_t mode = opp->nop_name;
+    unsigned kind = opp->nop_count & PIN_APPLY_KIND_MASK;
+    uint32_t nparams = opp->nop_count >> PIN_APPLY_PARAM_SHIFT;
     uint32_t param_base = (esp->pes_pending_count >= nparams)
         ? esp->pes_pending_count - nparams : 0;
     uint32_t ns = UINT32_MAX;
@@ -2024,36 +2024,36 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
         }
 
         pin_exec_nodeset_append(esp, ns,
-                pa_fixed_atom_of(pin_node_id_atom_of(parent_id)));
+                pa_fixed_atom_of(nus_node_id_atom_of(parent_id)));
 
     } else {
         if (kind == PIN_APPLY_BUILTIN && frame->psf_iter != NULL)
             mode = frame->psf_iter->pei_name;
 
-        pin_node_t *parent = pin_node_addr(pwp, parent_id);
+        nus_node_t *parent = nus_node_addr(pwp, parent_id);
         ns = parent ? pin_exec_nodeset_alloc(esp) : UINT32_MAX;
         if (ns == UINT32_MAX) {
             esp->pes_pending_count = param_base;
             return pin_value_null();
         }
 
-        /* The last child's pn_next is the parent, so stop on depth */
-        for (pin_node_id_t cid = pin_node_child(parent);
-                !pin_node_id_is_null(cid); ) {
-            pin_node_t *child = pin_node_addr(pwp, cid);
-            if (child == NULL || child->pn_depth <= parent->pn_depth)
+        /* The last child's nn_next is the parent, so stop on depth */
+        for (nus_node_id_t cid = nus_node_child(parent);
+                !nus_node_id_is_null(cid); ) {
+            nus_node_t *child = nus_node_addr(pwp, cid);
+            if (child == NULL || child->nn_depth <= parent->nn_depth)
                 break;
 
-            pin_node_type_t type = child->pn_type;
-            if (type != PIN_TYPE_ATTRIB && type != PIN_TYPE_ATSTR
-                    && type != PIN_TYPE_NS && type != PIN_TYPE_NSPREF)
+            nus_node_type_t type = child->nn_type;
+            if (type != NUS_TYPE_ATTRIB && type != NUS_TYPE_ATSTR
+                    && type != NUS_TYPE_NS && type != NUS_TYPE_NSPREF)
                 pin_exec_nodeset_append(esp, ns,
-                        pa_fixed_atom_of(pin_node_id_atom_of(cid)));
-            cid = child->pn_next;
+                        pa_fixed_atom_of(nus_node_id_atom_of(cid)));
+            cid = child->nn_next;
         }
     }
 
-    const char *spec = pin_namepool_string(pwp, opp->po_name2);
+    const char *spec = nus_namepool_string(pwp, opp->nop_name2);
     if (spec && *spec)
         pin_exec_nodeset_sort(esp, parsep, ns, spec);
 
@@ -2082,17 +2082,17 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * The sink pin_nav_emit_node writes the copy to: the insert stack of
+ * The sink nus_nav_emit_node writes the copy to: the insert stack of
  * the parse in "opaque".  An element with attributes is opened with
  * PIA_SAVE_ATTRIB so they're kept; otherwise it takes the action of
  * the frame it lands in.
  */
 static void
-pin_exec_sink_open (void *opaque, pin_name_id_t name_id, const char *prefix,
+pin_exec_sink_open (void *opaque, nus_name_id_t name_id, const char *prefix,
                     const char *name, char *attribs)
 {
     pin_parse_t *parsep = opaque;
-    pin_action_type_t act = attribs ? PIA_SAVE_ATTRIB
+    nus_action_type_t act = attribs ? PIA_SAVE_ATTRIB
         : pin_insert_top_frame(parsep->pp_insert)->ps_action;
 
     pin_insert_open(parsep, name_id, prefix, name, attribs, act);
@@ -2113,35 +2113,35 @@ pin_exec_sink_attrib (void *opaque, const char *prefix, const char *uri,
 
 static void
 pin_exec_sink_text (void *opaque, const char *data, size_t len,
-                    pin_node_type_t type)
+                    nus_node_type_t type)
 {
     pin_insert_text(opaque, data, len, type);
 }
 
-static const pin_nav_sink_t pin_exec_sink = {
-    .pnvs_open = pin_exec_sink_open,
-    .pnvs_close = pin_exec_sink_close,
-    .pnvs_attrib = pin_exec_sink_attrib,
-    .pnvs_text = pin_exec_sink_text,
+static const nus_nav_sink_t pin_exec_sink = {
+    .nnvs_open = pin_exec_sink_open,
+    .nnvs_close = pin_exec_sink_close,
+    .nnvs_attrib = pin_exec_sink_attrib,
+    .nnvs_text = pin_exec_sink_text,
 };
 
 /*
  * Copy the node at nid and its subtree to the output
  */
 static void
-pin_exec_emit_node (pin_parse_t *parsep, pin_workspace_t *pwp,
-                    pin_node_id_t nid)
+pin_exec_emit_node (pin_parse_t *parsep, nus_workspace_t *pwp,
+                    nus_node_id_t nid)
 {
-    pin_nav_emit_node(pwp, nid, &pin_exec_sink, parsep);
+    nus_nav_emit_node(pwp, nid, &pin_exec_sink, parsep);
 }
 
 static void
-pin_exec_emit_subtree (pin_parse_t *parsep, pin_node_id_t src_id,
-                       pin_depth_t stop_depth UNUSED)
+pin_exec_emit_subtree (pin_parse_t *parsep, nus_node_id_t src_id,
+                       nus_depth_t stop_depth UNUSED)
 {
-    if (pin_node_id_is_null(src_id))
+    if (nus_node_id_is_null(src_id))
         return;
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_exec_emit_node(parsep, pwp, src_id);
 }
 
@@ -2152,9 +2152,9 @@ pin_exec_emit_subtree (pin_parse_t *parsep, pin_node_id_t src_id,
  */
 static void
 pin_exec_copy_value (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                     pin_value_t v, pin_depth_t stop_depth)
+                     pin_value_t v, nus_depth_t stop_depth)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     const char *str = NULL;
 
     switch (v.pv_type) {
@@ -2162,13 +2162,13 @@ pin_exec_copy_value (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         if (v.pv_atom < (uint32_t) esp->pes_nodeset_count) {
             pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
             for (uint32_t i = 0; i < nsp->pne_count; i++)
-                pin_exec_emit_subtree(parsep, pin_node_id(nsp->pne_nodes[i]),
+                pin_exec_emit_subtree(parsep, nus_node_id(nsp->pne_nodes[i]),
                                       stop_depth);
         }
         break;
 
     case PVT_NODE:
-        pin_exec_emit_subtree(parsep, pin_node_id(v.pv_atom), stop_depth);
+        pin_exec_emit_subtree(parsep, nus_node_id(v.pv_atom), stop_depth);
         break;
 
     case PVT_STRING:
@@ -2185,19 +2185,19 @@ pin_exec_copy_value (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     }
 
     if (str && *str)
-        pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
+        pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
 }
 
 static pin_value_t
 pin_op_copy_of (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
-    pin_node_t *ctx_node = pin_node_addr(pwp, ctx);
-    pin_depth_t stop_depth = ctx_node ? ctx_node->pn_depth - 1 : 0;
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
+    nus_node_t *ctx_node = nus_node_addr(pwp, ctx);
+    nus_depth_t stop_depth = ctx_node ? ctx_node->nn_depth - 1 : 0;
 
     /* A stacked value is a fresh slot from PIN_OP_EVAL_VALUE */
-    if (opp->po_count) {
+    if (opp->nop_count) {
         pin_value_t v = pin_exec_pop(esp);
         pin_exec_copy_value(esp, parsep, v, stop_depth);
         if (v.pv_type == PVT_NODESET)
@@ -2205,11 +2205,11 @@ pin_op_copy_of (PIN_OP_FUNC_ARGS)
         return pin_value_null();
     }
 
-    const char *path = pin_namepool_string(pwp, opp->po_name);
+    const char *path = nus_namepool_string(pwp, opp->nop_name);
     if (path && path[0] == '$') {
-        pin_name_id_t vname = pin_namepool_atom(pwp, path + 1, FALSE);
+        nus_name_id_t vname = nus_namepool_atom(pwp, path + 1, FALSE);
         pin_var_binding_t *vp = pin_exec_var_find(esp,
-                pin_name_id_atom_of(vname));
+                nus_name_id_atom_of(vname));
         if (vp)
             pin_exec_copy_value(esp, parsep, vp->pvb_value, stop_depth);
         return pin_value_null();
@@ -2224,7 +2224,7 @@ pin_op_copy_of (PIN_OP_FUNC_ARGS)
         pin_exec_collect_path(pwp, esp, ctx, path, strlen(path), ns_idx);
     else
         pin_exec_nodeset_append(esp, ns_idx,
-                                pa_fixed_atom_of(pin_node_id_atom_of(ctx)));
+                                pa_fixed_atom_of(nus_node_id_atom_of(ctx)));
 
     pin_exec_copy_value(esp, parsep, pin_value_nodeset(ns_idx), stop_depth);
     pin_exec_nodeset_free(esp, ns_idx);
@@ -2259,7 +2259,7 @@ static pin_value_t
 pin_op_with_param (PIN_OP_FUNC_ARGS)
 {
     pin_value_t v = pin_exec_pop(esp);
-    uint32_t name_atom = pin_name_id_atom_of(opp->po_name);
+    uint32_t name_atom = nus_name_id_atom_of(opp->nop_name);
 
     pin_exec_stage_pending_param(esp, name_atom, v);
     return pin_value_null();
@@ -2285,7 +2285,7 @@ pin_exec_find_call_frame (pin_exec_state_t *esp)
 static pin_value_t
 pin_op_load_param (PIN_OP_FUNC_ARGS)
 {
-    uint32_t name_atom = pin_name_id_atom_of(opp->po_name);
+    uint32_t name_atom = nus_name_id_atom_of(opp->nop_name);
     pin_exec_seq_frame_t *frame = pin_exec_find_call_frame(esp);
 
     pin_value_t val = pin_value_null();
@@ -2322,13 +2322,13 @@ static pin_value_t
 pin_op_call (PIN_OP_FUNC_ARGS)
 {
     pin_rulebook_t *prbp = parsep->pp_rulebook;
-    pin_op_id_t callee_ops = pin_rulebook_named_find(prbp, opp->po_name);
-    uint32_t nparams = opp->po_count;
+    nus_op_id_t callee_ops = pin_rulebook_named_find(prbp, opp->nop_name);
+    uint32_t nparams = opp->nop_count;
     uint32_t param_base = (esp->pes_pending_count >= nparams)
         ? esp->pes_pending_count - nparams : 0;
 
     /* An empty template does nothing, but its params are still dropped */
-    if (pin_op_id_is_null(callee_ops)) {
+    if (nus_op_id_is_null(callee_ops)) {
         esp->pes_pending_count = param_base;
         return pin_value_null();
     }
@@ -2337,7 +2337,7 @@ pin_op_call (PIN_OP_FUNC_ARGS)
         return pin_value_null();
 
     int top = esp->pes_seq_top;
-    pin_node_id_t ctx = esp->pes_seq[top > 0 ? top - 1 : 0].psf_context;
+    nus_node_id_t ctx = esp->pes_seq[top > 0 ? top - 1 : 0].psf_context;
     esp->pes_seq[top].psf_pc = callee_ops;
     esp->pes_seq[top].psf_context = ctx;
     esp->pes_seq[top].psf_is_call = PSF_CALL_TEMPLATE;
@@ -2359,10 +2359,10 @@ pin_op_call (PIN_OP_FUNC_ARGS)
  */
 static xo_eval_prog_t *
 pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-		     pin_op_t *opp, xo_eval_ctx_t *ctxp)
+		     nus_op_t *opp, xo_eval_ctx_t *ctxp)
 {
     pin_rulebook_t *rb = parsep->pp_rulebook;
-    uint32_t idx = pin_name_id_atom_of(opp->po_name);
+    uint32_t idx = nus_name_id_atom_of(opp->nop_name);
     xo_eval_prog_t *prog = (idx < rb->prb_eval_prog_count)
 			  ? rb->prb_eval_progs[idx] : NULL;
 
@@ -2379,7 +2379,7 @@ pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
      * rulebook, so each run needs its own program's bindings back.
      */
     uint32_t ns_count = 0;
-    const pin_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
+    const nus_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
 								   &ns_count);
     pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
 
@@ -2387,7 +2387,7 @@ pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 }
 
 /*
- * Run the compiled xo_eval_prog_t that po_name indexes into
+ * Run the compiled xo_eval_prog_t that nop_name indexes into
  * parsep->pp_rulebook's prb_eval_progs[] (a plain array index, not a
  * namepool atom -- see pin_rulebook_eval_prog_add) against the current
  * context node and the active call frame's local variables (resolved via
@@ -2484,14 +2484,14 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
 
 /*
  * Push one prefix/uri binding onto the runtime namespace stack.
- * po_name is the prefix atom (null = default namespace), po_name2 the uri atom.
+ * nop_name is the prefix atom (null = default namespace), nop_name2 the uri atom.
  */
 static pin_value_t
 pin_op_ns_push (PIN_OP_FUNC_ARGS)
 {
     if (esp->pes_ns_cur >= esp->pes_ns_max) {
         uint32_t newsize = esp->pes_ns_max ? esp->pes_ns_max * 2 : 8;
-        pin_ns_map_t *np = realloc(esp->pes_ns, newsize * sizeof(*np));
+        nus_ns_map_t *np = realloc(esp->pes_ns, newsize * sizeof(*np));
         if (np == NULL)
             return pin_value_null();
 
@@ -2499,20 +2499,20 @@ pin_op_ns_push (PIN_OP_FUNC_ARGS)
         esp->pes_ns_max = newsize;
     }
 
-    pin_ns_map_t *np = &esp->pes_ns[esp->pes_ns_cur];
-    np->pnm_prefix = opp->po_name;
-    np->pnm_uri = opp->po_name2;
+    nus_ns_map_t *np = &esp->pes_ns[esp->pes_ns_cur];
+    np->nnm_prefix = opp->nop_name;
+    np->nnm_uri = opp->nop_name2;
     esp->pes_ns_cur += 1;
     return pin_value_null();
 }
 
 /*
- * Pop po_count bindings pushed by the preceding NS_PUSH ops.
+ * Pop nop_count bindings pushed by the preceding NS_PUSH ops.
  */
 static pin_value_t
 pin_op_ns_pop (PIN_OP_FUNC_ARGS)
 {
-    uint32_t count = opp->po_count;
+    uint32_t count = opp->nop_count;
     if (count > esp->pes_ns_cur)
         count = esp->pes_ns_cur;
     esp->pes_ns_cur -= count;
@@ -2524,11 +2524,11 @@ pin_op_ns_pop (PIN_OP_FUNC_ARGS)
  * be freed when the scope that made it ends.
  */
 void
-pin_exec_frag_add (pin_exec_state_t *esp, pin_node_id_t root)
+pin_exec_frag_add (pin_exec_state_t *esp, nus_node_id_t root)
 {
     if (esp->pes_frag_count >= esp->pes_frag_size) {
         uint32_t newsize = esp->pes_frag_size ? esp->pes_frag_size * 2 : 8;
-        pin_node_id_t *np = realloc(esp->pes_frags, newsize * sizeof(*np));
+        nus_node_id_t *np = realloc(esp->pes_frags, newsize * sizeof(*np));
         if (np == NULL)
             return;
 
@@ -2546,11 +2546,11 @@ static void
 pin_exec_frags_free (pin_exec_state_t *esp, pin_parse_t *parsep,
                      uint32_t watermark)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
 
     while (esp->pes_frag_count > watermark) {
         esp->pes_frag_count -= 1;
-        pin_output_store_free_root(pwp, esp->pes_frags[esp->pes_frag_count]);
+        nus_output_store_free_root(pwp, esp->pes_frags[esp->pes_frag_count]);
     }
 }
 
@@ -2558,35 +2558,35 @@ pin_exec_frags_free (pin_exec_state_t *esp, pin_parse_t *parsep,
  * The fragment a value is, or the null atom: a node set holding just
  * one fragment root.
  */
-static pin_node_id_t
+static nus_node_id_t
 pin_exec_value_frag (pin_exec_state_t *esp, pin_value_t v)
 {
     if (v.pv_type != PVT_NODESET || v.pv_atom >= esp->pes_nodeset_count)
-        return pin_node_id_null_atom();
+        return nus_node_id_null_atom();
 
     pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
     if (nsp->pne_count != 1)
-        return pin_node_id_null_atom();
+        return nus_node_id_null_atom();
 
-    pin_node_id_t nid = pin_node_id(nsp->pne_nodes[0]);
+    nus_node_id_t nid = nus_node_id(nsp->pne_nodes[0]);
     for (uint32_t i = 0; i < esp->pes_frag_count; i++) {
-        if (pin_node_id_equal(esp->pes_frags[i], nid))
+        if (nus_node_id_equal(esp->pes_frags[i], nid))
             return nid;
     }
 
-    return pin_node_id_null_atom();
+    return nus_node_id_null_atom();
 }
 
 /* A node set holding just "root" */
 static pin_value_t
-pin_exec_frag_value (pin_exec_state_t *esp, pin_node_id_t root)
+pin_exec_frag_value (pin_exec_state_t *esp, nus_node_id_t root)
 {
     uint32_t idx = pin_exec_nodeset_alloc(esp);
     if (idx == UINT32_MAX)
         return pin_value_null();
 
     pin_exec_nodeset_append(esp, idx,
-            pa_fixed_atom_of(pin_node_id_atom_of(root)));
+            pa_fixed_atom_of(nus_node_id_atom_of(root)));
 
     return pin_value_nodeset(idx);
 }
@@ -2596,7 +2596,7 @@ pin_exec_frag_value (pin_exec_state_t *esp, pin_node_id_t root)
  * for anything else.
  */
 static const char *
-pin_exec_scalar_string (pin_exec_state_t *esp, pin_workspace_t *pwp,
+pin_exec_scalar_string (pin_exec_state_t *esp, nus_workspace_t *pwp,
                         pin_value_t v)
 {
     if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER)
@@ -2617,19 +2617,19 @@ static void
 pin_exec_emit_value (pin_exec_state_t *esp, pin_parse_t *parsep,
                      pin_value_t v)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
 
     switch (v.pv_type) {
     case PVT_NODESET:
         if (v.pv_atom < esp->pes_nodeset_count) {
             pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
             for (uint32_t i = 0; i < nsp->pne_count; i++)
-                pin_exec_emit_node(parsep, pwp, pin_node_id(nsp->pne_nodes[i]));
+                pin_exec_emit_node(parsep, pwp, nus_node_id(nsp->pne_nodes[i]));
         }
         return;
 
     case PVT_NODE:
-        pin_exec_emit_node(parsep, pwp, pin_node_id(v.pv_atom));
+        pin_exec_emit_node(parsep, pwp, nus_node_id(v.pv_atom));
         return;
 
     default:
@@ -2640,9 +2640,9 @@ pin_exec_emit_value (pin_exec_state_t *esp, pin_parse_t *parsep,
     if (str == NULL || *str == '\0')
         return;
 
-    pin_name_id_t tag = pin_namepool_atom(pwp, "text", TRUE);
+    nus_name_id_t tag = nus_namepool_atom(pwp, "text", TRUE);
     pin_insert_open(parsep, tag, NULL, "text", NULL, PIA_NONE);
-    pin_insert_text(parsep, str, strlen(str), PIN_TYPE_TEXT);
+    pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
     pin_insert_close(parsep, NULL, "text");
 }
 
@@ -2652,8 +2652,8 @@ pin_exec_emit_value (pin_exec_state_t *esp, pin_parse_t *parsep,
 static pin_value_t
 pin_op_build_open (PIN_OP_FUNC_ARGS)
 {
-    pin_node_id_t root = pin_parse_build_push(parsep, pin_node_id_null_atom());
-    if (!pin_node_id_is_null(root))
+    nus_node_id_t root = pin_parse_build_push(parsep, nus_node_id_null_atom());
+    if (!nus_node_id_is_null(root))
         pin_exec_frag_add(esp, root);
 
     return pin_value_null();
@@ -2662,9 +2662,9 @@ pin_op_build_open (PIN_OP_FUNC_ARGS)
 static pin_value_t
 pin_op_build_close (PIN_OP_FUNC_ARGS)
 {
-    pin_node_id_t root = pin_parse_build_pop(parsep);
+    nus_node_id_t root = pin_parse_build_pop(parsep);
 
-    if (pin_node_id_is_null(root))
+    if (nus_node_id_is_null(root))
         pin_exec_push(esp, pin_value_string(0));
     else
         pin_exec_push(esp, pin_exec_frag_value(esp, root));
@@ -2680,19 +2680,19 @@ pin_op_build_close (PIN_OP_FUNC_ARGS)
  * same fragment see what's appended, as with libslax.  Returns the
  * null atom on failure.
  */
-static pin_node_id_t
+static nus_node_id_t
 pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
-                       pin_name_id_t name)
+                       nus_name_id_t name)
 {
-    uint32_t name_atom = pin_name_id_atom_of(name);
+    uint32_t name_atom = nus_name_id_atom_of(name);
     pin_value_t old = pin_exec_var_value(esp, parsep, name);
 
-    pin_node_id_t root = pin_exec_value_frag(esp, old);
-    if (!pin_node_id_is_null(root))
+    nus_node_id_t root = pin_exec_value_frag(esp, old);
+    if (!nus_node_id_is_null(root))
         return pin_parse_build_push(parsep, root);
 
-    root = pin_parse_build_push(parsep, pin_node_id_null_atom());
-    if (pin_node_id_is_null(root))
+    root = pin_parse_build_push(parsep, nus_node_id_null_atom());
+    if (nus_node_id_is_null(root))
         return root;
 
     pin_exec_frag_add(esp, root);
@@ -2706,24 +2706,24 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
     return root;
 }
 
-/* Append the content built until APPEND_CLOSE to variable po_name */
+/* Append the content built until APPEND_CLOSE to variable nop_name */
 static pin_value_t
 pin_op_append_open (PIN_OP_FUNC_ARGS)
 {
-    pin_exec_append_begin(esp, parsep, opp->po_name);
+    pin_exec_append_begin(esp, parsep, opp->nop_name);
     return pin_value_null();
 }
 
 /*
- * Append the value on the stack to variable po_name.  As in libslax,
+ * Append the value on the stack to variable nop_name.  As in libslax,
  * a scalar appended to a scalar makes their concatenation; otherwise
  * the variable becomes a fragment and the value is added to it.
  */
 static pin_value_t
 pin_op_append_value (PIN_OP_FUNC_ARGS)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    uint32_t name_atom = pin_name_id_atom_of(opp->po_name);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    uint32_t name_atom = nus_name_id_atom_of(opp->nop_name);
     pin_value_t v = pin_exec_pop(esp);
 
     if (v.pv_type == PVT_NULL)
@@ -2731,7 +2731,7 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
 
     const char *str = pin_exec_scalar_string(esp, pwp, v);
     if (str) {
-        pin_value_t old = pin_exec_var_value(esp, parsep, opp->po_name);
+        pin_value_t old = pin_exec_var_value(esp, parsep, opp->nop_name);
         const char *ostr = (old.pv_type == PVT_NULL)
             ? "" : pin_exec_scalar_string(esp, pwp, old);
 
@@ -2751,8 +2751,8 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
         }
     }
 
-    pin_node_id_t root = pin_exec_append_begin(esp, parsep, opp->po_name);
-    if (pin_node_id_is_null(root))
+    nus_node_id_t root = pin_exec_append_begin(esp, parsep, opp->nop_name);
+    if (nus_node_id_is_null(root))
         return pin_value_null();
 
     pin_exec_emit_value(esp, parsep, v);
@@ -2865,14 +2865,14 @@ pin_exec_seq_grow (pin_exec_state_t *esp)
 /*
  * The root of the tree holding node "nid"
  */
-static pin_node_id_t
-pin_exec_node_top (pin_workspace_t *pwp, pin_node_id_t nid)
+static nus_node_id_t
+pin_exec_node_top (nus_workspace_t *pwp, nus_node_id_t nid)
 {
     for (;;) {
-        pin_node_t *nodep = pin_node_addr(pwp, nid);
-        if (nodep == NULL || pin_node_id_is_null(nodep->pn_parent))
+        nus_node_t *nodep = nus_node_addr(pwp, nid);
+        if (nodep == NULL || nus_node_id_is_null(nodep->nn_parent))
             return nid;
-        nid = nodep->pn_parent;
+        nid = nodep->nn_parent;
     }
 }
 
@@ -2881,15 +2881,15 @@ pin_exec_node_top (pin_workspace_t *pwp, pin_node_id_t nid)
  * made since the loop began (index "snc" and up) can.
  */
 static bool
-pin_exec_frag_held (pin_exec_state_t *esp, pin_workspace_t *pwp,
-                    pin_node_id_t root, uint32_t snc)
+pin_exec_frag_held (pin_exec_state_t *esp, nus_workspace_t *pwp,
+                    nus_node_id_t root, uint32_t snc)
 {
     for (uint32_t i = 0; i < esp->pes_var_count; i++) {
         pin_value_t v = esp->pes_vars[i].pvb_value;
 
         if (v.pv_type == PVT_NODE) {
-            if (pin_node_id_equal(pin_exec_node_top(pwp,
-                    pin_node_id(v.pv_atom)), root))
+            if (nus_node_id_equal(pin_exec_node_top(pwp,
+                    nus_node_id(v.pv_atom)), root))
                 return true;
             continue;
         }
@@ -2900,8 +2900,8 @@ pin_exec_frag_held (pin_exec_state_t *esp, pin_workspace_t *pwp,
 
         pin_ns_entry_t *nsp = &esp->pes_nodesets[v.pv_atom];
         for (uint32_t j = 0; j < nsp->pne_count; j++) {
-            if (pin_node_id_equal(pin_exec_node_top(pwp,
-                    pin_node_id(nsp->pne_nodes[j])), root))
+            if (nus_node_id_equal(pin_exec_node_top(pwp,
+                    nus_node_id(nsp->pne_nodes[j])), root))
                 return true;
         }
     }
@@ -2929,7 +2929,7 @@ static void
 pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
 {
     pin_exec_seq_frame_t *sfp = &esp->pes_seq[top];
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
     uint32_t snc = sfp->psf_saved_nodeset_count;
     uint32_t sfc = sfp->psf_saved_frag_count;
 
@@ -2937,12 +2937,12 @@ pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
 
     uint32_t keep = sfc;
     for (uint32_t i = sfc; i < esp->pes_frag_count; i++) {
-        pin_node_id_t root = esp->pes_frags[i];
+        nus_node_id_t root = esp->pes_frags[i];
         if (pin_exec_frag_held(esp, pwp, root, snc)) {
             esp->pes_frags[keep] = root;
             keep += 1;
         } else {
-            pin_output_store_free_root(pwp, root);
+            nus_output_store_free_root(pwp, root);
         }
     }
     esp->pes_frag_count = keep;
@@ -2980,9 +2980,9 @@ pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
  */
 static int
 pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-		     pin_op_id_t start, pin_node_id_t context_node,
+		     nus_op_id_t start, nus_node_id_t context_node,
 		     uint8_t is_call, uint32_t param_base, uint32_t param_count,
-		     pin_boolean_t keep, pin_exec_iter_t *first_iterp)
+		     nus_boolean_t keep, pin_exec_iter_t *first_iterp)
 {
     pin_rulebook_t *prbp = parsep->pp_rulebook;
 
@@ -3024,14 +3024,14 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     while (esp->pes_seq_top > base) {
         top = esp->pes_seq_top - 1;
 
-        pin_op_id_t pc = esp->pes_seq[top].psf_pc;
-        if (pin_op_id_is_null(pc)) {
+        nus_op_id_t pc = esp->pes_seq[top].psf_pc;
+        if (nus_op_id_is_null(pc)) {
             pin_exec_iter_t *iterp = esp->pes_seq[top].psf_iter;
             if (iterp) {
                 pin_exec_item_end(esp, parsep, top);
-                pin_node_id_t item = pin_exec_iter_next(esp, parsep, iterp,
+                nus_node_id_t item = pin_exec_iter_next(esp, parsep, iterp,
                                                         &pc);
-                if (!pin_node_id_is_null(item)) {
+                if (!nus_node_id_is_null(item)) {
                     esp->pes_seq[top].psf_pc = pc;
                     esp->pes_seq[top].psf_context = item;
                     continue;
@@ -3059,7 +3059,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
             continue;
         }
 
-        pin_op_t *opp = pin_op_addr(prbp, pc);
+        nus_op_t *opp = pin_op_addr(prbp, pc);
         if (opp == NULL) {
             esp->pes_seq_top -= 1;
             continue;
@@ -3068,9 +3068,9 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         /* Advance PC before dispatch; pod_func may override for branches.
          * Do not hold a pointer into pes_seq across the pod_func call --
          * ops that push new frames (CALL, APPLY) may realloc pes_seq. */
-        esp->pes_seq[top].psf_pc = opp->po_next;
+        esp->pes_seq[top].psf_pc = opp->nop_next;
 
-        pin_op_type_t type = opp->po_type;
+        nus_op_type_t type = opp->nop_type;
         if (type < PIN_OP_MAX && pin_op_table[type].pod_func)
             pin_op_table[type].pod_func(esp, parsep, opp);
     }
@@ -3092,7 +3092,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
 int
 pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-	      pin_op_id_t start, pin_node_id_t context_node)
+	      nus_op_id_t start, nus_node_id_t context_node)
 {
     return pin_exec_run_frame(esp, parsep, start, context_node,
                               PSF_CALL_NONE, 0, 0, FALSE, NULL);
@@ -3100,30 +3100,30 @@ pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
 int
 pin_exec_apply_nodes (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                      pin_node_id_t parent_id, pin_node_id_t first_id,
-                      pin_name_id_t mode)
+                      nus_node_id_t parent_id, nus_node_id_t first_id,
+                      nus_name_id_t mode)
 {
-    pin_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_node_t *parent = pin_node_addr(pwp, parent_id);
-    if (parent == NULL || pin_node_id_is_null(first_id))
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_t *parent = nus_node_addr(pwp, parent_id);
+    if (parent == NULL || nus_node_id_is_null(first_id))
         return 0;
 
     uint32_t ns = pin_exec_nodeset_alloc(esp);
     if (ns == UINT32_MAX)
         return -1;
 
-    /* The last child's pn_next is the parent, so stop on depth */
-    for (pin_node_id_t cid = first_id; !pin_node_id_is_null(cid); ) {
-        pin_node_t *child = pin_node_addr(pwp, cid);
-        if (child == NULL || child->pn_depth <= parent->pn_depth)
+    /* The last child's nn_next is the parent, so stop on depth */
+    for (nus_node_id_t cid = first_id; !nus_node_id_is_null(cid); ) {
+        nus_node_t *child = nus_node_addr(pwp, cid);
+        if (child == NULL || child->nn_depth <= parent->nn_depth)
             break;
 
-        uint8_t type = child->pn_type;
-        if (type != PIN_TYPE_ATTRIB && type != PIN_TYPE_ATSTR
-                && type != PIN_TYPE_NS && type != PIN_TYPE_NSPREF)
+        uint8_t type = child->nn_type;
+        if (type != NUS_TYPE_ATTRIB && type != NUS_TYPE_ATSTR
+                && type != NUS_TYPE_NS && type != NUS_TYPE_NSPREF)
             pin_exec_nodeset_append(esp, ns,
-                    pa_fixed_atom_of(pin_node_id_atom_of(cid)));
-        cid = child->pn_next;
+                    pa_fixed_atom_of(nus_node_id_atom_of(cid)));
+        cid = child->nn_next;
     }
 
     pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
@@ -3137,13 +3137,13 @@ pin_exec_apply_nodes (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     iterp->pei_ns = ns;
     iterp->pei_size = esp->pes_nodesets[ns].pne_count;
 
-    return pin_exec_run_frame(esp, parsep, pin_op_id_null_atom(), parent_id,
+    return pin_exec_run_frame(esp, parsep, nus_op_id_null_atom(), parent_id,
                               PSF_CALL_NONE, 0, 0, FALSE, iterp);
 }
 
 int
 pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-                      pin_op_id_t start, pin_node_id_t doc_node)
+                      nus_op_id_t start, nus_node_id_t doc_node)
 {
     int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
                                 PSF_CALL_NONE, 0, 0, TRUE, NULL);
@@ -3153,7 +3153,7 @@ pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
 int
 pin_exec_run_function (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-		       pin_op_id_t start, pin_node_id_t context_node,
+		       nus_op_id_t start, nus_node_id_t context_node,
 		       uint32_t nparams, pin_value_t *resultp)
 {
     uint32_t param_base = (esp->pes_pending_count >= nparams)
@@ -3192,11 +3192,11 @@ pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp)
     esp->pes_pending_count = pemp->pem_pending;
 }
 
-pin_node_id_t
+nus_node_id_t
 pin_exec_context (pin_exec_state_t *esp)
 {
     if (esp->pes_seq_top == 0)
-	return pin_node_id_null_atom();
+	return nus_node_id_null_atom();
 
     return esp->pes_seq[esp->pes_seq_top - 1].psf_context;
 }
@@ -3222,7 +3222,7 @@ pin_exec_rb_grow (pin_exec_state_t *esp)
 }
 
 int
-pin_exec_rb_push (pin_exec_state_t *esp, pin_rstate_id_t sid, pin_depth_t depth)
+pin_exec_rb_push (pin_exec_state_t *esp, nus_rstate_id_t sid, nus_depth_t depth)
 {
     if (pin_exec_rb_grow(esp) < 0)
         return -1;
@@ -3245,18 +3245,18 @@ pin_exec_rb_pop (pin_exec_state_t *esp)
  */
 
 static void
-pin_exec_dump_ops (pin_rulebook_t *prbp, pin_op_id_t oid, FILE *out)
+pin_exec_dump_ops (pin_rulebook_t *prbp, nus_op_id_t oid, FILE *out)
 {
-    while (!pin_op_id_is_null(oid)) {
-        pin_op_t *opp = pin_op_addr(prbp, oid);
+    while (!nus_op_id_is_null(oid)) {
+        nus_op_t *opp = pin_op_addr(prbp, oid);
         if (opp == NULL)
             break;
 
-        pa_atom_t oidn = pa_fixed_atom_of(pin_op_id_atom_of(oid));
-        const char *opname = (opp->po_type < PIN_OP_MAX)
-            ? pin_op_table[opp->po_type].pod_name : "?";
-        const char *name = pin_namepool_string(prbp->prb_workspace, opp->po_name);
-        const char *name2 = pin_namepool_string(prbp->prb_workspace, opp->po_name2);
+        pa_atom_t oidn = pa_fixed_atom_of(nus_op_id_atom_of(oid));
+        const char *opname = (opp->nop_type < PIN_OP_MAX)
+            ? pin_op_table[opp->nop_type].pod_name : "?";
+        const char *name = nus_namepool_string(prbp->prb_workspace, opp->nop_name);
+        const char *name2 = nus_namepool_string(prbp->prb_workspace, opp->nop_name2);
 
         fprintf(out, "      op %u: %s", (unsigned) oidn, opname);
         if (name)
@@ -3264,38 +3264,38 @@ pin_exec_dump_ops (pin_rulebook_t *prbp, pin_op_id_t oid, FILE *out)
         if (name2)
             fprintf(out, " '%s'", name2);
 
-        pa_atom_t alt = pa_fixed_atom_of(pin_op_id_atom_of(opp->po_alt));
+        pa_atom_t alt = pa_fixed_atom_of(nus_op_id_atom_of(opp->nop_alt));
         if (alt != 0)
             fprintf(out, " alt=%u", (unsigned) alt);
 
-        const char *src = pin_namepool_string(prbp->prb_workspace, opp->po_src_file);
-        if (src && opp->po_src_line)
-            fprintf(out, " [%s:%u]", src, opp->po_src_line);
+        const char *src = nus_namepool_string(prbp->prb_workspace, opp->nop_src_file);
+        if (src && opp->nop_src_line)
+            fprintf(out, " [%s:%u]", src, opp->nop_src_line);
 
         fprintf(out, "\n");
-        oid = opp->po_next;
+        oid = opp->nop_next;
     }
 }
 
 static void
-pin_exec_dump_rules (pin_rulebook_t *prbp, pin_rule_id_t rid, FILE *out)
+pin_exec_dump_rules (pin_rulebook_t *prbp, nus_rule_id_t rid, FILE *out)
 {
-    while (!pin_rule_id_is_null(rid)) {
-        pin_rule_t *rulep = pin_rulebook_rule(prbp, rid);
+    while (!nus_rule_id_is_null(rid)) {
+        nus_rule_t *rulep = pin_rulebook_rule(prbp, rid);
         if (rulep == NULL)
             break;
 
-        pa_atom_t ridn = pa_fixed_atom_of(pin_rule_id_atom_of(rid));
+        pa_atom_t ridn = pa_fixed_atom_of(nus_rule_id_atom_of(rid));
         fprintf(out, "    rule %u: action %u flags %#x reach %s%s%s\n",
-                (unsigned) ridn, rulep->pr_action, rulep->pr_flags,
-                rulep->pr_reach ? "" : "self",
-                (rulep->pr_reach & XO_REACH_SUBTREE) ? "subtree " : "",
-                (rulep->pr_reach & XO_REACH_SPINE) ? "spine" : "");
+                (unsigned) ridn, rulep->nr_action, rulep->nr_flags,
+                rulep->nr_reach ? "" : "self",
+                (rulep->nr_reach & XO_REACH_SUBTREE) ? "subtree " : "",
+                (rulep->nr_reach & XO_REACH_SPINE) ? "spine" : "");
 
-        if (!pin_op_id_is_null(rulep->pr_close_ops))
-            pin_exec_dump_ops(prbp, rulep->pr_close_ops, out);
+        if (!nus_op_id_is_null(rulep->nr_close_ops))
+            pin_exec_dump_ops(prbp, rulep->nr_close_ops, out);
 
-        rid = rulep->pr_next;
+        rid = rulep->nr_next;
     }
 }
 
@@ -3309,23 +3309,23 @@ pin_exec_dump (struct pin_rulebook_s *rbp, struct pin_parse_s *parsep UNUSED,
         return;
 
     pa_atom_t max_sid = pa_fixed_atom_of(
-            pin_rstate_id_atom_of(prbp->prb_infop->prsi_max_state));
+            nus_rstate_id_atom_of(prbp->prb_infop->prsi_max_state));
     fprintf(out, "rulebook: %u states\n", (unsigned) max_sid);
 
     for (pa_atom_t sid = 1; sid <= max_sid; sid++) {
-        pin_rstate_t *statep =
-            (pin_rstate_t *) pa_fixed_element(prbp->prb_states, sid);
+        nus_rstate_t *statep =
+            (nus_rstate_t *) pa_fixed_element(prbp->prb_states, sid);
         if (statep == NULL)
             continue;
 
         fprintf(out, "  state %u: flags %#x\n",
-                (unsigned) sid, statep->prbs_flags);
+                (unsigned) sid, statep->nrs_flags);
 
-        pin_exec_dump_rules(prbp, statep->prbs_first_rule, out);
+        pin_exec_dump_rules(prbp, statep->nrs_first_rule, out);
 
-        if (!pin_rule_id_is_null(statep->prbs_default_rule)) {
+        if (!nus_rule_id_is_null(statep->nrs_default_rule)) {
             fprintf(out, "    (default):\n");
-            pin_exec_dump_rules(prbp, statep->prbs_default_rule, out);
+            pin_exec_dump_rules(prbp, statep->nrs_default_rule, out);
         }
     }
 }
@@ -3442,7 +3442,7 @@ pin_exec_str_value (pin_exec_state_t *esp, pin_value_type_t type,
  * from pes_strs[], or a name pool string.  Never NULL.
  */
 const char *
-pin_exec_value_str (pin_exec_state_t *esp, pin_workspace_t *pwp,
+pin_exec_value_str (pin_exec_state_t *esp, nus_workspace_t *pwp,
                     pin_value_t v)
 {
     if (v.pv_atom == 0)
@@ -3456,7 +3456,7 @@ pin_exec_value_str (pin_exec_state_t *esp, pin_workspace_t *pwp,
         return esp->pes_strs[idx].pse_data;
     }
 
-    return pin_namepool_string(pwp, pin_name_id(v.pv_atom)) ?: "";
+    return nus_namepool_string(pwp, nus_name_id(v.pv_atom)) ?: "";
 }
 
 static void

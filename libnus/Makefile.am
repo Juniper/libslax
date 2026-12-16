@@ -32,25 +32,25 @@ lib_LTLIBRARIES = libnus.la
 libnusincdir = ${includedir}/libnus
 
 libnusinc_HEADERS = \
-    pin_code.h \
-    pin_common.h \
-    pin_nav.h \
-    pin_node.h \
-    pin_nodeset.h \
-    pin_output.h \
-    pin_output_store.h \
-    pin_source.h \
-    pin_tree.h \
-    pin_workspace.h
+    nus_code.h \
+    nus_common.h \
+    nus_nav.h \
+    nus_node.h \
+    nus_nodeset.h \
+    nus_output.h \
+    nus_output_store.h \
+    nus_source.h \
+    nus_tree.h \
+    nus_workspace.h
 
 libnus_la_SOURCES = \
-    pin_nav.c \
-    pin_output.c \
-    pin_output_store.c \
-    pin_output_xml.c \
-    pin_source.c \
-    pin_tree.c \
-    pin_workspace.c
+    nus_nav.c \
+    nus_output.c \
+    nus_output_store.c \
+    nus_output_xml.c \
+    nus_source.c \
+    nus_tree.c \
+    nus_workspace.c
 
 libnus_la_LDFLAGS = -no-undefined
 
@@ -67,18 +67,18 @@ GEN_STAMP = gen/.stamp
 libnusgendir = ${libnusincdir}/gen
 
 GENERATED = \
-    gen/pin_rule_id_gen.h \
-    gen/pin_rstate_id_gen.h \
-    gen/pin_node_id_gen.h \
-    gen/pin_ns_map_id_gen.h \
-    gen/pin_body_instr_id_gen.h \
-    gen/pin_apply_id_gen.h \
-    gen/pin_op_id_gen.h \
-    gen/pin_name_id_gen.h \
-    gen/pin_node_gen.h \
-    gen/pin_ns_map_gen.h \
-    gen/pin_nodeset_chunk_gen.h \
-    gen/pin_nodeset_info_gen.h
+    gen/nus_rule_id_gen.h \
+    gen/nus_rstate_id_gen.h \
+    gen/nus_node_id_gen.h \
+    gen/nus_ns_map_id_gen.h \
+    gen/nus_body_instr_id_gen.h \
+    gen/nus_apply_id_gen.h \
+    gen/nus_op_id_gen.h \
+    gen/nus_name_id_gen.h \
+    gen/nus_node_gen.h \
+    gen/nus_ns_map_gen.h \
+    gen/nus_nodeset_chunk_gen.h \
+    gen/nus_nodeset_info_gen.h
 
 nodist_libnusgen_HEADERS = ${GENERATED}
 

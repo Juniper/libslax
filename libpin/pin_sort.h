@@ -38,7 +38,7 @@
 #include <parrotdb/pafixed.h>
 #include <parrotdb/paarb.h>
 #include <parrotdb/papat.h>
-#include <libnus/pin_node.h>
+#include <libnus/nus_node.h>
 
 /*
  * One entry in a sort/index tree.  Lives in pst_entries (pa_fixed_t).
@@ -53,7 +53,7 @@
  */
 typedef struct pin_stree_entry_s {
     pa_pat_node_t  pse_pat;    /* MUST be at offset 0: patricia node */
-    pin_node_id_t  pse_node;   /* retained element atom in the parse tree */
+    nus_node_id_t  pse_node;   /* retained element atom in the parse tree */
     pa_arb_atom_t  pse_key;    /* key bytes atom in pst_keys */
     uint16_t       pse_klen;   /* key length in bytes */
     uint16_t       pse_pad;    /* alignment */
@@ -94,7 +94,7 @@ void pin_stree_free (pin_stree_t *pst);
  * Returns 0 on success, -1 on failure.
  */
 int pin_stree_insert (pin_stree_t *pst, const char *key, uint16_t klen,
-                      pin_node_id_t node_id);
+                      nus_node_id_t node_id);
 
 /* Sorted walk -- ascending (smallest key first). */
 pin_stree_entry_t *pin_stree_first (pin_stree_t *pst);

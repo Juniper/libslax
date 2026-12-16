@@ -38,9 +38,9 @@ typedef struct pin_context_s {
  */
 typedef struct pin_parse_s {
     pin_parse_flags_t pp_flags;  /* Flags for this parser */
-    pin_source_t *pp_srcp;	/* Source of incoming tokens */
+    nus_source_t *pp_srcp;	/* Source of incoming tokens */
     pin_rulebook_t *pp_rulebook;	/* Current set of rules */
-    pin_rule_t pp_default_rule;	/* Default rule for parsing */
+    nus_rule_t pp_default_rule;	/* Default rule for parsing */
     pin_insert_t *pp_insert;	/* Insertion point */
     xo_filter_t *pp_filter;	/* Optional default-mode XPath filter (pin_filter_create);
 				 * named modes have their own filters, stored in
@@ -57,7 +57,7 @@ typedef struct pin_parse_s {
     char *pp_cap_data;         /* Heap-allocated capture buffer */
     int pp_cap_len;
     int pp_cap_size;
-    pin_node_type_t pp_last_structural; /* Last OPEN or CLOSE token (0=none) */
+    nus_node_type_t pp_last_structural; /* Last OPEN or CLOSE token (0=none) */
     char *pp_ws_pending;       /* Buffered whitespace from open/? context */
     int pp_ws_pending_len;     /* Length of pp_ws_pending */
     uint8_t *pp_strip_stack;    /* per-depth strip mode (PIN_STRIP_*), heap-allocated */
@@ -65,11 +65,11 @@ typedef struct pin_parse_s {
     uint32_t pp_strip_size;     /* allocated capacity */
     uint8_t *pp_dns_stack;	/* per-depth: a default namespace is in
 				 * scope (parallel to pp_strip_stack) */
-    pin_boolean_t pp_dns_seen;	/* The input has declared a default
+    nus_boolean_t pp_dns_seen;	/* The input has declared a default
 				 * namespace */
-    struct pin_output_s *pp_result; /* Fan-out of the attached sinks */
-    struct pin_output_stack_s *pp_dests; /* Output destinations; top is current */
-    struct pin_output_stack_s *pp_builds; /* Fragments being built; top is current */
+    struct nus_output_s *pp_result; /* Fan-out of the attached sinks */
+    struct nus_output_stack_s *pp_dests; /* Output destinations; top is current */
+    struct nus_output_stack_s *pp_builds; /* Fragments being built; top is current */
     int pp_output_state;	/* PIN_OUTPUT_STATE_* */
 } pin_parse_t;
 
@@ -84,8 +84,8 @@ typedef struct pin_parse_s {
 #define PIN_STATE_EOL		0 /* Indicates end-of-list/invalid state */
 #define PIN_STATE_INITIAL	1 /* Initial parser state */
 
-typedef int (*pin_parse_emit_fn)(pin_parse_t *, pin_node_type_t,
-				pin_node_id_t node_atom, pin_node_t *,
+typedef int (*pin_parse_emit_fn)(pin_parse_t *, nus_node_type_t,
+				nus_node_id_t node_atom, nus_node_t *,
 				const char *, void *);
 
 static inline pin_parse_flags_t
@@ -112,7 +112,7 @@ pin_parse_flags_clear (pin_parse_t *pxp, pin_parse_flags_t flags)
     pxp->pp_flags &= ~flags;
 }
 
-static inline pin_rstate_t *
+static inline nus_rstate_t *
 pin_parse_stack_state (pin_parse_t *parsep)
 {
     pin_insert_t *pip = parsep->pp_insert;
@@ -120,8 +120,8 @@ pin_parse_stack_state (pin_parse_t *parsep)
 }
 
 pin_parse_t *
-pin_parse_open (pa_mmap_t *pmap, pin_workspace_t *pwp, const char *name,
-	       const char *filename, pin_source_flags_t flags);
+pin_parse_open (pa_mmap_t *pmap, nus_workspace_t *pwp, const char *name,
+	       const char *filename, nus_source_flags_t flags);
 
 void
 pin_parse_destroy (pin_parse_t *parsep);
@@ -150,12 +150,12 @@ pin_parse_emit (pin_parse_t *parsep, pin_parse_emit_fn func, void *opaque);
 void
 pin_parse_emit_xml (pin_parse_t *parsep, FILE *out);
 
-struct pin_output_s;		/* See pin_output.h */
-struct pin_output_funcs_s;
-struct pin_output_stack_s;
+struct nus_output_s;		/* See nus_output.h */
+struct nus_output_funcs_s;
+struct nus_output_stack_s;
 
 void
-pin_parse_emit_sink (pin_parse_t *parsep, const struct pin_output_s *sinkp);
+pin_parse_emit_sink (pin_parse_t *parsep, const struct nus_output_s *sinkp);
 
 /*
  * Attach a sink before the parse.  Output is sent to it as it is
@@ -164,7 +164,7 @@ pin_parse_emit_sink (pin_parse_t *parsep, const struct pin_output_s *sinkp);
  */
 int
 pin_parse_add_output (pin_parse_t *parsep,
-		      const struct pin_output_funcs_s *funcs, void *opaque);
+		      const struct nus_output_funcs_s *funcs, void *opaque);
 
 /*
  * Attach an XML sink writing to "out", using the rulebook's output
@@ -180,18 +180,18 @@ pin_parse_add_output_xml (pin_parse_t *parsep, FILE *out);
  * Returns the fragment's root, or the null atom on failure (and then
  * there is nothing to pop).
  */
-pin_node_id_t
-pin_parse_build_push (pin_parse_t *parsep, pin_node_id_t root);
+nus_node_id_t
+pin_parse_build_push (pin_parse_t *parsep, nus_node_id_t root);
 
 /* End the innermost build; returns its fragment's root */
-pin_node_id_t
+nus_node_id_t
 pin_parse_build_pop (pin_parse_t *parsep);
 
 void
 pin_parse_set_rulebook (pin_parse_t *parsep, pin_rulebook_t *rulebook);
 
 void
-pin_parse_set_default_rule (pin_parse_t *parsep, pin_action_type_t type);
+pin_parse_set_default_rule (pin_parse_t *parsep, nus_action_type_t type);
 
 void
 pin_parse_passthru (pin_parse_t *parsep, int enable);
@@ -222,37 +222,37 @@ pin_parse_set_mode (pin_parse_t *parsep, const char *mode);
 int
 pin_parse_set_param (pin_parse_t *parsep, const char *name, const char *value);
 
-static inline pin_workspace_t *
+static inline nus_workspace_t *
 pin_parse_workspace (pin_parse_t *parsep)
 {
-    return parsep->pp_insert->pin_tree->pt_workspace;
+    return parsep->pp_insert->pin_tree->nt_workspace;
 }
 
-pin_name_id_t
+nus_name_id_t
 pin_parse_namepool_atom (pin_parse_t *parsep, const char *name);
 
 /*
  * The mode an element is dispatched in: the parse-wide mode, or null
  * for the default mode.
  */
-pin_name_id_t
+nus_name_id_t
 pin_parse_current_mode (pin_parse_t *parsep);
 
 const char *
-pin_parse_namepool_string (pin_parse_t *parsep, pin_name_id_t name_id);
+pin_parse_namepool_string (pin_parse_t *parsep, nus_name_id_t name_id);
 
 void
 pin_parse_set_rulebook (pin_parse_t *parsep, pin_rulebook_t *rulebook);
 
 void
-pin_node_dump (pin_workspace_t *pwp, pin_node_type_t op,
-	      pin_node_t *nodep, pin_node_id_t atom);
+pin_node_dump (nus_workspace_t *pwp, nus_node_type_t op,
+	      nus_node_t *nodep, nus_node_id_t atom);
 
 /* Low-level tree insertion (used by the op-dispatch engine) */
 void
-pin_insert_open (pin_parse_t *parsep, pin_name_id_t name_id,
+pin_insert_open (pin_parse_t *parsep, nus_name_id_t name_id,
 		 const char *prefix, const char *name, char *attribs,
-		 pin_action_type_t type);
+		 nus_action_type_t type);
 
 /*
  * Capture helpers: redirect pin_insert_text to an internal buffer.
@@ -285,6 +285,6 @@ pin_insert_ns_prefix (pin_parse_t *parsep, const char *uri,
 
 void
 pin_insert_text (pin_parse_t *parsep, const char *data, size_t len,
-		 pin_node_type_t type);
+		 nus_node_type_t type);
 
 #endif /* LIBSLAX_PIN_PARSE_H */

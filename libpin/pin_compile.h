@@ -11,11 +11,11 @@
  * Selection-only compiler: SLAX/XSLT xmlDoc -> pin filter + rulebook.
  *
  * Walks every <xsl:template match="..."> in the document, allocates a
- * pin_rule_t for each one (tagged with pr_mode), and calls
+ * nus_rule_t for each one (tagged with nr_mode), and calls
  * pin_filter_add_parsed so the streaming parser can dispatch
  * directly to the rule when the pattern matches.  The parser consults
  * the execution context (pin_context_t) for the current mode and only
- * fires rules whose pr_mode matches.  Template bodies, named templates,
+ * fires rules whose nr_mode matches.  Template bodies, named templates,
  * variables, and apply-templates are not handled here (see
  * missing-in-pin.md items 14+).
  */
@@ -24,15 +24,15 @@
 #define LIBSLAX_PIN_COMPILE_H
 
 #include <libxml/tree.h>
-#include <libnus/pin_common.h>
+#include <libnus/nus_common.h>
 #include <libpin/pin_rules.h>
 #include <libpin/pin_filter.h>
-#include <libnus/pin_workspace.h>
+#include <libnus/nus_workspace.h>
 
 /*
  * Compile ALL match-pattern templates from a SLAX/XSLT xmlDoc into a
  * single filter+rulebook.  Every template, regardless of its mode=
- * attribute, is compiled.  Each rule's pr_mode field is set to the
+ * attribute, is compiled.  Each rule's nr_mode field is set to the
  * namepool atom of its mode string (PA_NULL_ATOM for default-mode
  * templates).  The parser's execution context (pin_parse_set_mode)
  * determines which rules fire at runtime.
@@ -43,7 +43,7 @@
  */
 int
 pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
-		  pin_action_type_t action, int16_t import_prec);
+		  nus_action_type_t action, int16_t import_prec);
 
 /*
  * Callback type for pin_for_each_mode.

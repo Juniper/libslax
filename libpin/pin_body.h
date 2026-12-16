@@ -10,7 +10,7 @@
  *
  * Body instruction set for the template body FSM.
  *
- * Each xsl:template body is compiled into a linked list of pin_body_instr_t
+ * Each xsl:template body is compiled into a linked list of nus_body_instr_t
  * nodes stored in the rulebook's prb_body_instrs pool.  At runtime the
  * body FSM in pin_parse.c executes the instruction list, pausing at a
  * streaming for-each (BIA_FOR_EACH) and resuming when the matched
@@ -27,11 +27,11 @@
 
 #include <parrotdb/pacommon.h>
 #include <parrotdb/pafixed.h>
-#include <libnus/pin_common.h>
-#include <libnus/pin_node.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_node.h>
 #include <libxo/xo.h>
 #include <libxo/xo_buf.h>
-#include <libnus/pin_code.h>
+#include <libnus/nus_code.h>
 
 /*
  * Body instruction type codes.
@@ -40,18 +40,18 @@
 #define BIA_EMIT_OPEN   1   /* Emit static open tag to output */
 #define BIA_EMIT_TEXT   2   /* Emit static text content to output */
 #define BIA_EMIT_CLOSE  3   /* Emit static close tag to output */
-#define BIA_VALUE_OF    7   /* Emit the matched element's attribute bi_select */
-#define BIA_JUMP        8   /* Unconditional fall-through join point (follows bi_next) */
-#define BIA_IF          9   /* Conditional: if true, follow bi_next; if false, bi_else */
-#define BIA_GOTO       10   /* Unconditional jump to bi_else (used for else-branch skip) */
-#define BIA_FOR_EACH   11   /* Streaming for-each: bi_select=path,
-				bi_filter_idx=atom of the body's op sequence,
-				bi_eval_idx=keep-set (see PBMODE_FOR_EACH_STREAM) */
-#define BIA_ELEMENT_OPEN  14  /* xsl:element open: bi_select=name-AVT, bi_text=attrs-AVT */
+#define BIA_VALUE_OF    7   /* Emit the matched element's attribute nbi_select */
+#define BIA_JUMP        8   /* Unconditional fall-through join point (follows nbi_next) */
+#define BIA_IF          9   /* Conditional: if true, follow nbi_next; if false, nbi_else */
+#define BIA_GOTO       10   /* Unconditional jump to nbi_else (used for else-branch skip) */
+#define BIA_FOR_EACH   11   /* Streaming for-each: nbi_select=path,
+				nbi_filter_idx=atom of the body's op sequence,
+				nbi_eval_idx=keep-set (see PBMODE_FOR_EACH_STREAM) */
+#define BIA_ELEMENT_OPEN  14  /* xsl:element open: nbi_select=name-AVT, nbi_text=attrs-AVT */
 #define BIA_ELEMENT_CLOSE 15  /* close the last BIA_ELEMENT_OPEN element */
-#define BIA_ATTRIB        16  /* xsl:attribute: bi_tag=name, bi_text=value-AVT */
+#define BIA_ATTRIB        16  /* xsl:attribute: nbi_tag=name, nbi_text=value-AVT */
 #define BIA_MESSAGE_OPEN  18  /* xsl:message: start text capture */
-#define BIA_MESSAGE_CLOSE 19  /* xsl:message: flush capture to stderr; bi_tag != null -> terminate */
+#define BIA_MESSAGE_CLOSE 19  /* xsl:message: flush capture to stderr; nbi_tag != null -> terminate */
 #define BIA_COMMENT_OPEN  20  /* xsl:comment: start text capture */
 #define BIA_COMMENT_CLOSE 21  /* xsl:comment: flush capture as XML comment */
 #define BIA_APPLY         22  /* Streaming apply-templates of the children
@@ -90,15 +90,15 @@ typedef uint8_t pin_body_mode_t;
 
 /*
  * One frame on the body execution stack.
- * A new frame is pushed each time a rule with pr_body fires.
+ * A new frame is pushed each time a rule with nr_body fires.
  */
 typedef struct pin_body_frame_s {
-    pin_body_instr_id_t pbf_pc;         /* Next instruction to run on resume */
+    nus_body_instr_id_t pbf_pc;         /* Next instruction to run on resume */
     pin_body_mode_t pbf_mode;           /* Current body execution mode */
-    pin_name_id_t pbf_match_name;       /* Name of the matched input element */
+    nus_name_id_t pbf_match_name;       /* Name of the matched input element */
     const char *pbf_match_prefix;       /* Namespace prefix of matched element */
     char *pbf_match_attribs;            /* Attribute string from matched element open */
-    pin_depth_t pbf_copy_depth;         /* Input depth of the matched element */
+    nus_depth_t pbf_copy_depth;         /* Input depth of the matched element */
     uint8_t pbf_at_open;                /* Running at the matched element's open,
 					    before it is in the store */
     uint8_t pbf_match_framed;           /* The matched element was opened for
@@ -106,9 +106,9 @@ typedef struct pin_body_frame_s {
 					    when the mode ends */
     uint32_t pbf_stream_ops;            /* PBMODE_FOR_EACH_STREAM/ITEM: atom of the
 					    op sequence run for each item */
-    pin_name_id_t pbf_stream_select;    /* PBMODE_FOR_EACH_STREAM: the select, a path
+    nus_name_id_t pbf_stream_select;    /* PBMODE_FOR_EACH_STREAM: the select, a path
 					    of child steps */
-    pin_depth_t pbf_stream_steps;       /* PBMODE_FOR_EACH_STREAM: steps in the select */
+    nus_depth_t pbf_stream_steps;       /* PBMODE_FOR_EACH_STREAM: steps in the select */
     uint32_t pbf_keep_root;             /* PBMODE_FOR_EACH_STREAM: the items'
 					    keep-set (see pin_keep_t) */
     uint32_t pbf_keep[PIN_KEEP_LEVELS]; /* PBMODE_FOR_EACH_ITEM: the keep-set

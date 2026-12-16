@@ -16,9 +16,9 @@
 #define LIBSLAX_PIN_FILTER_INT_H
 
 #include <libxo/xo_filter.h>
-#include <libnus/pin_common.h>
-#include <libnus/pin_node.h>
-#include <libnus/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_node.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_exec.h>
 #include <libpin/pin_rules.h>
 
@@ -38,15 +38,15 @@
  * yields "not found" lookups.
  */
 struct xo_filter_data_s {
-    pin_workspace_t *xfd_workspace; /* namepool and mmap backing */
+    nus_workspace_t *xfd_workspace; /* namepool and mmap backing */
     const char *xfd_attribs;        /* raw attr string for current token */
     char *xfd_value_buf;            /* scratch space for xfdo_value_of result */
     size_t xfd_value_buf_max;       /* allocated size of xfd_value_buf */
-    pin_node_id_t *xfd_node_stack;  /* retained node per depth */
+    nus_node_id_t *xfd_node_stack;  /* retained node per depth */
     size_t xfd_node_stack_max;      /* allocated slot count of xfd_node_stack */
     int xfd_node_depth;             /* index of the current (top) slot */
     pin_exec_state_t *xfd_esp;      /* current exec state, for xfdo_variable_of */
-    const pin_ns_map_t *xfd_compile_ns; /* in-scope prefix/uri bindings at compile site */
+    const nus_ns_map_t *xfd_compile_ns; /* in-scope prefix/uri bindings at compile site */
     size_t xfd_compile_ns_count;    /* number of entries in xfd_compile_ns */
     struct pin_filter_ns_s *xfd_sets; /* node-sets handed to libxo */
     uint32_t xfd_sets_count;        /* slots in use or freed */
@@ -69,7 +69,7 @@ struct xo_filter_data_s {
  * slot and counts a reference; a slot with no references is free.
  */
 typedef struct pin_filter_ns_s {
-    pin_node_id_t *pfn_nodes;	/* Nodes, in the order appended */
+    nus_node_id_t *pfn_nodes;	/* Nodes, in the order appended */
     uint32_t pfn_count;		/* Nodes in use */
     uint32_t pfn_max;		/* Allocated size of pfn_nodes */
     uint32_t pfn_refs;		/* References; 0 means the slot is free */
@@ -81,18 +81,18 @@ typedef struct pin_filter_ns_s {
  * node-set is a slot in dp->xfd_sets.
  */
 static inline xo_eval_node_t
-pin_filter_node_handle (pin_node_id_t id)
+pin_filter_node_handle (nus_node_id_t id)
 {
-    return pa_fixed_atom_of(pin_node_id_atom_of(id));
+    return pa_fixed_atom_of(nus_node_id_atom_of(id));
 }
 
-static inline pin_node_t *
+static inline nus_node_t *
 pin_filter_node_addr (xo_filter_data_t *dp, xo_eval_node_t node)
 {
     if (node == 0)
 	return NULL;
 
-    return pin_node_addr(dp->xfd_workspace, pin_node_id(node));
+    return nus_node_addr(dp->xfd_workspace, nus_node_id(node));
 }
 
 pin_filter_ns_t *
@@ -102,7 +102,7 @@ xo_eval_ns_t
 pin_filter_ns_alloc (xo_filter_data_t *dp);
 
 int
-pin_filter_ns_append_id (pin_filter_ns_t *nsp, pin_node_id_t id);
+pin_filter_ns_append_id (pin_filter_ns_t *nsp, nus_node_id_t id);
 
 uint32_t
 pin_filter_ns_count (xo_filter_data_t *dp, xo_eval_ns_t ns);

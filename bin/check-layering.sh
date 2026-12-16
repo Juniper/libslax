@@ -15,6 +15,9 @@
 #   - includes an engine header;
 #   - names a type, struct tag, function or macro declared in an
 #     engine header (comments and strings are ignored);
+#   - uses a pin_ or PIN_ identifier (libnus files only);
+#   - uses a field with one of the engine-era struct prefixes
+#     (pn_, pw_, po_, pr_, bi_, ...; libnus files only);
 #   - once compiled, has an undefined symbol that an engine object
 #     defines.
 #
@@ -213,7 +216,58 @@ if [ -s "$WORKDIR/out-names" ]; then
 fi
 
 #
-# Check 3: symbols.  Find each file's object under objdir, preferring
+# Check 3: the engine's prefix.  libnus code uses nus_ / NUS_ names,
+# so a pin_ or PIN_ identifier in it is a violation even when no
+# engine header declares it.  Comments may still point at the engine.
+# Skipped when the data files are named, since they're still in
+# libpin/ under their old names.
+#
+if [ $# -eq 0 ]; then
+    while read -r path; do
+        strip_c "$path" | CL_PATH="$path" perl -ne '
+            next if /^\s*#\s*include\b/;
+            my %seen;
+            for my $word (/\b((?:pin|PIN)_\w*)/g) {
+                next if $seen{$word}++;
+                print "$ENV{CL_PATH}:$.: uses engine prefix in $word\n";
+            }
+        '
+    done < "$DATA" > "$WORKDIR/out-prefix"
+
+    if [ -s "$WORKDIR/out-prefix" ]; then
+        cat "$WORKDIR/out-prefix"
+        STATUS=1
+    fi
+fi
+
+#
+# Check 4: old field prefixes.  libnus struct fields carry nus
+# prefixes (nn_, nw_, no_, nr_, nbi_, ...), so a word in code with
+# one of the prefixes they replaced is a field the rename missed.
+# Skipped when the data files are named, like check 3.
+#
+OLD_PREFIXES='pn|pnm|pns|pnsc|pnsi|pw|pt|pti|pps|po|pof|pol|pop|pos|poxo|pox|pfo|pst|psf|pr|prbs|pak|pae|pmk|pnvt|pnst|pnvs|bi|pnid|pnsid|prid|prsid|pbid|paid|poid'
+
+if [ $# -eq 0 ]; then
+    while read -r path; do
+        strip_c "$path" | CL_PATH="$path" CL_OLD="$OLD_PREFIXES" perl -ne '
+            next if /^\s*#\s*include\b/;
+            my %seen;
+            for my $word (/\b((?:$ENV{CL_OLD})_\w+)/g) {
+                next if $seen{$word}++;
+                print "$ENV{CL_PATH}:$.: uses old field name $word\n";
+            }
+        '
+    done < "$DATA" > "$WORKDIR/out-fields"
+
+    if [ -s "$WORKDIR/out-fields" ]; then
+        cat "$WORKDIR/out-fields"
+        STATUS=1
+    fi
+fi
+
+#
+# Check 5: symbols.  Find each file's object under objdir, preferring
 # libtool's PIC object in .libs.
 #
 object_of () {
