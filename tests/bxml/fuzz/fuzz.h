@@ -15,11 +15,13 @@
 extern "C" {
 #endif
 
+#ifndef UNUSED
 #if __GNUC__ * 100 + __GNUC_MINOR__ >= 207 || defined(__clang__)
 #define UNUSED __attribute__((unused))
 #else
 #define UNUSED
 #endif
+#endif /* UNUSED */
 
 #if defined(LIBXML_HTML_ENABLED)
 #define HAVE_HTML_FUZZER
