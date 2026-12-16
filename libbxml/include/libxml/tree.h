@@ -542,16 +542,17 @@ typedef xmlDtd *xmlDtdPtr;
  */
 /*
  * The ten fields below sit at identical byte offsets in xmlNode,
- * xmlDoc, xmlAttr, and xmlDtd (enforced by the _Static_assert block
- * after their definitions), so code can cast any of the four to
- * xmlNodePtr and read/write the common part.  Three of the ten
- * still differ in pointee *type* from one struct to the next --
- * xmlAttr's siblings are other xmlAttr nodes, xmlDtd's parent is
- * always its owning xmlDoc, and xmlDoc's name is a plain (and
- * unused) char* -- so those three are macro parameters rather than
- * fixed types.  This keeps every existing field access (e.g. an
- * xmlAttr sibling walk, or `dtd->parent = doc`) compiling exactly as
- * before, with no cast added or removed anywhere.
+ * xmlDoc, xmlAttr, xmlDtd, and xmlEntity (enforced by the
+ * _Static_assert block after their definitions), so code can cast
+ * any of the five to xmlNodePtr and read/write the common part.
+ * Three of the ten still differ in pointee *type* from one struct to
+ * the next -- xmlAttr's siblings are other xmlAttr nodes, xmlDtd's
+ * and xmlEntity's parent is always their owning xmlDoc/xmlDtd, and
+ * xmlDoc's name is a plain (and unused) char* -- so those three are
+ * macro parameters rather than fixed types.  This keeps every
+ * existing field access (e.g. an xmlAttr sibling walk, or
+ * `dtd->parent = doc`) compiling exactly as before, with no cast
+ * added or removed anywhere.
  */
 #define XML_NODE_COMMON_FIELDS(_name_type, _parent_type, _sib_type)   \
     /** Application data. Often used by language bindings. */        \
@@ -893,6 +894,62 @@ struct _xmlDoc {
 #else
 #include <libxml/gen/xmlaccessors-inline.h>
 #endif
+
+/*
+ * Named casts for the xmlNode <-> xmlDoc/xmlAttr/xmlDtd/xmlEntity
+ * idiom, backed by the XML_ASSERT_COMMON_OFFSET checks in tree.c:
+ * each pair is just the raw cast, but grep-able and in one place
+ * instead of ~189 anonymous "(xmlNodePtr) x" / "(xmlDocPtr) x"
+ * spellings scattered across the tree.
+ */
+
+static inline xmlNodePtr
+xmlDocAsNode (xmlDocPtr doc)
+{
+    return (xmlNodePtr) doc;
+}
+
+static inline xmlDocPtr
+xmlNodeAsDoc (xmlNodePtr node)
+{
+    return (xmlDocPtr) node;
+}
+
+static inline xmlNodePtr
+xmlAttrAsNode (xmlAttrPtr attr)
+{
+    return (xmlNodePtr) attr;
+}
+
+static inline xmlAttrPtr
+xmlNodeAsAttr (xmlNodePtr node)
+{
+    return (xmlAttrPtr) node;
+}
+
+static inline xmlNodePtr
+xmlDtdAsNode (xmlDtdPtr dtd)
+{
+    return (xmlNodePtr) dtd;
+}
+
+static inline xmlDtdPtr
+xmlNodeAsDtd (xmlNodePtr node)
+{
+    return (xmlDtdPtr) node;
+}
+
+static inline xmlNodePtr
+xmlEntityAsNode (xmlEntityPtr entity)
+{
+    return (xmlNodePtr) entity;
+}
+
+static inline xmlEntityPtr
+xmlNodeAsEntity (xmlNodePtr node)
+{
+    return (xmlEntityPtr) node;
+}
 
 /** Context for DOM wrapper operations */
 typedef struct _xmlDOMWrapCtxt xmlDOMWrapCtxt;

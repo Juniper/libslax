@@ -2579,7 +2579,7 @@ errParseTest (const char *filename, const char *result, const char *err,
             xinc = xmlXIncludeNewContext(doc);
             xmlXIncludeSetErrorHandler(xinc, testStructuredErrorHandler, NULL);
             xmlXIncludeSetFlags(xinc, options);
-            if (xmlXIncludeProcessNode(xinc, (xmlNodePtr) doc) < 0) {
+            if (xmlXIncludeProcessNode(xinc, xmlDocAsNode(doc)) < 0) {
                 testErrorHandler(NULL, "%s : failed to parse\n", filename);
                 xmlFreeDoc(doc);
                 doc = NULL;

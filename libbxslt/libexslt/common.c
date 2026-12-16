@@ -49,7 +49,7 @@ exsltNodeSetFunction (xmlXPathParserContextPtr ctxt, int nargs)
         strval = xmlXPathPopString(ctxt);
 
         txt = xmlNewDocText(fragment, strval);
-        xmlAddChild((xmlNodePtr) fragment, txt);
+        xmlAddChild(xmlDocAsNode(fragment), txt);
         obj = xmlXPathNewNodeSet(txt);
         if (obj == NULL) {
             xsltTransformError(

@@ -7239,7 +7239,7 @@ xmlRegisterEntityContentIds (xmlParserCtxtPtr ctxt, xmlNodePtr cur)
                 if (res < 0) {
                     xmlCtxtErrMemory(ctxt);
                 } else if (res > 0) {
-                    xmlChar *id = xmlNodeGetContent((xmlNodePtr) attr);
+                    xmlChar *id = xmlNodeGetContent(xmlAttrAsNode(attr));
 
                     if (id == NULL) {
                         xmlCtxtErrMemory(ctxt);
@@ -12151,7 +12151,7 @@ xmlCtxtParseEntity (xmlParserCtxtPtr ctxt, xmlEntityPtr ent)
         ent->children = list;
 
         while (list != NULL) {
-            list->parent = (xmlNodePtr) ent;
+            list->parent = xmlEntityAsNode(ent);
 
             /*
              * Downstream code like the nginx xslt module can set

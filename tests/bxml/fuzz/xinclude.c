@@ -64,7 +64,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
         xinc = xmlXIncludeNewContext(doc);
         xmlXIncludeSetResourceLoader(xinc, xmlFuzzResourceLoader, NULL);
         xmlXIncludeSetFlags(xinc, opts);
-        xmlXIncludeProcessNode(xinc, (xmlNodePtr) doc);
+        xmlXIncludeProcessNode(xinc, xmlDocAsNode(doc));
         if (doc != NULL) {
             xmlFuzzCheckFailureReport(
                 "xmlXIncludeProcessNode",

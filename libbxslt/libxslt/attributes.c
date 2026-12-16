@@ -1059,7 +1059,7 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
         }
         xmlAttrSetChildren(attr, copyTxt);
         xmlAttrSetLast(attr, copyTxt);
-        xmlNodeSetParent(copyTxt, (xmlNodePtr) attr);
+        xmlNodeSetParent(copyTxt, xmlAttrAsNode(attr));
         xmlNodeSetDocRaw(copyTxt, xmlAttrGetDoc(attr));
         /*
 	* Copy "disable-output-escaping" information.
@@ -1129,9 +1129,9 @@ xsltApplyAttributeSet (xsltTransformContextPtr ctxt, xmlNodePtr node,
 	    * Extract the value from @inst.
 	    */
             if (xmlNodeGetType(inst) == XML_ATTRIBUTE_NODE) {
-                if (xmlAttrGetChildren((xmlAttrPtr) inst) != NULL)
+                if (xmlAttrGetChildren(xmlNodeAsAttr(inst)) != NULL)
                     attrSets = xmlNodeGetContentRaw(
-                        xmlAttrGetChildren((xmlAttrPtr) inst));
+                        xmlAttrGetChildren(xmlNodeAsAttr(inst)));
             }
             if (attrSets == NULL) {
                 /*

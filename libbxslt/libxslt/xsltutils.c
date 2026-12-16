@@ -662,7 +662,7 @@ xsltPrintErrorContext (xsltTransformContextPtr ctxt, xsltStylesheetPtr style,
     if (node != NULL) {
         if (xmlNodeGetType(node) == XML_DOCUMENT_NODE
             || xmlNodeGetType(node) == XML_HTML_DOCUMENT_NODE) {
-            xmlDocPtr doc = (xmlDocPtr) node;
+            xmlDocPtr doc = xmlNodeAsDoc(node);
 
             file = xmlDocGetURL(doc);
         } else {
@@ -1725,7 +1725,7 @@ xsltSaveResultTo (xmlOutputBufferPtr buf, xmlDocPtr result,
                 cur = xmlNodeGetParent(cur);
                 if (cur == NULL)
                     break;
-                if (cur == (xmlNodePtr) style->doc) {
+                if (cur == xmlDocAsNode(style->doc)) {
                     cur = NULL;
                     break;
                 }
@@ -2018,10 +2018,10 @@ xsltGetSourceNodeFlags (xmlNodePtr node)
     switch (xmlNodeGetType(node)) {
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        return xmlDocGetProperties((xmlDocPtr) node) >> 27;
+        return xmlDocGetProperties(xmlNodeAsDoc(node)) >> 27;
 
     case XML_ATTRIBUTE_NODE:
-        return xmlAttrGetAtype((xmlAttrPtr) node) >> 27;
+        return xmlAttrGetAtype(xmlNodeAsAttr(node)) >> 27;
 
     case XML_ELEMENT_NODE:
     case XML_TEXT_NODE:
@@ -2054,14 +2054,14 @@ xsltSetSourceNodeFlags (xsltTransformContextPtr ctxt, xmlNodePtr node,
     switch (xmlNodeGetType(node)) {
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        xmlDocSetProperties((xmlDocPtr) node,
-                            xmlDocGetProperties((xmlDocPtr) node)
+        xmlDocSetProperties(xmlNodeAsDoc(node),
+                            xmlDocGetProperties(xmlNodeAsDoc(node))
                                 | (flags << 27));
         return 0;
 
     case XML_ATTRIBUTE_NODE:
-        xmlAttrSetAtype((xmlAttrPtr) node,
-                        xmlAttrGetAtype((xmlAttrPtr) node) | (flags << 27));
+        xmlAttrSetAtype(xmlNodeAsAttr(node),
+                        xmlAttrGetAtype(xmlNodeAsAttr(node)) | (flags << 27));
         return 0;
 
     case XML_ELEMENT_NODE:
@@ -2092,14 +2092,14 @@ xsltClearSourceNodeFlags (xmlNodePtr node, int flags)
     switch (xmlNodeGetType(node)) {
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        xmlDocSetProperties((xmlDocPtr) node,
-                            xmlDocGetProperties((xmlDocPtr) node)
+        xmlDocSetProperties(xmlNodeAsDoc(node),
+                            xmlDocGetProperties(xmlNodeAsDoc(node))
                                 & ~(flags << 27));
         return 0;
 
     case XML_ATTRIBUTE_NODE:
-        xmlAttrSetAtype((xmlAttrPtr) node,
-                        xmlAttrGetAtype((xmlAttrPtr) node) & ~(flags << 27));
+        xmlAttrSetAtype(xmlNodeAsAttr(node),
+                        xmlAttrGetAtype(xmlNodeAsAttr(node)) & ~(flags << 27));
         return 0;
 
     case XML_ELEMENT_NODE:
@@ -2127,10 +2127,10 @@ xsltGetPSVIPtr (xmlNodePtr cur)
     switch (xmlNodeGetType(cur)) {
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        return &((xmlDocPtr) cur)->psvi;
+        return &xmlNodeAsDoc(cur)->psvi;
 
     case XML_ATTRIBUTE_NODE:
-        return &((xmlAttrPtr) cur)->psvi;
+        return &xmlNodeAsAttr(cur)->psvi;
 
     case XML_ELEMENT_NODE:
     case XML_TEXT_NODE:

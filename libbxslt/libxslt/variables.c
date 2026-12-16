@@ -78,7 +78,7 @@ xsltCreateRVT (xsltTransformContextPtr ctxt)
     */
     if (ctxt->cache->RVT) {
         container = ctxt->cache->RVT;
-        ctxt->cache->RVT = (xmlDocPtr) xmlDocGetNext(container);
+        ctxt->cache->RVT = xmlNodeAsDoc(xmlDocGetNext(container));
         /* clear the internal pointers */
         xmlDocSetNext(container, NULL);
         xmlDocSetPrev(container, NULL);
@@ -131,14 +131,14 @@ xsltRegisterTmpRVT (xsltTransformContextPtr ctxt, xmlDocPtr RVT)
     * var/param itself.
     */
     if (ctxt->contextVariable != NULL) {
-        xmlDocSetNext(RVT, (xmlNodePtr) XSLT_TCTXT_VARIABLE(ctxt)->fragment);
+        xmlDocSetNext(RVT, xmlDocAsNode(XSLT_TCTXT_VARIABLE(ctxt)->fragment));
         XSLT_TCTXT_VARIABLE(ctxt)->fragment = RVT;
         return 0;
     }
 
-    xmlDocSetNext(RVT, (xmlNodePtr) ctxt->tmpRVT);
+    xmlDocSetNext(RVT, xmlDocAsNode(ctxt->tmpRVT));
     if (ctxt->tmpRVT != NULL)
-        xmlDocSetPrev(ctxt->tmpRVT, (xmlNodePtr) RVT);
+        xmlDocSetPrev(ctxt->tmpRVT, xmlDocAsNode(RVT));
     ctxt->tmpRVT = RVT;
     return 0;
 }
@@ -172,7 +172,7 @@ xsltRegisterLocalRVT (xsltTransformContextPtr ctxt, xmlDocPtr RVT)
     */
     if (ctxt->contextVariable != NULL
         && (XSLT_TCTXT_VARIABLE(ctxt)->flags & XSLT_VAR_IN_SELECT)) {
-        xmlDocSetNext(RVT, (xmlNodePtr) XSLT_TCTXT_VARIABLE(ctxt)->fragment);
+        xmlDocSetNext(RVT, xmlDocAsNode(XSLT_TCTXT_VARIABLE(ctxt)->fragment));
         XSLT_TCTXT_VARIABLE(ctxt)->fragment = RVT;
         return 0;
     }
@@ -181,9 +181,9 @@ xsltRegisterLocalRVT (xsltTransformContextPtr ctxt, xmlDocPtr RVT)
     * If not reference by a returning instruction (like EXSLT's function),
     * then this fragment will be freed, when the instruction exits.
     */
-    xmlDocSetNext(RVT, (xmlNodePtr) ctxt->localRVT);
+    xmlDocSetNext(RVT, xmlDocAsNode(ctxt->localRVT));
     if (ctxt->localRVT != NULL)
-        xmlDocSetPrev(ctxt->localRVT, (xmlNodePtr) RVT);
+        xmlDocSetPrev(ctxt->localRVT, xmlDocAsNode(RVT));
     ctxt->localRVT = RVT;
     return 0;
 }
@@ -368,16 +368,16 @@ xsltMvarUnlinkPersistRVT (xsltTransformContextPtr ctxt, xmlDocPtr doc)
     if (ctxt == NULL || xmlDocGetCompression(doc) != XSLT_RVT_GLOBAL)
         return;
 
-    prev = (xmlDocPtr) xmlDocGetPrev(doc);
-    next = (xmlDocPtr) xmlDocGetNext(doc);
+    prev = xmlNodeAsDoc(xmlDocGetPrev(doc));
+    next = xmlNodeAsDoc(xmlDocGetNext(doc));
 
     if (prev != NULL)
-        xmlDocSetNext(prev, (xmlNodePtr) next);
+        xmlDocSetNext(prev, xmlDocAsNode(next));
     else if (ctxt->persistRVT == doc)
         ctxt->persistRVT = next;
 
     if (next != NULL)
-        xmlDocSetPrev(next, (xmlNodePtr) prev);
+        xmlDocSetPrev(next, xmlDocAsNode(prev));
 
     xmlDocSetNext(doc, NULL);
     xmlDocSetPrev(doc, NULL);
@@ -625,7 +625,7 @@ xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
             }
 
             if (doc == NULL || xmlDocGetMvarRefcount(doc) != 0
-                || !xsltIsResultTreeFragment((xmlNodePtr) doc))
+                || !xsltIsResultTreeFragment(xmlDocAsNode(doc)))
                 continue;
 
             for (j = 0; j < newNr; j++)
@@ -706,7 +706,7 @@ xsltReleaseRVT (xsltTransformContextPtr ctxt, xmlDocPtr RVT)
 	*/
         xmlDocSetCompression(RVT, 0);
 
-        xmlDocSetNext(RVT, (xmlNodePtr) ctxt->cache->RVT);
+        xmlDocSetNext(RVT, xmlDocAsNode(ctxt->cache->RVT));
         ctxt->cache->RVT = RVT;
 
         ctxt->cache->nbRVT++;
@@ -746,9 +746,9 @@ xsltRegisterPersistRVT (xsltTransformContextPtr ctxt, xmlDocPtr RVT)
 
     xmlDocSetCompression(RVT, XSLT_RVT_GLOBAL);
     xmlDocSetPrev(RVT, NULL);
-    xmlDocSetNext(RVT, (xmlNodePtr) ctxt->persistRVT);
+    xmlDocSetNext(RVT, xmlDocAsNode(ctxt->persistRVT));
     if (ctxt->persistRVT != NULL)
-        xmlDocSetPrev(ctxt->persistRVT, (xmlNodePtr) RVT);
+        xmlDocSetPrev(ctxt->persistRVT, xmlDocAsNode(RVT));
     ctxt->persistRVT = RVT;
     return 0;
 }
@@ -793,7 +793,7 @@ xsltFreeRVTs (xsltTransformContextPtr ctxt)
     */
     cur = ctxt->localRVT;
     while (cur != NULL) {
-        next = (xmlDocPtr) xmlDocGetNext(cur);
+        next = xmlNodeAsDoc(xmlDocGetNext(cur));
         if (xmlDocGetPrivate(cur) != NULL) {
             xsltFreeDocumentKeys(xmlDocGetPrivate(cur));
             xmlFree(xmlDocGetPrivate(cur));
@@ -807,7 +807,7 @@ xsltFreeRVTs (xsltTransformContextPtr ctxt)
     */
     cur = ctxt->tmpRVT;
     while (cur != NULL) {
-        next = (xmlDocPtr) xmlDocGetNext(cur);
+        next = xmlNodeAsDoc(xmlDocGetNext(cur));
         if (xmlDocGetPrivate(cur) != NULL) {
             xsltFreeDocumentKeys(xmlDocGetPrivate(cur));
             xmlFree(xmlDocGetPrivate(cur));
@@ -821,7 +821,7 @@ xsltFreeRVTs (xsltTransformContextPtr ctxt)
     */
     cur = ctxt->persistRVT;
     while (cur != NULL) {
-        next = (xmlDocPtr) xmlDocGetNext(cur);
+        next = xmlNodeAsDoc(xmlDocGetNext(cur));
         if (xmlDocGetPrivate(cur) != NULL) {
             xsltFreeDocumentKeys(xmlDocGetPrivate(cur));
             xmlFree(xmlDocGetPrivate(cur));
@@ -929,7 +929,7 @@ xsltFreeStackElem (xsltStackElemPtr elem)
 
         while (elem->fragment != NULL) {
             cur = elem->fragment;
-            elem->fragment = (xmlDocPtr) xmlDocGetNext(cur);
+            elem->fragment = xmlNodeAsDoc(xmlDocGetNext(cur));
 
             if (xmlDocGetMvarRefcount(cur) > 0) {
                 /*
@@ -1421,7 +1421,7 @@ xsltEvalVariable (xsltTransformContextPtr ctxt, xsltStackElemPtr variable,
                 oldLastTextUse = ctxt->lasttuse;
 
                 ctxt->output = container;
-                ctxt->insert = (xmlNodePtr) container;
+                ctxt->insert = xmlDocAsNode(container);
                 ctxt->contextVariable = variable;
                 /*
 		* Process the sequence constructor (variable->tree).
@@ -1437,7 +1437,7 @@ xsltEvalVariable (xsltTransformContextPtr ctxt, xsltStackElemPtr variable,
                 ctxt->lasttsize = oldLastTextSize;
                 ctxt->lasttuse = oldLastTextUse;
 
-                result = xmlXPathNewValueTree((xmlNodePtr) container);
+                result = xmlXPathNewValueTree(xmlDocAsNode(container));
                 xsltMarkMvarNodeSet(result, (comp != NULL) ? comp->inst : NULL);
             }
             if (result == NULL) {
@@ -1693,7 +1693,7 @@ xsltEvalGlobalVariable (xsltStackElemPtr elem, xsltTransformContextPtr ctxt)
             oldXPDoc = xmlXPathContextGetDoc(ctxt->xpathCtxt);
 
             ctxt->output = container;
-            ctxt->insert = (xmlNodePtr) container;
+            ctxt->insert = xmlDocAsNode(container);
 
             xmlXPathContextSetDoc(ctxt->xpathCtxt, ctxt->initialContextDoc);
             /*
@@ -1706,7 +1706,7 @@ xsltEvalGlobalVariable (xsltStackElemPtr elem, xsltTransformContextPtr ctxt)
             ctxt->insert = oldInsert;
             ctxt->output = oldOutput;
 
-            result = xmlXPathNewValueTree((xmlNodePtr) container);
+            result = xmlXPathNewValueTree(xmlDocAsNode(container));
             xsltMarkMvarNodeSet(result,
                                 (elem->comp != NULL) ? elem->comp->inst : NULL);
             if (result == NULL) {

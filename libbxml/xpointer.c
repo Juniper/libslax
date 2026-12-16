@@ -311,7 +311,7 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
 	 *   context position initialized to 1
 	 *   context size initialized to 1
 	 */
-        ctxt->context->node = (xmlNodePtr) ctxt->context->doc;
+        ctxt->context->node = xmlDocAsNode(ctxt->context->doc);
         ctxt->context->proximityPosition = 1;
         ctxt->context->contextSize = 1;
         xmlXPathEvalExpr(ctxt);
@@ -643,7 +643,7 @@ xmlXPtrEval (const xmlChar *str, xmlXPathContext *ctx)
                     xmlNodeSetPtr set;
                     set = tmp->nodesetval;
                     if (set == NULL || set->nodeNr != 1
-                        || set->nodeTab[0] != (xmlNodePtr) ctx->doc)
+                        || set->nodeTab[0] != xmlDocAsNode(ctx->doc))
                         stack++;
                 } else
                     stack++;

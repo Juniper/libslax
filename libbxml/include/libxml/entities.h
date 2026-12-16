@@ -44,24 +44,17 @@ typedef enum {
  * An entity declaration
  */
 struct _xmlEntity {
-    /** application data */
-    void *_private;
-    /** XML_ENTITY_DECL, must be second ! */
-    xmlElementType type;
-    /** Entity name */
-    const xmlChar *name;
-    /** First child link */
-    struct _xmlNode *children;
-    /** Last child link */
-    struct _xmlNode *last;
-    /** -> DTD */
-    struct _xmlDtd *parent;
-    /** next sibling link  */
-    struct _xmlNode *next;
-    /** previous sibling link  */
-    struct _xmlNode *prev;
-    /** the containing document */
-    struct _xmlDoc *doc;
+    /*
+     * name is the entity's name; parent is always the owning xmlDtd
+     * (not an xmlNode, since an entity's parent is never another
+     * node); next/prev walk other top-level xmlNode siblings.
+     */
+    struct {
+        XML_NODE_COMMON_FIELDS(const xmlChar *, struct _xmlDtd *,
+                                struct _xmlNode *);
+    };
+
+    /* End of common part */
 
     /** content without ref substitution */
     xmlChar *orig;

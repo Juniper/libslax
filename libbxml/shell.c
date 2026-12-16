@@ -82,10 +82,10 @@ xmllintLsCountNode (xmlNodePtr node)
         break;
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        list = ((xmlDocPtr) node)->children;
+        list = xmlNodeAsDoc(node)->children;
         break;
     case XML_ATTRIBUTE_NODE:
-        list = ((xmlAttrPtr) node)->children;
+        list = xmlNodeAsAttr(node)->children;
         break;
     case XML_TEXT_NODE:
     case XML_CDATA_SECTION_NODE:
@@ -273,7 +273,7 @@ xmllintShellList (xmllintShellCtxtPtr ctxt, char *arg UNUSED, xmlNodePtr node,
     }
     if (node->type == XML_DOCUMENT_NODE
         || node->type == XML_HTML_DOCUMENT_NODE) {
-        cur = ((xmlDocPtr) node)->children;
+        cur = xmlNodeAsDoc(node)->children;
     } else if (node->type == XML_NAMESPACE_DECL) {
         xmllintLsOneNode(ctxt->output, node);
         return 0;
@@ -477,7 +477,7 @@ xmllintShellGrep (xmllintShellCtxtPtr ctxt UNUSED, char *arg, xmlNodePtr node,
 
         if (node->type == XML_DOCUMENT_NODE
             || node->type == XML_HTML_DOCUMENT_NODE) {
-            node = ((xmlDocPtr) node)->children;
+            node = xmlNodeAsDoc(node)->children;
         } else if (node->children != NULL
                    && node->type != XML_ENTITY_REF_NODE) {
             /* deep first */
@@ -528,9 +528,9 @@ xmllintShellDir (xmllintShellCtxtPtr ctxt UNUSED, char *arg UNUSED,
 #ifdef LIBXML_DEBUG_ENABLED
     if (node->type == XML_DOCUMENT_NODE
         || node->type == XML_HTML_DOCUMENT_NODE) {
-        xmlDebugDumpDocumentHead(ctxt->output, (xmlDocPtr) node);
+        xmlDebugDumpDocumentHead(ctxt->output, xmlNodeAsDoc(node));
     } else if (node->type == XML_ATTRIBUTE_NODE) {
-        xmlDebugDumpAttr(ctxt->output, (xmlAttrPtr) node, 0);
+        xmlDebugDumpAttr(ctxt->output, xmlNodeAsAttr(node), 0);
     } else {
         xmlDebugDumpOneNode(ctxt->output, node, 0);
     }
@@ -671,13 +671,13 @@ xmllintShellCat (xmllintShellCtxtPtr ctxt, char *arg UNUSED, xmlNodePtr node,
             htmlNodeDumpFile(ctxt->output, ctxt->doc, node);
 #else
         if (node->type == XML_DOCUMENT_NODE)
-            xmlDocDump(ctxt->output, (xmlDocPtr) node);
+            xmlDocDump(ctxt->output, xmlNodeAsDoc(node));
         else
             xmlElemDump(ctxt->output, ctxt->doc, node);
 #endif /* LIBXML_HTML_ENABLED */
     } else {
         if (node->type == XML_DOCUMENT_NODE)
-            xmlDocDump(ctxt->output, (xmlDocPtr) node);
+            xmlDocDump(ctxt->output, xmlNodeAsDoc(node));
         else
             xmlElemDump(ctxt->output, ctxt->doc, node);
     }
@@ -728,7 +728,7 @@ xmllintShellLoad (xmllintShellCtxtPtr ctxt, char *filename,
 #endif /* LIBXML_XPATH_ENABLED */
         xmlFree(ctxt->filename);
         ctxt->doc = doc;
-        ctxt->node = (xmlNodePtr) doc;
+        ctxt->node = xmlDocAsNode(doc);
 #ifdef LIBXML_XPATH_ENABLED
         ctxt->pctxt = xmlXPathNewContext(doc);
 #endif /* LIBXML_XPATH_ENABLED */
@@ -925,7 +925,7 @@ xmllintShellDu (xmllintShellCtxtPtr ctxt, char *arg UNUSED, xmlNodePtr tree,
 
         if (node->type == XML_DOCUMENT_NODE
             || node->type == XML_HTML_DOCUMENT_NODE) {
-            node = ((xmlDocPtr) node)->children;
+            node = xmlNodeAsDoc(node)->children;
         } else if (node->children != NULL
                    && node->type != XML_ENTITY_REF_NODE) {
             /* deep first */
@@ -1087,7 +1087,7 @@ xmllintShell (xmlDoc *doc, const char *filename, FILE *output)
     ctxt->doc = doc;
     ctxt->output = output;
     ctxt->filename = (char *) xmlStrdup((xmlChar *) filename);
-    ctxt->node = (xmlNodePtr) ctxt->doc;
+    ctxt->node = xmlDocAsNode(ctxt->doc);
 
 #ifdef LIBXML_XPATH_ENABLED
     ctxt->pctxt = xmlXPathNewContext(ctxt->doc);
@@ -1097,7 +1097,7 @@ xmllintShell (xmlDoc *doc, const char *filename, FILE *output)
     }
 #endif /* LIBXML_XPATH_ENABLED */
     while (1) {
-        if (ctxt->node == (xmlNodePtr) ctxt->doc)
+        if (ctxt->node == xmlDocAsNode(ctxt->doc))
             snprintf(prompt, sizeof(prompt), "%s > ", "/");
         else if (ctxt->node != NULL && ctxt->node->name && ctxt->node->ns
                  && ctxt->node->ns->prefix)
@@ -1448,7 +1448,7 @@ xmllintShell (xmlDoc *doc, const char *filename, FILE *output)
             }
         } else if (!strcmp(command, "cd")) {
             if (arg[0] == 0) {
-                ctxt->node = (xmlNodePtr) ctxt->doc;
+                ctxt->node = xmlDocAsNode(ctxt->doc);
             } else {
 #ifdef LIBXML_XPATH_ENABLED
                 int l;

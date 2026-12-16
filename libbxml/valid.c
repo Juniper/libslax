@@ -1188,7 +1188,7 @@ xmlAddElementDecl (xmlValidCtxt *ctxt, xmlDtd *dtd, const xmlChar *name,
 	     * The element is already defined in this DTD.
 	     */
             if (ctxt != NULL && (ctxt->flags & XML_VCTXT_VALIDATE))
-                xmlErrValidNode(ctxt, (xmlNodePtr) dtd, XML_DTD_ELEM_REDEFINED,
+                xmlErrValidNode(ctxt, xmlDtdAsNode(dtd), XML_DTD_ELEM_REDEFINED,
                                 "Redefinition of element %s\n", name, NULL,
                                 NULL);
 #endif /* LIBXML_VALID_ENABLED */
@@ -1623,7 +1623,7 @@ xmlAddAttributeDecl (xmlValidCtxt *ctxt, xmlDtd *dtd, const xmlChar *elem,
     if (ctxt != NULL && (ctxt->flags & XML_VCTXT_VALIDATE)
         && defaultValue != NULL
         && !xmlValidateAttributeValueInternal(dtd->doc, type, defaultValue)) {
-        xmlErrValidNode(ctxt, (xmlNodePtr) dtd, XML_DTD_ATTRIBUTE_DEFAULT,
+        xmlErrValidNode(ctxt, xmlDtdAsNode(dtd), XML_DTD_ATTRIBUTE_DEFAULT,
                         "Attribute %s of %s: invalid default value\n", elem,
                         name, defaultValue);
         defaultValue = NULL;
@@ -1716,7 +1716,7 @@ xmlAddAttributeDecl (xmlValidCtxt *ctxt, xmlDtd *dtd, const xmlChar *elem,
          * The attribute is already defined in this DTD.
          */
         if (ctxt != NULL && (ctxt->flags & XML_VCTXT_VALIDATE))
-            xmlErrValidWarning(ctxt, (xmlNodePtr) dtd,
+            xmlErrValidWarning(ctxt, xmlDtdAsNode(dtd),
                                XML_DTD_ATTRIBUTE_REDEFINED,
                                "Attribute %s of element %s: already defined\n",
                                name, elem, NULL);
@@ -3077,7 +3077,7 @@ xmlValidateNotationUse (xmlValidCtxt *ctxt, xmlDoc *doc,
         notaDecl = xmlGetDtdNotationDesc(doc->extSubset, notationName);
 
     if (notaDecl == NULL) {
-        xmlErrValidNode(ctxt, (xmlNodePtr) doc, XML_DTD_UNKNOWN_NOTATION,
+        xmlErrValidNode(ctxt, xmlDocAsNode(doc), XML_DTD_UNKNOWN_NOTATION,
                         "NOTATION %s is not declared\n", notationName, NULL,
                         NULL);
         return 0;
@@ -3476,12 +3476,12 @@ xmlValidateAttributeValue2 (xmlValidCtxtPtr ctxt, xmlDocPtr doc,
         }
         if (ent == NULL) {
             xmlErrValidNode(
-                ctxt, (xmlNodePtr) doc, XML_DTD_UNKNOWN_ENTITY,
+                ctxt, xmlDocAsNode(doc), XML_DTD_UNKNOWN_ENTITY,
                 "ENTITY attribute %s reference an unknown entity \"%s\"\n",
                 name, value, NULL);
             ret = 0;
         } else if (ent->etype != XML_EXTERNAL_GENERAL_UNPARSED_ENTITY) {
-            xmlErrValidNode(ctxt, (xmlNodePtr) doc, XML_DTD_ENTITY_TYPE,
+            xmlErrValidNode(ctxt, xmlDocAsNode(doc), XML_DTD_ENTITY_TYPE,
                             "ENTITY attribute %s reference an entity \"%s\" of "
                             "wrong type\n",
                             name, value, NULL);
@@ -3507,13 +3507,13 @@ xmlValidateAttributeValue2 (xmlValidCtxtPtr ctxt, xmlDocPtr doc,
             *cur = 0;
             ent = xmlGetDocEntity(doc, nam);
             if (ent == NULL) {
-                xmlErrValidNode(ctxt, (xmlNodePtr) doc, XML_DTD_UNKNOWN_ENTITY,
+                xmlErrValidNode(ctxt, xmlDocAsNode(doc), XML_DTD_UNKNOWN_ENTITY,
                                 "ENTITIES attribute %s reference an unknown "
                                 "entity \"%s\"\n",
                                 name, nam, NULL);
                 ret = 0;
             } else if (ent->etype != XML_EXTERNAL_GENERAL_UNPARSED_ENTITY) {
-                xmlErrValidNode(ctxt, (xmlNodePtr) doc, XML_DTD_ENTITY_TYPE,
+                xmlErrValidNode(ctxt, xmlDocAsNode(doc), XML_DTD_ENTITY_TYPE,
                                 "ENTITIES attribute %s reference an entity "
                                 "\"%s\" of wrong type\n",
                                 name, nam, NULL);
@@ -3537,7 +3537,7 @@ xmlValidateAttributeValue2 (xmlValidCtxtPtr ctxt, xmlDocPtr doc,
 
         if (nota == NULL) {
             xmlErrValidNode(
-                ctxt, (xmlNodePtr) doc, XML_DTD_UNKNOWN_NOTATION,
+                ctxt, xmlDocAsNode(doc), XML_DTD_UNKNOWN_NOTATION,
                 "NOTATION attribute %s reference an unknown notation \"%s\"\n",
                 name, value, NULL);
             ret = 0;

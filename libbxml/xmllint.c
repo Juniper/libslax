@@ -1761,7 +1761,7 @@ doXPathQuery (xmllintState *lint, xmlDocPtr doc, const char *query)
     }
 #endif
 
-    ctxt->node = (xmlNodePtr) doc;
+    ctxt->node = xmlDocAsNode(doc);
     res = xmlXPathCompiledEval(comp, ctxt);
     if (res == NULL) {
         fprintf(lint->errStream, "XPath evaluation failure\n");
@@ -1872,7 +1872,7 @@ parseAndPrintFile (xmllintState *lint, const char *filename)
 
         dtd = xmlGetIntSubset(doc);
         if (dtd != NULL) {
-            xmlUnlinkNode((xmlNodePtr) dtd);
+            xmlUnlinkNode(xmlDtdAsNode(dtd));
             doc->intSubset = dtd;
         }
     }
@@ -1893,7 +1893,7 @@ parseAndPrintFile (xmllintState *lint, const char *filename)
         }
         xmlXIncludeSetResourceLoader(xinc, xmllintResourceLoader, lint);
         xmlXIncludeSetFlags(xinc, lint->parseOptions);
-        res = xmlXIncludeProcessNode(xinc, (xmlNode *) doc);
+        res = xmlXIncludeProcessNode(xinc, xmlDocAsNode(doc));
         xmlXIncludeFreeContext(xinc);
         if (res < 0) {
             /*

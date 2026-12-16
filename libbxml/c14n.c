@@ -1778,7 +1778,7 @@ xmlC14NNewCtx (xmlDocPtr doc, xmlC14NIsVisibleCallback is_visible_callback,
      *  Validate the encoding output buffer encoding
      */
     if (buf->encoder != NULL) {
-        xmlC14NErr(ctx, (xmlNodePtr) doc, XML_C14N_REQUIRES_UTF8,
+        xmlC14NErr(ctx, xmlDocAsNode(doc), XML_C14N_REQUIRES_UTF8,
                    "xmlC14NNewCtx: output buffer encoder != NULL but C14N "
                    "requires UTF8 output\n");
         return NULL;
@@ -1876,7 +1876,7 @@ xmlC14NExecute (xmlDoc *doc, xmlC14NIsVisibleCallback is_visible_callback,
      *  Validate the encoding output buffer encoding
      */
     if (buf->encoder != NULL) {
-        xmlC14NErr(NULL, (xmlNodePtr) doc, XML_C14N_REQUIRES_UTF8,
+        xmlC14NErr(NULL, xmlDocAsNode(doc), XML_C14N_REQUIRES_UTF8,
                    "xmlC14NExecute: output buffer encoder != NULL but C14N "
                    "requires UTF8 output\n");
         return -1;
@@ -1885,7 +1885,7 @@ xmlC14NExecute (xmlDoc *doc, xmlC14NIsVisibleCallback is_visible_callback,
     ctx = xmlC14NNewCtx(doc, is_visible_callback, user_data, c14n_mode,
                         inclusive_ns_prefixes, with_comments, buf);
     if (ctx == NULL) {
-        xmlC14NErr(NULL, (xmlNodePtr) doc, XML_C14N_CREATE_CTXT,
+        xmlC14NErr(NULL, xmlDocAsNode(doc), XML_C14N_CREATE_CTXT,
                    "xmlC14NExecute: unable to create C14N context\n");
         return -1;
     }

@@ -592,7 +592,7 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
         if (text != NULL) {
             xmlAttrSetLast(ret, text);
             xmlAttrSetChildren(ret, text);
-            xmlNodeSetParent(text, (xmlNodePtr) ret);
+            xmlNodeSetParent(text, xmlAttrAsNode(ret));
             xmlNodeSetDocRaw(text, xmlAttrGetDoc(ret));
 
             if (xmlAttrGetPsvi(attr) != NULL) {
@@ -692,7 +692,7 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
             && xmlStrEqual(xmlAttrGetName(attr),
                            (const xmlChar *) "use-attribute-sets")
             && xmlStrEqual(xmlNsGetHref(xmlAttrGetNs(attr)), XSLT_NAMESPACE)) {
-            xsltApplyAttributeSet(ctxt, ctxt->node, (xmlNodePtr) attr, NULL);
+            xsltApplyAttributeSet(ctxt, ctxt->node, xmlAttrAsNode(attr), NULL);
         }
         attr = xmlAttrGetNext(attr);
     } while (attr != NULL);
@@ -796,7 +796,7 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
         if (text != NULL) {
             xmlAttrSetLast(copy, text);
             xmlAttrSetChildren(copy, text);
-            xmlNodeSetParent(text, (xmlNodePtr) copy);
+            xmlNodeSetParent(text, xmlAttrAsNode(copy));
             xmlNodeSetDocRaw(text, xmlAttrGetDoc(copy));
 
             if (xmlAttrGetPsvi(attr) != NULL) {

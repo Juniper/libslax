@@ -326,8 +326,8 @@ htmlSetMetaEncoding (xmlDoc *doc, const xmlChar *encoding)
             newVal = htmlUpdateMetaEncoding(&menc, (char *) encoding);
             if (newVal == NULL)
                 return -1;
-            xmlNodeSetContent((xmlNodePtr) menc.attr, NULL);
-            ret = xmlNodeAddContent((xmlNodePtr) menc.attr, newVal);
+            xmlNodeSetContent(xmlAttrAsNode(menc.attr), NULL);
+            ret = xmlNodeAddContent(xmlAttrAsNode(menc.attr), newVal);
             xmlFree(newVal);
 
             if (ret < 0)
@@ -887,8 +887,8 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
         switch (cur->type) {
         case XML_HTML_DOCUMENT_NODE:
         case XML_DOCUMENT_NODE:
-            if (((xmlDocPtr) cur)->intSubset != NULL) {
-                htmlDtdDumpOutput(buf, (xmlDocPtr) cur, NULL);
+            if (xmlNodeAsDoc(cur)->intSubset != NULL) {
+                htmlDtdDumpOutput(buf, xmlNodeAsDoc(cur), NULL);
             }
             if (cur->children != NULL) {
                 /* Always validate cur->parent when descending. */
@@ -1043,7 +1043,7 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
         }
 
         case XML_ATTRIBUTE_NODE:
-            htmlAttrDumpOutput(buf, (xmlAttrPtr) cur);
+            htmlAttrDumpOutput(buf, xmlNodeAsAttr(cur));
             break;
 
         case HTML_TEXT_NODE:
@@ -1195,7 +1195,7 @@ void
 htmlDocContentDumpFormatOutput (xmlOutputBuffer *buf, xmlDoc *cur,
                                 const char *encoding UNUSED, int format)
 {
-    htmlNodeDumpInternal(buf, (xmlNodePtr) cur, NULL, format);
+    htmlNodeDumpInternal(buf, xmlDocAsNode(cur), NULL, format);
 }
 
 /**
@@ -1211,7 +1211,7 @@ void
 htmlDocContentDumpOutput (xmlOutputBuffer *buf, xmlDoc *cur,
                           const char *encoding UNUSED)
 {
-    htmlNodeDumpInternal(buf, (xmlNodePtr) cur, NULL, 1);
+    htmlNodeDumpInternal(buf, xmlDocAsNode(cur), NULL, 1);
 }
 
 /************************************************************************

@@ -106,7 +106,7 @@ extXutilStringToXml (xmlXPathParserContext *ctxt, int nargs)
     if (childp) {
 	xmlNodePtr newp = xmlDocCopyNode(childp, container, 1);
 	if (newp) {
-	    newp = slaxAddChild((xmlNodePtr) container, newp);
+	    newp = slaxAddChild(xmlDocAsNode(container), newp);
 	    if (newp)
 		xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), newp);
 	}
@@ -457,7 +457,7 @@ extXutilJsonToXml (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
     childp = xmlDocGetRootElement(docp);
     xmlNodePtr newp = xmlDocCopyNode(childp, container, 1);
     if (newp) {
-	newp = slaxAddChild((xmlNodePtr) container, newp);
+	newp = slaxAddChild(xmlDocAsNode(container), newp);
 	if (newp)
 	    xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), newp);
     }
@@ -546,7 +546,7 @@ extXutilXmlToSlax (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 	    xmlNodePtr nodep = xmlNodeSetGetNodeEntry(tab, i);
 
 	    if (xmlNodeGetType(nodep) == XML_DOCUMENT_NODE) {
-		if (slaxWriteDoc(slaxExtPrintWriter, &pb, (xmlDocPtr) nodep,
+		if (slaxWriteDoc(slaxExtPrintWriter, &pb, xmlNodeAsDoc(nodep),
 				 TRUE, version) == 0)
 		    done = TRUE;
 

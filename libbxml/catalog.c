@@ -732,7 +732,7 @@ xmlDumpXMLCatalogToDoc (xmlCatalogEntryPtr catal)
         BAD_CAST
         "http://www.oasis-open.org/committees/entity/release/1.0/catalog.dtd");
 
-    xmlAddChild((xmlNodePtr) doc, (xmlNodePtr) dtd);
+    xmlAddChild(xmlDocAsNode(doc), xmlDtdAsNode(dtd));
 
     ns = xmlNewNs(NULL, XML_CATALOGS_NAMESPACE, NULL);
     if (ns == NULL) {
@@ -746,7 +746,7 @@ xmlDumpXMLCatalogToDoc (xmlCatalogEntryPtr catal)
         return NULL;
     }
     catalog->nsDef = ns;
-    xmlAddChild((xmlNodePtr) doc, catalog);
+    xmlAddChild(xmlDocAsNode(doc), catalog);
     xmlDumpXMLCatalogNode(catal, catalog, doc, ns, NULL);
 
     return doc;
@@ -1455,7 +1455,7 @@ xmlParseXMLCatalogFile (xmlCatalogPrefer prefer, const xmlChar *filename)
         cur = cur->children;
         xmlParseXMLCatalogNodeList(cur, prefer, parent, NULL);
     } else {
-        xmlCatalogErr(NULL, (xmlNodePtr) doc, XML_CATALOG_NOT_CATALOG,
+        xmlCatalogErr(NULL, xmlDocAsNode(doc), XML_CATALOG_NOT_CATALOG,
                       "File %s is not an XML Catalog\n", filename, NULL, NULL);
         xmlFreeDoc(doc);
         return NULL;

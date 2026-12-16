@@ -39,106 +39,46 @@
  * The XML predefined entities.
  */
 
-static xmlEntity xmlEntityLt = {NULL,
-                                XML_ENTITY_DECL,
-                                BAD_CAST "lt",
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                BAD_CAST "<",
-                                BAD_CAST "<",
-                                1,
-                                XML_INTERNAL_PREDEFINED_ENTITY,
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                0,
-                                0,
-                                0};
-static xmlEntity xmlEntityGt = {NULL,
-                                XML_ENTITY_DECL,
-                                BAD_CAST "gt",
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                BAD_CAST ">",
-                                BAD_CAST ">",
-                                1,
-                                XML_INTERNAL_PREDEFINED_ENTITY,
-                                NULL,
-                                NULL,
-                                NULL,
-                                NULL,
-                                0,
-                                0,
-                                0};
-static xmlEntity xmlEntityAmp = {NULL,
-                                 XML_ENTITY_DECL,
-                                 BAD_CAST "amp",
-                                 NULL,
-                                 NULL,
-                                 NULL,
-                                 NULL,
-                                 NULL,
-                                 NULL,
-                                 BAD_CAST "&",
-                                 BAD_CAST "&",
-                                 1,
-                                 XML_INTERNAL_PREDEFINED_ENTITY,
-                                 NULL,
-                                 NULL,
-                                 NULL,
-                                 NULL,
-                                 0,
-                                 0,
-                                 0};
-static xmlEntity xmlEntityQuot = {NULL,
-                                  XML_ENTITY_DECL,
-                                  BAD_CAST "quot",
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  BAD_CAST "\"",
-                                  BAD_CAST "\"",
-                                  1,
-                                  XML_INTERNAL_PREDEFINED_ENTITY,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  0,
-                                  0,
-                                  0};
-static xmlEntity xmlEntityApos = {NULL,
-                                  XML_ENTITY_DECL,
-                                  BAD_CAST "apos",
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  BAD_CAST "'",
-                                  BAD_CAST "'",
-                                  1,
-                                  XML_INTERNAL_PREDEFINED_ENTITY,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  NULL,
-                                  0,
-                                  0,
-                                  0};
+static xmlEntity xmlEntityLt = {
+    .type = XML_ENTITY_DECL,
+    .name = BAD_CAST "lt",
+    .orig = BAD_CAST "<",
+    .content = BAD_CAST "<",
+    .length = 1,
+    .etype = XML_INTERNAL_PREDEFINED_ENTITY,
+};
+static xmlEntity xmlEntityGt = {
+    .type = XML_ENTITY_DECL,
+    .name = BAD_CAST "gt",
+    .orig = BAD_CAST ">",
+    .content = BAD_CAST ">",
+    .length = 1,
+    .etype = XML_INTERNAL_PREDEFINED_ENTITY,
+};
+static xmlEntity xmlEntityAmp = {
+    .type = XML_ENTITY_DECL,
+    .name = BAD_CAST "amp",
+    .orig = BAD_CAST "&",
+    .content = BAD_CAST "&",
+    .length = 1,
+    .etype = XML_INTERNAL_PREDEFINED_ENTITY,
+};
+static xmlEntity xmlEntityQuot = {
+    .type = XML_ENTITY_DECL,
+    .name = BAD_CAST "quot",
+    .orig = BAD_CAST "\"",
+    .content = BAD_CAST "\"",
+    .length = 1,
+    .etype = XML_INTERNAL_PREDEFINED_ENTITY,
+};
+static xmlEntity xmlEntityApos = {
+    .type = XML_ENTITY_DECL,
+    .name = BAD_CAST "apos",
+    .orig = BAD_CAST "'",
+    .content = BAD_CAST "'",
+    .length = 1,
+    .etype = XML_INTERNAL_PREDEFINED_ENTITY,
+};
 
 /**
  * Frees the entity.
@@ -157,7 +97,7 @@ xmlFreeEntity (xmlEntity *entity)
         dict = entity->doc->dict;
 
     if (entity->children
-        && entity == (xmlEntityPtr) entity->children->parent)
+        && entity == xmlNodeAsEntity(entity->children->parent))
         xmlFreeNodeList(entity->children);
     if (entity->name != NULL
         && ((dict == NULL) || (!xmlDictOwns(dict, entity->name))))
@@ -349,11 +289,11 @@ xmlAddEntity (xmlDoc *doc, int extSubset, const xmlChar *name, int type,
     ret->parent = dtd;
     ret->doc = dtd->doc;
     if (dtd->last == NULL) {
-        dtd->children = dtd->last = (xmlNodePtr) ret;
+        dtd->children = dtd->last = xmlEntityAsNode(ret);
     } else {
-        dtd->last->next = (xmlNodePtr) ret;
+        dtd->last->next = xmlEntityAsNode(ret);
         ret->prev = dtd->last;
-        dtd->last = (xmlNodePtr) ret;
+        dtd->last = xmlEntityAsNode(ret);
     }
 
     if (out != NULL)
@@ -720,7 +660,8 @@ xmlCopyEntity (void *payload, const xmlChar *name UNUSED)
     /* Handle XML_TEXT_NODE children for XML_ENTITY_DECL */
     if (ent->children != NULL) {
         cur->children
-            = xmlStaticCopyNodeList(ent->children, cur->doc, (xmlNodePtr) cur);
+            = xmlStaticCopyNodeList(ent->children, cur->doc,
+                                    xmlEntityAsNode(cur));
         /* Update last pointers */
         cur->last = cur->children;
         while (cur->last && cur->last->next)
@@ -768,7 +709,7 @@ xmlDumpEntityDecl (xmlBuffer *buf, xmlEntity *ent)
         return;
 
     save = xmlSaveToBuffer(buf, NULL, 0);
-    xmlSaveTree(save, (xmlNodePtr) ent);
+    xmlSaveTree(save, xmlEntityAsNode(ent));
     if (xmlSaveFinish(save) != XML_ERR_OK)
         xmlFree(xmlBufferDetach(buf));
 }

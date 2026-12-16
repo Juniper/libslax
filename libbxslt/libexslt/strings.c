@@ -75,7 +75,7 @@ exsltStrTokenizeFunction (xmlXPathParserContextPtr ctxt, int nargs)
                     *(cur + clen) = 0;
                     node = xmlNewDocRawNode(container, NULL,
                                             (const xmlChar *) "token", cur);
-                    xmlAddChild((xmlNodePtr) container, node);
+                    xmlAddChild(xmlDocAsNode(container), node);
                     xmlXPathNodeSetAddUnique(xmlXPathObjectGetNodesetval(ret),
                                              node);
                     *(cur + clen) = ctmp; /* restore the changed byte */
@@ -93,7 +93,7 @@ exsltStrTokenizeFunction (xmlXPathParserContextPtr ctxt, int nargs)
                             node = xmlNewDocRawNode(container, NULL,
                                                     (const xmlChar *) "token",
                                                     token);
-                            xmlAddChild((xmlNodePtr) container, node);
+                            xmlAddChild(xmlDocAsNode(container), node);
                             xmlXPathNodeSetAddUnique(
                                 xmlXPathObjectGetNodesetval(ret), node);
                             *cur = *delimiter; /* restore the changed byte */
@@ -105,7 +105,7 @@ exsltStrTokenizeFunction (xmlXPathParserContextPtr ctxt, int nargs)
             if (token != cur) {
                 node = xmlNewDocRawNode(container, NULL,
                                         (const xmlChar *) "token", token);
-                xmlAddChild((xmlNodePtr) container, node);
+                xmlAddChild(xmlDocAsNode(container), node);
                 xmlXPathNodeSetAddUnique(xmlXPathObjectGetNodesetval(ret),
                                          node);
             }
@@ -187,7 +187,7 @@ exsltStrSplitFunction (xmlXPathParserContextPtr ctxt, int nargs)
                         *cur = 0;
                         node = xmlNewDocRawNode(
                             container, NULL, (const xmlChar *) "token", token);
-                        xmlAddChild((xmlNodePtr) container, node);
+                        xmlAddChild(xmlDocAsNode(container), node);
                         xmlXPathNodeSetAddUnique(
                             xmlXPathObjectGetNodesetval(ret), node);
                         *cur = tmp;
@@ -203,7 +203,7 @@ exsltStrSplitFunction (xmlXPathParserContextPtr ctxt, int nargs)
                     *cur = 0;
                     node = xmlNewDocRawNode(container, NULL,
                                             (const xmlChar *) "token", token);
-                    xmlAddChild((xmlNodePtr) container, node);
+                    xmlAddChild(xmlDocAsNode(container), node);
                     xmlXPathNodeSetAddUnique(xmlXPathObjectGetNodesetval(ret),
                                              node);
                     *cur = *delimiter;
@@ -214,7 +214,7 @@ exsltStrSplitFunction (xmlXPathParserContextPtr ctxt, int nargs)
             if (token != cur) {
                 node = xmlNewDocRawNode(container, NULL,
                                         (const xmlChar *) "token", token);
-                xmlAddChild((xmlNodePtr) container, node);
+                xmlAddChild(xmlDocAsNode(container), node);
                 xmlXPathNodeSetAddUnique(xmlXPathObjectGetNodesetval(ret),
                                          node);
             }
@@ -591,7 +591,7 @@ exsltStrReturnString (xmlXPathParserContextPtr ctxt, const xmlChar *str,
         xmlXPathSetError(ctxt, XPATH_MEMORY_ERROR);
         return -1;
     }
-    xmlAddChild((xmlNodePtr) container, text_node);
+    xmlAddChild(xmlDocAsNode(container), text_node);
 
     ret = xmlXPathNewNodeSet(text_node);
     if (ret == NULL) {

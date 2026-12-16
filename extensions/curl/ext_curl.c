@@ -1436,7 +1436,7 @@ extCurlPerform (xmlXPathParserContext *ctxt, int nargs)
 
     nodep = extCurlBuildResults(container, curlp, &co, success);
 
-    nodep = slaxAddChild((xmlNodePtr) container, nodep);
+    nodep = slaxAddChild(xmlDocAsNode(container), nodep);
     if (nodep == NULL)
 	goto fail;
 
@@ -1495,7 +1495,7 @@ extCurlSingle (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 
     nodep = extCurlBuildResults(container, curlp, &curlp->ch_opts, success);
 
-    nodep = slaxAddChild((xmlNodePtr) container, nodep);
+    nodep = slaxAddChild(xmlDocAsNode(container), nodep);
     if (nodep == NULL)
 	goto fail;
 

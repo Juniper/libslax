@@ -1121,7 +1121,7 @@ xmlRelaxNGNewValidState (xmlRelaxNGValidCtxtPtr ctxt, xmlNodePtr node)
     ret->value = NULL;
     ret->endvalue = NULL;
     if (node == NULL) {
-        ret->node = (xmlNodePtr) ctxt->doc;
+        ret->node = xmlDocAsNode(ctxt->doc);
         ret->seq = root;
     } else {
         ret->node = node;
@@ -1417,7 +1417,7 @@ xmlRelaxNGIncludePush (xmlRelaxNGParserCtxtPtr ctxt, xmlRelaxNGIncludePtr value)
         }
     }
     if (ctxt->incNr >= ctxt->incLimit) {
-        xmlRngPErr(ctxt, (xmlNodePtr) value->doc, XML_RNGP_PARSE_ERROR,
+        xmlRngPErr(ctxt, xmlDocAsNode(value->doc), XML_RNGP_PARSE_ERROR,
                    "xmlRelaxNG: inclusion recursion limit reached\n", NULL,
                    NULL);
         return -1;
@@ -7115,7 +7115,7 @@ xmlRelaxNGCleanupDoc (xmlRelaxNGParserCtxtPtr ctxt, xmlDocPtr doc)
      */
     root = xmlDocGetRootElement(doc);
     if (root == NULL) {
-        xmlRngPErr(ctxt, (xmlNodePtr) doc, XML_RNGP_EMPTY,
+        xmlRngPErr(ctxt, xmlDocAsNode(doc), XML_RNGP_EMPTY,
                    "xmlRelaxNGParse: %s is empty\n", ctxt->URL, NULL);
         return NULL;
     }
@@ -7207,7 +7207,7 @@ xmlRelaxNGParse (xmlRelaxNGParserCtxt *ctxt)
      */
     root = xmlDocGetRootElement(doc);
     if (root == NULL) {
-        xmlRngPErr(ctxt, (xmlNodePtr) doc, XML_RNGP_EMPTY,
+        xmlRngPErr(ctxt, xmlDocAsNode(doc), XML_RNGP_EMPTY,
                    "xmlRelaxNGParse: %s is empty\n",
                    ctxt->URL ? ctxt->URL : BAD_CAST "schemas", NULL);
 
@@ -8713,7 +8713,7 @@ xmlRelaxNGValidateAttribute (xmlRelaxNGValidCtxtPtr ctxt,
             value = xmlNodeListGetString(prop->doc, prop->children, 1);
             oldvalue = ctxt->state->value;
             oldseq = ctxt->state->seq;
-            ctxt->state->seq = (xmlNodePtr) prop;
+            ctxt->state->seq = xmlAttrAsNode(prop);
             ctxt->state->value = value;
             ctxt->state->endvalue = NULL;
             ret = xmlRelaxNGValidateValueContent(ctxt, define->content);
@@ -8746,7 +8746,7 @@ xmlRelaxNGValidateAttribute (xmlRelaxNGValidCtxtPtr ctxt,
             value = xmlNodeListGetString(prop->doc, prop->children, 1);
             oldvalue = ctxt->state->value;
             oldseq = ctxt->state->seq;
-            ctxt->state->seq = (xmlNodePtr) prop;
+            ctxt->state->seq = xmlAttrAsNode(prop);
             ctxt->state->value = value;
             ret = xmlRelaxNGValidateValueContent(ctxt, define->content);
             if (ctxt->state->value != NULL)
@@ -10523,7 +10523,7 @@ xmlRelaxNGValidateDoc (xmlRelaxNGValidCtxt *ctxt, xmlDoc *doc)
     /*
      * Remove all left PSVI
      */
-    xmlRelaxNGCleanPSVI((xmlNodePtr) doc);
+    xmlRelaxNGCleanPSVI(xmlDocAsNode(doc));
 
     /*
      * TODO: build error codes

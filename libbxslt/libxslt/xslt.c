@@ -1656,7 +1656,7 @@ xsltPreprocessStylesheet (xsltStylesheetPtr style, xmlNodePtr cur)
             cur = xmlNodeGetParent(cur);
             if (cur == NULL)
                 break;
-            if (cur == (xmlNodePtr) style->doc) {
+            if (cur == xmlDocAsNode(style->doc)) {
                 cur = NULL;
                 break;
             }
@@ -1757,7 +1757,7 @@ xsltGatherNamespaces (xsltStylesheetPtr style)
             cur = xmlNodeGetParent(cur);
             if (cur == NULL)
                 break;
-            if (cur == (xmlNodePtr) style->doc) {
+            if (cur == xmlDocAsNode(style->doc)) {
                 cur = NULL;
                 break;
             }
@@ -2418,7 +2418,7 @@ xsltParseStylesheetProcess (xsltStylesheetPtr ret, xmlDocPtr doc)
      */
     cur = xmlDocGetRootElement(doc);
     if (cur == NULL) {
-        xsltTransformError(NULL, ret, (xmlNodePtr) doc,
+        xsltTransformError(NULL, ret, xmlDocAsNode(doc),
                            "xsltParseStylesheetProcess : empty stylesheet\n");
         return NULL;
     }
@@ -2483,8 +2483,8 @@ xsltParseStylesheetProcess (xsltStylesheetPtr ret, xmlDocPtr doc)
         /*
 	 * parse the content and register the pattern
 	 */
-        xsltParseTemplateContent(ret, (xmlNodePtr) doc);
-        template->elem = (xmlNodePtr) doc;
+        xsltParseTemplateContent(ret, xmlDocAsNode(doc));
+        template->elem = xmlDocAsNode(doc);
         template->content = xmlDocGetChildren(doc);
         xsltAddTemplate(ret, template, NULL, NULL);
         ret->literal_result = 1;
@@ -2878,7 +2878,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
 		    * root element of newly created stylesheet document
 		    */
                     while ((subtree = xmlNodeGetParent(subtree))
-                           != (xmlNodePtr) doc) {
+                           != xmlDocAsNode(doc)) {
                         for (ns = xmlNodeGetNs(subtree); ns;
                              ns = xmlNsGetNext(ns)) {
                             xmlNewNs(newtree, xmlNsGetHref(ns),
@@ -2886,7 +2886,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
                         }
                     }
 
-                    xmlAddChild((xmlNodePtr) fake, newtree);
+                    xmlAddChild(xmlDocAsNode(fake), newtree);
                     ret = xsltParseStylesheetDoc(fake);
                     if (ret == NULL)
                         xmlFreeDoc(fake);
@@ -2899,7 +2899,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
 	     * Reference to an external stylesheet
 	     */
 
-            base = xmlNodeGetBase(doc, (xmlNodePtr) doc);
+            base = xmlNodeGetBase(doc, xmlDocAsNode(doc));
             URL = xmlBuildURI(href, base);
             if (URL != NULL) {
                 xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,

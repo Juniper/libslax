@@ -1110,7 +1110,7 @@ xmlSchematronParse (xmlSchematronParserCtxt *ctxt)
      */
     root = xmlDocGetRootElement(doc);
     if (root == NULL) {
-        xmlSchematronPErr(ctxt, (xmlNodePtr) doc, XML_SCHEMAP_NOROOT,
+        xmlSchematronPErr(ctxt, xmlDocAsNode(doc), XML_SCHEMAP_NOROOT,
                           "The schema has no document element.\n", NULL, NULL);
         if (!preserve) {
             xmlFreeDoc(doc);

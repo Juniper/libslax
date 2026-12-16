@@ -335,14 +335,14 @@ slaxTraceElement (xsltTransformContextPtr ctxt,
 
 	/* Set up the insertion point for new output */
 	save_insert = xsltTransformContextGetInsert(ctxt);
-	xsltTransformContextSetInsert(ctxt, (xmlNodePtr) container);
+	xsltTransformContextSetInsert(ctxt, xmlDocAsNode(container));
 
 	/* Apply the template code inside the element */
 	xsltApplyOneTemplate(ctxt, node,
 			      xmlNodeGetChildren(inst), NULL, NULL);
 	xsltTransformContextSetInsert(ctxt, save_insert);
 
-	value = xmlXPathNewValueTree((xmlNodePtr) container);
+	value = xmlXPathNewValueTree(xmlDocAsNode(container));
 
     } else
 	return;
@@ -622,7 +622,7 @@ slaxExtBuildSequence (xmlXPathParserContextPtr ctxt, int nargs)
 	nodep = xmlNewDocRawNode(container, NULL,
 				 (const xmlChar *) "item", (xmlChar *) buf);
 	if (nodep) {
-	    nodep = slaxAddChild((xmlNodePtr) container, nodep);
+	    nodep = slaxAddChild(xmlDocAsNode(container), nodep);
 	    xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), nodep);
 	}
     }
@@ -1380,7 +1380,7 @@ slaxExtBreakString (xmlDocPtr container, xmlNodeSet *results, char *content,
 	clone = slaxExtMakeTextNode(container, nsp, name, NULL, 0);
 	if (clone) {
 	    xmlXPathNodeSetAdd(results, clone);
-	    clone = slaxAddChild((xmlNodePtr) container, clone);
+	    clone = slaxAddChild(xmlDocAsNode(container), clone);
 	}
 	return;
     }
@@ -1391,7 +1391,7 @@ slaxExtBreakString (xmlDocPtr container, xmlNodeSet *results, char *content,
 				    content, strlen(content));
 	if (clone) {
 	    xmlXPathNodeSetAdd(results, clone);
-	    clone = slaxAddChild((xmlNodePtr) container, clone);
+	    clone = slaxAddChild(xmlDocAsNode(container), clone);
 	}
 	return;
     }
@@ -1413,7 +1413,7 @@ slaxExtBreakString (xmlDocPtr container, xmlNodeSet *results, char *content,
 	    if (last)
 		xmlAddSibling(last, clone);
 
-	    clone = slaxAddChild((xmlNodePtr) container, clone);
+	    clone = slaxAddChild(xmlDocAsNode(container), clone);
 	    last = clone;
 	}
 
@@ -1744,7 +1744,7 @@ slaxExtRegex (xmlXPathParserContext *ctxt, int nargs)
 		if (last)
 		    xmlAddSibling(last, newp);
 
-		newp = slaxAddChild((xmlNodePtr) container, newp);
+		newp = slaxAddChild(xmlDocAsNode(container), newp);
 		last = newp;
 	    }
 	}
@@ -2418,7 +2418,7 @@ slaxExtSplit (xmlXPathParserContext *ctxt, int nargs)
 	    if (last)
 		xmlAddSibling(last, newp);
 
-	    newp = slaxAddChild((xmlNodePtr) container, newp);
+	    newp = slaxAddChild(xmlDocAsNode(container), newp);
 	    last = newp;
 	}
 
@@ -2435,7 +2435,7 @@ slaxExtSplit (xmlXPathParserContext *ctxt, int nargs)
 
 	if (last)
 	    xmlAddSibling(last, newp);
-	newp = slaxAddChild((xmlNodePtr) container, newp);
+	newp = slaxAddChild(xmlDocAsNode(container), newp);
     }
 
  done:
@@ -2963,7 +2963,7 @@ slaxExtDebug (xmlXPathParserContext *ctxt, int nargs)
     if (top == NULL)
 	goto fail;
 
-    top = slaxAddChild((xmlNodePtr) container, top);
+    top = slaxAddChild(xmlDocAsNode(container), top);
     xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), top);
 
     nodep = xmlNewDocNode(container, NULL,

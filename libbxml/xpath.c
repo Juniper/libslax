@@ -1136,7 +1136,7 @@ xmlXPathDebugDumpNode (FILE *output, xmlNodePtr cur, int depth)
         fprintf(output, "%s", shift);
         fprintf(output, " /\n");
     } else if (cur->type == XML_ATTRIBUTE_NODE)
-        xmlDebugDumpAttr(output, (xmlAttrPtr) cur, depth);
+        xmlDebugDumpAttr(output, xmlNodeAsAttr(cur), depth);
     else
         xmlDebugDumpOneNode(output, cur, depth);
 }
@@ -2428,7 +2428,7 @@ xmlXPathOrderDocElems (xmlDoc *doc)
             cur = cur->parent;
             if (cur == NULL)
                 break;
-            if (cur == (xmlNodePtr) doc) {
+            if (cur == xmlDocAsNode(doc)) {
                 cur = NULL;
                 break;
             }
@@ -5084,7 +5084,7 @@ xmlXPathNodeValHash (xmlNodePtr node)
         return 0;
 
     if (node->type == XML_DOCUMENT_NODE) {
-        tmp = xmlDocGetRootElement((xmlDocPtr) node);
+        tmp = xmlDocGetRootElement(xmlNodeAsDoc(node));
         if (tmp == NULL)
             node = node->children;
         else
@@ -5113,7 +5113,7 @@ xmlXPathNodeValHash (xmlNodePtr node)
             return 0;
         return string[0] + (string[1] << 8);
     case XML_ATTRIBUTE_NODE:
-        tmp = ((xmlAttrPtr) node)->children;
+        tmp = xmlNodeAsAttr(node)->children;
         break;
     case XML_ELEMENT_NODE:
         tmp = node->children;
@@ -6361,7 +6361,7 @@ xmlXPathNextChild (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_DOCUMENT_TYPE_NODE:
         case XML_DOCUMENT_FRAG_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            return ((xmlDocPtr) ctxt->context->node)->children;
+            return xmlNodeAsDoc(ctxt->context->node)->children;
         case XML_ELEMENT_DECL:
         case XML_ATTRIBUTE_DECL:
         case XML_ENTITY_DECL:
@@ -6416,7 +6416,7 @@ xmlXPathNextChildElement (xmlXPathParserContextPtr ctxt, xmlNodePtr cur)
             return NULL;
         case XML_DOCUMENT_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            return xmlDocGetRootElement((xmlDocPtr) cur);
+            return xmlDocGetRootElement(xmlNodeAsDoc(cur));
         default:
             return NULL;
         }
@@ -6472,7 +6472,7 @@ xmlXPathNextDescendant (xmlXPathParserContext *ctxt, xmlNode *cur)
             || ctxt->context->node->type == XML_NAMESPACE_DECL)
             return NULL;
 
-        if (ctxt->context->node == (xmlNodePtr) ctxt->context->doc)
+        if (ctxt->context->node == xmlDocAsNode(ctxt->context->doc))
             return ctxt->context->doc->children;
         return ctxt->context->node->children;
     }
@@ -6581,7 +6581,7 @@ xmlXPathNextParent (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_XINCLUDE_END:
         case XML_ENTITY_DECL:
             if (ctxt->context->node->parent == NULL)
-                return (xmlNodePtr) ctxt->context->doc;
+                return xmlDocAsNode(ctxt->context->doc);
             if (ctxt->context->node->parent->type == XML_ELEMENT_NODE
                 && ((ctxt->context->node->parent->name[0] == ' ')
                     || (xmlStrEqual(ctxt->context->node->parent->name,
@@ -6589,7 +6589,7 @@ xmlXPathNextParent (xmlXPathParserContext *ctxt, xmlNode *cur)
                 return NULL;
             return ctxt->context->node->parent;
         case XML_ATTRIBUTE_NODE: {
-            xmlAttrPtr att = (xmlAttrPtr) ctxt->context->node;
+            xmlAttrPtr att = xmlNodeAsAttr(ctxt->context->node);
 
             return att->parent;
         }
@@ -6651,7 +6651,7 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_XINCLUDE_START:
         case XML_XINCLUDE_END:
             if (ctxt->context->node->parent == NULL)
-                return (xmlNodePtr) ctxt->context->doc;
+                return xmlDocAsNode(ctxt->context->doc);
             if (ctxt->context->node->parent->type == XML_ELEMENT_NODE
                 && ((ctxt->context->node->parent->name[0] == ' ')
                     || (xmlStrEqual(ctxt->context->node->parent->name,
@@ -6659,7 +6659,7 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
                 return NULL;
             return ctxt->context->node->parent;
         case XML_ATTRIBUTE_NODE: {
-            xmlAttrPtr tmp = (xmlAttrPtr) ctxt->context->node;
+            xmlAttrPtr tmp = xmlNodeAsAttr(ctxt->context->node);
 
             return tmp->parent;
         }
@@ -6680,8 +6680,8 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
         return NULL;
     }
     if (cur == ctxt->context->doc->children)
-        return (xmlNodePtr) ctxt->context->doc;
-    if (cur == (xmlNodePtr) ctxt->context->doc)
+        return xmlDocAsNode(ctxt->context->doc);
+    if (cur == xmlDocAsNode(ctxt->context->doc))
         return NULL;
     switch (cur->type) {
     case XML_ELEMENT_NODE:
@@ -6707,7 +6707,7 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
             return NULL;
         return cur->parent;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr att = (xmlAttrPtr) cur;
+        xmlAttrPtr att = xmlNodeAsAttr(cur);
 
         return att->parent;
     }
@@ -6767,7 +6767,7 @@ xmlXPathNextFollowingSibling (xmlXPathParserContext *ctxt, xmlNode *cur)
         || ctxt->context->node->type == XML_NAMESPACE_DECL)
         return NULL;
 
-    if (cur == (xmlNodePtr) ctxt->context->doc)
+    if (cur == xmlDocAsNode(ctxt->context->doc))
         return NULL;
 
     if (cur == NULL)
@@ -6798,7 +6798,7 @@ xmlXPathNextPrecedingSibling (xmlXPathParserContext *ctxt, xmlNode *cur)
         || ctxt->context->node->type == XML_NAMESPACE_DECL)
         return NULL;
 
-    if (cur == (xmlNodePtr) ctxt->context->doc)
+    if (cur == xmlDocAsNode(ctxt->context->doc))
         return NULL;
 
     if (cur == NULL) {
@@ -6862,7 +6862,7 @@ xmlXPathNextFollowing (xmlXPathParserContext *ctxt, xmlNode *cur)
         cur = cur->parent;
         if (cur == NULL)
             break;
-        if (cur == (xmlNodePtr) ctxt->context->doc)
+        if (cur == xmlDocAsNode(ctxt->context->doc))
             return NULL;
         if (cur->next != NULL && cur->type != XML_DOCUMENT_NODE)
             return cur->next;
@@ -6892,9 +6892,9 @@ xmlXPathIsAncestor (xmlNodePtr ancestor, xmlNodePtr node)
     if (ancestor->doc != node->doc)
         return 0;
     /* avoid searching if ancestor or node is the root node */
-    if (ancestor == (xmlNodePtr) node->doc)
+    if (ancestor == xmlDocAsNode(node->doc))
         return 1;
-    if (node == (xmlNodePtr) ancestor->doc)
+    if (node == xmlDocAsNode(ancestor->doc))
         return 0;
     while (node->parent != NULL) {
         if (node->parent == ancestor)
@@ -7076,9 +7076,9 @@ xmlXPathNextAttribute (xmlXPathParserContext *ctxt, xmlNode *cur)
     if (ctxt->context->node->type != XML_ELEMENT_NODE)
         return NULL;
     if (cur == NULL) {
-        if (ctxt->context->node == (xmlNodePtr) ctxt->context->doc)
+        if (ctxt->context->node == xmlDocAsNode(ctxt->context->doc))
             return NULL;
-        return (xmlNodePtr) ctxt->context->node->properties;
+        return xmlAttrAsNode(ctxt->context->node->properties);
     }
     return (xmlNodePtr) cur->next;
 }
@@ -7108,7 +7108,7 @@ xmlXPathRoot (xmlXPathParserContext *ctxt)
     if (ctxt == NULL || ctxt->context == NULL)
         return;
     xmlXPathValuePush(
-        ctxt, xmlXPathCacheNewNodeSet(ctxt, (xmlNodePtr) ctxt->context->doc));
+        ctxt, xmlXPathCacheNewNodeSet(ctxt, xmlDocAsNode(ctxt->context->doc)));
 }
 
 /************************************************************************
@@ -7237,7 +7237,7 @@ xmlXPathGetElementsByIds (xmlDocPtr doc, const xmlChar *ids)
             if (attr->type == XML_ATTRIBUTE_NODE)
                 elem = attr->parent;
             else if (attr->type == XML_ELEMENT_NODE)
-                elem = (xmlNodePtr) attr;
+                elem = xmlAttrAsNode(attr);
             else
                 elem = NULL;
             if (elem != NULL) {
@@ -10526,7 +10526,7 @@ xmlXPathNodeCollectAndTest (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op,
                     }
                     break;
                 case XML_ATTRIBUTE_NODE: {
-                    xmlAttrPtr attr = (xmlAttrPtr) cur;
+                    xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
                     if (xmlStrEqual(name, attr->name)) {
                         if (prefix == NULL) {
@@ -11586,7 +11586,7 @@ xmlXPathRunStreamEval (xmlXPathParserContextPtr pctxt, xmlPatternPtr comp,
             if (toBool)
                 return 1;
             res = xmlXPathNodeSetAddUnique((*resultSeq)->nodesetval,
-                                           (xmlNodePtr) ctxt->doc);
+                                           xmlDocAsNode(ctxt->doc));
         } else {
             /* Select "self::node()" */
             if (toBool)
@@ -11603,7 +11603,7 @@ xmlXPathRunStreamEval (xmlXPathParserContextPtr pctxt, xmlPatternPtr comp,
     }
 
     if (from_root) {
-        cur = (xmlNodePtr) ctxt->doc;
+        cur = xmlDocAsNode(ctxt->doc);
     } else if (ctxt->node != NULL) {
         switch (ctxt->node->type) {
         case XML_ELEMENT_NODE:

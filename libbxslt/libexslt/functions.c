@@ -789,12 +789,12 @@ exsltFuncResultElem (xsltTransformContextPtr ctxt, xmlNodePtr node UNUSED,
         xmlDocSetCompression(container, XSLT_RVT_FUNC_RESULT);
 
         oldInsert = ctxt->insert;
-        ctxt->insert = (xmlNodePtr) container;
+        ctxt->insert = xmlDocAsNode(container);
         xsltApplyOneTemplate(ctxt, ctxt->node, xmlNodeGetChildren(inst), NULL,
                              NULL);
         ctxt->insert = oldInsert;
 
-        ret = xmlXPathNewValueTree((xmlNodePtr) container);
+        ret = xmlXPathNewValueTree(xmlDocAsNode(container));
         if (ret == NULL) {
             xsltGenericError(xsltGenericErrorContext,
                              "exsltFuncResultElem: ret == NULL\n");

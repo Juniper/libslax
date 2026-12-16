@@ -204,7 +204,7 @@ xsltFuzzXPath (const char *data, size_t size)
     /* Initialize XPath evaluation context and evaluate */
     xmlFuzzMemSetLimit(maxAllocs);
     /* Maybe test different context nodes? */
-    xpctxt->node = (xmlNodePtr) doc;
+    xpctxt->node = xmlDocAsNode(doc);
     xpctxt->contextSize = 1;
     xpctxt->proximityPosition = 1;
     xpctxt->opCount = 0;

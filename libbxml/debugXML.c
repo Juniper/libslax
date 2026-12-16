@@ -114,7 +114,7 @@ xmlNsCheckScope (xmlNodePtr node, xmlNsPtr ns)
     if (node != NULL
         && ((node->type == XML_DOCUMENT_NODE)
             || (node->type == XML_HTML_DOCUMENT_NODE))) {
-        xmlNsPtr oldNs = ((xmlDocPtr) node)->oldNs;
+        xmlNsPtr oldNs = xmlNodeAsDoc(node)->oldNs;
         if (oldNs == ns)
             return 1;
     }
@@ -278,7 +278,7 @@ xmlCtxtGenericNodeCheck (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
     if (node->prev == NULL) {
         if (node->type == XML_ATTRIBUTE_NODE) {
             if (node->parent != NULL
-                && node != (xmlNodePtr) node->parent->properties)
+                && node != xmlAttrAsNode(node->parent->properties))
                 xmlDebugErr(ctxt, XML_CHECK_NO_PREV,
                             "Attr has no prev and not first of attr list\n");
 
@@ -439,7 +439,7 @@ xmlCtxtDumpDtdNode (xmlDebugCtxtPtr ctxt, xmlDtdPtr dtd)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) dtd);
+    xmlCtxtGenericNodeCheck(ctxt, xmlDtdAsNode(dtd));
 }
 
 static void
@@ -672,7 +672,7 @@ xmlCtxtDumpEntityDecl (xmlDebugCtxtPtr ctxt, xmlEntityPtr ent)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) ent);
+    xmlCtxtGenericNodeCheck(ctxt, xmlEntityAsNode(ent));
 }
 
 static void
@@ -805,7 +805,7 @@ xmlCtxtDumpAttr (xmlDebugCtxtPtr ctxt, xmlAttrPtr attr)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) attr);
+    xmlCtxtGenericNodeCheck(ctxt, xmlAttrAsNode(attr));
 }
 
 /**
@@ -935,7 +935,7 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
         }
         break;
     case XML_DTD_NODE:
-        xmlCtxtDumpDtdNode(ctxt, (xmlDtdPtr) node);
+        xmlCtxtDumpDtdNode(ctxt, xmlNodeAsDtd(node));
         return;
     case XML_ELEMENT_DECL:
         xmlCtxtDumpElemDecl(ctxt, (xmlElementPtr) node);
@@ -944,7 +944,7 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
         xmlCtxtDumpAttrDecl(ctxt, (xmlAttributePtr) node);
         return;
     case XML_ENTITY_DECL:
-        xmlCtxtDumpEntityDecl(ctxt, (xmlEntityPtr) node);
+        xmlCtxtDumpEntityDecl(ctxt, xmlNodeAsEntity(node));
         return;
     case XML_NAMESPACE_DECL:
         xmlCtxtDumpNamespace(ctxt, (xmlNsPtr) node);
@@ -1051,7 +1051,7 @@ xmlCtxtDumpDocHead (xmlDebugCtxtPtr ctxt, xmlDocPtr doc)
             fprintf(ctxt->output, "DOCUMENT == NULL !\n");
         return;
     }
-    ctxt->node = (xmlNodePtr) doc;
+    ctxt->node = xmlDocAsNode(doc);
 
     switch (doc->type) {
     case XML_ELEMENT_NODE:

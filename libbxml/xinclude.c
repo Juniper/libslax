@@ -844,7 +844,7 @@ xmlXIncludeCopyXPointer (xmlXIncludeCtxtPtr ctxt, xmlXPathObjectPtr obj,
             switch (set->nodeTab[i]->type) {
             case XML_DOCUMENT_NODE:
             case XML_HTML_DOCUMENT_NODE:
-                node = xmlDocGetRootElement((xmlDocPtr) set->nodeTab[i]);
+                node = xmlDocGetRootElement(xmlNodeAsDoc(set->nodeTab[i]));
                 if (node == NULL) {
                     xmlXIncludeErr(ctxt, set->nodeTab[i],
                                    XML_ERR_INTERNAL_ERROR,
@@ -981,7 +981,7 @@ error:
     case XML_EXTERNAL_GENERAL_UNPARSED_ENTITY:
         break;
     }
-    xmlXIncludeErr(ctxt, (xmlNodePtr) ent, XML_XINCLUDE_ENTITY_DEF_MISMATCH,
+    xmlXIncludeErr(ctxt, xmlEntityAsNode(ent), XML_XINCLUDE_ENTITY_DEF_MISMATCH,
                    "mismatch in redefinition of entity %s\n", ent->name);
 }
 

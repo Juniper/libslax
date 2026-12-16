@@ -740,7 +740,7 @@ xsltTransformCacheFree (xsltTransformCachePtr cache)
         xmlDocPtr tmp, cur = cache->RVT;
         while (cur) {
             tmp = cur;
-            cur = (xmlDocPtr) xmlDocGetNext(cur);
+            cur = xmlNodeAsDoc(xmlDocGetNext(cur));
             if (xmlDocGetPrivate(tmp) != NULL) {
                 /*
 		* Tree the document info.
@@ -808,7 +808,7 @@ xsltNewTransformContext (xsltStylesheetPtr style, xmlDocPtr doc)
 
     cur = (xsltTransformContextPtr) xmlMalloc(sizeof(xsltTransformContext));
     if (cur == NULL) {
-        xsltTransformError(NULL, NULL, (xmlNodePtr) doc,
+        xsltTransformError(NULL, NULL, xmlDocAsNode(doc),
                            "xsltNewTransformContext : malloc failed\n");
         return NULL;
     }
@@ -831,7 +831,7 @@ xsltNewTransformContext (xsltStylesheetPtr style, xmlDocPtr doc)
      */
     cur->templTab = (xsltTemplatePtr *) xmlMalloc(10 * sizeof(xsltTemplatePtr));
     if (cur->templTab == NULL) {
-        xsltTransformError(NULL, NULL, (xmlNodePtr) doc,
+        xsltTransformError(NULL, NULL, xmlDocAsNode(doc),
                            "xsltNewTransformContext: out of memory\n");
         goto internal_err;
     }
@@ -869,7 +869,7 @@ xsltNewTransformContext (xsltStylesheetPtr style, xmlDocPtr doc)
     cur->xpathCtxt = xmlXPathNewContext(doc);
     if (cur->xpathCtxt == NULL) {
         xsltTransformError(
-            NULL, NULL, (xmlNodePtr) doc,
+            NULL, NULL, xmlDocAsNode(doc),
             "xsltNewTransformContext : xmlXPathNewContext failed\n");
         goto internal_err;
     }
@@ -928,7 +928,7 @@ xsltNewTransformContext (xsltStylesheetPtr style, xmlDocPtr doc)
     docu = xsltNewDocument(cur, doc);
     if (docu == NULL) {
         xsltTransformError(
-            cur, NULL, (xmlNodePtr) doc,
+            cur, NULL, xmlDocAsNode(doc),
             "xsltNewTransformContext : xsltNewDocument failed\n");
         goto internal_err;
     }
@@ -1880,8 +1880,8 @@ xsltCopyTree (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
     case XML_CDATA_SECTION_NODE:
         return xsltCopyTextString(ctxt, insert, xmlNodeGetContentRaw(node), 0);
     case XML_ATTRIBUTE_NODE:
-        return (xmlNodePtr) xsltShallowCopyAttr(ctxt, invocNode, insert,
-                                                (xmlAttrPtr) node);
+        return xmlAttrAsNode(xsltShallowCopyAttr(ctxt, invocNode, insert,
+                                                xmlNodeAsAttr(node)));
     case XML_NAMESPACE_DECL:
         return (xmlNodePtr) xsltShallowCopyNsNode(ctxt, invocNode, insert,
                                                   (xmlNsPtr) node);
@@ -2381,7 +2381,7 @@ xsltProcessOneNode (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
                 ctxt, XSLT_TRACE_PROCESS_NODE,
                 xsltVerbose(XSLT_VB_PROCESS, xsltGenericDebugContext,
                     "xsltProcessOneNode: no template found for attribute %s\n",
-                    xmlAttrGetName((xmlAttrPtr) contextNode)));
+                    xmlAttrGetName(xmlNodeAsAttr(contextNode))));
         } else {
             XSLT_TRACE(ctxt, XSLT_TRACE_PROCESS_NODE,
                        xsltVerbose(XSLT_VB_PROCESS, xsltGenericDebugContext,
@@ -2531,7 +2531,7 @@ xsltReleaseLocalRVTs (xsltTransformContextPtr ctxt, xmlDocPtr base)
 
     do {
         tmp = cur;
-        cur = (xmlDocPtr) xmlDocGetNext(cur);
+        cur = xmlNodeAsDoc(xmlDocGetNext(cur));
         if (xmlDocGetMvarRefcount(tmp) > 0) {
             /*
              * An mvar's mvarDocsTab still holds a counted reference to
@@ -3238,7 +3238,7 @@ xsltApplyXSLTTemplate (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
 
         while (curdoc != NULL) {
             tmp = curdoc;
-            curdoc = (xmlDocPtr) xmlDocGetNext(curdoc);
+            curdoc = xmlNodeAsDoc(xmlDocGetNext(curdoc));
             xsltReleaseRVT(ctxt, tmp);
         }
     }
@@ -3715,7 +3715,7 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
     if (encoding != NULL)
         xmlDocSetEncoding(res, xmlStrdup(encoding));
     ctxt->output = res;
-    ctxt->insert = (xmlNodePtr) res;
+    ctxt->insert = xmlDocAsNode(res);
     xsltApplySequenceConstructor(ctxt, node, xmlNodeGetChildren(inst), NULL);
 
     /*
@@ -3937,7 +3937,7 @@ xsltCopy (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
 		* OPTIMIZE TODO: Can we set the value/children of the
 		* attribute without an intermediate copy of the string value?
 		*/
-            xsltShallowCopyAttr(ctxt, inst, ctxt->insert, (xmlAttrPtr) node);
+            xsltShallowCopyAttr(ctxt, inst, ctxt->insert, xmlNodeAsAttr(node));
             break;
         }
         case XML_PI_NODE:
@@ -4396,7 +4396,7 @@ static void
 xsltSetInsertDataType (xmlNodePtr insert, unsigned char data_type)
 {
     if (xmlNodeGetType(insert) == XML_DOCUMENT_NODE)
-        xmlDocSetDataType((xmlDocPtr) insert, data_type);
+        xmlDocSetDataType(xmlNodeAsDoc(insert), data_type);
     else
         xmlNodeSetDataType(insert, data_type);
 }
@@ -4480,7 +4480,7 @@ xsltCopyOf (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
                                          ctxt->insert, 0, 0);
                     } else if (xmlNodeGetType(cur) == XML_ATTRIBUTE_NODE) {
                         xsltShallowCopyAttr(ctxt, inst, ctxt->insert,
-                                            (xmlAttrPtr) cur);
+                                            xmlNodeAsAttr(cur));
                     } else {
                         xsltCopyTree(ctxt, inst, cur, ctxt->insert, 0, 0);
                     }
@@ -5759,7 +5759,7 @@ xsltCountKeys (xsltTransformContextPtr ctxt)
 void
 xsltCleanupSourceDoc (xmlDocPtr doc)
 {
-    xmlNodePtr cur = (xmlNodePtr) doc;
+    xmlNodePtr cur = xmlDocAsNode(doc);
     void **psviPtr;
 
     while (1) {
@@ -5784,11 +5784,11 @@ xsltCleanupSourceDoc (xmlDocPtr doc)
             && xmlNodeGetType(cur) != XML_ENTITY_REF_NODE) {
             cur = xmlNodeGetChildren(cur);
         } else {
-            if (cur == (xmlNodePtr) doc)
+            if (cur == xmlDocAsNode(doc))
                 return;
             while (xmlNodeGetNext(cur) == NULL) {
                 cur = xmlNodeGetParent(cur);
-                if (cur == (xmlNodePtr) doc)
+                if (cur == xmlDocAsNode(doc))
                     return;
             }
 
@@ -5841,7 +5841,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
 	 * Avoid hitting the DTD when scanning nodes
 	 * but keep it linked as doc->intSubset
 	 */
-        xmlNodePtr cur = (xmlNodePtr) xmlDocGetIntSubset(doc);
+        xmlNodePtr cur = xmlDtdAsNode(xmlDocGetIntSubset(doc));
         if (xmlNodeGetNext(cur) != NULL)
             xmlNodeSetPrev(xmlNodeGetNext(cur), xmlNodeGetPrev(cur));
         if (xmlNodeGetPrev(cur) != NULL)
@@ -5873,13 +5873,13 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
         return NULL;
 
     ctxt->initialContextDoc = doc;
-    ctxt->initialContextNode = (xmlNodePtr) doc;
+    ctxt->initialContextNode = xmlDocAsNode(doc);
 
     if (profile != NULL) {
 #ifdef WITH_XSLT_PROFILER
         ctxt->profile = 1;
 #else
-        xsltTransformError(ctxt, NULL, (xmlNodePtr) doc,
+        xsltTransformError(ctxt, NULL, xmlDocAsNode(doc),
                            "xsltApplyStylesheetInternal: "
                            "libxslt compiled without profiler\n");
         goto error;
@@ -5923,7 +5923,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
                     if (res != NULL) {
                         dtd = xmlGetIntSubset(res);
                         if (dtd != NULL) {
-                            xmlUnlinkNode((xmlNodePtr) dtd);
+                            xmlUnlinkNode(xmlDtdAsNode(dtd));
                             xmlFreeDtd(dtd);
                         }
                         xmlDocSetIntSubset(res, NULL);
@@ -5944,7 +5944,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
             xsltVerbose(XSLT_VB_GENERAL, xsltGenericDebugContext,
                              "reusing transformation dict for output\n");
         } else if (xmlStrEqual(method, (const xmlChar *) "xhtml")) {
-            xsltTransformError(ctxt, NULL, (xmlNodePtr) doc,
+            xsltTransformError(ctxt, NULL, xmlDocAsNode(doc),
                                "xsltApplyStylesheetInternal: unsupported "
                                "method xhtml, using html\n");
             ctxt->type = XSLT_OUTPUT_HTML;
@@ -5968,7 +5968,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
                              "reusing transformation dict for output\n");
         } else {
             xsltTransformError(
-                ctxt, NULL, (xmlNodePtr) doc,
+                ctxt, NULL, xmlDocAsNode(doc),
                 "xsltApplyStylesheetInternal: unsupported method (%s)\n",
                 method);
             goto error;
@@ -5988,7 +5988,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
         xmlDocSetEncoding(res, xmlStrdup(encoding));
     variables = style->variables;
 
-    ctxt->node = (xmlNodePtr) doc;
+    ctxt->node = xmlDocAsNode(doc);
     ctxt->output = res;
 
     xmlXPathContextSetContextSize(ctxt->xpathCtxt, 1);
@@ -6019,7 +6019,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
     /* Clean up any unused RVTs. */
     xsltReleaseLocalRVTs(ctxt, NULL);
 
-    ctxt->insert = (xmlNodePtr) res;
+    ctxt->insert = xmlDocAsNode(res);
     ctxt->varsBase = ctxt->varsNr - 1;
 
     /*
@@ -6329,7 +6329,7 @@ xsltRunStylesheetUser (xsltStylesheetPtr style, xmlDocPtr doc,
     tmp = xsltApplyStylesheetInternal(style, doc, params, output, profile,
                                       userCtxt);
     if (tmp == NULL) {
-        xsltTransformError(NULL, NULL, (xmlNodePtr) doc,
+        xsltTransformError(NULL, NULL, xmlDocAsNode(doc),
                            "xsltRunStylesheet : run failed\n");
         return -1;
     }

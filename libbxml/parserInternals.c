@@ -3439,7 +3439,7 @@ xmlCtxtGetNode (xmlParserCtxt *ctxt)
 
     if (ctxt->node != NULL)
         return ctxt->node;
-    return (xmlNode *) ctxt->myDoc;
+    return xmlDocAsNode(ctxt->myDoc);
 }
 
 /**

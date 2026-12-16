@@ -1491,7 +1491,7 @@ static bool
 pin_avts_ok (pin_rulebook_t *rb, xmlNodePtr node, pin_expr_check_func_t check)
 {
     for (xmlAttrPtr attr = node->properties; attr; attr = attr->next) {
-	xmlChar *val = xmlNodeGetContent((xmlNodePtr) attr);
+	xmlChar *val = xmlNodeGetContent(xmlAttrAsNode(attr));
 	if (val == NULL)
 	    continue;
 

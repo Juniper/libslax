@@ -1044,11 +1044,11 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
         switch (cur->type) {
         case XML_DOCUMENT_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            xmlSaveDocInternal(ctxt, (xmlDocPtr) cur, ctxt->encoding);
+            xmlSaveDocInternal(ctxt, xmlNodeAsDoc(cur), ctxt->encoding);
             break;
 
         case XML_DTD_NODE:
-            xmlDtdDumpOutput(ctxt, (xmlDtdPtr) cur);
+            xmlDtdDumpOutput(ctxt, xmlNodeAsDtd(cur));
             break;
 
         case XML_DOCUMENT_FRAG_NODE:
@@ -1069,7 +1069,7 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ENTITY_DECL:
-            xmlBufDumpEntityDecl(buf, (xmlEntityPtr) cur);
+            xmlBufDumpEntityDecl(buf, xmlNodeAsEntity(cur));
             break;
 
         case XML_ELEMENT_NODE:
@@ -1232,7 +1232,7 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ATTRIBUTE_NODE:
-            xmlAttrDumpOutput(ctxt, (xmlAttrPtr) cur);
+            xmlAttrDumpOutput(ctxt, xmlNodeAsAttr(cur));
             break;
 
         case XML_NAMESPACE_DECL:
@@ -1580,7 +1580,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
         switch (cur->type) {
         case XML_DOCUMENT_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            xmlSaveDocInternal(ctxt, (xmlDocPtr) cur, ctxt->encoding);
+            xmlSaveDocInternal(ctxt, xmlNodeAsDoc(cur), ctxt->encoding);
             break;
 
         case XML_NAMESPACE_DECL:
@@ -1588,7 +1588,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_DTD_NODE:
-            xmlDtdDumpOutput(ctxt, (xmlDtdPtr) cur);
+            xmlDtdDumpOutput(ctxt, xmlNodeAsDtd(cur));
             break;
 
         case XML_DOCUMENT_FRAG_NODE:
@@ -1609,7 +1609,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ENTITY_DECL:
-            xmlBufDumpEntityDecl(buf, (xmlEntityPtr) cur);
+            xmlBufDumpEntityDecl(buf, xmlNodeAsEntity(cur));
             break;
 
         case XML_ELEMENT_NODE:
@@ -1648,7 +1648,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             if (cur->properties != NULL)
                 xhtmlAttrListDumpOutput(ctxt, cur->properties);
 
-            if (parent != NULL && parent->parent == (xmlNodePtr) cur->doc
+            if (parent != NULL && parent->parent == xmlDocAsNode(cur->doc)
                 && xmlStrEqual(cur->name, BAD_CAST "head")
                 && xmlStrEqual(parent->name, BAD_CAST "html")) {
                 tmp = cur->children;
@@ -1836,7 +1836,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ATTRIBUTE_NODE:
-            xmlAttrDumpOutput(ctxt, (xmlAttrPtr) cur);
+            xmlAttrDumpOutput(ctxt, xmlNodeAsAttr(cur));
             break;
 
         default:

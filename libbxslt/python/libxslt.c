@@ -595,7 +595,7 @@ pythonDocLoaderFuncWrapper (const xmlChar *URI, xmlDictPtr dict, int options,
              * Should we test it somehow before getting the C object from it?
 	     */
             PyObject *py_doc = PyObject_GetAttrString(result, (char *) "_o");
-            doc = (xmlDocPtr) PyxmlNode_Get(py_doc);
+            doc = xmlNodeAsDoc(PyxmlNode_Get(py_doc));
             /* do we have to DECCREF the result?? */
         }
     }
@@ -665,7 +665,7 @@ libxslt_xsltNewTransformContext (PyObject *self UNUSED, PyObject *args)
         return NULL;
 
     style = (xsltStylesheetPtr) Pystylesheet_Get(pyobj_style);
-    doc = (xmlDocPtr) PyxmlNode_Get(pyobj_doc);
+    doc = xmlNodeAsDoc(PyxmlNode_Get(pyobj_doc));
 
     c_retval = xsltNewTransformContext(style, doc);
     py_retval = libxslt_xsltTransformContextPtrWrap(
@@ -766,7 +766,7 @@ libxslt_xsltApplyStylesheetUser (PyObject *self UNUSED, PyObject *args)
         }
     }
     style = (xsltStylesheetPtr) Pystylesheet_Get(pyobj_style);
-    doc = (xmlDocPtr) PyxmlNode_Get(pyobj_doc);
+    doc = xmlNodeAsDoc(PyxmlNode_Get(pyobj_doc));
     transformCtxt
         = (xsltTransformContextPtr) PytransformCtxt_Get(pyobj_transformCtxt);
 
@@ -857,7 +857,7 @@ libxslt_xsltApplyStylesheet (PyObject *self UNUSED, PyObject *args)
         }
     }
     style = (xsltStylesheetPtr) Pystylesheet_Get(pyobj_style);
-    doc = (xmlDocPtr) PyxmlNode_Get(pyobj_doc);
+    doc = xmlNodeAsDoc(PyxmlNode_Get(pyobj_doc));
 
     c_retval = xsltApplyStylesheet(style, doc, params);
     py_retval = libxml_xmlDocPtrWrap((xmlDocPtr) c_retval);
@@ -888,7 +888,7 @@ libxslt_xsltSaveResultToString (PyObject *self UNUSED, PyObject *args)
     if (!PyArg_ParseTuple(args, (char *) "OO:xsltSaveResultToString",
                           &pyobj_style, &pyobj_result))
         goto FAIL;
-    result = (xmlDocPtr) PyxmlNode_Get(pyobj_result);
+    result = xmlNodeAsDoc(PyxmlNode_Get(pyobj_result));
     style = (xsltStylesheetPtr) Pystylesheet_Get(pyobj_style);
 
     /* FIXME: We should probably add more restrictive error checking

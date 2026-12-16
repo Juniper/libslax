@@ -893,7 +893,7 @@ xsltTestPredicateMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
                     parent = xmlNodeGetParent(parent);
                 if (xmlNodeGetType(parent) != XML_DOCUMENT_NODE
                      && xmlNodeGetType(parent) != XML_HTML_DOCUMENT_NODE
-                    || parent != (xmlNodePtr) xmlNodeGetDoc(node))
+                    || parent != xmlDocAsNode(xmlNodeGetDoc(node)))
                     nocache = 1;
             }
         }

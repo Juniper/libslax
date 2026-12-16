@@ -290,7 +290,7 @@ xmlTextReaderFreeProp (xmlTextReaderPtr reader, xmlAttrPtr cur)
         return;
 
     if (xmlRegisterCallbacks && (xmlDeregisterNodeDefaultValue))
-        xmlDeregisterNodeDefaultValue((xmlNodePtr) cur);
+        xmlDeregisterNodeDefaultValue(xmlAttrAsNode(cur));
 
     if (cur->children != NULL)
         xmlTextReaderFreeNodeList(reader, cur->children);
@@ -363,7 +363,7 @@ xmlTextReaderFreeNodeList (xmlTextReaderPtr reader, xmlNodePtr cur)
     }
     if (cur->type == XML_DOCUMENT_NODE
         || cur->type == XML_HTML_DOCUMENT_NODE) {
-        xmlFreeDoc((xmlDocPtr) cur);
+        xmlFreeDoc(xmlNodeAsDoc(cur));
         return;
     }
     while (1) {
@@ -445,7 +445,7 @@ xmlTextReaderFreeNode (xmlTextReaderPtr reader, xmlNodePtr cur)
     else
         dict = NULL;
     if (cur->type == XML_DTD_NODE) {
-        xmlFreeDtd((xmlDtdPtr) cur);
+        xmlFreeDtd(xmlNodeAsDtd(cur));
         return;
     }
     if (cur->type == XML_NAMESPACE_DECL) {
@@ -453,7 +453,7 @@ xmlTextReaderFreeNode (xmlTextReaderPtr reader, xmlNodePtr cur)
         return;
     }
     if (cur->type == XML_ATTRIBUTE_NODE) {
-        xmlTextReaderFreeProp(reader, (xmlAttrPtr) cur);
+        xmlTextReaderFreeProp(reader, xmlNodeAsAttr(cur));
         return;
     }
 
@@ -513,7 +513,7 @@ xmlTextReaderFreeDoc (xmlTextReaderPtr reader, xmlDocPtr cur)
         return;
 
     if (xmlRegisterCallbacks && (xmlDeregisterNodeDefaultValue))
-        xmlDeregisterNodeDefaultValue((xmlNodePtr) cur);
+        xmlDeregisterNodeDefaultValue(xmlDocAsNode(cur));
 
     /*
      * Do this before freeing the children list to avoid ID lookups
@@ -529,12 +529,12 @@ xmlTextReaderFreeDoc (xmlTextReaderPtr reader, xmlDocPtr cur)
     if (intSubset == extSubset)
         extSubset = NULL;
     if (extSubset != NULL) {
-        xmlUnlinkNode((xmlNodePtr) cur->extSubset);
+        xmlUnlinkNode(xmlDtdAsNode(cur->extSubset));
         cur->extSubset = NULL;
         xmlFreeDtd(extSubset);
     }
     if (intSubset != NULL) {
-        xmlUnlinkNode((xmlNodePtr) cur->intSubset);
+        xmlUnlinkNode(xmlDtdAsNode(cur->intSubset));
         cur->intSubset = NULL;
         xmlFreeDtd(intSubset);
     }
@@ -2601,7 +2601,7 @@ xmlTextReaderMoveToAttributeNo (xmlTextReader *reader, int no)
      * DTD walk is needed.
      */
 
-    reader->curnode = (xmlNodePtr) cur;
+    reader->curnode = xmlAttrAsNode(cur);
     return 1;
 }
 
@@ -2666,7 +2666,7 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
 	     */
             if (xmlStrEqual(prop->name, name)
                 && ((prop->ns == NULL) || (prop->ns->prefix == NULL))) {
-                reader->curnode = (xmlNodePtr) prop;
+                reader->curnode = xmlAttrAsNode(prop);
                 return 1;
             }
             prop = prop->next;
@@ -2697,7 +2697,7 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
 	 */
         if (xmlStrEqual(prop->name, localname) && prop->ns != NULL
             && xmlStrEqual(prop->ns->prefix, prefix)) {
-            reader->curnode = (xmlNodePtr) prop;
+            reader->curnode = xmlAttrAsNode(prop);
             goto found;
         }
         prop = prop->next;
@@ -2766,7 +2766,7 @@ xmlTextReaderMoveToAttributeNs (xmlTextReader *reader, const xmlChar *localName,
         if (xmlStrEqual(prop->name, localName)
             && prop->ns != NULL
                 && xmlStrEqual(prop->ns->href, namespaceURI)) {
-            reader->curnode = (xmlNodePtr) prop;
+            reader->curnode = xmlAttrAsNode(prop);
             return 1;
         }
         prop = prop->next;
@@ -2796,7 +2796,7 @@ xmlTextReaderMoveToFirstAttribute (xmlTextReader *reader)
         return 1;
     }
     if (reader->node->properties != NULL) {
-        reader->curnode = (xmlNodePtr) reader->node->properties;
+        reader->curnode = xmlAttrAsNode(reader->node->properties);
         return 1;
     }
     return 0;
@@ -2828,7 +2828,7 @@ xmlTextReaderMoveToNextAttribute (xmlTextReader *reader)
             return 1;
         }
         if (reader->node->properties != NULL) {
-            reader->curnode = (xmlNodePtr) reader->node->properties;
+            reader->curnode = xmlAttrAsNode(reader->node->properties);
             return 1;
         }
         return 0;
@@ -3550,7 +3550,7 @@ xmlTextReaderValue (xmlTextReader *reader)
     case XML_NAMESPACE_DECL:
         return readerStrdup(reader, ((xmlNsPtr) node)->href);
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) node;
+        xmlAttrPtr attr = xmlNodeAsAttr(node);
         xmlDocPtr doc = NULL;
         xmlChar *ret;
 
@@ -3598,7 +3598,7 @@ xmlTextReaderConstValue (xmlTextReader *reader)
     case XML_NAMESPACE_DECL:
         return ((xmlNsPtr) node)->href;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) node;
+        xmlAttrPtr attr = xmlNodeAsAttr(node);
         const xmlChar *ret;
 
         if (attr->children != NULL && attr->children->type == XML_TEXT_NODE

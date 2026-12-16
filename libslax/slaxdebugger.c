@@ -534,7 +534,7 @@ slaxDebugGetScriptNode (slaxDebugState_t *statep, const char *arg)
     /*
      * Get the node for the given linenumber from the stylesheet
      */
-    node = slaxDebugGetNodeByLine((xmlNodePtr) xsltStylesheetGetDoc(style),
+    node = slaxDebugGetNodeByLine(xmlDocAsNode(xsltStylesheetGetDoc(style)),
 				  lineno);
 
     return node;
@@ -2926,7 +2926,7 @@ slaxDebugCmdSetCommon (slaxDebugState_t *statep, const char *commandline,
 	xmlDocPtr tree = slaxMvarEvalBlock(statep->ds_ctxt, statep->ds_node,
 					   inst);
 	if (tree)
-	    value = xmlXPathNewValueTree((xmlNodePtr) tree);
+	    value = xmlXPathNewValueTree(xmlDocAsNode(tree));
 
     } else {
 	slaxOutput("missing value for variable '$%s'", name);
@@ -4402,7 +4402,7 @@ slaxDebugSnapshotNodes (xmlNodePtr first)
     for (np = first; np != NULL; np = xmlNodeGetNext(np)) {
 	copy = xmlCopyNode(np, 1);
 	if (copy != NULL)
-	    xmlAddChild((xmlNodePtr) docp, copy);
+	    xmlAddChild(xmlDocAsNode(docp), copy);
     }
 
     return docp;

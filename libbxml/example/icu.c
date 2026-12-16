@@ -226,7 +226,7 @@ main (void)
     doc = xmlCtxtReadDoc(ctxt, BAD_CAST xml, NULL, "IBM-1051", 0);
     xmlFreeParserCtxt(ctxt);
 
-    content = xmlNodeGetContent((xmlNodePtr) doc);
+    content = xmlNodeGetContent(xmlDocAsNode(doc));
 
     printf("content: %s\n", content);
 

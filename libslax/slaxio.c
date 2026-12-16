@@ -904,7 +904,7 @@ slaxDumpNodeIndent (xmlNodePtr node, const char *tag, int indent)
 
     for ( ; node; node = xmlNodeGetNext(node)) {
 	if (xmlNodeGetType(node) == XML_DOCUMENT_NODE) {
-	    xmlDocPtr docp = (xmlDocPtr) node;
+	    xmlDocPtr docp = xmlNodeAsDoc(node);
 
 	    slaxOutput("%*sdoc %p: type %s/%d, name '%s'/%p",
 		       indent, tag, docp, name, xmlDocGetType(docp),

@@ -257,7 +257,7 @@ xmlSAX2InternalSubset (void *ctx, const xmlChar *name, const xmlChar *publicId,
         return;
     dtd = xmlGetIntSubset(ctxt->myDoc);
     if (dtd != NULL) {
-        xmlUnlinkNode((xmlNodePtr) dtd);
+        xmlUnlinkNode(xmlDtdAsNode(dtd));
         xmlFreeDtd(dtd);
         ctxt->myDoc->intSubset = NULL;
     }
@@ -922,13 +922,13 @@ xmlSAX2AppendChild (xmlParserCtxtPtr ctxt, xmlNodePtr node)
     xmlNodePtr last;
 
     if (ctxt->inSubset == 1) {
-        parent = (xmlNodePtr) ctxt->myDoc->intSubset;
+        parent = xmlDtdAsNode(ctxt->myDoc->intSubset);
     } else if (ctxt->inSubset == 2) {
-        parent = (xmlNodePtr) ctxt->myDoc->extSubset;
+        parent = xmlDtdAsNode(ctxt->myDoc->extSubset);
     } else {
         parent = ctxt->node;
         if (parent == NULL)
-            parent = (xmlNodePtr) ctxt->myDoc;
+            parent = xmlDocAsNode(ctxt->myDoc);
     }
 
     last = parent->last;
@@ -1225,7 +1225,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
             xmlSAX2ErrMemory(ctxt);
         } else {
             ret->last = ret->children;
-            ret->children->parent = (xmlNodePtr) ret;
+            ret->children->parent = xmlAttrAsNode(ret);
         }
     }
 
@@ -1550,7 +1550,7 @@ xmlSAX1StartElement (void *ctx, const xmlChar *fullname, const xmlChar **atts)
     /* Initialize parent before pushing node */
     parent = ctxt->node;
     if (parent == NULL)
-        parent = (xmlNodePtr) ctxt->myDoc;
+        parent = xmlDocAsNode(ctxt->myDoc);
 
     /*
      * Link the child element
@@ -1694,7 +1694,7 @@ xmlSAX2HtmlAttribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
             xmlSAX2ErrMemory(ctxt);
         } else {
             ret->last = ret->children;
-            ret->children->parent = (xmlNodePtr) ret;
+            ret->children->parent = xmlAttrAsNode(ret);
         }
     }
 
@@ -1744,7 +1744,7 @@ xmlSAX2StartHtmlElement (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
     /* Initialize parent before pushing node */
     parent = ctxt->node;
     if (parent == NULL)
-        parent = (xmlNodePtr) ctxt->myDoc;
+        parent = xmlDocAsNode(ctxt->myDoc);
 
     /*
      * Link the child element
@@ -2045,7 +2045,7 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
     }
 
     if (xmlRegisterCallbacks && (xmlRegisterNodeDefaultValue))
-        xmlRegisterNodeDefaultValue((xmlNodePtr) ret);
+        xmlRegisterNodeDefaultValue(xmlAttrAsNode(ret));
 
     if (ctxt->replaceEntities == 0 && !ctxt->html) {
         xmlNodePtr tmp;
@@ -2060,7 +2060,7 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
             ret->children = tmp;
             ret->last = tmp;
             if (tmp != NULL) {
-                tmp->parent = (xmlNodePtr) ret;
+                tmp->parent = xmlAttrAsNode(ret);
             }
         } else if (valueend > value) {
             if (xmlNodeParseAttValue(ret->doc, ret, value, valueend - value,
@@ -2075,7 +2075,7 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
         ret->children = tmp;
         ret->last = tmp;
         if (tmp != NULL) {
-            tmp->parent = (xmlNodePtr) ret;
+            tmp->parent = xmlAttrAsNode(ret);
         }
     }
 

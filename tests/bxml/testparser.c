@@ -99,7 +99,7 @@ testNodeGetContent (void)
 
     doc = xmlReadDoc(BAD_CAST "<doc/>", NULL, NULL, 0);
     xmlAddChild(doc->children, xmlNewReference(doc, BAD_CAST "lt"));
-    content = xmlNodeGetContent((xmlNodePtr) doc);
+    content = xmlNodeGetContent(xmlDocAsNode(doc));
     if (strcmp((char *) content, "<") != 0) {
         fprintf(stderr, "xmlNodeGetContent failed\n");
         err = 1;
@@ -1679,14 +1679,14 @@ testRemoveParamEntityIntSubset (void)
         xmlFreeDoc(doc);
         return 1;
     }
-    xmlUnlinkNode((xmlNodePtr) ent);
+    xmlUnlinkNode(xmlEntityAsNode(ent));
     if (xmlGetParameterEntity(doc, BAD_CAST "param1") != NULL) {
         fprintf(stderr,
                 "testRemoveParamEntityIntSubset: "
                 "parameter entity still in pentities after unlink\n");
         err = 1;
     } else {
-        xmlFreeNode((xmlNodePtr) ent);
+        xmlFreeNode(xmlEntityAsNode(ent));
     }
     xmlFreeDoc(doc);
 
@@ -1713,14 +1713,14 @@ testRemoveParamEntityExtSubset (void)
         xmlFreeDoc(doc);
         return 1;
     }
-    xmlUnlinkNode((xmlNodePtr) ent);
+    xmlUnlinkNode(xmlEntityAsNode(ent));
     if (xmlGetParameterEntity(doc, BAD_CAST "param2") != NULL) {
         fprintf(stderr,
                 "testRemoveParamEntityExtSubset: "
                 "parameter entity still in pentities after unlink\n");
         err = 1;
     } else {
-        xmlFreeNode((xmlNodePtr) ent);
+        xmlFreeNode(xmlEntityAsNode(ent));
     }
     xmlFreeDoc(doc);
 

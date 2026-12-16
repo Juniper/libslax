@@ -144,7 +144,7 @@ xsltDocumentFunctionLoadDocument (xmlXPathParserContextPtr ctxt,
         doc = idoc->doc;
 
     if (fragment == NULL) {
-        valuePush(ctxt, xmlXPathNewNodeSet((xmlNodePtr) doc));
+        valuePush(ctxt, xmlXPathNewNodeSet(xmlDocAsNode(doc)));
         return;
     }
 
@@ -338,7 +338,7 @@ xsltDocumentFunction (xmlXPathParserContextPtr ctxt, int nargs)
                 = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(obj2), 0);
             if (xmlNodeGetType(target) == XML_ATTRIBUTE_NODE
                 || xmlNodeGetType(target) == XML_PI_NODE) {
-                target = xmlAttrGetParent((xmlAttrPtr) target);
+                target = xmlAttrGetParent(xmlNodeAsAttr(target));
             }
             base = xmlNodeGetBase(xmlNodeGetDoc(target), target);
         } else {
@@ -347,7 +347,7 @@ xsltDocumentFunction (xmlXPathParserContextPtr ctxt, int nargs)
             } else if (tctxt != NULL && tctxt->style != NULL
                        && tctxt->style->doc != NULL) {
                 base = xmlNodeGetBase(tctxt->style->doc,
-                                      (xmlNodePtr) tctxt->style->doc);
+                                      xmlDocAsNode(tctxt->style->doc));
             }
         }
 
@@ -360,7 +360,7 @@ xsltDocumentFunction (xmlXPathParserContextPtr ctxt, int nargs)
                 && xmlStrEqual(URI, xmlDocGetURL(tctxt->style->doc))) {
                 /* This selects the stylesheet's doc itself. */
                 valuePush(ctxt,
-                          xmlXPathNewNodeSet((xmlNodePtr) tctxt->style->doc));
+                          xmlXPathNewNodeSet(xmlDocAsNode(tctxt->style->doc)));
             } else {
                 valuePush(ctxt, xmlXPathNewNodeSet(NULL));
             }

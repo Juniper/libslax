@@ -2102,7 +2102,7 @@ htmlNewDocNoDtD (const xmlChar *URI, const xmlChar *publicId)
         }
     }
     if (xmlRegisterCallbacks && (xmlRegisterNodeDefaultValue))
-        xmlRegisterNodeDefaultValue((xmlNodePtr) cur);
+        xmlRegisterNodeDefaultValue(xmlDocAsNode(cur));
     return cur;
 }
 

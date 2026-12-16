@@ -160,7 +160,7 @@ processXml (const char *docFile, FILE *out)
         xmlXIncludeSetErrorHandler(xinc, xmlFuzzSErrorFunc, NULL);
         xmlXIncludeSetResourceLoader(xinc, fuzzResourceRecorder, NULL);
         xmlXIncludeSetFlags(xinc, opts);
-        xmlXIncludeProcessNode(xinc, (xmlNodePtr) doc);
+        xmlXIncludeProcessNode(xinc, xmlDocAsNode(doc));
         xmlXIncludeFreeContext(xinc);
     }
 #endif
