@@ -105,6 +105,8 @@ jsonEscape (char *buf, int bufsiz, const char *str)
 	    esc = 'r';
 	else if (*str == '\t')
 	    esc = 't';
+	else if (*str == '"' || *str == '\\')
+	    esc = *str;
 	else {
 	    *buf++ = *str;
 	    bufsiz -= 1;
