@@ -84,6 +84,27 @@ struct _xmlEntity {
 typedef struct _xmlHashTable xmlEntitiesTable;
 typedef xmlEntitiesTable *xmlEntitiesTablePtr;
 
+/*
+ * The xmlEntity pair of the xmlNode <-> xmlDoc/xmlAttr/xmlDtd/xmlEntity
+ * named-cast idiom (see tree.h); defined here, not in tree.h, since
+ * the PSU_ASSERT() type check below needs this file's full "struct
+ * _xmlEntity", not tree.h's forward declaration of it.
+ */
+
+static inline xmlNodePtr
+xmlEntityAsNode (xmlEntityPtr entity)
+{
+    PSU_ASSERT(entity == NULL || entity->type == XML_ENTITY_DECL);
+    return (xmlNodePtr) entity;
+}
+
+static inline xmlEntityPtr
+xmlNodeAsEntity (xmlNodePtr node)
+{
+    PSU_ASSERT(node == NULL || node->type == XML_ENTITY_DECL);
+    return (xmlEntityPtr) node;
+}
+
 XMLPUBFUN xmlEntity *xmlNewEntity (xmlDoc *doc, const xmlChar *name, int type,
                                    const xmlChar *publicId,
                                    const xmlChar *systemId,
