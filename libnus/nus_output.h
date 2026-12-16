@@ -44,6 +44,7 @@
 
 #include <libpsu/psucommon.h>
 #include <libxo/xo_buf.h>
+#include <libnus/nus_output_stream.h>
 
 #define NUS_OUTPUT_FUNCS_VERSION	1
 
@@ -332,8 +333,9 @@ nus_output_stack_top (nus_output_stack_t *stackp)
 }
 
 /*
- * The XML sink writes to a FILE *.  It doesn't close the file.  With
- * no options, it indents by 3 and writes no XML declaration.
+ * The XML sink writes to a stream, which it doesn't close or free;
+ * nus_output_xml_init() is the same over a FILE stream.  With no
+ * options, it indents by 3 and writes no XML declaration.
  */
 typedef struct nus_output_xml_opts_s {
     const char *noxo_encoding;	/* Write an XML declaration (NULL = don't) */
@@ -342,7 +344,27 @@ typedef struct nus_output_xml_opts_s {
 } nus_output_xml_opts_t;
 
 int
+nus_output_xml_init_stream (nus_output_t *sinkp,
+                            const nus_output_stream_t *streamp,
+                            const nus_output_xml_opts_t *optsp);
+
+int
 nus_output_xml_init (nus_output_t *sinkp, FILE *out,
 		     const nus_output_xml_opts_t *optsp);
+
+/*
+ * The text sink writes text events unescaped to a stream, which it
+ * doesn't close or free, and ignores every other event.
+ */
+int
+nus_output_text_init_stream (nus_output_t *sinkp,
+                             const nus_output_stream_t *streamp);
+
+/*
+ * An error callback for sinks whose output isn't the place for
+ * errors: it writes "file:line:(offset): severity: msg" to stderr.
+ */
+void
+nus_output_error_stderr (NUS_OUTPUT_ERROR_ARGS);
 
 #endif /* LIBSLAX_NUS_OUTPUT_H */

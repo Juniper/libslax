@@ -37,6 +37,8 @@
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
+#include <libnus/nus_output_stream.h>
+#include <libpin/pin_output_select.h>
 
 #include <err.h>
 #include <time.h>
@@ -840,9 +842,18 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
             err(1, "could not open file: '%s'", output);
     }
 
-    /* Output is written as it is made */
-    if (pin_parse_add_output_xml(parsep, outfile) < 0)
-        errx(1, "pin_parse_add_output_xml failed");
+    /*
+     * Output is written as it is made.  "--json" picks the method;
+     * otherwise the stylesheet does.
+     */
+    nus_output_stream_t stream;
+    if (nus_output_stream_file_init(&stream, outfile) < 0)
+        errx(1, "nus_output_stream_file_init failed");
+
+    if (pin_parse_add_output_method(parsep, opt_json ? "json" : NULL,
+                                    &stream, opt_indent
+                                    ? PIN_OUTPUT_SELECT_F_INDENT : 0) < 0)
+        errx(1, "cannot set up output");
 
     pin_parse(parsep);
 

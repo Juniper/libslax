@@ -43,6 +43,7 @@ libpininc_HEADERS = \
     pin_exec.h \
     pin_filter.h \
     pin_insert.h \
+    pin_output_select.h \
     pin_parse.h \
     pin_rules.h \
     pin_compile.h \
@@ -58,6 +59,7 @@ libpin_la_SOURCES = \
     pin_xml.c \
     pin_compile.c \
     pin_sort.c \
+    pin_output_select.c \
     pin_parse.c \
     pin_rules.c
 

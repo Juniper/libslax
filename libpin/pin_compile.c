@@ -5850,14 +5850,21 @@ pin_compile_import (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
     return (count > 0) ? count : 0;
 }
 
+/*
+ * Store attribute "name" (in namespace "uri", or any namespace if
+ * "uri" is NULL) in "*idp", unless "*idp" is already set.
+ */
 static void
 pin_compile_output_attribute (nus_workspace_t *pwp, xmlNodePtr child,
-			      const char *name, nus_name_id_t *idp)
+			      const char *uri, const char *name,
+			      nus_name_id_t *idp)
 {
     if (!nus_name_id_is_null(*idp)) /* Already set */
 	return;
 
-    xmlChar *value = xmlGetProp(child, (const xmlChar *) name);
+    xmlChar *value = uri
+        ? xmlGetNsProp(child, (const xmlChar *) name, (const xmlChar *) uri)
+        : xmlGetProp(child, (const xmlChar *) name);
     if (value == NULL)
 	return;
 
@@ -5941,8 +5948,11 @@ pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb)
     nus_workspace_t *pwp = rb->prb_workspace;
     pin_output_settings_t *op = &rb->prb_output;
 
-    pin_compile_output_attribute(pwp, child, "method", &op->pos_method);
-    pin_compile_output_attribute(pwp, child, "encoding", &op->pos_encoding);
+    pin_compile_output_attribute(pwp, child, NULL, "method", &op->pos_method);
+    pin_compile_output_attribute(pwp, child, PIN_SLAX_URI, "make",
+                                 &op->pos_make);
+    pin_compile_output_attribute(pwp, child, NULL, "encoding",
+                                 &op->pos_encoding);
 
     int val;
 
@@ -5958,11 +5968,12 @@ pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb)
 	op->pos_indent_set = 1;
     }
 
-    pin_compile_output_attribute(pwp, child, "doctype-public",
+    pin_compile_output_attribute(pwp, child, NULL, "doctype-public",
 				 &op->pos_doctype_public);
-    pin_compile_output_attribute(pwp, child, "doctype-system",
+    pin_compile_output_attribute(pwp, child, NULL, "doctype-system",
 				 &op->pos_doctype_system);
-    pin_compile_output_attribute(pwp, child, "media-type", &op->pos_media_type);
+    pin_compile_output_attribute(pwp, child, NULL, "media-type",
+                                 &op->pos_media_type);
 
     return 0;
 }

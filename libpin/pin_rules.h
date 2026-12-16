@@ -145,6 +145,7 @@ typedef struct pin_global_var_s {
  */
 typedef struct pin_output_settings_s {
     nus_name_id_t pos_method;           /* "xml", "html", "text" (null=xml) */
+    nus_name_id_t pos_make;             /* slax:make ("json"), or null */
     nus_name_id_t pos_encoding;         /* e.g. "UTF-8" (null=UTF-8) */
     nus_name_id_t pos_doctype_public;
     nus_name_id_t pos_doctype_system;
@@ -556,6 +557,13 @@ pin_rulebook_set_rtfs (pin_rulebook_t *prbp, bool rtfs);
 
 bool
 pin_rulebook_get_rtfs (pin_rulebook_t *prbp);
+
+/*
+ * The output method the stylesheet names: slax:make, else xsl:output's
+ * method, else NULL.  The string is the workspace's.
+ */
+const char *
+pin_rulebook_output_method_name (pin_rulebook_t *prbp);
 
 /* Free the rulebook's parsed-expression records (see pin_xexpr_t) */
 void

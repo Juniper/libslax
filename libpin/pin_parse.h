@@ -166,6 +166,20 @@ int
 pin_parse_add_output (pin_parse_t *parsep,
 		      const struct nus_output_funcs_s *funcs, void *opaque);
 
+struct nus_output_stream_s;
+
+/*
+ * Attach a selector writing to "streamp" (which the caller owns and
+ * keeps open until pin_parse_destroy()).  The method is "name", or
+ * the one the rulebook names (so set the rulebook first), or "xml".
+ * "flags" are PIN_OUTPUT_SELECT_F_* (pin_output_select.h).  Returns
+ * 0, or -1 (with the error reported) for an unknown method.
+ */
+int
+pin_parse_add_output_method (pin_parse_t *parsep, const char *name,
+                             const struct nus_output_stream_s *streamp,
+                             unsigned flags);
+
 /*
  * Attach an XML sink writing to "out", using the rulebook's output
  * settings (so set the rulebook first).

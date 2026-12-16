@@ -50,6 +50,8 @@
 #include <libpin/pin_exec.h>
 #include <libnus/nus_output.h>
 #include <libnus/nus_output_store.h>
+#include <libnus/nus_output_method.h>
+#include <libpin/pin_output_select.h>
 #include <libpin/pin_filter.h>
 
 /* Forward declarations */
@@ -2842,6 +2844,14 @@ pin_parse (pin_parse_t *parsep)
 		 * Input text is typed UNESC, which the writer drops
 		 * when it's whitespace-only (and escapes otherwise).
 		 */
+		/*
+		 * Outside the root element, text can only be the
+		 * whitespace around the prolog and epilog, which isn't
+		 * part of the document.
+		 */
+		if (pip->pin_depth == 0)
+		    break;
+
 		size_t len = (data && rest) ? (size_t) (rest - data) : 0;
 		if (type == NUS_TYPE_TEXT && len > 0)
 		    len = nus_source_unescape(srcp, data, len);
@@ -3539,43 +3549,36 @@ pin_parse_emit_sink (pin_parse_t *parsep, const nus_output_t *sinkp)
 }
 
 /*
- * XML sink options from the rulebook's output settings
+ * Selector flags from the parser's flags
  */
-static void
-pin_parse_xml_opts (pin_parse_t *parsep, nus_output_xml_opts_t *optsp)
+static unsigned
+pin_parse_select_flags (pin_parse_t *parsep, unsigned flags)
 {
-    bzero(optsp, sizeof(*optsp));
-    optsp->noxo_indent = 3;
-    optsp->noxo_debug = pin_parse_flags_isset(parsep, PIN_PF_DEBUG);
+    if (pin_parse_flags_isset(parsep, PIN_PF_DEBUG))
+        flags |= PIN_OUTPUT_SELECT_F_DEBUG;
 
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-    if (rb) {
-	pin_output_settings_t *op = &rb->prb_output;
-
-	if (op->pos_omit_xml_decl_set && !op->pos_omit_xml_decl) {
-	    const char *enc = NULL;
-	    if (!nus_name_id_is_null(op->pos_encoding))
-		enc = nus_namepool_string(rb->prb_workspace, op->pos_encoding);
-	    optsp->noxo_encoding = enc ? enc : "UTF-8";
-	}
-
-	if (op->pos_indent_set && !op->pos_indent)
-	    optsp->noxo_indent = 0;
-    }
+    return flags;
 }
 
 /*
- * Dump the store as XML, using the rulebook's output settings.
+ * Dump the store as XML, using the rulebook's output settings.  This
+ * is always XML, whatever method the rulebook names.
  */
 void
 pin_parse_emit_xml (pin_parse_t *parsep, FILE *out)
 {
-    nus_output_xml_opts_t opts;
-    pin_parse_xml_opts(parsep, &opts);
+    nus_output_stream_t stream;
+    if (nus_output_stream_file_init(&stream, out) < 0)
+        return;
+
+    const nus_output_method_t *methodp = nus_output_method_find("xml");
+    nus_output_method_args_t args;
+    pin_output_select_args(parsep->pp_rulebook, methodp, &stream,
+                           pin_parse_select_flags(parsep, 0), &args);
 
     nus_output_t sink;
-    if (nus_output_xml_init(&sink, out, &opts) < 0)
-	return;
+    if (nus_output_method_init(&sink, methodp, &args) < 0)
+        return;
 
     pin_parse_emit_sink(parsep, &sink);
     nus_output_free(&sink);
@@ -3621,21 +3624,33 @@ pin_parse_add_output (pin_parse_t *parsep, const nus_output_funcs_t *funcs,
 }
 
 int
-pin_parse_add_output_xml (pin_parse_t *parsep, FILE *out)
+pin_parse_add_output_method (pin_parse_t *parsep, const char *name,
+                             const nus_output_stream_t *streamp,
+                             unsigned flags)
 {
-    nus_output_xml_opts_t opts;
-    pin_parse_xml_opts(parsep, &opts);
-
     nus_output_t sink;
-    if (nus_output_xml_init(&sink, out, &opts) < 0)
-	return -1;
+    if (pin_output_select_init(&sink, parsep->pp_rulebook,
+                               parsep->pp_insert->pin_tree->nt_workspace,
+                               name, streamp,
+                               pin_parse_select_flags(parsep, flags)) < 0)
+        return -1;
 
     if (pin_parse_add_output(parsep, sink.no_funcs, sink.no_opaque) < 0) {
-	nus_output_free(&sink);
-	return -1;
+        nus_output_free(&sink);
+        return -1;
     }
 
     return 0;
+}
+
+int
+pin_parse_add_output_xml (pin_parse_t *parsep, FILE *out)
+{
+    nus_output_stream_t stream;
+    if (nus_output_stream_file_init(&stream, out) < 0)
+        return -1;
+
+    return pin_parse_add_output_method(parsep, "xml", &stream, 0);
 }
 
 static void

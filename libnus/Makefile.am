@@ -38,7 +38,9 @@ libnusinc_HEADERS = \
     nus_node.h \
     nus_nodeset.h \
     nus_output.h \
+    nus_output_method.h \
     nus_output_store.h \
+    nus_output_stream.h \
     nus_source.h \
     nus_tree.h \
     nus_workspace.h
@@ -46,7 +48,10 @@ libnusinc_HEADERS = \
 libnus_la_SOURCES = \
     nus_nav.c \
     nus_output.c \
+    nus_output_method.c \
     nus_output_store.c \
+    nus_output_stream.c \
+    nus_output_text.c \
     nus_output_xml.c \
     nus_source.c \
     nus_tree.c \

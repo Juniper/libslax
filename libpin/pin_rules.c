@@ -1038,6 +1038,20 @@ pin_rulebook_get_rtfs (pin_rulebook_t *prbp)
     return prbp->prb_rtfs;
 }
 
+const char *
+pin_rulebook_output_method_name (pin_rulebook_t *prbp)
+{
+    pin_output_settings_t *op = &prbp->prb_output;
+    nus_name_id_t nid = op->pos_make;
+
+    if (nus_name_id_is_null(nid))
+        nid = op->pos_method;
+    if (nus_name_id_is_null(nid))
+        return NULL;
+
+    return nus_namepool_string(prbp->prb_workspace, nid);
+}
+
 uint32_t
 pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
 			      const nus_ns_map_t *ns_bindings,
