@@ -115,7 +115,10 @@ else
 LIBXSLT_VERSION_SCRIPT =
 endif
 
-libbxslt_la_LIBADD = $(top_builddir)/libbxml/libbxml.la $(EXTRA_LIBS) $(LIBM)
+libbxslt_la_LIBADD = \
+    $(top_builddir)/libpsu/libpsu.la \
+    $(top_builddir)/libbxml/libbxml.la \
+    $(EXTRA_LIBS) $(LIBM)
 libbxslt_la_LDFLAGS =					\
 		$(AM_LDFLAGS) $(LTO_LDFLAGS) -no-undefined	\
 		$(LIBXSLT_VERSION_SCRIPT)		\
