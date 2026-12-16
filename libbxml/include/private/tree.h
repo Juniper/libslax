@@ -8,7 +8,7 @@ XML_HIDDEN int xmlSearchNsSafe (xmlNode *node, const xmlChar *href,
 XML_HIDDEN int xmlSearchNsByHrefSafe (xmlNode *node, const xmlChar *href,
                                       xmlNs **out);
 
-XML_HIDDEN int xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *parent,
+XML_HIDDEN int xmlNodeParseAttValue (const xmlDoc *doc, xmlNode *parent,
                                      const xmlChar *value, size_t len,
                                      xmlNode **listPtr);
 XML_HIDDEN xmlNode *xmlStaticCopyNode (xmlNode *node, xmlDoc *doc,
