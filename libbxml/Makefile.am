@@ -25,7 +25,9 @@ bin_SCRIPTS = bxml-config
 
 lib_LTLIBRARIES = libbxml.la
 libbxml_la_CFLAGS = $(AM_CFLAGS) $(XML_PRIVATE_CFLAGS) $(LTO_CFLAGS)
-libbxml_la_LIBADD = $(XML_PRIVATE_LIBS)
+libbxml_la_LIBADD = \
+    $(top_builddir)/libpsu/libpsu.la \
+    $(XML_PRIVATE_LIBS)
 
 libbxml_la_LDFLAGS = \
     $(AM_LDFLAGS) \
