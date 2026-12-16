@@ -308,7 +308,7 @@ xmlSplitQName2 (const xmlChar *name, xmlChar **prefix)
      * work even if this is as set of UTF-8 encoded chars
      */
     while (name[len] != 0 && name[len] != ':')
-        len++;
+        len += 1;
 
     if (name[len] == 0 || name[len + 1] == 0)
         return NULL;
@@ -357,7 +357,7 @@ xmlSplitQName3 (const xmlChar *name, int *len)
      * work even if this is as set of UTF-8 encoded chars
      */
     while (name[l] != 0 && name[l] != ':')
-        l++;
+        l += 1;
 
     if (name[l] == 0 || name[l + 1] == 0)
         return NULL;
@@ -399,7 +399,7 @@ xmlSplitQName4 (const xmlChar *name, xmlChar **prefixPtr)
      * work even if this is as set of UTF-8 encoded chars
      */
     while (name[l] != 0 && name[l] != ':')
-        l++;
+        l += 1;
 
     /*
      * A name with more than one colon isn't a valid QName anyway, so
@@ -444,7 +444,7 @@ xmlValidateNCName (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     value = cur;
@@ -454,7 +454,7 @@ xmlValidateNCName (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     return *cur != 0;
@@ -480,7 +480,7 @@ xmlValidateQName (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     value = cur;
@@ -498,7 +498,7 @@ xmlValidateQName (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     return *cur != 0;
@@ -524,7 +524,7 @@ xmlValidateName (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     value = cur;
@@ -534,7 +534,7 @@ xmlValidateName (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     return *cur != 0;
@@ -560,7 +560,7 @@ xmlValidateNMToken (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     value = cur;
@@ -570,7 +570,7 @@ xmlValidateNMToken (const xmlChar *value, int space)
 
     if (space) {
         while (IS_BLANK_CH(*cur))
-            cur++;
+            cur += 1;
     }
 
     return *cur != 0;
@@ -1088,14 +1088,16 @@ xmlFreeDoc (xmlDoc *cur)
  * historical mistake.
  *
  * @param doc  a document (optional)
- * @param attr  an attribute or element (optional)
+ * @param parent  the parent node that will own the resulting node
+ *     list: an attribute, element, document fragment, or entity
+ *     declaration (optional)
  * @param value  an attribute value
  * @param len  maximum length of the attribute value
  * @param listPtr  pointer to the resulting node list (optional)
  * @returns 0 on success, -1 if a memory allocation failed.
  */
 int
-xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
+xmlNodeParseAttValue (const xmlDoc *doc, xmlNode *parent, const xmlChar *value,
                       size_t len, xmlNode **listPtr)
 {
     xmlNodePtr head = NULL, last = NULL;
@@ -1151,12 +1153,12 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
                     }
                     if (charval > 0x110000)
                         charval = 0x110000;
-                    cur++;
-                    remaining--;
+                    cur += 1;
+                    remaining -= 1;
                 }
                 if (tmp == ';') {
-                    cur++;
-                    remaining--;
+                    cur += 1;
+                    remaining -= 1;
                 }
                 q = cur;
             } else if (remaining > 1 && cur[1] == '#') {
@@ -1173,24 +1175,24 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
                     }
                     if (charval > 0x110000)
                         charval = 0x110000;
-                    cur++;
-                    remaining--;
+                    cur += 1;
+                    remaining -= 1;
                 }
                 if (tmp == ';') {
-                    cur++;
-                    remaining--;
+                    cur += 1;
+                    remaining -= 1;
                 }
                 q = cur;
             } else {
                 /*
 		 * Read the entity string
 		 */
-                cur++;
-                remaining--;
+                cur += 1;
+                remaining -= 1;
                 q = cur;
                 while (remaining > 0 && *cur != 0 && *cur != ';') {
-                    cur++;
-                    remaining--;
+                    cur += 1;
+                    remaining -= 1;
                 }
                 if (remaining <= 0 || *cur == 0)
                     break;
@@ -1216,7 +1218,7 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
                             if (node == NULL)
                                 goto out;
                             node->content = xmlBufDetach(buf);
-                            node->parent = xmlAttrAsNode(attr);
+                            node->parent = parent;
 
                             if (last == NULL) {
                                 head = node;
@@ -1234,7 +1236,7 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
 
                             ent->flags |= XML_ENT_EXPANDING;
                             res = xmlNodeParseAttValue(
-                                doc, xmlNodeAsAttr(xmlEntityAsNode(ent)),
+                                doc, xmlEntityAsNode(ent),
                                 ent->content, SIZE_MAX, NULL);
                             ent->flags &= ~XML_ENT_EXPANDING;
                             if (res < 0)
@@ -1249,7 +1251,7 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
                         val = NULL;
                         if (node == NULL)
                             goto out;
-                        node->parent = xmlAttrAsNode(attr);
+                        node->parent = parent;
                         node->last = xmlEntityAsNode(ent);
                         if (ent != NULL) {
                             node->children = xmlEntityAsNode(ent);
@@ -1267,8 +1269,8 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
                     xmlFree(val);
                     val = NULL;
                 }
-                cur++;
-                remaining--;
+                cur += 1;
+                remaining -= 1;
                 q = cur;
             }
             if (charval != 0) {
@@ -1285,8 +1287,8 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
                     goto out;
             }
         } else {
-            cur++;
-            remaining--;
+            cur += 1;
+            remaining -= 1;
         }
     }
 
@@ -1302,7 +1304,7 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
         node = xmlNewDocText(doc, NULL);
         if (node == NULL)
             goto out;
-        node->parent = xmlAttrAsNode(attr);
+        node->parent = parent;
         node->content = xmlBufDetach(buf);
 
         if (last == NULL) {
@@ -1316,18 +1318,18 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlAttr *attr, const xmlChar *value,
         head = xmlNewDocText(doc, BAD_CAST "");
         if (head == NULL)
             goto out;
-        head->parent = xmlAttrAsNode(attr);
+        head->parent = parent;
         last = head;
     }
 
     xmlBufFree(buf);
 
 done:
-    if (attr != NULL) {
-        if (attr->children != NULL)
-            xmlFreeNodeList(attr->children);
-        attr->children = head;
-        attr->last = last;
+    if (parent != NULL) {
+        if (parent->children != NULL)
+            xmlFreeNodeList(parent->children);
+        parent->children = head;
+        parent->last = last;
     }
 
     if (listPtr != NULL)
@@ -1753,7 +1755,8 @@ xmlNewDocProp (xmlDoc *doc, const xmlChar *name, const xmlChar *value)
          * We shouldn't parse the attribute value here,
          * but the API can't be changed.
          */
-        if (xmlNodeParseAttValue(doc, cur, value, SIZE_MAX, NULL) < 0)
+        if (xmlNodeParseAttValue(doc, xmlAttrAsNode(cur), value, SIZE_MAX,
+				 NULL) < 0)
             goto error;
     }
 
@@ -1978,9 +1981,7 @@ xmlNewElem (xmlDocPtr doc, xmlNsPtr ns, const xmlChar *name,
          * We shouldn't parse the content as attribute value here,
          * but the API can't be changed.
          */
-        if (xmlNodeParseAttValue(doc, xmlNodeAsAttr(cur), content, SIZE_MAX,
-                                 NULL)
-            < 0) {
+        if (xmlNodeParseAttValue(doc, cur, content, SIZE_MAX, NULL) < 0) {
             /* Don't free name on error */
             xmlFree(cur);
             return NULL;
@@ -2312,7 +2313,7 @@ xmlNewCharRef (xmlDoc *doc, const xmlChar *name)
 
     if (name[0] == '&') {
         int len;
-        name++;
+        name += 1;
         len = xmlStrlen(name);
         if (name[len - 1] == ';')
             copy = xmlStrndup(name, len - 1);
@@ -2359,7 +2360,7 @@ xmlNewReference (const xmlDoc *doc, const xmlChar *name)
     cur->doc = (xmlDoc *) doc;
     if (name[0] == '&') {
         int len;
-        name++;
+        name += 1;
         len = xmlStrlen(name);
         if (name[len - 1] == ';')
             cur->name = xmlStrndup(name, len - 1);
@@ -3373,7 +3374,7 @@ xmlNodeValue (const xmlNode *node)
 
         if (cp != NULL) {
             while (*cp != 0 && isspace((int) *cp))
-                cp++;
+                cp += 1;
             if (*cp != 0)
                 return (const char *) content;
         }
@@ -3436,7 +3437,7 @@ xmlChildElementCount (xmlNode *parent)
     }
     while (cur != NULL) {
         if (cur->type == XML_ELEMENT_NODE)
-            ret++;
+            ret += 1;
         cur = cur->next;
     }
     return ret;
@@ -4899,7 +4900,7 @@ xmlGetNodePath (const xmlNode *node)
                                 || ((tmp->ns != NULL) && (cur->ns != NULL)
                                     && (xmlStrEqual(cur->ns->prefix,
                                                     tmp->ns->prefix)))))))
-                    occur++;
+                    occur += 1;
                 tmp = tmp->prev;
             }
             if (occur == 0) {
@@ -4912,13 +4913,13 @@ xmlGetNodePath (const xmlNode *node)
                                     || ((tmp->ns != NULL) && (cur->ns != NULL)
                                         && (xmlStrEqual(cur->ns->prefix,
                                                         tmp->ns->prefix)))))))
-                        occur++;
+                        occur += 1;
                     tmp = tmp->next;
                 }
                 if (occur != 0)
                     occur = 1;
             } else
-                occur++;
+                occur += 1;
         } else if (cur->type == XML_COMMENT_NODE) {
             xmlBufCat(buf, BAD_CAST "/comment()");
 
@@ -4928,20 +4929,20 @@ xmlGetNodePath (const xmlNode *node)
             tmp = cur->prev;
             while (tmp != NULL) {
                 if (tmp->type == XML_COMMENT_NODE)
-                    occur++;
+                    occur += 1;
                 tmp = tmp->prev;
             }
             if (occur == 0) {
                 tmp = cur->next;
                 while (tmp != NULL && occur == 0) {
                     if (tmp->type == XML_COMMENT_NODE)
-                        occur++;
+                        occur += 1;
                     tmp = tmp->next;
                 }
                 if (occur != 0)
                     occur = 1;
             } else
-                occur++;
+                occur += 1;
         } else if (cur->type == XML_TEXT_NODE
                    || cur->type == XML_CDATA_SECTION_NODE) {
             xmlBufCat(buf, BAD_CAST "/text()");
@@ -4953,7 +4954,7 @@ xmlGetNodePath (const xmlNode *node)
             while (tmp != NULL) {
                 if (tmp->type == XML_TEXT_NODE
                     || tmp->type == XML_CDATA_SECTION_NODE)
-                    occur++;
+                    occur += 1;
                 tmp = tmp->prev;
             }
             /*
@@ -4971,7 +4972,7 @@ xmlGetNodePath (const xmlNode *node)
                     tmp = tmp->next;
                 }
             } else
-                occur++;
+                occur += 1;
         } else if (cur->type == XML_PI_NODE) {
             xmlBufCat(buf, BAD_CAST "/processing-instruction('");
             xmlBufCat(buf, cur->name);
@@ -4984,7 +4985,7 @@ xmlGetNodePath (const xmlNode *node)
             while (tmp != NULL) {
                 if (tmp->type == XML_PI_NODE
                     && xmlStrEqual(cur->name, tmp->name))
-                    occur++;
+                    occur += 1;
                 tmp = tmp->prev;
             }
             if (occur == 0) {
@@ -4992,13 +4993,13 @@ xmlGetNodePath (const xmlNode *node)
                 while (tmp != NULL && occur == 0) {
                     if (tmp->type == XML_PI_NODE
                         && xmlStrEqual(cur->name, tmp->name))
-                        occur++;
+                        occur += 1;
                     tmp = tmp->next;
                 }
                 if (occur != 0)
                     occur = 1;
             } else
-                occur++;
+                occur += 1;
 
         } else if (cur->type == XML_ATTRIBUTE_NODE) {
             xmlBufCat(buf, BAD_CAST "/@");
@@ -5401,7 +5402,7 @@ xmlNodeGetBaseSafe (const xmlDoc *doc, const xmlNode *cur, xmlChar **baseOut)
 
     while (cur != NULL) {
         if (cur->type == XML_ENTITY_DECL) {
-            xmlEntityPtr ent = xmlNodeAsEntity(cur);
+            xmlEntityPtr ent = xmlNodeAsEntity((xmlNode *) cur);
 
             if (ent->URI == NULL)
                 break;
@@ -5706,12 +5707,10 @@ xmlNodeSetContentInternal (xmlNodePtr cur, const xmlChar *content, int len)
         size_t maxSize = len < 0 ? SIZE_MAX : (size_t) len;
 
         /*
-             * We shouldn't parse the content as attribute value here,
-             * but the API can't be changed.
-             */
-        if (xmlNodeParseAttValue(cur->doc, xmlNodeAsAttr(cur), content, maxSize,
-                                 NULL)
-            < 0)
+         * We shouldn't parse the content as attribute value here,
+         * but the API can't be changed.
+         */
+        if (xmlNodeParseAttValue(cur->doc, cur, content, maxSize, NULL) < 0)
             return -1;
         break;
     }
@@ -6613,7 +6612,7 @@ xmlGetPropNodeInternal (const xmlNode *node, const xmlChar *name,
                             break;
                     }
                 }
-                cur++;
+                cur += 1;
             }
             xmlFree(nsList);
         }
@@ -7040,7 +7039,7 @@ xmlIsBlankNode (const xmlNode *node)
     while (*cur != 0) {
         if (!IS_BLANK_CH(*cur))
             return 0;
-        cur++;
+        cur += 1;
     }
 
     return 1;
@@ -7422,8 +7421,7 @@ xmlDOMWrapNSNormGatherInScopeNs (xmlNsMapPtr *map, xmlNodePtr node)
                         /*
 			* Skip shadowed prefixes.
 			*/
-                        XML_NSMAP_FOREACH(*map, mi)
-                        {
+                        XML_NSMAP_FOREACH(*map, mi) {
                             if (ns->prefix == mi->newNs->prefix
                                 || xmlStrEqual(ns->prefix, mi->newNs->prefix)) {
                                 shadowed = 1;
@@ -7474,7 +7472,7 @@ xmlDOMWrapNSNormAddNsMapItem2 (xmlNsPtr **list, int *size, int *number,
 
     (*list)[2 * (*number)] = oldNs;
     (*list)[2 * (*number) + 1] = newNs;
-    (*number)++;
+    (*number) += 1;
     return 0;
 }
 
@@ -7833,7 +7831,7 @@ xmlDOMWrapNSNormDeclareNsForced (xmlDocPtr doc, xmlNodePtr elem,
         }
         return ret;
     ns_next_prefix:
-        counter++;
+        counter += 1;
         if (counter > 1000)
             return NULL;
         if (prefix == NULL) {
@@ -7896,8 +7894,7 @@ xmlDOMWrapNSNormAcquireNormalizedNs (xmlDocPtr doc, xmlNodePtr elem,
         /*
 	* Try to find an equal ns-name in in-scope ns-decls.
 	*/
-        XML_NSMAP_FOREACH(*nsMap, mi)
-        {
+        XML_NSMAP_FOREACH(*nsMap, mi) {
             if (mi->depth >= XML_TREE_NSMAP_PARENT &&
                 /*
 		* ancestorsOnly: This should be turned on to gain speed,
@@ -7954,8 +7951,7 @@ xmlDOMWrapNSNormAcquireNormalizedNs (xmlDocPtr doc, xmlNodePtr elem,
             /*
 	    * Does it shadow ancestor ns-decls?
 	    */
-            XML_NSMAP_FOREACH(*nsMap, mi)
-            {
+            XML_NSMAP_FOREACH(*nsMap, mi) {
                 if (mi->depth < depth && mi->shadowDepth == -1
                     && ((ns->prefix == mi->newNs->prefix)
                         || xmlStrEqual(ns->prefix, mi->newNs->prefix))) {
@@ -8025,7 +8021,7 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
         case XML_ELEMENT_NODE:
             adoptns = 1;
             curElem = cur;
-            depth++;
+            depth += 1;
             /*
 		* Namespace declarations.
 		*/
@@ -8049,11 +8045,10 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                     }
 
                     /*
-			* Lookup the ns ancestor-axis for equal ns-decls in scope.
-			*/
+		     * Lookup the ns ancestor-axis for equal ns-decls in scope.
+		     */
                     if (optRemoveRedundantNS && XML_NSMAP_NOTEMPTY(nsMap)) {
-                        XML_NSMAP_FOREACH(nsMap, mi)
-                        {
+                        XML_NSMAP_FOREACH(nsMap, mi) {
                             if (mi->depth >= XML_TREE_NSMAP_PARENT
                                 && mi->shadowDepth == -1
                                 && ((ns->prefix == mi->newNs->prefix)
@@ -8063,9 +8058,9 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                                     || xmlStrEqual(ns->href,
                                                    mi->newNs->href))) {
                                 /*
-				    * A redundant ns-decl was found.
-				    * Add it to the list of redundant ns-decls.
-				    */
+				 * A redundant ns-decl was found.
+				 * Add it to the list of redundant ns-decls.
+				 */
                                 if (xmlDOMWrapNSNormAddNsMapItem2(
                                         &listRedund, &sizeRedund, &nbRedund, ns,
                                         mi->newNs)
@@ -8073,8 +8068,8 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                                     ret = -1;
                                 } else {
                                     /*
-                                        * Remove the ns-decl from the element-node.
-                                        */
+				     * Remove the ns-decl from the element-node.
+				     */
                                     if (prevns)
                                         prevns->next = ns->next;
                                     else
@@ -8086,17 +8081,17 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                     }
 
                     /*
-			* Skip ns-references handling if the referenced
-			* ns-decl is declared on the same element.
-			*/
+		     * Skip ns-references handling if the referenced
+		     * ns-decl is declared on the same element.
+		     */
                     if (cur->ns != NULL && adoptns && cur->ns == ns)
                         adoptns = 0;
+
                     /*
-			* Does it shadow any ns-decl?
-			*/
+		     * Does it shadow any ns-decl?
+		     */
                     if (XML_NSMAP_NOTEMPTY(nsMap)) {
-                        XML_NSMAP_FOREACH(nsMap, mi)
-                        {
+                        XML_NSMAP_FOREACH(nsMap, mi) {
                             if (mi->depth >= XML_TREE_NSMAP_PARENT
                                 && mi->shadowDepth == -1
                                 && ((ns->prefix == mi->newNs->prefix)
@@ -8107,8 +8102,8 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                         }
                     }
                     /*
-			* Push mapping.
-			*/
+		     * Push mapping.
+		     */
                     if (xmlDOMWrapNsMapAddItem(&nsMap, -1, ns, ns, depth)
                         == NULL)
                         ret = -1;
@@ -8118,9 +8113,11 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                     ns = ns->next;
                 }
             }
+
             if (!adoptns)
                 goto ns_end;
-            /* Falls through. */
+            /* Falls through */
+
         case XML_ATTRIBUTE_NODE:
             /* No ns, no fun. */
             if (cur->ns == NULL)
@@ -8136,8 +8133,8 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                 parnsdone = 1;
             }
             /*
-		* Adjust the reference if this was a redundant ns-decl.
-		*/
+	     * Adjust the reference if this was a redundant ns-decl.
+	     */
             if (listRedund) {
                 for (i = 0, j = 0; i < nbRedund; i++, j += 2) {
                     if (cur->ns == listRedund[j]) {
@@ -8147,23 +8144,23 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
                 }
             }
             /*
-		* Adopt ns-references.
-		*/
+	     * Adopt ns-references.
+	     */
             if (XML_NSMAP_NOTEMPTY(nsMap)) {
                 /*
-		    * Search for a mapping.
-		    */
-                XML_NSMAP_FOREACH(nsMap, mi)
-                {
+		 * Search for a mapping.
+		 */
+                XML_NSMAP_FOREACH(nsMap, mi) {
                     if (mi->shadowDepth == -1 && cur->ns == mi->oldNs) {
                         cur->ns = mi->newNs;
                         goto ns_end;
                     }
                 }
             }
+
             /*
-		* Acquire a normalized ns-decl and add it to the map.
-		*/
+	     * Acquire a normalized ns-decl and add it to the map.
+	     */
             if (xmlDOMWrapNSNormAcquireNormalizedNs(
                     doc, curElem, cur->ns, &ns, &nsMap, depth, ancestorsOnly,
                     (cur->type == XML_ATTRIBUTE_NODE) ? 1 : 0)
@@ -8174,45 +8171,49 @@ xmlDOMWrapReconcileNamespaces (xmlDOMWrapCtxt *ctxt UNUSED, xmlNode *elem,
         ns_end:
             if (cur->type == XML_ELEMENT_NODE && cur->properties != NULL) {
                 /*
-		    * Process attributes.
-		    */
+		 * Process attributes.
+		 */
                 cur = xmlAttrAsNode(cur->properties);
                 continue;
             }
             break;
+
         default:
             goto next_sibling;
         }
+
     into_content:
         if (cur->type == XML_ELEMENT_NODE && cur->children != NULL) {
             /*
-	    * Process content of element-nodes only.
-	    */
+	     * Process content of element-nodes only.
+	     */
             cur = cur->children;
             continue;
         }
+
     next_sibling:
         if (cur == elem)
             break;
+
         if (cur->type == XML_ELEMENT_NODE) {
             if (XML_NSMAP_NOTEMPTY(nsMap)) {
                 /*
-		* Pop mappings.
-		*/
+		 * Pop mappings.
+		 */
                 while (nsMap->last != NULL && nsMap->last->depth >= depth) {
                     XML_NSMAP_POP(nsMap, mi)
                 }
                 /*
-		* Unshadow.
-		*/
-                XML_NSMAP_FOREACH(nsMap, mi)
-                {
+		 * Unshadow.
+		 */
+                XML_NSMAP_FOREACH(nsMap, mi) {
                     if (mi->shadowDepth >= depth)
                         mi->shadowDepth = -1;
                 }
             }
-            depth--;
+            depth -= 1;
         }
+
         if (cur->next != NULL)
             cur = cur->next;
         else {
@@ -8273,17 +8274,15 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
     /* @ancestorsOnly should be set per option. */
     int ancestorsOnly = 0;
 
-    /*
-    * Get the ns-map from the context if available.
-    */
+    /* Get the ns-map from the context if available */
     if (ctxt)
         nsMap = (xmlNsMapPtr) ctxt->namespaceMap;
     /*
-    * Disable search for ns-decls in the parent-axis of the
-    * destination element, if:
-    * 1) there's no destination parent
-    * 2) custom ns-reference handling is used
-    */
+     * Disable search for ns-decls in the parent-axis of the
+     * destination element, if:
+     * 1) there's no destination parent
+     * 2) custom ns-reference handling is used
+     */
     if (destParent == NULL || ctxt && ctxt->getNsForNodeFunc) {
         parnsdone = 1;
     } else
@@ -8301,42 +8300,44 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
         case XML_XINCLUDE_START:
         case XML_XINCLUDE_END:
             /*
-		* TODO
-		*/
+	     * TODO
+	     */
             ret = -1;
             goto leave_node;
+
         case XML_ELEMENT_NODE:
             curElem = cur;
-            depth++;
+            depth += 1;
+
             /*
-		* Namespace declarations.
-		* - ns->href and ns->prefix are never in the dict, so
-		*   we need not move the values over to the destination dict.
-		* - Note that for custom handling of ns-references,
-		*   the ns-decls need not be stored in the ns-map,
-		*   since they won't be referenced by node->ns.
-		*/
+	     * Namespace declarations.
+	     * - ns->href and ns->prefix are never in the dict, so
+	     *   we need not move the values over to the destination dict.
+	     * - Note that for custom handling of ns-references,
+	     *   the ns-decls need not be stored in the ns-map,
+	     *   since they won't be referenced by node->ns.
+	     */
             if (cur->nsDef
                 && ((ctxt == NULL) || (ctxt->getNsForNodeFunc == NULL))) {
                 if (!parnsdone) {
                     /*
-			* Gather @parent's in-scope ns-decls.
-			*/
+		     * Gather @parent's in-scope ns-decls.
+		     */
                     if (xmlDOMWrapNSNormGatherInScopeNs(&nsMap, destParent)
                         == -1)
                         ret = -1;
                     parnsdone = 1;
                 }
+
                 for (ns = cur->nsDef; ns != NULL; ns = ns->next) {
                     /*
-			* NOTE: ns->prefix and ns->href are never in the dict.
-			*/
+		     * NOTE: ns->prefix and ns->href are never in the dict.
+		     */
                     /*
-			* Does it shadow any ns-decl?
-			*/
+		     * Does it shadow any ns-decl?
+		     */
                     if (XML_NSMAP_NOTEMPTY(nsMap)) {
-                        XML_NSMAP_FOREACH(nsMap, mi)
-                        {
+                        XML_NSMAP_FOREACH(nsMap, mi) {
                             if (mi->depth >= XML_TREE_NSMAP_PARENT
                                 && mi->shadowDepth == -1
                                 && ((ns->prefix == mi->newNs->prefix)
@@ -8346,15 +8347,14 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
                             }
                         }
                     }
-                    /*
-			* Push mapping.
-			*/
+                    /* Push mapping */
                     if (xmlDOMWrapNsMapAddItem(&nsMap, -1, ns, ns, depth)
                         == NULL)
                         ret = -1;
                 }
             }
             /* Falls through. */
+
         case XML_ATTRIBUTE_NODE:
             /* No namespace, no fun. */
             if (cur->ns == NULL)
@@ -8365,34 +8365,33 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
                     ret = -1;
                 parnsdone = 1;
             }
-            /*
-		* Adopt ns-references.
-		*/
+
+            /* Adopt ns-references */
             if (XML_NSMAP_NOTEMPTY(nsMap)) {
                 /*
-		    * Search for a mapping.
-		    */
-                XML_NSMAP_FOREACH(nsMap, mi)
-                {
+		 * Search for a mapping.
+		 */
+		XML_NSMAP_FOREACH(nsMap, mi) {
                     if (mi->shadowDepth == -1 && cur->ns == mi->oldNs) {
                         cur->ns = mi->newNs;
                         goto ns_end;
                     }
                 }
             }
+
             /*
-		* No matching namespace in scope. We need a new one.
-		*/
+	     * No matching namespace in scope. We need a new one.
+	     */
             if (ctxt && ctxt->getNsForNodeFunc) {
                 /*
-		    * User-defined behaviour.
-		    */
+		 * User-defined behaviour.
+		 */
                 ns = ctxt->getNsForNodeFunc(ctxt, cur, cur->ns->href,
                                             cur->ns->prefix);
                 /*
-		    * Insert mapping if ns is available; it's the users fault
-		    * if not.
-		    */
+		 * Insert mapping if ns is available; it's the users fault
+		 * if not.
+		 */
                 if (xmlDOMWrapNsMapAddItem(&nsMap, -1, cur->ns, ns,
                                            XML_TREE_NSMAP_CUSTOM)
                     == NULL)
@@ -8400,8 +8399,8 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
                 cur->ns = ns;
             } else {
                 /*
-		    * Acquire a normalized ns-decl and add it to the map.
-		    */
+		 * Acquire a normalized ns-decl and add it to the map.
+		 */
                 if (xmlDOMWrapNSNormAcquireNormalizedNs(
                         destDoc,
                         /* ns-decls on curElem or on destDoc->oldNs */
@@ -8420,29 +8419,32 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
                 cur->line = 0;
                 cur->extra = 0;
                 /*
-		    * Walk attributes.
-		    */
+		 * Walk attributes.
+		 */
                 if (cur->properties != NULL) {
                     /*
-			* Process first attribute node.
-			*/
+		     * Process first attribute node.
+		     */
                     cur = xmlAttrAsNode(cur->properties);
                     continue;
                 }
             }
             break;
+
         case XML_TEXT_NODE:
         case XML_CDATA_SECTION_NODE:
         case XML_PI_NODE:
         case XML_COMMENT_NODE:
         case XML_ENTITY_REF_NODE:
             goto leave_node;
+
         default:
             ret = -1;
         }
+
         /*
-	* Walk the tree.
-	*/
+	 * Walk the tree.
+	 */
         if (cur->children != NULL) {
             cur = cur->children;
             continue;
@@ -8454,25 +8456,25 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
         if (cur->type == XML_ELEMENT_NODE || cur->type == XML_XINCLUDE_START
             || cur->type == XML_XINCLUDE_END) {
             /*
-	    * TODO: Do we expect nsDefs on XML_XINCLUDE_START?
-	    */
+	     * TODO: Do we expect nsDefs on XML_XINCLUDE_START?
+	     */
             if (XML_NSMAP_NOTEMPTY(nsMap)) {
                 /*
-		* Pop mappings.
-		*/
+		 * Pop mappings.
+		 */
                 while (nsMap->last != NULL && nsMap->last->depth >= depth) {
                     XML_NSMAP_POP(nsMap, mi)
                 }
+
                 /*
-		* Unshadow.
-		*/
-                XML_NSMAP_FOREACH(nsMap, mi)
-                {
+		 * Unshadow.
+		 */
+                XML_NSMAP_FOREACH(nsMap, mi) {
                     if (mi->shadowDepth >= depth)
                         mi->shadowDepth = -1;
                 }
             }
-            depth--;
+            depth -= 1;
         }
         if (cur->next != NULL)
             cur = cur->next;
@@ -8486,13 +8488,13 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
     }
 
     /*
-    * Cleanup.
-    */
+     * Cleanup.
+     */
     if (nsMap != NULL) {
         if (ctxt && ctxt->namespaceMap == nsMap) {
             /*
-	    * Just cleanup the map but don't free.
-	    */
+	     * Just cleanup the map but don't free.
+	     */
             if (nsMap->first) {
                 if (nsMap->pool)
                     nsMap->last->next = nsMap->pool;
@@ -8544,13 +8546,16 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     xmlNsPtr ns;
     int depth = -1;
     /* int adoptStr = 1; */
+
     /* gather @parent's ns-decls. */
     int parnsdone = 0;
+
     /*
-    * @ancestorsOnly:
-    * TODO: @ancestorsOnly should be set per option.
-    *
-    */
+     * @ancestorsOnly:
+     * TODO: @ancestorsOnly should be set per option.
+     *
+     */
+
     int ancestorsOnly = 0;
     xmlNodePtr resultClone = NULL, clone = NULL, parentClone = NULL,
                prevClone = NULL;
@@ -8560,19 +8565,18 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     if (node == NULL || resNode == NULL || destDoc == NULL
         || destParent != NULL && destParent->doc != destDoc)
         return -1;
+
     /*
-    * TODO: Initially we support only element-nodes.
-    */
+     * TODO: Initially we support only element-nodes.
+     */
     if (node->type != XML_ELEMENT_NODE)
         return 1;
+
     /*
-    * Check node->doc sanity.
-    */
-    if (node->doc != NULL && sourceDoc != NULL
-        && node->doc != sourceDoc) {
-        /*
-	* Might be an XIncluded node.
-	*/
+     * Check node->doc sanity.
+     */
+    if (node->doc != NULL && sourceDoc != NULL && node->doc != sourceDoc) {
+        /* Might be an XIncluded node */
         return -1;
     }
     if (sourceDoc == NULL)
@@ -8593,15 +8597,16 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     while (cur != NULL) {
         if (cur->doc != sourceDoc) {
             /*
-	    * We'll assume XIncluded nodes if the doc differs.
-	    * TODO: Do we need to reconciliate XIncluded nodes?
-	    * TODO: This here returns -1 in this case.
-	    */
+	     * We'll assume XIncluded nodes if the doc differs.
+	     * TODO: Do we need to reconciliate XIncluded nodes?
+	     * TODO: This here returns -1 in this case.
+	     */
             goto internal_error;
         }
+
         /*
-	* Create a new node.
-	*/
+	 * Create a new node.
+	 */
         switch (cur->type) {
         case XML_XINCLUDE_START:
         case XML_XINCLUDE_END:
@@ -8610,6 +8615,7 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
 		*/
             goto internal_error;
             break;
+
         case XML_ELEMENT_NODE:
         case XML_TEXT_NODE:
         case XML_CDATA_SECTION_NODE:
@@ -8618,16 +8624,18 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
         case XML_DOCUMENT_FRAG_NODE:
         case XML_ENTITY_REF_NODE:
             /*
-		* Nodes of xmlNode structure.
-		*/
+	     * Nodes of xmlNode structure.
+	     */
             clone = (xmlNodePtr) xmlMalloc(sizeof(xmlNode));
             if (clone == NULL)
                 goto internal_error;
+
             memset(clone, 0, sizeof(xmlNode));
             clone->column = -1;
+
             /*
-		* Set hierarchical links.
-		*/
+	     * Set hierarchical links.
+	     */
             if (resultClone != NULL) {
                 clone->parent = parentClone;
                 if (prevClone) {
@@ -8640,23 +8648,32 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
                 resultClone = clone;
 
             break;
+
         case XML_ATTRIBUTE_NODE:
             /*
-		* Attributes (xmlAttr).
-		*/
+	     * Attributes (xmlAttr).
+	     */
             clone = xmlMalloc(sizeof(xmlAttr));
             if (clone == NULL)
                 goto internal_error;
+
             memset(clone, 0, sizeof(xmlAttr));
             clone->column = -1;
+
             /*
-		* Set hierarchical links.  parentClone is always a
-		* freshly created clone with an empty properties list,
-		* and prevClone is reset to NULL before the attribute
-		* loop starts, so chaining through prevClone->next
-		* already appends each clone at the end, in traversal
-		* order.
-		*/
+             * Set the type now, ahead of the shared assignment
+             * below, so xmlNodeAsAttr's type assert passes here.
+             */
+            clone->type = cur->type;
+
+            /*
+	     * Set hierarchical links.  parentClone is always a
+	     * freshly created clone with an empty properties list,
+	     * and prevClone is reset to NULL before the attribute
+	     * loop starts, so chaining through prevClone->next
+	     * already appends each clone at the end, in traversal
+	     * order.
+	     */
             if (resultClone != NULL) {
                 clone->parent = parentClone;
                 if (prevClone) {
@@ -8667,6 +8684,7 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
             } else
                 resultClone = clone;
             break;
+
         default:
             /*
 		* TODO QUESTION: Any other nodes expected?
@@ -8678,16 +8696,16 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
         clone->doc = destDoc;
 
         /*
-	* Clone the name of the node if any.
-	*/
+	 * Clone the name of the node if any.
+	 */
         if (cur->name == xmlStringText)
             clone->name = xmlStringText;
         else if (cur->name == xmlStringTextNoenc)
             /*
-	    * NOTE: Although xmlStringTextNoenc is never assigned to a node
-	    *   in tree.c, it might be set in Libxslt via
-	    *   "xsl:disable-output-escaping".
-	    */
+	     * NOTE: Although xmlStringTextNoenc is never assigned to a node
+	     *   in tree.c, it might be set in Libxslt via
+	     *   "xsl:disable-output-escaping".
+	     */
             clone->name = xmlStringTextNoenc;
         else if (cur->name == xmlStringComment)
             clone->name = xmlStringComment;
@@ -8704,15 +8722,17 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
         case XML_XINCLUDE_START:
         case XML_XINCLUDE_END:
             /*
-		* TODO
-		*/
+	     * TODO
+	     */
             return -1;
+
         case XML_ELEMENT_NODE:
             cloneElem = clone;
-            depth++;
+            depth += 1;
+
             /*
-		* Namespace declarations.
-		*/
+	     * Namespace declarations.
+	     */
             if (cur->nsDef != NULL) {
                 if (!parnsdone) {
                     if (destParent && ctxt == NULL) {
@@ -8725,14 +8745,15 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
                     }
                     parnsdone = 1;
                 }
+
                 /*
-		    * Clone namespace declarations.
-		    */
+		 * Clone namespace declarations.
+		 */
                 cloneNsDefSlot = &(clone->nsDef);
                 for (ns = cur->nsDef; ns != NULL; ns = ns->next) {
                     /*
-			* Create a new xmlNs.
-			*/
+		     * Create a new xmlNs.
+		     */
                     cloneNs = (xmlNsPtr) xmlMalloc(sizeof(xmlNs));
                     if (cloneNs == NULL)
                         goto internal_error;
@@ -8758,66 +8779,65 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
                     cloneNsDefSlot = &(cloneNs->next);
 
                     /*
-			* Note that for custom handling of ns-references,
-			* the ns-decls need not be stored in the ns-map,
-			* since they won't be referenced by node->ns.
-			*/
+		     * Note that for custom handling of ns-references,
+		     * the ns-decls need not be stored in the ns-map,
+		     * since they won't be referenced by node->ns.
+		     */
                     if (ctxt == NULL || ctxt->getNsForNodeFunc == NULL) {
                         /*
-			    * Does it shadow any ns-decl?
-			    */
+			 * Does it shadow any ns-decl?
+			 */
                         if (XML_NSMAP_NOTEMPTY(nsMap)) {
-                            XML_NSMAP_FOREACH(nsMap, mi)
-                            {
+                            XML_NSMAP_FOREACH(nsMap, mi) {
                                 if (mi->depth >= XML_TREE_NSMAP_PARENT
                                     && mi->shadowDepth == -1
                                     && ((ns->prefix == mi->newNs->prefix)
                                         || xmlStrEqual(ns->prefix,
                                                        mi->newNs->prefix))) {
-                                    /*
-					* Mark as shadowed at the current
-					* depth.
-					*/
+                                    /* Mark as shadowed at the current depth */
                                     mi->shadowDepth = depth;
                                 }
                             }
                         }
+
                         /*
-			    * Push mapping.
-			    */
+			 * Push mapping.
+			 */
                         if (xmlDOMWrapNsMapAddItem(&nsMap, -1, ns, cloneNs,
-                                                   depth)
-                            == NULL)
+                                                   depth) == NULL)
                             goto internal_error;
                     }
                 }
             }
             /* cur->ns will be processed further down. */
             break;
+
         case XML_ATTRIBUTE_NODE:
             /* IDs will be processed further down. */
             /* cur->ns will be processed further down. */
             break;
+
         case XML_PI_NODE:
         case XML_COMMENT_NODE:
         case XML_TEXT_NODE:
         case XML_CDATA_SECTION_NODE:
             /*
-		* Note that this will also cover the values of attributes.
-		*/
+	     * Note that this will also cover the values of attributes.
+	     */
             if (cur->content != NULL) {
                 clone->content = xmlStrdup(cur->content);
                 if (clone->content == NULL)
                     goto internal_error;
             }
             goto leave_node;
+
         case XML_ENTITY_REF_NODE:
             if (sourceDoc != destDoc) {
                 if (destDoc->intSubset || destDoc->extSubset) {
                     xmlEntityPtr ent;
                     /*
-			* Different doc: Assign new entity-node if available.
-			*/
+		     * Different doc: Assign new entity-node if available.
+		     */
                     ent = xmlGetDocEntity(destDoc, cur->name);
                     if (ent != NULL) {
                         clone->content = ent->content;
@@ -8827,14 +8847,15 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
                 }
             } else {
                 /*
-		    * Same doc: Use the current node's entity declaration
-		    * and value.
-		    */
+		 * Same doc: Use the current node's entity declaration
+		 * and value.
+		 */
                 clone->content = cur->content;
                 clone->children = cur->children;
                 clone->last = cur->last;
             }
             goto leave_node;
+
         default:
             goto internal_error;
         }
@@ -8844,10 +8865,10 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
 
         /* handle_ns_reference: */
         /*
-	** The following will take care of references to ns-decls ********
-	** and is intended only for element- and attribute-nodes.
-	**
-	*/
+	 * The following will take care of references to ns-decls
+	 * and is intended only for element- and attribute-nodes.
+	 *
+	 */
         if (!parnsdone) {
             if (destParent && ctxt == NULL) {
                 if (xmlDOMWrapNSNormGatherInScopeNs(&nsMap, destParent) == -1)
@@ -8855,45 +8876,45 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
             }
             parnsdone = 1;
         }
+
         /*
-	* Adopt ns-references.
-	*/
+	 * Adopt ns-references.
+	 */
         if (XML_NSMAP_NOTEMPTY(nsMap)) {
             /*
-	    * Search for a mapping.
-	    */
-            XML_NSMAP_FOREACH(nsMap, mi)
-            {
+	     * Search for a mapping.
+	     */
+            XML_NSMAP_FOREACH(nsMap, mi) {
                 if (mi->shadowDepth == -1 && cur->ns == mi->oldNs) {
                     /*
-		    * This is the nice case: a mapping was found.
-		    */
+		     * This is the nice case: a mapping was found.
+		     */
                     clone->ns = mi->newNs;
                     goto end_ns_reference;
                 }
             }
         }
+
         /*
-	* No matching namespace in scope. We need a new one.
-	*/
+	 * No matching namespace in scope. We need a new one.
+	 */
         if (ctxt != NULL && ctxt->getNsForNodeFunc != NULL) {
             /*
-	    * User-defined behaviour.
-	    */
+	     * User-defined behaviour.
+	     */
             ns = ctxt->getNsForNodeFunc(ctxt, cur, cur->ns->href,
                                         cur->ns->prefix);
             /*
-	    * Add user's mapping.
-	    */
+	     * Add user's mapping.
+	     */
             if (xmlDOMWrapNsMapAddItem(&nsMap, -1, cur->ns, ns,
-                                       XML_TREE_NSMAP_CUSTOM)
-                == NULL)
+                                       XML_TREE_NSMAP_CUSTOM) == NULL)
                 goto internal_error;
             clone->ns = ns;
         } else {
             /*
-	    * Acquire a normalized ns-decl and add it to the map.
-	    */
+	     * Acquire a normalized ns-decl and add it to the map.
+	     */
             if (xmlDOMWrapNSNormAcquireNormalizedNs(
                     destDoc,
                     /* ns-decls on cloneElem or on destDoc->oldNs */
@@ -8910,16 +8931,17 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     end_ns_reference:
 
         /*
-	* Some post-processing.
-	*
-	* Handle ID attributes.
-	*/
+	 * Some post-processing.
+	 *
+	 * Handle ID attributes.
+	 */
         if (clone->type == XML_ATTRIBUTE_NODE && clone->parent != NULL) {
             int res;
 
             res = xmlIsID(destDoc, clone->parent, xmlNodeAsAttr(clone));
             if (res < 0)
                 goto internal_error;
+
             if (res == 1) {
                 xmlChar *idVal;
 
@@ -8934,22 +8956,23 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
             }
         }
         /*
-	**
-	** The following will traverse the tree **************************
-	**
-	*
-	* Walk the element's attributes before descending into child-nodes.
-	*/
+	 *
+	 * The following will traverse the tree **************************
+	 *
+	 *
+	 * Walk the element's attributes before descending into child-nodes.
+	 */
         if (cur->type == XML_ELEMENT_NODE && cur->properties != NULL) {
             prevClone = NULL;
             parentClone = clone;
             cur = xmlAttrAsNode(cur->properties);
             continue;
         }
+
     into_content:
         /*
-	* Descend into child-nodes.
-	*/
+	 * Descend into child-nodes.
+	 */
         if (cur->children != NULL) {
             if (deep || cur->type == XML_ATTRIBUTE_NODE) {
                 prevClone = NULL;
@@ -8961,34 +8984,32 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
 
     leave_node:
         /*
-	* At this point we are done with the node, its content
-	* and an element-nodes's attribute-nodes.
-	*/
+	 * At this point we are done with the node, its content
+	 * and an element-nodes's attribute-nodes.
+	 */
         if (cur == node)
             break;
+
         if (cur->type == XML_ELEMENT_NODE || cur->type == XML_XINCLUDE_START
             || cur->type == XML_XINCLUDE_END) {
             /*
-	    * TODO: Do we expect nsDefs on XML_XINCLUDE_START?
-	    */
+	     * TODO: Do we expect nsDefs on XML_XINCLUDE_START?
+	     */
             if (XML_NSMAP_NOTEMPTY(nsMap)) {
-                /*
-		* Pop mappings.
-		*/
+                /* Pop mappings */
                 while (nsMap->last != NULL && nsMap->last->depth >= depth) {
                     XML_NSMAP_POP(nsMap, mi)
                 }
-                /*
-		* Unshadow.
-		*/
-                XML_NSMAP_FOREACH(nsMap, mi)
-                {
+
+                /* Unshadow */
+                XML_NSMAP_FOREACH(nsMap, mi) {
                     if (mi->shadowDepth >= depth)
                         mi->shadowDepth = -1;
                 }
             }
-            depth--;
+            depth -= 1;
         }
+
         if (cur->next != NULL) {
             prevClone = clone;
             cur = cur->next;
@@ -8996,18 +9017,17 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
             clone = clone->parent;
             if (clone != NULL)
                 parentClone = clone->parent;
-            /*
-	    * Process parent --> next;
-	    */
+
+            /* Process parent --> next */
             cur = cur->parent;
             goto leave_node;
+
         } else {
             /* This is for attributes only. */
             clone = clone->parent;
             parentClone = clone->parent;
-            /*
-	    * Process parent-element --> children.
-	    */
+
+            /* Process parent-element --> children */
             cur = cur->parent;
             goto into_content;
         }
@@ -9019,13 +9039,13 @@ internal_error:
 
 exit:
     /*
-    * Cleanup.
-    */
+     * Cleanup.
+     */
     if (nsMap != NULL) {
         if (ctxt && ctxt->namespaceMap == nsMap) {
             /*
-	    * Just cleanup the map but don't free.
-	    */
+	     * Just cleanup the map but don't free.
+	     */
             if (nsMap->first) {
                 if (nsMap->pool)
                     nsMap->last->next = nsMap->pool;
@@ -9035,15 +9055,16 @@ exit:
         } else
             xmlDOMWrapNsMapFree(nsMap);
     }
+
     /*
-    * On a fatal error, resultClone may hold a partially-built tree.
-    * We hand it back rather than free it: the only caller in this
-    * tree (the fuzz harness, see its "returns a garbage node on
-    * error" comment) already expects and tracks this, and freeing
-    * it here would change that long-standing contract for any
-    * other caller relying on inspecting or reusing the partial
-    * clone.
-    */
+     * On a fatal error, resultClone may hold a partially-built tree.
+     * We hand it back rather than free it: the only caller in this
+     * tree (the fuzz harness, see its "returns a garbage node on
+     * error" comment) already expects and tracks this, and freeing
+     * it here would change that long-standing contract for any
+     * other caller relying on inspecting or reusing the partial
+     * clone.
+     */
     *resNode = resultClone;
     return ret;
 }
@@ -9083,6 +9104,7 @@ xmlDOMWrapAdoptAttr (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
         if (ctxt != NULL) {
             /* TODO: User defined. */
         }
+
         /* XML Namespace. */
         if (IS_STR_XML(attr->ns->prefix)) {
             ns = xmlTreeEnsureXMLDecl(destDoc);
@@ -9091,6 +9113,7 @@ xmlDOMWrapAdoptAttr (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
 	    * Store in @destDoc->oldNs.
 	    */
             ns = xmlDOMWrapStoreNs(destDoc, attr->ns->href, attr->ns->prefix);
+
         } else {
             /*
 	    * Declare on @destParent.
@@ -9104,6 +9127,7 @@ xmlDOMWrapAdoptAttr (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
                     destDoc, destParent, attr->ns->href, attr->ns->prefix, 1);
             }
         }
+
         if (ns == NULL)
             ret = -1;
         attr->ns = ns;
@@ -9181,8 +9205,8 @@ xmlDOMWrapAdoptNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
         return 1;
     }
     /*
-    * Unlink only if @node was not already added to @destParent.
-    */
+     * Unlink only if @node was not already added to @destParent.
+     */
     if (node->parent != NULL && destParent != node->parent)
         xmlUnlinkNodeInternal(node);
 
