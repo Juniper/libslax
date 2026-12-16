@@ -12,9 +12,15 @@ EXTRA_DIST = html.dict regexp.dict schema.dict xml.dict xpath.dict \
 	     fuzz.h
 CLEANFILES = $(noinst_PROGRAMS)
 
-AM_CPPFLAGS = -I$(top_srcdir)/libbxml/include -I$(top_builddir)/libbxml/include
-DEPENDENCIES = $(top_builddir)/libbxml/libbxml.la
-LDADD = $(top_builddir)/libbxml/libbxml.la
+AM_CPPFLAGS = \
+    -I$(top_srcdir)/libbxml/include -I$(top_builddir)/libbxml/include \
+    -I$(top_srcdir) -I$(top_builddir)
+DEPENDENCIES = \
+    $(top_builddir)/libbxml/libbxml.la \
+    $(top_builddir)/libpsu/libpsu.la
+LDADD = \
+    $(top_builddir)/libbxml/libbxml.la \
+    $(top_builddir)/libpsu/libpsu.la
 
 XML_MAX_LEN = 80000
 # Single quotes to avoid wildcard expansion by the shell
