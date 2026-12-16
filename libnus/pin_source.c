@@ -41,8 +41,8 @@
 #include <libpsu/psucommon.h>
 #include <libpsu/psuerror.h>
 #include <parrotdb/pacommon.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_source.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_source.h>
 
 #define PIN_PI	"processing instruction"
 

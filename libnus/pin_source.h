@@ -12,7 +12,7 @@
 #ifndef LIBSLAX_PIN_SOURCE_H
 #define LIBSLAX_PIN_SOURCE_H
 
-#include <libpin/pin_common.h>
+#include <libnus/pin_common.h>
 
 /*
  * A note about attribute encoding: There are two distinct schemes.

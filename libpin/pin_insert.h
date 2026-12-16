@@ -15,9 +15,9 @@
 #ifndef LIBSLAX_PIN_INSERT_H
 #define LIBSLAX_PIN_INSERT_H
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_tree.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_tree.h>
 #include <libpin/pin_engine.h>
 #include <libpin/pin_body.h>
 #include <libpin/pin_exec.h>

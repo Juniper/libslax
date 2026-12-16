@@ -20,6 +20,7 @@ AM_CFLAGS = \
     -I${top_srcdir} \
     -I${top_builddir} \
     -I${top_builddir}/parrotdb \
+    -I${top_builddir}/libnus \
     -I${top_builddir}/libpin \
     ${LIBXML_CFLAGS} \
     ${LIBXO_CFLAGS} \
@@ -54,7 +55,12 @@ pin_09_test_CFLAGS = \
     ${LIBXSLT_CFLAGS} \
     ${AM_CFLAGS}
 
-# pin04 needs parrotdb; pin01 only needs libpin
+# pin01 uses only the source tokenizer, so it links only libnus, as a
+# check that libnus stands alone
+pin_01_test_LDADD = \
+    ${top_builddir}/libnus/libnus.la
+
+# pin04 needs parrotdb
 pin_04_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
     ${top_builddir}/parrotdb/libparrotdb.la
@@ -62,12 +68,14 @@ pin_04_test_LDADD = \
 # pin05 uses pin_filter_create which pulls in xo_filter symbols at runtime
 pin_05_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS}
 
 # pin06 also calls xmlReadFile directly, so it needs libxml2
 pin_06_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
@@ -75,6 +83,7 @@ pin_06_test_LDADD = \
 # pin07 likewise calls xmlReadFile directly
 pin_07_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
@@ -82,6 +91,7 @@ pin_07_test_LDADD = \
 # pin08 likewise calls xmlReadFile directly
 pin_08_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
@@ -92,6 +102,7 @@ pin_08_test_LDADD = \
 # libslax's own libbxslt/libexslt dependencies
 pin_09_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${top_builddir}/libslax/libslax.la \
     ${LIBXO_LIBS} \
@@ -106,6 +117,7 @@ noinst_PROGRAMS = ${TEST_FILES}
 
 LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la
 
 EXTRA_DIST = \

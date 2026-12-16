@@ -28,10 +28,10 @@
 #include <parrotdb/paarb.h>
 #include <parrotdb/paistr.h>
 #include <parrotdb/papat.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_tree.h>
-#include <libpin/pin_workspace.h>
-#include <libpin/pin_output_store.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_tree.h>
+#include <libnus/pin_workspace.h>
+#include <libnus/pin_output_store.h>
 
 /* One open element: its node and its last child so far */
 typedef struct pin_output_store_frame_s {

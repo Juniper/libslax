@@ -1,0 +1,758 @@
+/*
+ * Copyright (c) 2026, Juniper Networks, Inc.
+ * All rights reserved.
+ * This SOFTWARE is licensed under the LICENSE provided in the
+ * ../Copyright file. By downloading, installing, copying, or otherwise
+ * using the SOFTWARE, you agree to be bound by the terms of that
+ * LICENSE.
+ *
+ * Phil Shafer, December 2026
+ *
+ * The libxml2 bridge for extension functions: copying node-set
+ * arguments from the store into libxml2 docs (pin_dyn_copy_nodes),
+ * and node-sets from libxml2 back into the store
+ * (pin_dyn_store_nodes).
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <math.h>
+#include <sys/types.h>
+
+#include "slaxconfig.h"
+#include <libpsu/psulog.h>
+#include <parrotdb/pacommon.h>
+#include <parrotdb/paconfig.h>
+#include <parrotdb/pammap.h>
+#include <parrotdb/pafixed.h>
+
+#include <libxo/xo.h>
+#include <libxo/xo_buf.h>
+#include <libxo/xo_filter.h>
+
+#include <libnus/pin_common.h>
+#include <libnus/pin_workspace.h>
+#include <libpin/pin_exec.h>
+#include <libpin/pin_rules.h>
+#include <libnus/pin_tree.h>
+#include <libpin/pin_parse.h>
+#include <libnus/pin_source.h>
+#include <libpin/pin_filter.h>
+#include <libpin/pin_filter_int.h>
+#include <libnus/pin_nav.h>
+#include <libpin/pin_dyn.h>
+#include <libnus/pin_output_store.h>
+
+#include <libxml/xpathInternals.h>
+#include <libxml/parserInternals.h>
+
+/*
+ * A libxml2 doc that pin_dyn_copy_nodes made.  Each node copied from
+ * the store keeps its store node's handle in _private, so a function
+ * that returns an argument's node gives back the store node itself;
+ * the doc node stands for the root it was copied from, if any.  A
+ * call whose arguments hold several roots gets a doc for each, since
+ * each is a separate tree (two RTFs must not merge); the extra docs
+ * are owned by the call's first doc and freed with it.
+ */
+typedef struct pin_xml_doc_s {
+    xmlDocPtr pxd_doc;		/* The doc */
+    xo_eval_node_t pxd_root;	/* The root the doc stands for, or 0 */
+    xmlDocPtr pxd_owner;	/* The doc this one is freed with, or NULL */
+} pin_xml_doc_t;
+
+void
+pin_xml_free_docs (xo_filter_data_t *dp)
+{
+    for (uint32_t i = 0; i < dp->xfd_docs_count; i++)
+	xmlFreeDoc(dp->xfd_docs[i].pxd_doc);
+    free(dp->xfd_docs);
+}
+
+/*
+ * Link a node as the last child of 'parent'.  xmlAddChild() would
+ * merge adjacent text nodes, freeing one that a node-set may hold.
+ */
+static void
+pin_xml_link (xmlNodePtr parent, xmlNodePtr nodep)
+{
+    nodep->parent = parent;
+    nodep->doc = parent->doc;
+
+    if (parent->last == NULL) {
+	parent->children = nodep;
+    } else {
+	parent->last->next = nodep;
+	nodep->prev = parent->last;
+    }
+
+    parent->last = nodep;
+}
+
+/*
+ * Copying a call's node-set arguments into one libxml2 doc.  The map
+ * pairs each copied store node with its copy, so an argument's nodes
+ * can be found among the copies, wherever they landed.
+ */
+typedef struct pin_xml_map_s {
+    xo_eval_node_t pxm_node;	/* The store node */
+    xmlNodePtr pxm_copy;	/* Its copy */
+} pin_xml_map_t;
+
+typedef struct pin_xml_copy_s {
+    pin_workspace_t *pxc_workspace; /* Where the store nodes are */
+    pin_xml_map_t *pxc_map;	/* Copies made */
+    uint32_t pxc_count;		/* Entries in use in pxc_map */
+    uint32_t pxc_max;		/* Allocated size of pxc_map */
+} pin_xml_copy_t;
+
+/*
+ * Record a copy: the map entry, plus the store node's handle in
+ * _private, for pin_xml_origin().
+ */
+static void
+pin_xml_copy_record (pin_xml_copy_t *pxcp, pin_node_id_t id,
+			xmlNodePtr nodep)
+{
+    xo_eval_node_t node = pin_filter_node_handle(id);
+
+    if (nodep != (xmlNodePtr) nodep->doc)
+	nodep->_private = (void *) (uintptr_t) node;
+
+    if (pxcp->pxc_count == pxcp->pxc_max) {
+	uint32_t newmax = pxcp->pxc_max ? pxcp->pxc_max * 2 : 32;
+	pin_xml_map_t *newp = realloc(pxcp->pxc_map,
+					 newmax * sizeof(*newp));
+	if (newp == NULL)
+	    return;
+
+	pxcp->pxc_map = newp;
+	pxcp->pxc_max = newmax;
+    }
+
+    pxcp->pxc_map[pxcp->pxc_count].pxm_node = node;
+    pxcp->pxc_map[pxcp->pxc_count].pxm_copy = nodep;
+    pxcp->pxc_count += 1;
+}
+
+static xmlNodePtr
+pin_xml_copy (pin_xml_copy_t *pxcp, pin_node_id_t id,
+		     xmlNodePtr parent);
+
+/*
+ * Copy the children of an element or root.  Namespace nodes aren't
+ * copied; an element keeps its name, prefix and all, as one string.
+ */
+static void
+pin_xml_copy_children (pin_xml_copy_t *pxcp, pin_node_t *np,
+			      xmlNodePtr parent)
+{
+    pin_workspace_t *pwp = pxcp->pxc_workspace;
+    pin_node_id_t cid = pin_node_child(np);
+
+    while (!pin_node_id_is_null(cid)) {
+	pin_node_t *child = pin_node_addr(pwp, cid);
+	if (child == NULL || child->pn_depth <= np->pn_depth)
+	    break;
+
+	pin_xml_copy(pxcp, cid, parent);
+	cid = child->pn_next;
+    }
+}
+
+/*
+ * The store holds a PI as "target\ncontent"
+ */
+static xmlNodePtr
+pin_xml_pi (pin_workspace_t *pwp, pin_node_t *np, xmlDocPtr docp)
+{
+    const char *text = pin_textpool_string(pwp, np->pn_contents) ?: "";
+    const char *nl = strchr(text, '\n');
+    size_t tlen = nl ? (size_t) (nl - text) : strlen(text);
+    char target[tlen + 1];
+
+    memcpy(target, text, tlen);
+    target[tlen] = '\0';
+
+    return xmlNewDocPI(docp, (const xmlChar *) target,
+		       (const xmlChar *) (nl ? nl + 1 : NULL));
+}
+
+static xmlNodePtr
+pin_xml_copy (pin_xml_copy_t *pxcp, pin_node_id_t id,
+		     xmlNodePtr parent)
+{
+    pin_workspace_t *pwp = pxcp->pxc_workspace;
+    pin_node_t *np = pin_node_addr(pwp, id);
+    xmlDocPtr docp = parent->doc;
+    xmlNodePtr nodep = NULL;
+    const char *name;
+    const char *text;
+
+    if (np == NULL)
+	return NULL;
+
+    switch (np->pn_type) {
+    case PIN_TYPE_ELT:
+	name = pin_namepool_string(pwp, np->pn_name);
+	nodep = xmlNewDocNode(docp, NULL, (const xmlChar *) (name ?: ""),
+			      NULL);
+	if (nodep == NULL)
+	    return NULL;
+
+	pin_xml_copy_record(pxcp, id, nodep);
+	pin_xml_link(parent, nodep);
+	pin_xml_copy_children(pxcp, np, nodep);
+	return nodep;
+
+    case PIN_TYPE_ATTRIB:
+	name = pin_namepool_string(pwp, np->pn_name);
+	text = pin_textpool_string(pwp, pa_arb_atom_of(pin_node_text(np)));
+	nodep = (xmlNodePtr) xmlNewProp(parent,
+					(const xmlChar *) (name ?: ""),
+					(const xmlChar *) (text ?: ""));
+	if (nodep != NULL)
+	    pin_xml_copy_record(pxcp, id, nodep);
+	return nodep;
+
+    case PIN_TYPE_TEXT:
+    case PIN_TYPE_UNESC:
+	text = pin_textpool_string(pwp, pa_arb_atom_of(pin_node_text(np)));
+	nodep = xmlNewDocText(docp, (const xmlChar *) (text ?: ""));
+	break;
+
+    case PIN_TYPE_COMMENT:
+	text = pin_textpool_string(pwp, np->pn_contents);
+	nodep = xmlNewDocComment(docp, (const xmlChar *) (text ?: ""));
+	break;
+
+    case PIN_TYPE_PI:
+	nodep = pin_xml_pi(pwp, np, docp);
+	break;
+
+    default:
+	return NULL;
+    }
+
+    if (nodep != NULL) {
+	pin_xml_copy_record(pxcp, id, nodep);
+	pin_xml_link(parent, nodep);
+    }
+
+    return nodep;
+}
+
+/* Add a doc to the list of live copies; returns its entry */
+static pin_xml_doc_t *
+pin_xml_doc_add (xo_filter_data_t *dp, xmlDocPtr docp)
+{
+    if (dp->xfd_docs_count == dp->xfd_docs_max) {
+	uint32_t newmax = dp->xfd_docs_max ? dp->xfd_docs_max * 2 : 4;
+	pin_xml_doc_t *newp = realloc(dp->xfd_docs,
+					 newmax * sizeof(*newp));
+	if (newp == NULL)
+	    return NULL;
+
+	dp->xfd_docs = newp;
+	dp->xfd_docs_max = newmax;
+    }
+
+    pin_xml_doc_t *pxdp = &dp->xfd_docs[dp->xfd_docs_count];
+    pxdp->pxd_doc = docp;
+    pxdp->pxd_root = 0;
+    pxdp->pxd_owner = NULL;
+    dp->xfd_docs_count += 1;
+
+    return pxdp;
+}
+
+static pin_xml_doc_t *
+pin_xml_doc_find (xo_filter_data_t *dp, xmlDocPtr docp)
+{
+    for (uint32_t i = 0; docp != NULL && i < dp->xfd_docs_count; i++)
+	if (dp->xfd_docs[i].pxd_doc == docp)
+	    return &dp->xfd_docs[i];
+
+    return NULL;
+}
+
+void
+pin_dyn_free_doc (xo_filter_data_t *dp, xmlDocPtr docp)
+{
+    /* Walk down, so the swapped-in last entry was already seen */
+    for (uint32_t i = dp->xfd_docs_count; i > 0; i--) {
+	pin_xml_doc_t *ownedp = &dp->xfd_docs[i - 1];
+
+	if (ownedp->pxd_owner != docp)
+	    continue;
+
+	xmlFreeDoc(ownedp->pxd_doc);
+	dp->xfd_docs_count -= 1;
+	*ownedp = dp->xfd_docs[dp->xfd_docs_count];
+    }
+
+    pin_xml_doc_t *pxdp = pin_xml_doc_find(dp, docp);
+
+    if (pxdp != NULL) {
+	dp->xfd_docs_count -= 1;
+	*pxdp = dp->xfd_docs[dp->xfd_docs_count];
+    }
+
+    xmlFreeDoc(docp);
+}
+
+/*
+ * The doc that stands for 'root' in a call whose first doc is 'docp':
+ * the first doc if it has no root yet, else a new doc owned by it.
+ */
+static xmlDocPtr
+pin_xml_root_doc (xo_filter_data_t *dp, xmlDocPtr docp,
+		     xo_eval_node_t root)
+{
+    pin_xml_doc_t *pxdp = pin_xml_doc_find(dp, docp);
+
+    if (pxdp == NULL)
+	return NULL;
+
+    if (pxdp->pxd_root == 0 || pxdp->pxd_root == root) {
+	pxdp->pxd_root = root;
+	return docp;
+    }
+
+    xmlDocPtr newp = xmlNewDoc((const xmlChar *) "1.0");
+    if (newp == NULL)
+	return NULL;
+
+    pxdp = pin_xml_doc_add(dp, newp);
+    if (pxdp == NULL) {
+	xmlFreeDoc(newp);
+	return NULL;
+    }
+
+    pxdp->pxd_root = root;
+    pxdp->pxd_owner = docp;
+    return newp;
+}
+
+static int
+pin_xml_node_cmp (const void *one, const void *two)
+{
+    xo_eval_node_t node1 = *(const xo_eval_node_t *) one;
+    xo_eval_node_t node2 = *(const xo_eval_node_t *) two;
+
+    return (node1 < node2) ? -1 : (node1 > node2);
+}
+
+static int
+pin_xml_map_cmp (const void *one, const void *two)
+{
+    return pin_xml_node_cmp(&((const pin_xml_map_t *) one)->pxm_node,
+			       &((const pin_xml_map_t *) two)->pxm_node);
+}
+
+/*
+ * The nodes to copy: every argument's nodes, sorted by id with
+ * duplicates dropped.  Returns the count, or -1 if memory runs out.
+ */
+static ssize_t
+pin_xml_arg_nodes (xo_filter_data_t *dp, int argc,
+		      const xo_eval_ext_value_t *argv, pin_node_id_t **nodesp)
+{
+    uint32_t total = 0;
+
+    for (int i = 0; i < argc; i++)
+	if (argv[i].xee_type == XO_EVAL_EXT_NODESET)
+	    total += pin_filter_ns_count(dp, argv[i].xee_ns);
+
+    pin_node_id_t *nodes = malloc((total + 1) * sizeof(*nodes));
+    if (nodes == NULL)
+	return -1;
+
+    uint32_t count = 0;
+    for (int i = 0; i < argc; i++) {
+	if (argv[i].xee_type != XO_EVAL_EXT_NODESET)
+	    continue;
+
+	uint32_t nsc = pin_filter_ns_count(dp, argv[i].xee_ns);
+	for (uint32_t j = 0; j < nsc; j++)
+	    nodes[count++] = pin_node_id(pin_filter_ns_get(dp, argv[i].xee_ns,
+							   j));
+    }
+
+    qsort(nodes, count, sizeof(*nodes), pin_nav_id_cmp);
+
+    uint32_t keep = 0;
+    for (uint32_t i = 0; i < count; i++)
+	if (!pin_node_id_is_null(nodes[i])
+		&& (keep == 0 || !pin_node_id_equal(nodes[keep - 1], nodes[i])))
+	    nodes[keep++] = nodes[i];
+
+    *nodesp = nodes;
+    return keep;
+}
+
+/*
+ * Copy the outermost nodes, those with no ancestor among 'nodes', in
+ * document order; their subtrees carry the rest.
+ */
+static int
+pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
+		      pin_xml_doc_t *pxdp, pin_node_id_t *nodes,
+		      uint32_t count)
+{
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    xmlDocPtr docp = pxdp->pxd_doc;
+    pin_node_id_t *tops = malloc(2 * (count + 1) * sizeof(*tops));
+    uint32_t ntops = 0;
+
+    if (tops == NULL)
+	return -1;
+
+    for (uint32_t i = 0; i < count; i++)
+	if (!pin_nav_has_ancestor(pwp, nodes[i], nodes, count))
+	    tops[ntops++] = nodes[i];
+
+    pin_nav_doc_sort(pwp, tops, tops + count + 1, ntops);
+
+    for (uint32_t i = 0; i < ntops; i++) {
+	pin_node_id_t id = tops[i];
+	pin_node_t *np = pin_node_addr(pwp, id);
+
+	if (np == NULL)
+	    continue;
+
+	switch (np->pn_type) {
+	case PIN_TYPE_ROOT:;
+	    xmlDocPtr rootp = pin_xml_root_doc(dp, docp,
+						 pin_filter_node_handle(id));
+	    if (rootp == NULL)
+		break;
+
+	    pin_xml_copy_children(pxcp, np, (xmlNodePtr) rootp);
+	    pin_xml_copy_record(pxcp, id, (xmlNodePtr) rootp);
+
+	    /*
+	     * libxslt names an RTF's doc with a leading space
+	     * (XSLT_IS_RES_TREE_FRAG), and functions given one look
+	     * at its contents rather than at the doc.
+	     */
+	    if ((np->pn_flags & PNF_FRAGMENT) && rootp->name == NULL)
+		rootp->name = (char *) xmlStrdup((const xmlChar *)
+						 " fake node libxslt");
+	    break;
+
+	case PIN_TYPE_ATTRIB:;
+	    xmlNodePtr holder = xmlNewDocNode(docp, NULL,
+					      (const xmlChar *) "attribute",
+					      NULL);
+	    if (holder == NULL)
+		break;
+
+	    pin_xml_link((xmlNodePtr) docp, holder);
+	    pin_xml_copy(pxcp, id, holder);
+	    break;
+
+	default:
+	    pin_xml_copy(pxcp, id, (xmlNodePtr) docp);
+	    break;
+	}
+    }
+
+    free(tops);
+    return 0;
+}
+
+xmlDocPtr
+pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
+		    const xo_eval_ext_value_t *argv, xmlNodeSetPtr *sets)
+{
+    pin_xml_copy_t copy = { .pxc_workspace = dp->xfd_workspace };
+    pin_node_id_t *nodes = NULL;
+    pin_xml_doc_t *pxdp = NULL;
+    xmlDocPtr docp = NULL;
+    int nodesets = 0;
+
+    for (int i = 0; i < argc; i++)
+	if (argv[i].xee_type == XO_EVAL_EXT_NODESET && sets[i] != NULL)
+	    nodesets += 1;
+
+    if (nodesets == 0)
+	return NULL;
+
+    ssize_t count = pin_xml_arg_nodes(dp, argc, argv, &nodes);
+    if (count < 0)
+	return NULL;
+
+    docp = xmlNewDoc((const xmlChar *) "1.0");
+    if (docp == NULL)
+	goto done;
+
+    pxdp = pin_xml_doc_add(dp, docp);
+    if (pxdp == NULL) {
+	xmlFreeDoc(docp);
+	docp = NULL;
+	goto done;
+    }
+
+    if (pin_xml_copy_tops(dp, &copy, pxdp, nodes, count) < 0)
+	goto done;
+
+    qsort(copy.pxc_map, copy.pxc_count, sizeof(*copy.pxc_map),
+	  pin_xml_map_cmp);
+
+    /* A node with no copy (a namespace) is left out of its set */
+    for (int i = 0; i < argc; i++) {
+	if (argv[i].xee_type != XO_EVAL_EXT_NODESET || sets[i] == NULL)
+	    continue;
+
+	uint32_t nsc = pin_filter_ns_count(dp, argv[i].xee_ns);
+	for (uint32_t j = 0; j < nsc; j++) {
+	    pin_xml_map_t key = {
+		.pxm_node = pin_filter_ns_get(dp, argv[i].xee_ns, j),
+	    };
+	    pin_xml_map_t *mp = bsearch(&key, copy.pxc_map, copy.pxc_count,
+					   sizeof(key), pin_xml_map_cmp);
+	    if (mp != NULL)
+		xmlXPathNodeSetAdd(sets[i], mp->pxm_copy);
+	}
+    }
+
+ done:
+    free(copy.pxc_map);
+    free(nodes);
+    return docp;
+}
+
+/*
+ * The store node a libxml2 node was copied from, or 0 if it wasn't
+ * (it's new, or the holder of an attribute).  Only nodes in our own
+ * docs are asked, since _private belongs to whoever made the doc.
+ */
+static xo_eval_node_t
+pin_xml_origin (xo_filter_data_t *dp, xmlNodePtr nodep)
+{
+    pin_xml_doc_t *pxdp = pin_xml_doc_find(dp, nodep->doc);
+    if (pxdp == NULL)
+	return 0;
+
+    if (nodep == (xmlNodePtr) nodep->doc)
+	return pxdp->pxd_root;
+
+    return (xo_eval_node_t) (uintptr_t) nodep->_private;
+}
+
+/* The qualified name of a libxml2 element or attribute; free with xmlFree */
+static xmlChar *
+pin_xml_qname (xmlNodePtr nodep)
+{
+    const xmlChar *prefix = nodep->ns ? nodep->ns->prefix : NULL;
+
+    return xmlBuildQName(nodep->name, prefix, NULL, 0);
+}
+
+static int
+pin_xml_store_attrib (pin_output_t *sinkp, xmlAttrPtr attrp)
+{
+    xmlChar *qname = pin_xml_qname((xmlNodePtr) attrp);
+    xmlChar *value = xmlNodeListGetString(attrp->doc, attrp->children, 1);
+    const char *prefix = attrp->ns ? (const char *) attrp->ns->prefix : NULL;
+    const char *uri = attrp->ns ? (const char *) attrp->ns->href : NULL;
+    int rc = -1;
+
+    if (qname != NULL)
+	rc = sinkp->po_funcs->pof_attrib(sinkp->po_opaque, prefix, uri,
+					 (const char *) qname,
+					 value ? (const char *) value : "");
+
+    if (qname != attrp->name)
+	xmlFree(qname);
+    xmlFree(value);
+    return rc;
+}
+
+/*
+ * Copy a libxml2 node into the store through a store sink.  Namespace
+ * declarations and DTD nodes have no store form and are left out.
+ */
+static int
+pin_xml_store_copy (pin_output_t *sinkp, xmlNodePtr nodep)
+{
+    const pin_output_funcs_t *funcs = sinkp->po_funcs;
+    void *opaque = sinkp->po_opaque;
+    const char *content = (const char *) nodep->content;
+    int rc = 0;
+
+    switch (nodep->type) {
+    case XML_DOCUMENT_NODE:
+    case XML_HTML_DOCUMENT_NODE:
+    case XML_DOCUMENT_FRAG_NODE:
+	for (xmlNodePtr cp = nodep->children; cp && rc == 0; cp = cp->next)
+	    rc = pin_xml_store_copy(sinkp, cp);
+	break;
+
+    case XML_ELEMENT_NODE:;
+	xmlChar *qname = pin_xml_qname(nodep);
+	if (qname == NULL)
+	    return -1;
+
+	const char *prefix = nodep->ns ? (const char *) nodep->ns->prefix
+	    : NULL;
+	const char *uri = nodep->ns ? (const char *) nodep->ns->href : NULL;
+	rc = funcs->pof_open(opaque, prefix, uri, (const char *) qname);
+	if (qname != nodep->name)
+	    xmlFree(qname);
+
+	for (xmlAttrPtr ap = nodep->properties; ap && rc == 0; ap = ap->next)
+	    rc = pin_xml_store_attrib(sinkp, ap);
+
+	for (xmlNodePtr cp = nodep->children; cp && rc == 0; cp = cp->next)
+	    rc = pin_xml_store_copy(sinkp, cp);
+
+	if (rc == 0)
+	    rc = funcs->pof_close(opaque, NULL, NULL, NULL);
+	break;
+
+    case XML_ATTRIBUTE_NODE:
+	rc = pin_xml_store_attrib(sinkp, (xmlAttrPtr) nodep);
+	break;
+
+    case XML_TEXT_NODE:
+    case XML_CDATA_SECTION_NODE:
+	if (content != NULL)
+	    rc = funcs->pof_text(opaque, content, strlen(content),
+				 nodep->name == xmlStringTextNoenc
+				 ? PIN_OUTPUT_TEXT_UNESC : 0);
+	break;
+
+    case XML_COMMENT_NODE:
+	rc = funcs->pof_comment(opaque, content ?: "");
+	break;
+
+    case XML_PI_NODE:
+	rc = funcs->pof_pi(opaque, (const char *) nodep->name, content);
+	break;
+
+    default:
+	break;
+    }
+
+    return rc;
+}
+
+/* The last child of 'root', starting the walk from 'last' if set */
+static pin_node_id_t
+pin_xml_store_last (pin_workspace_t *pwp, pin_node_id_t root,
+		       pin_node_id_t last)
+{
+    pin_node_t *rootp = pin_node_addr(pwp, root);
+    pin_node_t *np = pin_node_id_is_null(last) ? rootp
+	: pin_node_addr(pwp, last);
+    if (rootp == NULL || np == NULL)
+	return last;
+
+    pin_node_id_t id = pin_node_id_is_null(last) ? pin_node_child(np)
+	: np->pn_next;
+
+    /* A last child's pn_next leads back up, to a shallower node */
+    while (!pin_node_id_is_null(id)) {
+	np = pin_node_addr(pwp, id);
+	if (np == NULL || np->pn_depth <= rootp->pn_depth)
+	    break;
+
+	last = id;
+	id = np->pn_next;
+    }
+
+    return last;
+}
+
+/*
+ * Make a store fragment for a function's result and start a store
+ * sink on it.  The exec state owns the fragment, freeing it when the
+ * scope that made it ends.
+ */
+static pin_node_id_t
+pin_xml_store_frag (xo_filter_data_t *dp, pin_output_t *sinkp)
+{
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    pin_node_id_t root = pin_output_store_root(pwp);
+
+    if (pin_node_id_is_null(root))
+	return root;
+
+    pin_exec_frag_add(dp->xfd_esp, root);
+    if (pin_output_store_init(sinkp, pwp, root) < 0)
+	return pin_node_id_null_atom();
+
+    return root;
+}
+
+xo_eval_ext_value_t
+pin_dyn_store_nodes (xo_filter_data_t *dp, xmlNodeSetPtr setp)
+{
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_MISSING };
+    pin_workspace_t *pwp = dp->xfd_workspace;
+    pin_output_t sink = { .po_funcs = NULL };
+    pin_node_id_t root = pin_node_id_null_atom();
+    pin_node_id_t last = pin_node_id_null_atom();
+    int count = setp ? setp->nodeNr : 0;
+
+    /* With no exec state, nothing could free a fragment */
+    if (dp->xfd_esp == NULL)
+	return rv;
+
+    xo_eval_ns_t ns = pin_filter_ns_alloc(dp);
+    pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, ns);
+    if (nsp == NULL)
+	return rv;
+
+    for (int i = 0; i < count; i++) {
+	xmlNodePtr nodep = setp->nodeTab[i];
+	xo_eval_node_t node = pin_xml_origin(dp, nodep);
+
+	if (node != 0) {
+	    pin_filter_ns_append_id(nsp, pin_node_id(node));
+	    continue;
+	}
+
+	if (nodep->type == XML_NAMESPACE_DECL)
+	    continue;
+
+	/* A doc (an RTF) becomes a fragment of its own */
+	if (nodep->type == XML_DOCUMENT_NODE
+		|| nodep->type == XML_HTML_DOCUMENT_NODE) {
+	    pin_output_t dsink = { .po_funcs = NULL };
+	    pin_node_id_t droot = pin_xml_store_frag(dp, &dsink);
+	    if (pin_node_id_is_null(droot))
+		continue;
+
+	    pin_xml_store_copy(&dsink, nodep);
+	    pin_output_free(&dsink);
+	    pin_filter_ns_append_id(nsp, droot);
+	    continue;
+	}
+
+	/* Other new nodes share one fragment, each a child of its root */
+	if (pin_node_id_is_null(root)) {
+	    root = pin_xml_store_frag(dp, &sink);
+	    if (pin_node_id_is_null(root))
+		continue;
+	}
+
+	/* A failed copy can leave part of a node; it's still a node */
+	pin_xml_store_copy(&sink, nodep);
+	pin_node_id_t newlast = pin_xml_store_last(pwp, root, last);
+	if (!pin_node_id_equal(newlast, last))
+	    pin_filter_ns_append_id(nsp, newlast);
+	last = newlast;
+    }
+
+    if (!pin_node_id_is_null(root))
+	pin_output_free(&sink);
+
+    rv.xee_type = XO_EVAL_EXT_NODESET;
+    rv.xee_ns = ns;
+    return rv;
+}

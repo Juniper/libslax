@@ -38,7 +38,7 @@
 #include <parrotdb/pafixed.h>
 #include <parrotdb/paarb.h>
 #include <parrotdb/papat.h>
-#include <libpin/pin_node.h>
+#include <libnus/pin_node.h>
 
 /*
  * One entry in a sort/index tree.  Lives in pst_entries (pa_fixed_t).

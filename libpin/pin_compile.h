@@ -24,10 +24,10 @@
 #define LIBSLAX_PIN_COMPILE_H
 
 #include <libxml/tree.h>
-#include <libpin/pin_common.h>
+#include <libnus/pin_common.h>
 #include <libpin/pin_rules.h>
 #include <libpin/pin_filter.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_workspace.h>
 
 /*
  * Compile ALL match-pattern templates from a SLAX/XSLT xmlDoc into a

@@ -2250,6 +2250,7 @@ AC_CONFIG_FILES([
   slax-config
   libpsu/Makefile
   parrotdb/Makefile
+  libnus/Makefile
   libpin/Makefile
   libslax/Makefile
   extensions/Makefile

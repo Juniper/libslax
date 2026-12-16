@@ -14,9 +14,9 @@
 #ifndef LIBSLAX_PIN_TREE_H
 #define LIBSLAX_PIN_TREE_H
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_workspace.h>
 
 #define PIN_MAX_ATOMS	(1<<26)	/* Max number of nodes in a document */
 #define PIN_SHIFT	12	/* Bit shift for packed array paging */

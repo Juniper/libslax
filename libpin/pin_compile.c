@@ -52,12 +52,12 @@
 #include <libxo/xo_buf.h>
 #include <libxo/xo_filter.h>
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_workspace.h>
 #include <libpin/pin_rules.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
-#include <libpin/pin_output.h>
+#include <libnus/pin_output.h>
 
 /* Standard XSLT namespace URI */
 #define PIN_XSL_URI "http://www.w3.org/1999/XSL/Transform"
@@ -144,8 +144,8 @@ pin_error (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
     va_start(vap, fmt);
     psu_errorv(fn, line, fmt, vap);
     va_end(vap);
-    if (rb && rb->prb_workspace)
-        rb->prb_workspace->pw_errors += 1;
+    if (rb)
+        rb->prb_errors += 1;
 }
 
 static void PSU_PRINTFLIKE(3, 4)
@@ -2590,8 +2590,8 @@ pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
     if (real_line != NULL)
 	free(real_line);
 
-    if (cur->poc_rb && cur->poc_rb->prb_workspace)
-        cur->poc_rb->prb_workspace->pw_errors += 1;
+    if (cur->poc_rb)
+        cur->poc_rb->prb_errors += 1;
 }
 
 /*
@@ -6197,7 +6197,7 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
  *
  * xpath syntax validation was deferred until now (pin_rulebook_mode_register
  * itself does not validate); a bad pattern is reported here via pin_error
- * (which increments pw_errors) and compilation continues so that every bad
+ * (which increments prb_errors) and compilation continues so that every bad
  * pattern in the stylesheet is reported, not just the first. Allocation
  * failures (out of memory) are fatal and return -1 immediately.
  */
@@ -6442,7 +6442,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	return -1;
     rb->prb_apply_stream = pin_compile_apply_stream_ok(rb);
 
-    if (rb->prb_workspace->pw_errors)
+    if (rb->prb_errors)
 	return -1;
     return count;
 }

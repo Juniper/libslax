@@ -26,8 +26,8 @@
 
 #include <parrotdb/pafixed.h>
 #include <parrotdb/pabitmap.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_code.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_code.h>
 #include <libpin/pin_engine.h>
 #include <libpin/pin_body.h>
 #include <libpin/pin_exec.h>
@@ -404,6 +404,7 @@ typedef struct pin_rulebook_s {
     uint32_t              prb_sib_name_max;
 
     int                   prb_quiet; /* Trial compile: no errors or warnings */
+    int                   prb_errors; /* Compile errors; non-zero aborts */
 } pin_rulebook_t;
 
 /* Values for the per-depth strip-mode stack (pin_parse_t::pp_strip_stack) */

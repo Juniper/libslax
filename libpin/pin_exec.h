@@ -35,8 +35,8 @@
 #include <stdint.h>
 #include <parrotdb/pacommon.h>
 #include <libpin/pin_value.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_code.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_code.h>
 
 /* Forward declarations; definitions are in pin_rules.h and pin_parse.h */
 struct pin_rulebook_s;
@@ -385,7 +385,7 @@ void pin_exec_frag_add (pin_exec_state_t *esp, pin_node_id_t root);
  * at the bottom of pin_rules.h, after pin_rulebook_t is defined.    */
 
 /* Shared tree-walking utilities called from both pin_exec.c and pin_parse.c */
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_workspace.h>
 
 /*
  * Run-time strings: a value of type "type" (PVT_STRING or PVT_NUMBER)

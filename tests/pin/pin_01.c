@@ -24,8 +24,8 @@
 #include <libpsu/psucommon.h>
 #include <libpsu/psulog.h>
 #include <parrotdb/pacommon.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_source.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_source.h>
 
 int
 main (int argc, char **argv)

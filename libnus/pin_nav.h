@@ -20,9 +20,9 @@
 
 #include <stdint.h>
 #include <libxo/xo_buf.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_workspace.h>
 
 /*
  * Attributes and namespace nodes are children in the store, but they

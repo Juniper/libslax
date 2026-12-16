@@ -23,8 +23,8 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/pafixed.h>
 #include <parrotdb/pabitmap.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
 
 /* Generated typed atoms (wrapping pa_fixed_atom_t) for each pool's ids */
 #include "gen/pin_op_id_gen.h"

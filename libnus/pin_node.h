@@ -18,7 +18,7 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/pafixed.h>
 #include <parrotdb/paarb.h>
-#include <libpin/pin_common.h>
+#include <libnus/pin_common.h>
 
 /* Generated strongly-typed atoms for nodes, namespace map entries, and names */
 #include "gen/pin_node_id_gen.h"

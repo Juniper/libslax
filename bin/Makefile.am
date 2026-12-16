@@ -8,4 +8,5 @@
 
 ACLOCAL_AMFLAGS = -I m4
 
-EXTRA_DIST = setup.sh gen-code.sh gen-xmlaccessors.sh gen-xsltaccessors.sh
+EXTRA_DIST = setup.sh gen-code.sh gen-xmlaccessors.sh gen-xsltaccessors.sh \
+	check-layering.sh

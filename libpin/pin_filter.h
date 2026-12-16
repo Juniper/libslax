@@ -21,7 +21,7 @@
 
 #include <stddef.h>
 #include <libxo/xo.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_workspace.h>
 #include <libpin/pin_rules.h>
 
 struct xo_filter_s;

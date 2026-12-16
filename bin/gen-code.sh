@@ -143,7 +143,7 @@ field_mmap=pma_atom
 field_pat=ppa_atom
 field_pat_data=ppa_data_atom
 
-# libpin fixed-atom typed wrappers: file, type, struct, field, is_null, build, atom_of, null_atom
+# libnus fixed-atom typed wrappers: file, type, struct, field, is_null, build, atom_of, null_atom
 atom_pin_name_id="
 pin_name_id_gen.h \
 pin_name_id_t \
@@ -242,12 +242,12 @@ pin_apply_id \
 pin_op_id \
 "
 
-# libpin plain (pa_atom_t) typed wrappers
+# libnus plain (pa_atom_t) typed wrappers
 pin_plain_typed_atoms="\
 pin_name_id \
 "
 
-# libpin typed-atom function sets: file, atom_type, elem_type, base_type, field,
+# Typed-atom function sets: file, atom_type, elem_type, base_type, field,
 #   alloc_fn, free_fn, addr_fn, build_fn, atom_of_fn, is_null_fn
 fixed_funcs_pin_rule="
 pin_rule_id_funcs_gen.h \
@@ -347,17 +347,22 @@ pin_op_id_atom_of \
 pin_op_id_is_null \
 "
 
+# Function sets over the workspace (libnus)
+nus_fixed_func_atoms="\
+pin_node \
+pin_ns_map \
+"
+
+# Function sets over the rulebook (libpin)
 pin_fixed_func_atoms="\
 pin_rule \
 pin_rstate \
-pin_node \
-pin_ns_map \
 pin_body_instr \
 pin_apply \
 pin_op \
 "
 
-# libpin plain-atom function sets: file, elem_type, base_type, field, alloc_fn, free_fn, addr_fn
+# libnus plain-atom function sets: file, elem_type, base_type, field, alloc_fn, free_fn, addr_fn
 plain_pin_nodeset_chunk="
 pin_nodeset_chunk_gen.h \
 pin_nodeset_chunk_t \
@@ -627,12 +632,13 @@ do_one() {
     make_one_named_atom $1
 }
 
-do_pin() {
+# libnus: the id types, and the functions over the workspace
+do_nus() {
     local name
     for name in $pin_fixed_atoms; do
 	make_one_fixed_named_atom $name
     done
-    for name in $pin_fixed_func_atoms; do
+    for name in $nus_fixed_func_atoms; do
 	make_one_fixed_funcs_named_atom $name
     done
     for name in $pin_plain_atoms; do
@@ -640,6 +646,16 @@ do_pin() {
     done
     for name in $pin_plain_typed_atoms; do
 	make_one_named_atom $name
+    done
+
+    write_trailers
+}
+
+# libpin: the functions over the rulebook
+do_pin() {
+    local name
+    for name in $pin_fixed_func_atoms; do
+	make_one_fixed_funcs_named_atom $name
     done
 
     write_trailers

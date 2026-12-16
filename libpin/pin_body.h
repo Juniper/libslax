@@ -27,11 +27,11 @@
 
 #include <parrotdb/pacommon.h>
 #include <parrotdb/pafixed.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
 #include <libxo/xo.h>
 #include <libxo/xo_buf.h>
-#include <libpin/pin_code.h>
+#include <libnus/pin_code.h>
 
 /*
  * Body instruction type codes.

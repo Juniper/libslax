@@ -40,16 +40,16 @@
 #include <parrotdb/papat.h>
 #include <parrotdb/pabitmap.h>
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_source.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_source.h>
 #include <libpin/pin_rules.h>
 #include <libpin/pin_body.h>
-#include <libpin/pin_tree.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_tree.h>
+#include <libnus/pin_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_exec.h>
-#include <libpin/pin_output.h>
-#include <libpin/pin_output_store.h>
+#include <libnus/pin_output.h>
+#include <libnus/pin_output_store.h>
 #include <libpin/pin_filter.h>
 
 /* Forward declarations */

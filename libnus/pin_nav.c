@@ -25,11 +25,11 @@
 #include <libxo/xo.h>
 #include <libxo/xo_buf.h>
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_workspace.h>
-#include <libpin/pin_output.h>
-#include <libpin/pin_nav.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_workspace.h>
+#include <libnus/pin_output.h>
+#include <libnus/pin_nav.h>
 
 /* The text of a text, unescaped text, or attribute node */
 static inline const char *

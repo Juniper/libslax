@@ -18,7 +18,7 @@
 #include <string.h>
 
 #include "slaxconfig.h"
-#include <libpin/pin_output.h>
+#include <libnus/pin_output.h>
 
 #define PIN_OUTPUT_CALL(_wrp, _fn, _args...)				\
     (((_wrp)->pw_sink.po_funcs && (_wrp)->pw_sink.po_funcs->_fn)		\

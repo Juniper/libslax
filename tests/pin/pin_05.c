@@ -39,10 +39,10 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
+#include <libnus/pin_tree.h>
 #include <libpin/pin_parse.h>
 #include <libxo/xo.h>
 #include <libxo/xo_buf.h>

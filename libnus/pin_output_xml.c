@@ -20,8 +20,8 @@
 
 #include "slaxconfig.h"
 #include <libpsu/psucommon.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_output.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_output.h>
 
 typedef struct pin_output_xml_s {
     FILE *pox_out;		/* Where we write */

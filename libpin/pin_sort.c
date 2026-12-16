@@ -26,7 +26,7 @@
 #include <parrotdb/paarb.h>
 #include <parrotdb/papat.h>
 
-#include <libpin/pin_node.h>
+#include <libnus/pin_node.h>
 #include <libpin/pin_sort.h>
 
 /*

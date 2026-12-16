@@ -18,9 +18,9 @@
 #ifndef LIBSLAX_PIN_OUTPUT_STORE_H
 #define LIBSLAX_PIN_OUTPUT_STORE_H
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_node.h>
-#include <libpin/pin_output.h>
+#include <libnus/pin_common.h>
+#include <libnus/pin_node.h>
+#include <libnus/pin_output.h>
 
 /* Make an empty fragment root; returns the null atom on failure */
 pin_node_id_t
