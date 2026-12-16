@@ -1217,7 +1217,8 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
     }
 
     if (ctxt->replaceEntities == 0) {
-        if (xmlNodeParseAttValue(ret->doc, ret, value, SIZE_MAX, NULL) < 0)
+        if (xmlNodeParseAttValue(ret->doc, xmlAttrAsNode(ret),
+				 value, SIZE_MAX, NULL) < 0)
             xmlSAX2ErrMemory(ctxt);
     } else if (value != NULL) {
         ret->children = xmlNewDocText(ctxt->myDoc, value);
@@ -2063,9 +2064,8 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
                 tmp->parent = xmlAttrAsNode(ret);
             }
         } else if (valueend > value) {
-            if (xmlNodeParseAttValue(ret->doc, ret, value, valueend - value,
-                                     NULL)
-                < 0)
+            if (xmlNodeParseAttValue(ret->doc, xmlAttrAsNode(ret),
+				     value, valueend - value, NULL) < 0)
                 xmlSAX2ErrMemory(ctxt);
         }
     } else if (value != NULL) {

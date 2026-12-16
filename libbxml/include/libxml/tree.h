@@ -500,52 +500,11 @@ struct _xmlElement {
 #define XML_LOCAL_NAMESPACE XML_NAMESPACE_DECL
 typedef xmlElementType xmlNsType;
 
-/** Namespace declaration */
-typedef struct _xmlNs xmlNs;
-typedef xmlNs *xmlNsPtr;
-/**
- * An XML namespace.
- * Note that prefix == NULL is valid, it defines the default namespace
- * within the subtree (until overridden).
- *
- * xmlNsType is unified with xmlElementType.
- *
- * Note that the XPath engine returns XPath namespace nodes as
- * xmlNs cast to xmlNode. This is a terrible design decision that
- * can easily cause type confusion errors. In this case, the `next`
- * member points to the xmlNode element to which the namespace
- * node belongs.
- */
-struct _xmlNs {
-    /** next namespace */
-    struct _xmlNs *next;
-    /** XML_NAMESPACE_DECL */
-    xmlNsType type;
-    /** namespace URI */
-    const xmlChar *href;
-    /** namespace prefix */
-    const xmlChar *prefix;
-    /** application data */
-    void *_private;
-    /** normally an xmlDoc */
-    struct _xmlDoc *context XML_DEPRECATED_MEMBER;
-};
-
-/** Document type definition (DTD) */
-typedef struct _xmlDtd xmlDtd;
-typedef xmlDtd *xmlDtdPtr;
-/**
- * An XML DTD, as defined by <!DOCTYPE ... There is actually one for
- * the internal subset and for the external subset.
- *
- * Should be treated as opaque. Accessing members directly
- * is deprecated.
- */
 /*
  * The ten fields below sit at identical byte offsets in xmlNode,
- * xmlDoc, xmlAttr, xmlDtd, and xmlEntity (enforced by the
+ * xmlDoc, xmlAttr, xmlDtd, xmlEntity, and xmlNs (enforced by the
  * _Static_assert block after their definitions), so code can cast
- * any of the five to xmlNodePtr and read/write the common part.
+ * any of the six to xmlNodePtr and read/write the common part.
  * Three of the ten still differ in pointee *type* from one struct to
  * the next -- xmlAttr's siblings are other xmlAttr nodes, xmlDtd's
  * and xmlEntity's parent is always their owning xmlDoc/xmlDtd, and
@@ -577,6 +536,59 @@ typedef xmlDtd *xmlDtdPtr;
     /** Classification of this struct's content, an xmlDataType value */ \
     unsigned char data_type
 
+/** Namespace declaration */
+typedef struct _xmlNs xmlNs;
+typedef xmlNs *xmlNsPtr;
+/**
+ * An XML namespace.
+ * Note that prefix == NULL is valid, it defines the default namespace
+ * within the subtree (until overridden).
+ *
+ * xmlNsType is unified with xmlElementType.
+ *
+ * Note that the XPath engine returns XPath namespace nodes as
+ * xmlNs cast to xmlNode. This is a terrible design decision that
+ * can easily cause type confusion errors. In this case, the `next`
+ * member points to the xmlNode element to which the namespace
+ * node belongs.
+ */
+struct _xmlNs {
+    /*
+     * Only _private, type, and next carry real meaning here; name,
+     * children, last, parent, prev, doc, and data_type are unused
+     * filler, the same tradeoff xmlDoc.name already makes, kept
+     * only so this struct shares XML_NODE_COMMON_FIELDS's layout
+     * (and its _Static_assert offset checks in tree.c) with
+     * xmlNode/xmlDoc/xmlAttr/xmlDtd/xmlEntity. next's real pointee
+     * is another xmlNs, but see the struct comment above for the
+     * XPath dual-use case, where a disguised xmlNode * is stashed
+     * there instead.
+     */
+    struct {
+        XML_NODE_COMMON_FIELDS(const xmlChar *, struct _xmlNode *,
+                                struct _xmlNs *);
+    };
+
+    /* End of common part */
+
+    /** namespace URI */
+    const xmlChar *href;
+    /** namespace prefix */
+    const xmlChar *prefix;
+    /** normally an xmlDoc */
+    struct _xmlDoc *context XML_DEPRECATED_MEMBER;
+};
+
+/** Document type definition (DTD) */
+typedef struct _xmlDtd xmlDtd;
+typedef xmlDtd *xmlDtdPtr;
+/**
+ * An XML DTD, as defined by <!DOCTYPE ... There is actually one for
+ * the internal subset and for the external subset.
+ *
+ * Should be treated as opaque. Accessing members directly
+ * is deprecated.
+ */
 struct _xmlDtd {
     /*
      * name is the DTD's name; parent is always the owning xmlDoc
@@ -897,10 +909,10 @@ struct _xmlDoc {
 #endif
 
 /*
- * Named casts for the xmlNode <-> xmlDoc/xmlAttr/xmlDtd/xmlEntity
- * idiom, backed by the XML_ASSERT_COMMON_OFFSET checks in tree.c:
- * each pair is just the raw cast, but grep-able and in one place
- * instead of ~189 anonymous "(xmlNodePtr) x" / "(xmlDocPtr) x"
+ * Named casts for the xmlNode <-> xmlDoc/xmlAttr/xmlDtd/xmlEntity/
+ * xmlNs idiom, backed by the XML_ASSERT_COMMON_OFFSET checks in
+ * tree.c: each pair is just the raw cast, but grep-able and in one
+ * place instead of ~189 anonymous "(xmlNodePtr) x" / "(xmlDocPtr) x"
  * spellings scattered across the tree.
  */
 
@@ -946,6 +958,20 @@ xmlNodeAsDtd (xmlNodePtr node)
 {
     PSU_ASSERT(node == NULL || node->type == XML_DTD_NODE);
     return (xmlDtdPtr) node;
+}
+
+static inline xmlNodePtr
+xmlNsAsNode (xmlNsPtr ns)
+{
+    PSU_ASSERT(ns == NULL || ns->type == XML_NAMESPACE_DECL);
+    return (xmlNodePtr) ns;
+}
+
+static inline xmlNsPtr
+xmlNodeAsNs (xmlNodePtr node)
+{
+    PSU_ASSERT(node == NULL || node->type == XML_NAMESPACE_DECL);
+    return (xmlNsPtr) node;
 }
 
 /*

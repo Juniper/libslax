@@ -640,7 +640,7 @@ xsltNumberFormatGetAnyLevel (xsltTransformContextPtr context, xmlNodePtr node,
             * The XPath module stores the parent of a namespace node in
             * the ns->next field.
             */
-            cur = (xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur);
+            cur = (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur));
         } else if (xmlNodeGetType(cur) == XML_ATTRIBUTE_NODE) {
             cur = xmlNodeGetParent(cur);
         } else {
@@ -705,7 +705,7 @@ xsltNumberFormatGetMultipleLevel (xsltTransformContextPtr context,
 
         if (ancestor != NULL
             && xmlNodeGetType(ancestor) == XML_NAMESPACE_DECL) {
-            xmlNsPtr ns = (xmlNsPtr) ancestor;
+            xmlNsPtr ns = xmlNodeAsNs(ancestor);
 
             if (xmlNsGetNext(ns) != NULL
                 && xmlNsGetType(xmlNsGetNext(ns)) != XML_NAMESPACE_DECL)

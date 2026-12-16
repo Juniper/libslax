@@ -281,10 +281,10 @@ xsltFlagRVTs (xsltTransformContextPtr ctxt, xmlXPathObjectPtr obj, int val)
 	    * The XPath module sets the owner element of a ns-node on
 	    * the ns->next field.
 	    */
-            if (xmlNsGetNext((xmlNsPtr) cur) != NULL
-                && xmlNodeGetType((xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur))
+            if (xmlNsGetNext(xmlNodeAsNs(cur)) != NULL
+                && xmlNodeGetType((xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur)))
                     == XML_ELEMENT_NODE) {
-                cur = (xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur);
+                cur = (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur));
                 doc = xmlNodeGetDoc(cur);
             } else {
                 xsltTransformError(
@@ -480,10 +480,10 @@ xsltStackElemAttachMvarDocs (xsltStackElemPtr elem, xmlXPathObjectPtr obj,
 	    * The XPath module sets the owner element of a ns-node on
 	    * the ns->next field.
 	    */
-            if (xmlNsGetNext((xmlNsPtr) cur) != NULL
-                && xmlNodeGetType((xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur))
+            if (xmlNsGetNext(xmlNodeAsNs(cur)) != NULL
+                && xmlNodeGetType((xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur)))
                     == XML_ELEMENT_NODE) {
-                doc = xmlNodeGetDoc((xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur));
+                doc = xmlNodeGetDoc((xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur)));
             } else {
                 continue;
             }
@@ -612,12 +612,12 @@ xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
             xmlDocPtr doc;
 
             if (xmlNodeGetType(cur) == XML_NAMESPACE_DECL) {
-                if (xmlNsGetNext((xmlNsPtr) cur) != NULL
+                if (xmlNsGetNext(xmlNodeAsNs(cur)) != NULL
                     && xmlNodeGetType(
-                            (xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur))
+                            (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur)))
                         == XML_ELEMENT_NODE)
                     doc = xmlNodeGetDoc(
-                        (xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur));
+                        (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur)));
                 else
                     continue;
             } else {

@@ -253,7 +253,7 @@ xmlC14NIsNodeInNodeset (void *user_data, xmlNodePtr node, xmlNodePtr parent)
 	     * If the input is an XPath node-set, then the node-set must explicitly
 	     * contain every node to be rendered to the canonical form.
 	     */
-            return xmlXPathNodeSetContains(nodes, (xmlNodePtr) &ns);
+            return xmlXPathNodeSetContains(nodes, xmlNsAsNode(&ns));
         }
     }
     return 1;

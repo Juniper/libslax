@@ -235,7 +235,7 @@ xmllintLsOneNode (FILE *output, xmlNodePtr node)
     case XML_NOTATION_NODE:
         break;
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
 
         if (ns->prefix == NULL)
             fprintf(output, "default -> %s", (char *) ns->href);

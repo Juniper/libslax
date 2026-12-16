@@ -1303,11 +1303,10 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
             case XML_NAMESPACE_DECL: {
                 /*
                  * The XPath engine returns namespace nodes as an
-                 * xmlNs cast to xmlNode; node->name would actually
-                 * read the ns' href due to the differing struct
-                 * layouts, so go through xmlNsPtr instead.
+                 * xmlNs cast to xmlNode; node->name is unused for
+                 * xmlNs, so go through xmlNsPtr for the prefix.
                  */
-                xmlNsPtr ns = (xmlNsPtr) node;
+                xmlNsPtr ns = xmlNodeAsNs(node);
 
                 if (ns->prefix != NULL)
                     ret = xmlStrcat(ret, ns->prefix);

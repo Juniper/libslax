@@ -1883,8 +1883,8 @@ xsltCopyTree (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
         return xmlAttrAsNode(xsltShallowCopyAttr(ctxt, invocNode, insert,
                                                 xmlNodeAsAttr(node)));
     case XML_NAMESPACE_DECL:
-        return (xmlNodePtr) xsltShallowCopyNsNode(ctxt, invocNode, insert,
-                                                  (xmlNsPtr) node);
+        return xmlNsAsNode(xsltShallowCopyNsNode(ctxt, invocNode, insert,
+                                                 xmlNodeAsNs(node)));
 
     case XML_DOCUMENT_TYPE_NODE:
     case XML_DOCUMENT_FRAG_NODE:
@@ -3961,7 +3961,7 @@ xsltCopy (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
             XSLT_TRACE(ctxt, XSLT_TRACE_COPY,
                        xsltVerbose(XSLT_VB_PROCESS, xsltGenericDebugContext,
                                         "xsltCopy: namespace declaration\n"));
-            xsltShallowCopyNsNode(ctxt, inst, ctxt->insert, (xmlNsPtr) node);
+            xsltShallowCopyNsNode(ctxt, inst, ctxt->insert, xmlNodeAsNs(node));
             break;
         default:
             break;

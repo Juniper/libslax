@@ -1236,7 +1236,7 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_NAMESPACE_DECL:
-            xmlNsDumpOutput(buf, (xmlNsPtr) cur, ctxt);
+            xmlNsDumpOutput(buf, xmlNodeAsNs(cur), ctxt);
             break;
 
         default:
@@ -1584,7 +1584,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_NAMESPACE_DECL:
-            xmlNsDumpOutput(buf, (xmlNsPtr) cur, ctxt);
+            xmlNsDumpOutput(buf, xmlNodeAsNs(cur), ctxt);
             break;
 
         case XML_DTD_NODE:

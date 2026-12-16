@@ -2206,7 +2206,7 @@ libxml_name (UNUSED PyObject *self, PyObject *args)
         break;
     }
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) cur;
+        xmlNsPtr ns = xmlNodeAsNs(cur);
 
         res = ns->prefix;
         break;
@@ -2294,8 +2294,9 @@ libxml_next (UNUSED PyObject *self, PyObject *args)
         break;
     }
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) cur;
+        xmlNsPtr ns = xmlNodeAsNs(cur);
 
+        /* ns->next holds the owning element here, not a sibling xmlNs. */
         res = (xmlNodePtr) ns->next;
         break;
     }

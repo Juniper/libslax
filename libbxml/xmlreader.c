@@ -358,7 +358,7 @@ xmlTextReaderFreeNodeList (xmlTextReaderPtr reader, xmlNodePtr cur)
     if (cur == NULL)
         return;
     if (cur->type == XML_NAMESPACE_DECL) {
-        xmlFreeNsList((xmlNsPtr) cur);
+        xmlFreeNsList(xmlNodeAsNs(cur));
         return;
     }
     if (cur->type == XML_DOCUMENT_NODE
@@ -449,7 +449,7 @@ xmlTextReaderFreeNode (xmlTextReaderPtr reader, xmlNodePtr cur)
         return;
     }
     if (cur->type == XML_NAMESPACE_DECL) {
-        xmlFreeNs((xmlNsPtr) cur);
+        xmlFreeNs(xmlNodeAsNs(cur));
         return;
     }
     if (cur->type == XML_ATTRIBUTE_NODE) {
@@ -2581,7 +2581,7 @@ xmlTextReaderMoveToAttributeNo (xmlTextReader *reader, int no)
         ns = ns->next;
     }
     if (ns != NULL) {
-        reader->curnode = (xmlNodePtr) ns;
+        reader->curnode = xmlNsAsNode(ns);
         return 1;
     }
 
@@ -2649,7 +2649,7 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
             ns = reader->node->nsDef;
             while (ns != NULL) {
                 if (ns->prefix == NULL) {
-                    reader->curnode = (xmlNodePtr) ns;
+                    reader->curnode = xmlNsAsNode(ns);
                     return 1;
                 }
                 ns = ns->next;
@@ -2681,7 +2681,7 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
         ns = reader->node->nsDef;
         while (ns != NULL) {
             if (ns->prefix != NULL && xmlStrEqual(ns->prefix, localname)) {
-                reader->curnode = (xmlNodePtr) ns;
+                reader->curnode = xmlNsAsNode(ns);
                 goto found;
             }
             ns = ns->next;
@@ -2748,7 +2748,7 @@ xmlTextReaderMoveToAttributeNs (xmlTextReader *reader, const xmlChar *localName,
             if (prefix == NULL && ns->prefix == NULL
                 || ns->prefix != NULL
                     && xmlStrEqual(ns->prefix, localName)) {
-                reader->curnode = (xmlNodePtr) ns;
+                reader->curnode = xmlNsAsNode(ns);
                 return 1;
             }
             ns = ns->next;
@@ -2792,7 +2792,7 @@ xmlTextReaderMoveToFirstAttribute (xmlTextReader *reader)
         return 0;
 
     if (reader->node->nsDef != NULL) {
-        reader->curnode = (xmlNodePtr) reader->node->nsDef;
+        reader->curnode = xmlNsAsNode(reader->node->nsDef);
         return 1;
     }
     if (reader->node->properties != NULL) {
@@ -2822,9 +2822,9 @@ xmlTextReaderMoveToNextAttribute (xmlTextReader *reader)
         return xmlTextReaderMoveToFirstAttribute(reader);
 
     if (reader->curnode->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) reader->curnode;
+        xmlNsPtr ns = xmlNodeAsNs(reader->curnode);
         if (ns->next != NULL) {
-            reader->curnode = (xmlNodePtr) ns->next;
+            reader->curnode = xmlNsAsNode(ns->next);
             return 1;
         }
         if (reader->node->properties != NULL) {
@@ -2885,7 +2885,7 @@ xmlTextReaderReadAttributeValue (xmlTextReader *reader)
             return 0;
         reader->curnode = reader->curnode->children;
     } else if (reader->curnode->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) reader->curnode;
+        xmlNsPtr ns = xmlNodeAsNs(reader->curnode);
 
         if (reader->faketext == NULL) {
             reader->faketext = xmlNewDocText(reader->node->doc, ns->href);
@@ -3104,7 +3104,7 @@ xmlTextReaderLocalName (xmlTextReader *reader)
     else
         node = reader->node;
     if (node->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
             return readerStrdup(reader, BAD_CAST "xmlns");
         else
@@ -3133,7 +3133,7 @@ xmlTextReaderConstLocalName (xmlTextReader *reader)
     else
         node = reader->node;
     if (node->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
             return constString(reader, BAD_CAST "xmlns");
         else
@@ -3195,7 +3195,7 @@ xmlTextReaderName (xmlTextReader *reader)
     case XML_DTD_NODE:
         return readerStrdup(reader, node->name);
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
 
         if (ns->prefix == NULL)
             return readerStrdup(reader, BAD_CAST "xmlns");
@@ -3261,7 +3261,7 @@ xmlTextReaderConstName (xmlTextReader *reader)
     case XML_DTD_NODE:
         return constString(reader, node->name);
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
 
         if (ns->prefix == NULL)
             return constString(reader, BAD_CAST "xmlns");
@@ -3296,7 +3296,7 @@ xmlTextReaderPrefix (xmlTextReader *reader)
     else
         node = reader->node;
     if (node->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
             return NULL;
         return readerStrdup(reader, BAD_CAST "xmlns");
@@ -3326,7 +3326,7 @@ xmlTextReaderConstPrefix (xmlTextReader *reader)
     else
         node = reader->node;
     if (node->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) node;
+        xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
             return NULL;
         return constString(reader, BAD_CAST "xmlns");
@@ -3548,7 +3548,7 @@ xmlTextReaderValue (xmlTextReader *reader)
 
     switch (node->type) {
     case XML_NAMESPACE_DECL:
-        return readerStrdup(reader, ((xmlNsPtr) node)->href);
+        return readerStrdup(reader, xmlNodeAsNs(node)->href);
     case XML_ATTRIBUTE_NODE: {
         xmlAttrPtr attr = xmlNodeAsAttr(node);
         xmlDocPtr doc = NULL;
@@ -3596,7 +3596,7 @@ xmlTextReaderConstValue (xmlTextReader *reader)
 
     switch (node->type) {
     case XML_NAMESPACE_DECL:
-        return ((xmlNsPtr) node)->href;
+        return xmlNodeAsNs(node)->href;
     case XML_ATTRIBUTE_NODE: {
         xmlAttrPtr attr = xmlNodeAsAttr(node);
         const xmlChar *ret;

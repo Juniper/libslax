@@ -226,7 +226,8 @@ print_xpath_nodes (xmlNodeSetPtr nodes, FILE *output)
         if (nodes->nodeTab[i]->type == XML_NAMESPACE_DECL) {
             xmlNsPtr ns;
 
-            ns = (xmlNsPtr) nodes->nodeTab[i];
+            ns = xmlNodeAsNs(nodes->nodeTab[i]);
+            /* ns->next holds the owning element here, not a sibling xmlNs. */
             cur = (xmlNodePtr) ns->next;
             if (cur->ns) {
                 fprintf(output, "= namespace \"%s\"=\"%s\" for node %s:%s\n",

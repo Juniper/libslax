@@ -533,10 +533,10 @@ xsltKeyFunction (xmlXPathParserContextPtr ctxt, int nargs)
 	    * The XPath module sets the owner element of a ns-node on
 	    * the ns->next field.
 	    */
-            if (xmlNsGetNext((xmlNsPtr) xpctxt->node) != NULL
-                && xmlNsGetType(xmlNsGetNext((xmlNsPtr) xpctxt->node))
+            if (xmlNsGetNext(xmlNodeAsNs(xpctxt->node)) != NULL
+                && xmlNsGetType(xmlNsGetNext(xmlNodeAsNs(xpctxt->node)))
                     == XML_ELEMENT_NODE) {
-                tmpNode = (xmlNodePtr) xmlNsGetNext((xmlNsPtr) xpctxt->node);
+                tmpNode = (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(xpctxt->node));
             }
         } else
             tmpNode = xpctxt->node;
@@ -806,7 +806,7 @@ xsltGenerateIdFunction (xmlXPathParserContextPtr ctxt, int nargs)
     size = 30; /* for "id%lu" */
 
     if (xmlNodeGetType(cur) == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) cur;
+        xmlNsPtr ns = xmlNodeAsNs(cur);
 
         nsPrefix = xmlNsGetPrefix(ns);
         if (nsPrefix == NULL)

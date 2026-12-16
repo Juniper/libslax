@@ -58,9 +58,9 @@
  */
 
 /*
- * Every cast site that treats an xmlDoc/xmlAttr/xmlDtd/xmlEntity as
- * an xmlNode (or back) is trusting that XML_NODE_COMMON_FIELDS put
- * the ten common fields at the same offset in all five structs.
+ * Every cast site that treats an xmlDoc/xmlAttr/xmlDtd/xmlEntity/xmlNs
+ * as an xmlNode (or back) is trusting that XML_NODE_COMMON_FIELDS put
+ * the ten common fields at the same offset in all six structs.
  * Check that directly, field by field, against xmlNode, instead of
  * trusting the macro expansion by eye.
  */
@@ -112,6 +112,17 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, data_type);
+
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, _private);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, name);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, children);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, last);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, parent);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, next);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, prev);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, doc);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, data_type);
 
 #undef XML_ASSERT_COMMON_OFFSET
 
@@ -3598,7 +3609,7 @@ xmlFreeNodeList (xmlNode *cur)
     if (cur == NULL)
         return;
     if (cur->type == XML_NAMESPACE_DECL) {
-        xmlFreeNsList((xmlNsPtr) cur);
+        xmlFreeNsList(xmlNodeAsNs(cur));
         return;
     }
     if (cur->doc != NULL)
@@ -3704,7 +3715,7 @@ xmlFreeNode (xmlNode *cur)
         return;
     }
     if (cur->type == XML_NAMESPACE_DECL) {
-        xmlFreeNs((xmlNsPtr) cur);
+        xmlFreeNs(xmlNodeAsNs(cur));
         return;
     }
     if (cur->type == XML_ATTRIBUTE_NODE) {
@@ -4170,7 +4181,7 @@ xmlStaticCopyNode (xmlNode *node, xmlDoc *doc, xmlNode *parent, int extended)
         return xmlAttrAsNode(
             xmlCopyPropInternal(doc, parent, xmlNodeAsAttr(node)));
     case XML_NAMESPACE_DECL:
-        return (xmlNodePtr) xmlCopyNamespaceList((xmlNsPtr) node);
+        return xmlNsAsNode(xmlCopyNamespaceList(xmlNodeAsNs(node)));
 
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
@@ -5609,7 +5620,7 @@ xmlBufGetNodeContent (xmlBuf *buf, const xmlNode *cur)
         break;
 
     case XML_NAMESPACE_DECL:
-        xmlBufCat(buf, ((xmlNsPtr) cur)->href);
+        xmlBufCat(buf, xmlNodeAsNs((xmlNode *) cur)->href);
         break;
 
     default:
@@ -5678,7 +5689,7 @@ xmlNodeGetContent (const xmlNode *cur)
             return xmlStrdup(BAD_CAST "");
 
     case XML_NAMESPACE_DECL:
-        return xmlStrdup(((xmlNsPtr) cur)->href);
+        return xmlStrdup(xmlNodeAsNs((xmlNode *) cur)->href);
 
     default:
         return NULL;

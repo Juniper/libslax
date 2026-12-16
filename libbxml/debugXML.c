@@ -947,7 +947,7 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
         xmlCtxtDumpEntityDecl(ctxt, xmlNodeAsEntity(node));
         return;
     case XML_NAMESPACE_DECL:
-        xmlCtxtDumpNamespace(ctxt, (xmlNsPtr) node);
+        xmlCtxtDumpNamespace(ctxt, xmlNodeAsNs(node));
         return;
     case XML_XINCLUDE_START:
         if (!ctxt->check) {
