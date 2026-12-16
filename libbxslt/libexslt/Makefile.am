@@ -36,6 +36,7 @@ libbexslt_la_SOURCES =                  \
 libbexslt_la_CFLAGS = $(AM_CFLAGS) $(LIBGCRYPT_CFLAGS)
 
 libbexslt_la_LIBADD = \
+    $(top_builddir)/libpsu/libpsu.la \
     $(top_builddir)/libbxslt/libxslt/libbxslt.la \
     $(top_builddir)/libbxml/libbxml.la \
     $(EXTRA_LIBS) $(LIBGCRYPT_LIBS) $(LIBM)
