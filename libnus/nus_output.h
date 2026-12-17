@@ -361,6 +361,18 @@ nus_output_text_init_stream (nus_output_t *sinkp,
                              const nus_output_stream_t *streamp);
 
 /*
+ * The JSON sink keeps the whole result in a fragment in "pwp", then
+ * writes it as JSON to a stream, which it doesn't close or free.
+ * "pretty" asks for newlines and indentation; else it is one line.
+ */
+struct nus_workspace_s;
+
+int
+nus_output_json_init_stream (nus_output_t *sinkp,
+                             const nus_output_stream_t *streamp,
+                             struct nus_workspace_s *pwp, unsigned pretty);
+
+/*
  * An error callback for sinks whose output isn't the place for
  * errors: it writes "file:line:(offset): severity: msg" to stderr.
  */

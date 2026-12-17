@@ -50,6 +50,7 @@ libnus_la_SOURCES = \
     nus_output.c \
     nus_output_method.c \
     nus_output_store.c \
+    nus_output_json.c \
     nus_output_stream.c \
     nus_output_text.c \
     nus_output_xml.c \

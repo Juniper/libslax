@@ -51,6 +51,19 @@ nus_output_method_text_init (nus_output_t *sinkp,
     return nus_output_text_init_stream(sinkp, argsp->noma_streamp);
 }
 
+/*
+ * The "json" provider: it buffers the result in the workspace, and
+ * writes pretty output when any indent is asked for.
+ */
+static int
+nus_output_method_json_init (nus_output_t *sinkp,
+                             const nus_output_method_args_t *argsp)
+{
+    return nus_output_json_init_stream(sinkp, argsp->noma_streamp,
+                                       argsp->noma_workp,
+                                       argsp->noma_indent ? 1 : 0);
+}
+
 static const nus_output_method_t nus_output_method_builtins[] = {
     {
         .nom_version = NUS_OUTPUT_METHOD_VERSION,
@@ -62,6 +75,12 @@ static const nus_output_method_t nus_output_method_builtins[] = {
         .nom_version = NUS_OUTPUT_METHOD_VERSION,
         .nom_name = "text",
         .nom_init = nus_output_method_text_init,
+    },
+    {
+        .nom_version = NUS_OUTPUT_METHOD_VERSION,
+        .nom_name = "json",
+        .nom_flags = NUS_OUTPUT_METHOD_F_WHOLE,
+        .nom_init = nus_output_method_json_init,
     },
 };
 

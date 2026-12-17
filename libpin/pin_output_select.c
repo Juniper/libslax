@@ -232,8 +232,8 @@ static const nus_output_funcs_t pin_output_select_funcs = {
 
 /*
  * Apply the rule: the caller's name, else slax:make, else method,
- * else "xml".  "html" and "json" fall back to "xml" (with a
- * warning) while there is no provider for them.
+ * else "xml".  "html" falls back to "xml" (with a warning) while
+ * there is no provider for it.
  */
 static const nus_output_method_t *
 pin_output_select_find (pin_rulebook_t *rb, const char *name)
@@ -247,7 +247,7 @@ pin_output_select_find (pin_rulebook_t *rb, const char *name)
     if (methodp)
         return methodp;
 
-    if (strcmp(name, "html") == 0 || strcmp(name, "json") == 0) {
+    if (strcmp(name, "html") == 0) {
         psu_warning(NULL, 0, "output method '%s' is not supported; "
                     "using 'xml'", name);
         return nus_output_method_find("xml");

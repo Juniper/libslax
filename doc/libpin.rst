@@ -113,6 +113,43 @@ and it keeps input ancestors only when a rule copies them to output.
 The output sink and the input-only store are being added.
 
 
+Output
+------
+
+Output passes down through layers.  Each upper layer is a sink, so
+any of them can sit under the writer::
+
+    writer ........... keeps the events well formed
+      +-- store ...... events -> a fragment (variable bodies)
+      +-- selector ... picks the method, then passes events on
+            +-- method ... events -> bytes ("xml", "text", "json")
+                  +-- stream ... bytes -> FILE, memory, callback
+
+* **Stream** (``nus_output_stream_t``): ``write``, ``flush``,
+  ``close`` and ``free`` callbacks.  Built-ins write to a ``FILE``
+  (``nus_output_stream_file_init()``) or to memory
+  (``nus_output_stream_buf_init()``, read with
+  ``nus_output_stream_buf_data()``).  The caller owns a stream; a
+  sink writes to it but never closes or frees it.
+* **Method** (``nus_output_method_t``): a name and an init function
+  that makes the sink.  The built-ins are "xml", "text" and "json".
+  ``nus_output_method_register()`` adds one, and hides a built-in of
+  the same name; register before any parse.
+* **Selector** (``pin_output_select_init()``, attached by
+  ``pin_parse_add_output_method()``): the method is the caller's name
+  if given (slaxproc ``--json`` passes "json"), else the stylesheet's
+  ``slax:make``, else its ``method``, else "xml".  An unknown name is
+  an error.  "html" warns and uses "xml".  Indent: the caller's flag
+  (slaxproc ``--indent``), else ``indent=``, else the method's default
+  (on for "xml", off for "json").
+* More than one selector can be attached; each gets every event.
+
+"xml" and "text" write as the events arrive.  "json" keeps the whole
+result in a store fragment and writes it at the end, since a later
+sibling with the same name turns a member into an array.  Its output
+matches libslax's JSON writer (``slaxproc --run``).
+
+
 Dependency: ParrotDB
 --------------------
 
