@@ -41,8 +41,8 @@ main (int argc, char **argv)
     LIBXML_TEST_VERSION
 
     /* Do the main job */
-    if (execute_xpath_expression(argv[1], BAD_CAST argv[2],
-                                 (argc > 3) ? BAD_CAST argv[3] : NULL)
+    if (execute_xpath_expression(argv[1], xmlCharConstFromChar(argv[2]),
+                                 (argc > 3) ? xmlCharConstFromChar(argv[3]) : NULL)
         < 0) {
         usage(argv[0]);
         return -1;

@@ -463,7 +463,7 @@ uncheckedStrndup (const xmlChar *str, int size)
     if (str == NULL)
         return NULL;
 
-    copy = BAD_CAST strndup((const char *) str, size);
+    copy = xmlCharConstFromChar(strndup(charFromXmlCharConst(str), size));
     if (copy == NULL) {
         fprintf(stderr, "out of memory\n");
         abort();
@@ -797,7 +797,7 @@ checkContent (xmlNodePtr node)
             || node->type == XML_NOTATION_NODE)
         && xmlStrlen(node->content) > MAX_CONTENT) {
         xmlNodeSetContent(node, NULL);
-        node->content = uncheckedStrdup(BAD_CAST "");
+        node->content = uncheckedStrdup(xmlCharConstFromChar(""));
     }
 }
 
@@ -1055,7 +1055,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
         case OP_CREATE_STRING:
             incStrIdx();
-            copyStr(0, BAD_CAST xmlFuzzReadString(&readSize));
+            copyStr(0, xmlCharConstFromChar(xmlFuzzReadString(&readSize)));
             break;
 
         case OP_DUP_INTEGER:
@@ -1754,7 +1754,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
             startOp("xmlNodeSetLang");
             node = getNode(0);
-            attr = xmlHasNsProp(node, BAD_CAST "lang", XML_XML_NAMESPACE);
+            attr = xmlHasNsProp(node, xmlCharConstFromChar("lang"), XML_XML_NAMESPACE);
             xmlFuzzResetFailure();
             removeChildren(xmlAttrAsNode(attr), 0);
             res = xmlNodeSetLang(node, getStr(0));
@@ -1783,7 +1783,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
             startOp("xmlNodeSetSpacePreserve");
             node = getNode(0);
-            attr = xmlHasNsProp(node, BAD_CAST "space", XML_XML_NAMESPACE);
+            attr = xmlHasNsProp(node, xmlCharConstFromChar("space"), XML_XML_NAMESPACE);
             xmlFuzzResetFailure();
             removeChildren(xmlAttrAsNode(attr), 0);
             res = xmlNodeSetSpacePreserve(node, getInt(0));
@@ -1825,7 +1825,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
             startOp("xmlNodeSetBase");
             node = getNode(0);
-            attr = xmlHasNsProp(node, BAD_CAST "base", XML_XML_NAMESPACE);
+            attr = xmlHasNsProp(node, xmlCharConstFromChar("base"), XML_XML_NAMESPACE);
             xmlFuzzResetFailure();
             removeChildren(xmlAttrAsNode(attr), 0);
             res = xmlNodeSetBase(node, getStr(0));

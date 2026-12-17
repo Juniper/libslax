@@ -806,12 +806,12 @@ xmlDictLookupInternal (xmlDict *dict, const xmlChar *prefix,
              * at the start of the buffer.
              */
             memmove(&dict->table[1], dict->table,
-                    (char *) cur - (char *) dict->table);
+                    (const char *) cur - (const char *) dict->table);
             cur = end - 1;
             dict->table[0] = *cur;
         }
 
-        memmove(&entry[1], entry, (char *) cur - (char *) entry);
+        memmove(&entry[1], entry, (const char *) cur - (const char *) entry);
     }
 
     /*

@@ -117,8 +117,8 @@ xsltDocumentFunctionLoadDocument (xmlXPathParserContextPtr ctxt,
 
     if (idoc == NULL) {
         if (URI == NULL || URI[0] == '#'
-            || tctxt->style->doc != NULL
-                && xmlStrEqual(xmlDocGetURL(tctxt->style->doc), URI)) {
+            || (tctxt->style->doc != NULL
+                && xmlStrEqual(xmlDocGetURL(tctxt->style->doc), URI))) {
             /*
 	    * This selects the stylesheet's doc itself.
 	    */
@@ -810,7 +810,7 @@ xsltGenerateIdFunction (xmlXPathParserContextPtr ctxt, int nargs)
 
         nsPrefix = xmlNsGetPrefix(ns);
         if (nsPrefix == NULL)
-            nsPrefix = BAD_CAST "";
+            nsPrefix = xmlCharConstFromChar("");
         nsPrefixSize = xmlStrlen(nsPrefix);
         /* For "ns" and hex-encoded string */
         size += nsPrefixSize * 2 + 2;
@@ -881,7 +881,7 @@ xsltGenerateIdFunction (xmlXPathParserContextPtr ctxt, int nargs)
         }
         str[j] = '\0';
     }
-    valuePush(ctxt, xmlXPathWrapString(BAD_CAST str));
+    valuePush(ctxt, xmlXPathWrapString(xmlCharFromChar(str)));
 
 out:
     xmlXPathFreeObject(obj);
@@ -943,11 +943,11 @@ xsltSystemPropertyFunction (xmlXPathParserContextPtr ctxt, int nargs)
                 tctxt = xsltXPathGetTransformContext(ctxt);
                 if (tctxt != NULL && tctxt->inst != NULL
                     && xmlStrEqual(xmlNodeGetName(tctxt->inst),
-                                    BAD_CAST "variable")
+                                    xmlCharConstFromChar("variable"))
                     && xmlNodeGetParent(tctxt->inst) != NULL
                     && xmlStrEqual(
                         xmlNodeGetName(xmlNodeGetParent(tctxt->inst)),
-                        BAD_CAST "template"))
+                        xmlCharConstFromChar("template")))
                     sheet = tctxt->style;
                 else
                     sheet = NULL;

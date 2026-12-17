@@ -608,7 +608,7 @@ hash_qlookup (xmlHashTable *hash, xmlChar **names, size_t num_keys)
             local[i] = NULL;
         } else {
             const xmlChar *name = names[i];
-            const xmlChar *colon = BAD_CAST strchr((const char *) name, ':');
+            const xmlChar *colon = xmlCharConstFromChar(strchr(charFromXmlCharConst(name), ':'));
 
             if (colon == NULL) {
                 prefix[i] = NULL;

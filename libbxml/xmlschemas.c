@@ -341,7 +341,7 @@ static const char xmlSchemaNoMsg[] = "none";
 
 #define FREE_AND_NULL(str)          \
     if ((str) != NULL) {            \
-        xmlFree((xmlChar *) (str)); \
+        xmlFree(const_drop(str));   \
         str = NULL;                 \
     }
 
@@ -1101,48 +1101,48 @@ xmlSchemaItemTypeToStr (xmlSchemaTypeType type)
 {
     switch (type) {
     case XML_SCHEMA_TYPE_BASIC:
-        return BAD_CAST "simple type definition";
+        return xmlCharConstFromChar("simple type definition");
     case XML_SCHEMA_TYPE_SIMPLE:
-        return BAD_CAST "simple type definition";
+        return xmlCharConstFromChar("simple type definition");
     case XML_SCHEMA_TYPE_COMPLEX:
-        return BAD_CAST "complex type definition";
+        return xmlCharConstFromChar("complex type definition");
     case XML_SCHEMA_TYPE_ELEMENT:
-        return BAD_CAST "element declaration";
+        return xmlCharConstFromChar("element declaration");
     case XML_SCHEMA_TYPE_ATTRIBUTE_USE:
-        return BAD_CAST "attribute use";
+        return xmlCharConstFromChar("attribute use");
     case XML_SCHEMA_TYPE_ATTRIBUTE:
-        return BAD_CAST "attribute declaration";
+        return xmlCharConstFromChar("attribute declaration");
     case XML_SCHEMA_TYPE_GROUP:
-        return BAD_CAST "model group definition";
+        return xmlCharConstFromChar("model group definition");
     case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
-        return BAD_CAST "attribute group definition";
+        return xmlCharConstFromChar("attribute group definition");
     case XML_SCHEMA_TYPE_NOTATION:
-        return BAD_CAST "notation declaration";
+        return xmlCharConstFromChar("notation declaration");
     case XML_SCHEMA_TYPE_SEQUENCE:
-        return BAD_CAST "model group (sequence)";
+        return xmlCharConstFromChar("model group (sequence)");
     case XML_SCHEMA_TYPE_CHOICE:
-        return BAD_CAST "model group (choice)";
+        return xmlCharConstFromChar("model group (choice)");
     case XML_SCHEMA_TYPE_ALL:
-        return BAD_CAST "model group (all)";
+        return xmlCharConstFromChar("model group (all)");
     case XML_SCHEMA_TYPE_PARTICLE:
-        return BAD_CAST "particle";
+        return xmlCharConstFromChar("particle");
     case XML_SCHEMA_TYPE_IDC_UNIQUE:
-        return BAD_CAST "unique identity-constraint";
-        /* return(BAD_CAST "IDC (unique)"); */
+        return xmlCharConstFromChar("unique identity-constraint");
+        /* return(xmlCharConstFromChar("IDC (unique)")); */
     case XML_SCHEMA_TYPE_IDC_KEY:
-        return BAD_CAST "key identity-constraint";
-        /* return(BAD_CAST "IDC (key)"); */
+        return xmlCharConstFromChar("key identity-constraint");
+        /* return(xmlCharConstFromChar("IDC (key)")); */
     case XML_SCHEMA_TYPE_IDC_KEYREF:
-        return BAD_CAST "keyref identity-constraint";
-        /* return(BAD_CAST "IDC (keyref)"); */
+        return xmlCharConstFromChar("keyref identity-constraint");
+        /* return(xmlCharConstFromChar("IDC (keyref)")); */
     case XML_SCHEMA_TYPE_ANY:
-        return BAD_CAST "wildcard (any)";
+        return xmlCharConstFromChar("wildcard (any)");
     case XML_SCHEMA_EXTRA_QNAMEREF:
-        return BAD_CAST "[helper component] QName reference";
+        return xmlCharConstFromChar("[helper component] QName reference");
     case XML_SCHEMA_EXTRA_ATTR_USE_PROHIB:
-        return BAD_CAST "[helper component] attribute use prohibition";
+        return xmlCharConstFromChar("[helper component] attribute use prohibition");
     default:
-        return BAD_CAST "Not a schema component";
+        return xmlCharConstFromChar("Not a schema component");
     }
 }
 
@@ -1156,9 +1156,9 @@ xmlSchemaGetComponentTypeStr (xmlSchemaBasicItemPtr item)
     switch (item->type) {
     case XML_SCHEMA_TYPE_BASIC:
         if (WXS_IS_COMPLEX(WXS_TYPE_CAST item))
-            return BAD_CAST "complex type definition";
+            return xmlCharConstFromChar("complex type definition");
         else
-            return BAD_CAST "simple type definition";
+            return xmlCharConstFromChar("simple type definition");
     default:
         return xmlSchemaItemTypeToStr(item->type);
     }
@@ -1229,16 +1229,16 @@ xmlSchemaFormatQName (xmlChar **buf, const xmlChar *namespaceName,
 {
     FREE_AND_NULL(*buf)
     if (namespaceName != NULL) {
-        *buf = xmlStrdup(BAD_CAST "{");
+        *buf = xmlStrdup(xmlCharConstFromChar("{"));
         *buf = xmlStrcat(*buf, namespaceName);
-        *buf = xmlStrcat(*buf, BAD_CAST "}");
+        *buf = xmlStrcat(*buf, xmlCharConstFromChar("}"));
     }
     if (localName != NULL) {
         if (namespaceName == NULL)
             return localName;
         *buf = xmlStrcat(*buf, localName);
     } else {
-        *buf = xmlStrcat(*buf, BAD_CAST "(NULL)");
+        *buf = xmlStrcat(*buf, xmlCharConstFromChar("(NULL)"));
     }
     return (const xmlChar *) *buf;
 }
@@ -1324,7 +1324,7 @@ xmlSchemaGetComponentTargetNs (xmlSchemaBasicItemPtr item)
     case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
         return ((xmlSchemaAttributeGroupPtr) item)->targetNamespace;
     case XML_SCHEMA_TYPE_BASIC:
-        return BAD_CAST "http://www.w3.org/2001/XMLSchema";
+        return xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema");
     case XML_SCHEMA_TYPE_SIMPLE:
     case XML_SCHEMA_TYPE_COMPLEX:
         return ((xmlSchemaTypePtr) item)->targetNamespace;
@@ -1368,10 +1368,10 @@ xmlSchemaGetComponentDesignation (xmlChar **buf, void *item)
     xmlChar *str = NULL;
 
     *buf = xmlStrcat(*buf, WXS_ITEM_TYPE_NAME(item));
-    *buf = xmlStrcat(*buf, BAD_CAST " '");
+    *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
     *buf = xmlStrcat(
         *buf, xmlSchemaGetComponentQName(&str, (xmlSchemaBasicItemPtr) item));
-    *buf = xmlStrcat(*buf, BAD_CAST "'");
+    *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
     FREE_AND_NULL(str);
     return *buf;
 }
@@ -1392,13 +1392,13 @@ xmlSchemaWildcardPCToString (int pc)
 {
     switch (pc) {
     case XML_SCHEMAS_ANY_SKIP:
-        return BAD_CAST "skip";
+        return xmlCharConstFromChar("skip");
     case XML_SCHEMAS_ANY_LAX:
-        return BAD_CAST "lax";
+        return xmlCharConstFromChar("lax");
     case XML_SCHEMAS_ANY_STRICT:
-        return BAD_CAST "strict";
+        return xmlCharConstFromChar("strict");
     default:
-        return BAD_CAST "invalid process contents";
+        return xmlCharConstFromChar("invalid process contents");
     }
 }
 
@@ -1446,7 +1446,7 @@ xmlSchemaGetCanonValueWhtspExt_1 (xmlSchemaValPtr val,
         default:
             if (xmlSchemaGetCanonValue(val, &value2) == -1) {
                 if (value2 != NULL)
-                    xmlFree((xmlChar *) value2);
+                    xmlFree(const_drop(value2));
                 goto internal_error;
             }
             if (for_hash && valType == XML_SCHEMAS_DECIMAL) {
@@ -1461,19 +1461,19 @@ xmlSchemaGetCanonValueWhtspExt_1 (xmlSchemaValPtr val,
 		       decimal type.  */
                 int len = xmlStrlen(value2);
                 if (len > 2 && value2[len - 1] == '0' && value2[len - 2] == '.')
-                    ((xmlChar *) value2)[len - 2] = 0;
+                    ((xmlChar *) const_drop(value2))[len - 2] = 0;
             }
             value = value2;
         }
         if (*retValue == NULL)
             if (value == NULL) {
                 if (!list)
-                    *retValue = xmlStrdup(BAD_CAST "");
+                    *retValue = xmlStrdup(xmlCharConstFromChar(""));
             } else
                 *retValue = xmlStrdup(value);
         else if (value != NULL) {
             /* List. */
-            *retValue = xmlStrcat((xmlChar *) *retValue, BAD_CAST " ");
+            *retValue = xmlStrcat((xmlChar *) *retValue, xmlCharConstFromChar(" "));
             *retValue = xmlStrcat((xmlChar *) *retValue, value);
         }
         FREE_AND_NULL(value2)
@@ -1485,7 +1485,7 @@ internal_error:
     if (*retValue != NULL)
         xmlFree((xmlChar *) (*retValue));
     if (value2 != NULL)
-        xmlFree((xmlChar *) value2);
+        xmlFree(const_drop(value2));
     return -1;
 }
 
@@ -1545,79 +1545,79 @@ xmlSchemaFormatItemForReport (xmlChar **buf, const xmlChar *itemDes,
             xmlSchemaTypePtr type = WXS_TYPE_CAST item;
 
             if (WXS_IS_ATOMIC(type))
-                *buf = xmlStrdup(BAD_CAST "atomic type 'xs:");
+                *buf = xmlStrdup(xmlCharConstFromChar("atomic type 'xs:"));
             else if (WXS_IS_LIST(type))
-                *buf = xmlStrdup(BAD_CAST "list type 'xs:");
+                *buf = xmlStrdup(xmlCharConstFromChar("list type 'xs:"));
             else if (WXS_IS_UNION(type))
-                *buf = xmlStrdup(BAD_CAST "union type 'xs:");
+                *buf = xmlStrdup(xmlCharConstFromChar("union type 'xs:"));
             else
-                *buf = xmlStrdup(BAD_CAST "simple type 'xs:");
+                *buf = xmlStrdup(xmlCharConstFromChar("simple type 'xs:"));
             *buf = xmlStrcat(*buf, type->name);
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
         } break;
         case XML_SCHEMA_TYPE_SIMPLE: {
             xmlSchemaTypePtr type = WXS_TYPE_CAST item;
 
             if (type->flags & XML_SCHEMAS_TYPE_GLOBAL) {
-                *buf = xmlStrdup(BAD_CAST "");
+                *buf = xmlStrdup(xmlCharConstFromChar(""));
             } else {
-                *buf = xmlStrdup(BAD_CAST "local ");
+                *buf = xmlStrdup(xmlCharConstFromChar("local "));
             }
             if (WXS_IS_ATOMIC(type))
-                *buf = xmlStrcat(*buf, BAD_CAST "atomic type");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("atomic type"));
             else if (WXS_IS_LIST(type))
-                *buf = xmlStrcat(*buf, BAD_CAST "list type");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("list type"));
             else if (WXS_IS_UNION(type))
-                *buf = xmlStrcat(*buf, BAD_CAST "union type");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("union type"));
             else
-                *buf = xmlStrcat(*buf, BAD_CAST "simple type");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("simple type"));
             if (type->flags & XML_SCHEMAS_TYPE_GLOBAL) {
-                *buf = xmlStrcat(*buf, BAD_CAST " '");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
                 *buf = xmlStrcat(*buf, type->name);
-                *buf = xmlStrcat(*buf, BAD_CAST "'");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             }
         } break;
         case XML_SCHEMA_TYPE_COMPLEX: {
             xmlSchemaTypePtr type = WXS_TYPE_CAST item;
 
             if (type->flags & XML_SCHEMAS_TYPE_GLOBAL)
-                *buf = xmlStrdup(BAD_CAST "");
+                *buf = xmlStrdup(xmlCharConstFromChar(""));
             else
-                *buf = xmlStrdup(BAD_CAST "local ");
-            *buf = xmlStrcat(*buf, BAD_CAST "complex type");
+                *buf = xmlStrdup(xmlCharConstFromChar("local "));
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("complex type"));
             if (type->flags & XML_SCHEMAS_TYPE_GLOBAL) {
-                *buf = xmlStrcat(*buf, BAD_CAST " '");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
                 *buf = xmlStrcat(*buf, type->name);
-                *buf = xmlStrcat(*buf, BAD_CAST "'");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             }
         } break;
         case XML_SCHEMA_TYPE_ATTRIBUTE_USE: {
             xmlSchemaAttributeUsePtr ause;
 
             ause = WXS_ATTR_USE_CAST item;
-            *buf = xmlStrdup(BAD_CAST "attribute use ");
+            *buf = xmlStrdup(xmlCharConstFromChar("attribute use "));
             if (WXS_ATTRUSE_DECL(ause) != NULL) {
-                *buf = xmlStrcat(*buf, BAD_CAST "'");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
                 *buf = xmlStrcat(
                     *buf,
                     xmlSchemaGetComponentQName(&str, WXS_ATTRUSE_DECL(ause)));
                 FREE_AND_NULL(str)
-                *buf = xmlStrcat(*buf, BAD_CAST "'");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             } else {
-                *buf = xmlStrcat(*buf, BAD_CAST "(unknown)");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar("(unknown)"));
             }
         } break;
         case XML_SCHEMA_TYPE_ATTRIBUTE: {
             xmlSchemaAttributePtr attr;
 
             attr = (xmlSchemaAttributePtr) item;
-            *buf = xmlStrdup(BAD_CAST "attribute decl.");
-            *buf = xmlStrcat(*buf, BAD_CAST " '");
+            *buf = xmlStrdup(xmlCharConstFromChar("attribute decl."));
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
             *buf = xmlStrcat(
                 *buf,
                 xmlSchemaFormatQName(&str, attr->targetNamespace, attr->name));
             FREE_AND_NULL(str)
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
         } break;
         case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
             xmlSchemaGetComponentDesignation(buf, item);
@@ -1626,30 +1626,30 @@ xmlSchemaFormatItemForReport (xmlChar **buf, const xmlChar *itemDes,
             xmlSchemaElementPtr elem;
 
             elem = (xmlSchemaElementPtr) item;
-            *buf = xmlStrdup(BAD_CAST "element decl.");
-            *buf = xmlStrcat(*buf, BAD_CAST " '");
+            *buf = xmlStrdup(xmlCharConstFromChar("element decl."));
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
             *buf = xmlStrcat(
                 *buf,
                 xmlSchemaFormatQName(&str, elem->targetNamespace, elem->name));
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
         } break;
         case XML_SCHEMA_TYPE_IDC_UNIQUE:
         case XML_SCHEMA_TYPE_IDC_KEY:
         case XML_SCHEMA_TYPE_IDC_KEYREF:
             if (item->type == XML_SCHEMA_TYPE_IDC_UNIQUE)
-                *buf = xmlStrdup(BAD_CAST "unique '");
+                *buf = xmlStrdup(xmlCharConstFromChar("unique '"));
             else if (item->type == XML_SCHEMA_TYPE_IDC_KEY)
-                *buf = xmlStrdup(BAD_CAST "key '");
+                *buf = xmlStrdup(xmlCharConstFromChar("key '"));
             else
-                *buf = xmlStrdup(BAD_CAST "keyRef '");
+                *buf = xmlStrdup(xmlCharConstFromChar("keyRef '"));
             *buf = xmlStrcat(*buf, ((xmlSchemaIDCPtr) item)->name);
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             break;
         case XML_SCHEMA_TYPE_ANY:
         case XML_SCHEMA_TYPE_ANY_ATTRIBUTE:
             *buf = xmlStrdup(xmlSchemaWildcardPCToString(
                 ((xmlSchemaWildcardPtr) item)->processContents));
-            *buf = xmlStrcat(*buf, BAD_CAST " wildcard");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar(" wildcard"));
             break;
         case XML_SCHEMA_FACET_MININCLUSIVE:
         case XML_SCHEMA_FACET_MINEXCLUSIVE:
@@ -1663,15 +1663,15 @@ xmlSchemaFormatItemForReport (xmlChar **buf, const xmlChar *itemDes,
         case XML_SCHEMA_FACET_LENGTH:
         case XML_SCHEMA_FACET_MAXLENGTH:
         case XML_SCHEMA_FACET_MINLENGTH:
-            *buf = xmlStrdup(BAD_CAST "facet '");
+            *buf = xmlStrdup(xmlCharConstFromChar("facet '"));
             *buf = xmlStrcat(*buf, xmlSchemaFacetTypeToString(item->type));
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             break;
         case XML_SCHEMA_TYPE_GROUP: {
-            *buf = xmlStrdup(BAD_CAST "model group def.");
-            *buf = xmlStrcat(*buf, BAD_CAST " '");
+            *buf = xmlStrdup(xmlCharConstFromChar("model group def."));
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
             *buf = xmlStrcat(*buf, xmlSchemaGetComponentQName(&str, item));
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             FREE_AND_NULL(str)
         } break;
         case XML_SCHEMA_TYPE_SEQUENCE:
@@ -1682,9 +1682,9 @@ xmlSchemaFormatItemForReport (xmlChar **buf, const xmlChar *itemDes,
             break;
         case XML_SCHEMA_TYPE_NOTATION: {
             *buf = xmlStrdup(WXS_ITEM_TYPE_NAME(item));
-            *buf = xmlStrcat(*buf, BAD_CAST " '");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar(" '"));
             *buf = xmlStrcat(*buf, xmlSchemaGetComponentQName(&str, item));
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             FREE_AND_NULL(str);
         }
             /* Falls through. */
@@ -1701,17 +1701,17 @@ xmlSchemaFormatItemForReport (xmlChar **buf, const xmlChar *itemDes,
             elem = itemNode->parent;
         else
             elem = itemNode;
-        *buf = xmlStrdup(BAD_CAST "Element '");
+        *buf = xmlStrdup(xmlCharConstFromChar("Element '"));
         if (elem->ns != NULL) {
             *buf = xmlStrcat(
                 *buf, xmlSchemaFormatQName(&str, elem->ns->href, elem->name));
             FREE_AND_NULL(str)
         } else
             *buf = xmlStrcat(*buf, elem->name);
-        *buf = xmlStrcat(*buf, BAD_CAST "'");
+        *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
     }
     if (itemNode != NULL && itemNode->type == XML_ATTRIBUTE_NODE) {
-        *buf = xmlStrcat(*buf, BAD_CAST ", attribute '");
+        *buf = xmlStrcat(*buf, xmlCharConstFromChar(", attribute '"));
         if (itemNode->ns != NULL) {
             *buf = xmlStrcat(
                 *buf,
@@ -1719,7 +1719,7 @@ xmlSchemaFormatItemForReport (xmlChar **buf, const xmlChar *itemDes,
             FREE_AND_NULL(str)
         } else
             *buf = xmlStrcat(*buf, itemNode->name);
-        *buf = xmlStrcat(*buf, BAD_CAST "'");
+        *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
     }
     FREE_AND_NULL(str)
 
@@ -1767,11 +1767,11 @@ xmlSchemaFormatFacetEnumSet (xmlSchemaAbstractCtxtPtr actxt, xmlChar **buf,
                 return NULL;
             }
             if (*buf == NULL)
-                *buf = xmlStrdup(BAD_CAST "'");
+                *buf = xmlStrdup(xmlCharConstFromChar("'"));
             else
-                *buf = xmlStrcat(*buf, BAD_CAST ", '");
-            *buf = xmlStrcat(*buf, BAD_CAST value);
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+                *buf = xmlStrcat(*buf, xmlCharConstFromChar(", '"));
+            *buf = xmlStrcat(*buf, value);
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
             if (value != NULL) {
                 xmlFree((xmlChar *) value);
                 value = NULL;
@@ -2147,7 +2147,7 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
 	* attribute nodes.
 	* Play safe and return an empty string.
 	*/
-        *msg = xmlStrdup(BAD_CAST "");
+        *msg = xmlStrdup(xmlCharConstFromChar(""));
         return *msg;
     }
     if (node != NULL) {
@@ -2157,7 +2157,7 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
         if (node->type == XML_ATTRIBUTE_NODE) {
             xmlNodePtr elem = node->parent;
 
-            *msg = xmlStrdup(BAD_CAST "Element '");
+            *msg = xmlStrdup(xmlCharConstFromChar("Element '"));
             if (elem->ns != NULL)
                 *msg = xmlStrcat(
                     *msg,
@@ -2166,10 +2166,10 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
                 *msg = xmlStrcat(*msg,
                                  xmlSchemaFormatQName(&str, NULL, elem->name));
             FREE_AND_NULL(str);
-            *msg = xmlStrcat(*msg, BAD_CAST "', ");
-            *msg = xmlStrcat(*msg, BAD_CAST "attribute '");
+            *msg = xmlStrcat(*msg, xmlCharConstFromChar("', "));
+            *msg = xmlStrcat(*msg, xmlCharConstFromChar("attribute '"));
         } else {
-            *msg = xmlStrdup(BAD_CAST "Element '");
+            *msg = xmlStrdup(xmlCharConstFromChar("Element '"));
         }
         if (node->ns != NULL)
             *msg = xmlStrcat(
@@ -2178,7 +2178,7 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
             *msg
                 = xmlStrcat(*msg, xmlSchemaFormatQName(&str, NULL, node->name));
         FREE_AND_NULL(str);
-        *msg = xmlStrcat(*msg, BAD_CAST "': ");
+        *msg = xmlStrcat(*msg, xmlCharConstFromChar("': "));
     } else if (actxt->type == XML_SCHEMA_CTXT_VALIDATOR) {
         xmlSchemaValidCtxtPtr vctxt = (xmlSchemaValidCtxtPtr) actxt;
         /*
@@ -2187,27 +2187,27 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
         if (vctxt->inode->nodeType == XML_ATTRIBUTE_NODE) {
             xmlSchemaNodeInfoPtr ielem = vctxt->elemInfos[vctxt->depth];
 
-            *msg = xmlStrdup(BAD_CAST "Element '");
+            *msg = xmlStrdup(xmlCharConstFromChar("Element '"));
             *msg = xmlStrcat(
                 *msg,
                 xmlSchemaFormatQName(&str, ielem->nsName, ielem->localName));
             FREE_AND_NULL(str);
-            *msg = xmlStrcat(*msg, BAD_CAST "', ");
-            *msg = xmlStrcat(*msg, BAD_CAST "attribute '");
+            *msg = xmlStrcat(*msg, xmlCharConstFromChar("', "));
+            *msg = xmlStrcat(*msg, xmlCharConstFromChar("attribute '"));
         } else {
-            *msg = xmlStrdup(BAD_CAST "Element '");
+            *msg = xmlStrdup(xmlCharConstFromChar("Element '"));
         }
         *msg = xmlStrcat(*msg,
                          xmlSchemaFormatQName(&str, vctxt->inode->nsName,
                                               vctxt->inode->localName));
         FREE_AND_NULL(str);
-        *msg = xmlStrcat(*msg, BAD_CAST "': ");
+        *msg = xmlStrcat(*msg, xmlCharConstFromChar("': "));
     } else if (actxt->type == XML_SCHEMA_CTXT_PARSER) {
         /*
 	* Hmm, no node while parsing?
 	* Return an empty string, in case NULL will break something.
 	*/
-        *msg = xmlStrdup(BAD_CAST "");
+        *msg = xmlStrdup(xmlCharConstFromChar(""));
     } else {
         /* TODO */
         return NULL;
@@ -2225,11 +2225,11 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
     */
 #if 0
     if ((type != NULL) && (xmlSchemaIsGlobalItem(type))) {
-	*msg = xmlStrcat(*msg, BAD_CAST " [");
+	*msg = xmlStrcat(*msg, xmlCharConstFromChar(" ["));
 	*msg = xmlStrcat(*msg, xmlSchemaFormatItemForReport(&str,
 	    NULL, type, NULL, 0));
 	FREE_AND_NULL(str)
-	*msg = xmlStrcat(*msg, BAD_CAST "]");
+	*msg = xmlStrcat(*msg, xmlCharConstFromChar("]"));
     }
 #endif
     return *msg;
@@ -2244,9 +2244,9 @@ static void LIBXML_ATTR_FORMAT(3, 0)
 
     if (actxt == NULL)
         return;
-    msg = xmlStrdup(BAD_CAST "Internal error: %s, ");
-    msg = xmlStrcat(msg, BAD_CAST message);
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrdup(xmlCharConstFromChar("Internal error: %s, "));
+    msg = xmlStrcat(msg, xmlCharConstFromChar(message));
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
 
     if (actxt->type == XML_SCHEMA_CTXT_VALIDATOR)
         xmlSchemaErr3(actxt, XML_SCHEMAV_INTERNAL, NULL, (const char *) msg,
@@ -2278,11 +2278,11 @@ static void LIBXML_ATTR_FORMAT(5, 0)
         && actxt->type == XML_SCHEMA_CTXT_PARSER) {
         node = WXS_ITEM_NODE(item);
         xmlSchemaFormatItemForReport(&msg, NULL, item, NULL);
-        msg = xmlStrcat(msg, BAD_CAST ": ");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(": "));
     } else
         xmlSchemaFormatNodeForError(&msg, actxt, node);
     msg = xmlStrcat(msg, (const xmlChar *) message);
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
     xmlSchemaErr4(actxt, error, node, (const char *) msg, str1, str2, str3,
                   str4);
     FREE_AND_NULL(msg)
@@ -2309,7 +2309,7 @@ static void LIBXML_ATTR_FORMAT(5, 0)
 
     xmlSchemaFormatNodeForError(&msg, actxt, node);
     msg = xmlStrcat(msg, (const xmlChar *) message);
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
 
     /* URGENT TODO: Set the error code to something sane. */
     xmlSchemaErr4Line(actxt, XML_ERR_WARNING, error, node, 0,
@@ -2326,9 +2326,9 @@ static void LIBXML_ATTR_FORMAT(5, 0)
 {
     xmlChar *msg = NULL, *qname = NULL;
 
-    msg = xmlStrdup(BAD_CAST "Element '%s': ");
+    msg = xmlStrdup(xmlCharConstFromChar("Element '%s': "));
     msg = xmlStrcat(msg, (const xmlChar *) message);
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
     xmlSchemaErr4Line(
         ACTXT_CAST vctxt, XML_ERR_ERROR, error, NULL, idcNode->nodeLine,
         (const char *) msg,
@@ -2388,29 +2388,29 @@ xmlSchemaSimpleTypeErr (xmlSchemaAbstractCtxtPtr actxt, xmlParserErrors error,
 
     if (displayValue
         || xmlSchemaEvalErrorNodeType(actxt, node) == XML_ATTRIBUTE_NODE)
-        msg = xmlStrcat(msg, BAD_CAST "'%s' is not a valid value of ");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("'%s' is not a valid value of "));
     else
         msg = xmlStrcat(msg,
-                        BAD_CAST "The character content is not a valid "
-                                 "value of ");
+                        xmlCharConstFromChar("The character content is not a valid "
+                                 "value of "));
 
     if (!xmlSchemaIsGlobalItem(type))
-        msg = xmlStrcat(msg, BAD_CAST "the local ");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("the local "));
     else
-        msg = xmlStrcat(msg, BAD_CAST "the ");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("the "));
 
     if (WXS_IS_ATOMIC(type))
-        msg = xmlStrcat(msg, BAD_CAST "atomic type");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("atomic type"));
     else if (WXS_IS_LIST(type))
-        msg = xmlStrcat(msg, BAD_CAST "list type");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("list type"));
     else if (WXS_IS_UNION(type))
-        msg = xmlStrcat(msg, BAD_CAST "union type");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("union type"));
 
     if (xmlSchemaIsGlobalItem(type)) {
         xmlChar *str = NULL;
-        msg = xmlStrcat(msg, BAD_CAST " '");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(" '"));
         if (type->builtInType != 0) {
-            msg = xmlStrcat(msg, BAD_CAST "xs:");
+            msg = xmlStrcat(msg, xmlCharConstFromChar("xs:"));
             str = xmlStrdup(type->name);
         } else {
             const xmlChar *qName
@@ -2419,10 +2419,10 @@ xmlSchemaSimpleTypeErr (xmlSchemaAbstractCtxtPtr actxt, xmlParserErrors error,
                 str = xmlStrdup(qName);
         }
         msg = xmlStrcat(msg, xmlEscapeFormatString(&str));
-        msg = xmlStrcat(msg, BAD_CAST "'");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("'"));
         FREE_AND_NULL(str);
     }
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
     if (displayValue
         || xmlSchemaEvalErrorNodeType(actxt, node) == XML_ATTRIBUTE_NODE)
         xmlSchemaErr(actxt, error, node, (const char *) msg, value, NULL);
@@ -2452,7 +2452,7 @@ xmlSchemaIllegalAttrErr (xmlSchemaAbstractCtxtPtr actxt, xmlParserErrors error,
     xmlChar *msg = NULL, *str = NULL;
 
     xmlSchemaFormatNodeForError(&msg, actxt, node);
-    msg = xmlStrcat(msg, BAD_CAST "The attribute '%s' is not allowed.\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar("The attribute '%s' is not allowed.\n"));
     xmlSchemaErr(
         actxt, error, node, (const char *) msg,
         xmlSchemaFormatErrorNodeQName(&str, (xmlSchemaNodeInfoPtr) ni, node),
@@ -2474,7 +2474,7 @@ static void LIBXML_ATTR_FORMAT(5, 0)
 
     xmlSchemaFormatNodeForError(&msg, actxt, node);
     msg = xmlStrcat(msg, (const xmlChar *) message);
-    msg = xmlStrcat(msg, BAD_CAST ".");
+    msg = xmlStrcat(msg, xmlCharConstFromChar("."));
     /*
     * Note that is does not make sense to report that we have a
     * wildcard here, since the wildcard might be unfolded into
@@ -2482,9 +2482,9 @@ static void LIBXML_ATTR_FORMAT(5, 0)
     */
     if (nbval + nbneg > 0) {
         if (nbval + nbneg > 1) {
-            str = xmlStrdup(BAD_CAST " Expected is one of ( ");
+            str = xmlStrdup(xmlCharConstFromChar(" Expected is one of ( "));
         } else
-            str = xmlStrdup(BAD_CAST " Expected is ( ");
+            str = xmlStrdup(xmlCharConstFromChar(" Expected is ( "));
         nsName = NULL;
 
         for (i = 0; i < nbval + nbneg; i++) {
@@ -2494,7 +2494,7 @@ static void LIBXML_ATTR_FORMAT(5, 0)
             if (cur[0] == 'n' && cur[1] == 'o' && cur[2] == 't'
                 && cur[3] == ' ') {
                 cur += 4;
-                str = xmlStrcat(str, BAD_CAST "##other");
+                str = xmlStrcat(str, xmlCharConstFromChar("##other"));
             }
             /*
 	    * Get the local name.
@@ -2503,12 +2503,12 @@ static void LIBXML_ATTR_FORMAT(5, 0)
 
             end = cur;
             if (*end == '*') {
-                localName = xmlStrdup(BAD_CAST "*");
+                localName = xmlStrdup(xmlCharConstFromChar("*"));
                 end++;
             } else {
                 while (*end != 0 && *end != '|')
                     end++;
-                localName = xmlStrncat(localName, BAD_CAST cur, end - cur);
+                localName = xmlStrncat(localName, cur, end - cur);
             }
             if (*end != 0) {
                 end++;
@@ -2522,37 +2522,37 @@ static void LIBXML_ATTR_FORMAT(5, 0)
 		    */
                     cur = end;
                     if (*end == '*') {
-                        nsName = xmlStrdup(BAD_CAST "{*}");
+                        nsName = xmlStrdup(xmlCharConstFromChar("{*}"));
                     } else {
                         while (*end != 0)
                             end++;
 
                         if (i >= nbval)
-                            nsName = xmlStrdup(BAD_CAST "{##other:");
+                            nsName = xmlStrdup(xmlCharConstFromChar("{##other:"));
                         else
-                            nsName = xmlStrdup(BAD_CAST "{");
+                            nsName = xmlStrdup(xmlCharConstFromChar("{"));
 
-                        nsName = xmlStrncat(nsName, BAD_CAST cur, end - cur);
-                        nsName = xmlStrcat(nsName, BAD_CAST "}");
+                        nsName = xmlStrncat(nsName, cur, end - cur);
+                        nsName = xmlStrcat(nsName, xmlCharConstFromChar("}"));
                     }
-                    str = xmlStrcat(str, BAD_CAST nsName);
+                    str = xmlStrcat(str, nsName);
                     FREE_AND_NULL(nsName)
                 } else {
                     FREE_AND_NULL(localName);
                     continue;
                 }
             }
-            str = xmlStrcat(str, BAD_CAST localName);
+            str = xmlStrcat(str, localName);
             FREE_AND_NULL(localName);
 
             if (i < nbval + nbneg - 1)
-                str = xmlStrcat(str, BAD_CAST ", ");
+                str = xmlStrcat(str, xmlCharConstFromChar(", "));
         }
-        str = xmlStrcat(str, BAD_CAST " ).\n");
+        str = xmlStrcat(str, xmlCharConstFromChar(" ).\n"));
         msg = xmlStrcat(msg, xmlEscapeFormatString(&str));
         FREE_AND_NULL(str)
     } else
-        msg = xmlStrcat(msg, BAD_CAST "\n");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("\n"));
     xmlSchemaErr(actxt, error, node, (const char *) msg, NULL, NULL);
     xmlFree(msg);
 }
@@ -2577,10 +2577,10 @@ static void LIBXML_ATTR_FORMAT(8, 0)
 	*/
     } else
         facetType = facet->type;
-    msg = xmlStrcat(msg, BAD_CAST "[");
-    msg = xmlStrcat(msg, BAD_CAST "facet '");
+    msg = xmlStrcat(msg, xmlCharConstFromChar("["));
+    msg = xmlStrcat(msg, xmlCharConstFromChar("facet '"));
     msg = xmlStrcat(msg, xmlSchemaFacetTypeToString(facetType));
-    msg = xmlStrcat(msg, BAD_CAST "'] ");
+    msg = xmlStrcat(msg, xmlCharConstFromChar("'] "));
     if (message == xmlSchemaNoMsg) {
         /*
 	* Use a default message.
@@ -2595,10 +2595,10 @@ static void LIBXML_ATTR_FORMAT(8, 0)
 	    */
             if (nodeType == XML_ATTRIBUTE_NODE)
                 msg = xmlStrcat(
-                    msg, BAD_CAST "The value '%s' has a length of '%s'; ");
+                    msg, xmlCharConstFromChar("The value '%s' has a length of '%s'; "));
             else
                 msg = xmlStrcat(msg,
-                                BAD_CAST "The value has a length of '%s'; ");
+                                xmlCharConstFromChar("The value has a length of '%s'; "));
 
             snprintf(len, 24, "%lu", xmlSchemaGetFacetValueAsULong(facet));
             snprintf(actLen, 24, "%lu", length);
@@ -2606,17 +2606,15 @@ static void LIBXML_ATTR_FORMAT(8, 0)
             if (facetType == XML_SCHEMA_FACET_LENGTH)
                 msg = xmlStrcat(
                     msg,
-                    BAD_CAST "this differs from the allowed length of '%s'.\n");
+                    xmlCharConstFromChar("this differs from the allowed length of '%s'.\n"));
             else if (facetType == XML_SCHEMA_FACET_MAXLENGTH)
                 msg = xmlStrcat(
                     msg,
-                    BAD_CAST
-                    "this exceeds the allowed maximum length of '%s'.\n");
+                    xmlCharConstFromChar("this exceeds the allowed maximum length of '%s'.\n"));
             else if (facetType == XML_SCHEMA_FACET_MINLENGTH)
                 msg = xmlStrcat(
                     msg,
-                    BAD_CAST
-                    "this underruns the allowed minimum length of '%s'.\n");
+                    xmlCharConstFromChar("this underruns the allowed minimum length of '%s'.\n"));
 
             if (nodeType == XML_ATTRIBUTE_NODE)
                 xmlSchemaErr3(actxt, error, node, (const char *) msg, value,
@@ -2627,63 +2625,63 @@ static void LIBXML_ATTR_FORMAT(8, 0)
 
         } else if (facetType == XML_SCHEMA_FACET_ENUMERATION) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' is not an element "
-                                     "of the set {%s}.\n");
+                            xmlCharConstFromChar("The value '%s' is not an element "
+                                     "of the set {%s}.\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          xmlSchemaFormatFacetEnumSet(actxt, &str, type));
         } else if (facetType == XML_SCHEMA_FACET_PATTERN) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' is not accepted "
-                                     "by the pattern '%s'.\n");
+                            xmlCharConstFromChar("The value '%s' is not accepted "
+                                     "by the pattern '%s'.\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (facetType == XML_SCHEMA_FACET_MININCLUSIVE) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' is less than the "
-                                     "minimum value allowed ('%s').\n");
+                            xmlCharConstFromChar("The value '%s' is less than the "
+                                     "minimum value allowed ('%s').\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (facetType == XML_SCHEMA_FACET_MAXINCLUSIVE) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' is greater than the "
-                                     "maximum value allowed ('%s').\n");
+                            xmlCharConstFromChar("The value '%s' is greater than the "
+                                     "maximum value allowed ('%s').\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (facetType == XML_SCHEMA_FACET_MINEXCLUSIVE) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' must be greater than "
-                                     "'%s'.\n");
+                            xmlCharConstFromChar("The value '%s' must be greater than "
+                                     "'%s'.\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (facetType == XML_SCHEMA_FACET_MAXEXCLUSIVE) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' must be less than "
-                                     "'%s'.\n");
+                            xmlCharConstFromChar("The value '%s' must be less than "
+                                     "'%s'.\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (facetType == XML_SCHEMA_FACET_TOTALDIGITS) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' has more "
-                                     "digits than are allowed ('%s').\n");
+                            xmlCharConstFromChar("The value '%s' has more "
+                                     "digits than are allowed ('%s').\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (facetType == XML_SCHEMA_FACET_FRACTIONDIGITS) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' has more fractional "
-                                     "digits than are allowed ('%s').\n");
+                            xmlCharConstFromChar("The value '%s' has more fractional "
+                                     "digits than are allowed ('%s').\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value,
                          facet->value);
         } else if (nodeType == XML_ATTRIBUTE_NODE) {
             msg = xmlStrcat(msg,
-                            BAD_CAST "The value '%s' is not facet-valid.\n");
+                            xmlCharConstFromChar("The value '%s' is not facet-valid.\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, value, NULL);
         } else {
-            msg = xmlStrcat(msg, BAD_CAST "The value is not facet-valid.\n");
+            msg = xmlStrcat(msg, xmlCharConstFromChar("The value is not facet-valid.\n"));
             xmlSchemaErr(actxt, error, node, (const char *) msg, NULL, NULL);
         }
     } else {
         msg = xmlStrcat(msg, (const xmlChar *) message);
-        msg = xmlStrcat(msg, BAD_CAST ".\n");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
         xmlSchemaErr(actxt, error, node, (const char *) msg, str1, str2);
     }
     FREE_AND_NULL(str)
@@ -2720,12 +2718,12 @@ xmlSchemaPMissingAttrErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
     xmlSchemaFormatItemForReport(&des, NULL, ownerItem, ownerElem);
 
     if (message != NULL)
-        xmlSchemaPErr(ctxt, ownerElem, error, "%s: %s.\n", BAD_CAST des,
-                      BAD_CAST message);
+        xmlSchemaPErr(ctxt, ownerElem, error, "%s: %s.\n", des,
+                      xmlCharConstFromChar(message));
     else
         xmlSchemaPErr(ctxt, ownerElem, error,
                       "%s: The attribute '%s' is required but missing.\n",
-                      BAD_CAST des, BAD_CAST name);
+                      des, xmlCharConstFromChar(name));
     FREE_AND_NULL(des);
 }
 
@@ -2759,8 +2757,8 @@ xmlSchemaPResCompAttrErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
         ctxt, ownerElem, error, NULL, NULL, NULL,
         "%s, attribute '%s': The QName value '%s' does not resolve to a(n) "
         "%s.\n",
-        BAD_CAST des, BAD_CAST name,
-        xmlSchemaFormatQName(&strA, refURI, refName), BAD_CAST refTypeStr,
+        des, xmlCharConstFromChar(name),
+        xmlSchemaFormatQName(&strA, refURI, refName), xmlCharConstFromChar(refTypeStr),
         NULL);
     FREE_AND_NULL(des)
     FREE_AND_NULL(strA)
@@ -2792,12 +2790,12 @@ xmlSchemaPCustomAttrErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
         des = *ownerDes;
     if (attr == NULL) {
         xmlSchemaPErrExt(ctxt, NULL, error, NULL, NULL, NULL,
-                         "%s, attribute '%s': %s.\n", BAD_CAST des,
+                         "%s, attribute '%s': %s.\n", des,
                          (const xmlChar *) "Unknown", (const xmlChar *) msg,
                          NULL, NULL);
     } else {
         xmlSchemaPErrExt(ctxt, xmlAttrAsNode(attr), error, NULL, NULL, NULL,
-                         "%s, attribute '%s': %s.\n", BAD_CAST des, attr->name,
+                         "%s, attribute '%s': %s.\n", des, attr->name,
                          (const xmlChar *) msg, NULL, NULL);
     }
     if (ownerDes == NULL)
@@ -2821,7 +2819,7 @@ xmlSchemaPIllegalAttrErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
 
     xmlSchemaFormatNodeForError(&strA, ACTXT_CAST ctxt, attr->parent);
     xmlSchemaErr4(ACTXT_CAST ctxt, error, xmlAttrAsNode(attr),
-                  "%sThe attribute '%s' is not allowed.\n", BAD_CAST strA,
+                  "%sThe attribute '%s' is not allowed.\n", strA,
                   xmlSchemaFormatQNameNs(&strB, attr->ns, attr->name), NULL,
                   NULL);
     FREE_AND_NULL(strA);
@@ -2849,13 +2847,13 @@ static void LIBXML_ATTR_FORMAT(5, 0)
     xmlChar *des = NULL, *msg = NULL;
 
     xmlSchemaFormatItemForReport(&des, NULL, item, itemElem);
-    msg = xmlStrdup(BAD_CAST "%s: ");
+    msg = xmlStrdup(xmlCharConstFromChar("%s: "));
     msg = xmlStrcat(msg, (const xmlChar *) message);
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
     if (itemElem == NULL && item != NULL)
         itemElem = WXS_ITEM_NODE(item);
     xmlSchemaPErrExt(ctxt, itemElem, error, NULL, NULL, NULL,
-                     (const char *) msg, BAD_CAST des, str1, str2, str3, NULL);
+                     charFromXmlCharConst(msg), des, str1, str2, str3, NULL);
     FREE_AND_NULL(des);
     FREE_AND_NULL(msg);
 }
@@ -2904,14 +2902,14 @@ static void LIBXML_ATTR_FORMAT(6, 0)
     xmlChar *str = NULL, *msg = NULL;
 
     xmlSchemaFormatItemForReport(&msg, NULL, ownerItem, NULL);
-    msg = xmlStrcat(msg, BAD_CAST ", ");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(", "));
     msg = xmlStrcat(msg,
-                    BAD_CAST xmlSchemaFormatItemForReport(
+                    xmlSchemaFormatItemForReport(
                         &str, NULL, WXS_BASIC_CAST attruse, NULL));
     FREE_AND_NULL(str);
-    msg = xmlStrcat(msg, BAD_CAST ": ");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(": "));
     msg = xmlStrcat(msg, (const xmlChar *) message);
-    msg = xmlStrcat(msg, BAD_CAST ".\n");
+    msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
     xmlSchemaErr4(ACTXT_CAST ctxt, error, node, (const char *) msg, str1, str2,
                   str3, str4);
     xmlFree(msg);
@@ -2939,7 +2937,7 @@ xmlSchemaPIllegalFacetAtomicErr (xmlSchemaParserCtxtPtr ctxt,
         ctxt, type->node, error, NULL, NULL, NULL,
         "%s: The facet '%s' is not allowed on types derived from the "
         "type %s.\n",
-        BAD_CAST des, xmlSchemaFacetTypeToString(facet->type),
+        des, xmlSchemaFacetTypeToString(facet->type),
         xmlSchemaFormatItemForReport(&strT, NULL, WXS_BASIC_CAST baseType,
                                      NULL),
         NULL, NULL);
@@ -2965,7 +2963,7 @@ xmlSchemaPIllegalFacetListUnionErr (xmlSchemaParserCtxtPtr ctxt,
 
     xmlSchemaFormatItemForReport(&des, NULL, WXS_BASIC_CAST type, type->node);
     xmlSchemaPErr(ctxt, type->node, error,
-                  "%s: The facet '%s' is not allowed.\n", BAD_CAST des,
+                  "%s: The facet '%s' is not allowed.\n", des,
                   xmlSchemaFacetTypeToString(facet->type));
     FREE_AND_NULL(des);
 }
@@ -2992,7 +2990,7 @@ xmlSchemaPMutualExclAttrErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
     xmlSchemaPErrExt(
         ctxt, xmlAttrAsNode(attr), error, NULL, NULL, NULL,
         "%s: The attributes '%s' and '%s' are mutually exclusive.\n",
-        BAD_CAST des, BAD_CAST name1, BAD_CAST name2, NULL, NULL);
+        des, xmlCharConstFromChar(name1), xmlCharConstFromChar(name2), NULL, NULL);
     FREE_AND_NULL(des);
 }
 
@@ -3028,28 +3026,28 @@ static void LIBXML_ATTR_FORMAT(8, 0)
 	*/
         if (type != NULL) {
             if (node->type == XML_ATTRIBUTE_NODE)
-                msg = xmlStrcat(msg, BAD_CAST "'%s' is not a valid value of ");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("'%s' is not a valid value of "));
             else
                 msg = xmlStrcat(msg,
-                                BAD_CAST "The character content is not a "
-                                         "valid value of ");
+                                xmlCharConstFromChar("The character content is not a "
+                                         "valid value of "));
             if (!xmlSchemaIsGlobalItem(type))
-                msg = xmlStrcat(msg, BAD_CAST "the local ");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("the local "));
             else
-                msg = xmlStrcat(msg, BAD_CAST "the ");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("the "));
 
             if (WXS_IS_ATOMIC(type))
-                msg = xmlStrcat(msg, BAD_CAST "atomic type");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("atomic type"));
             else if (WXS_IS_LIST(type))
-                msg = xmlStrcat(msg, BAD_CAST "list type");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("list type"));
             else if (WXS_IS_UNION(type))
-                msg = xmlStrcat(msg, BAD_CAST "union type");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("union type"));
 
             if (xmlSchemaIsGlobalItem(type)) {
                 xmlChar *str = NULL;
-                msg = xmlStrcat(msg, BAD_CAST " '");
+                msg = xmlStrcat(msg, xmlCharConstFromChar(" '"));
                 if (type->builtInType != 0) {
-                    msg = xmlStrcat(msg, BAD_CAST "xs:");
+                    msg = xmlStrcat(msg, xmlCharConstFromChar("xs:"));
                     str = xmlStrdup(type->name);
                 } else {
                     const xmlChar *qName = xmlSchemaFormatQName(
@@ -3058,32 +3056,32 @@ static void LIBXML_ATTR_FORMAT(8, 0)
                         str = xmlStrdup(qName);
                 }
                 msg = xmlStrcat(msg, xmlEscapeFormatString(&str));
-                msg = xmlStrcat(msg, BAD_CAST "'.");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("'."));
                 FREE_AND_NULL(str);
             }
         } else {
             if (node->type == XML_ATTRIBUTE_NODE)
-                msg = xmlStrcat(msg, BAD_CAST "The value '%s' is not valid.");
+                msg = xmlStrcat(msg, xmlCharConstFromChar("The value '%s' is not valid."));
             else
                 msg = xmlStrcat(msg,
-                                BAD_CAST "The character content is not "
-                                         "valid.");
+                                xmlCharConstFromChar("The character content is not "
+                                         "valid."));
         }
         if (expected) {
             xmlChar *expectedEscaped = xmlCharStrdup(expected);
-            msg = xmlStrcat(msg, BAD_CAST " Expected is '");
+            msg = xmlStrcat(msg, xmlCharConstFromChar(" Expected is '"));
             msg = xmlStrcat(msg, xmlEscapeFormatString(&expectedEscaped));
             FREE_AND_NULL(expectedEscaped);
-            msg = xmlStrcat(msg, BAD_CAST "'.\n");
+            msg = xmlStrcat(msg, xmlCharConstFromChar("'.\n"));
         } else
-            msg = xmlStrcat(msg, BAD_CAST "\n");
+            msg = xmlStrcat(msg, xmlCharConstFromChar("\n"));
         if (node->type == XML_ATTRIBUTE_NODE)
             xmlSchemaPErr(ctxt, node, error, (const char *) msg, value, NULL);
         else
             xmlSchemaPErr(ctxt, node, error, (const char *) msg, NULL, NULL);
     } else {
-        msg = xmlStrcat(msg, BAD_CAST message);
-        msg = xmlStrcat(msg, BAD_CAST ".\n");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(message));
+        msg = xmlStrcat(msg, xmlCharConstFromChar(".\n"));
         xmlSchemaPErrExt(ctxt, node, error, NULL, NULL, NULL,
                          (const char *) msg, str1, str2, NULL, NULL, NULL);
     }
@@ -3112,16 +3110,16 @@ xmlSchemaPContentErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
 
     xmlSchemaFormatItemForReport(&des, NULL, ownerItem, ownerElem);
     if (message != NULL)
-        xmlSchemaPErr2(ctxt, ownerElem, child, error, "%s: %s.\n", BAD_CAST des,
-                       BAD_CAST message);
+        xmlSchemaPErr2(ctxt, ownerElem, child, error, "%s: %s.\n", des,
+                       xmlCharConstFromChar(message));
     else {
         if (content != NULL) {
             xmlSchemaPErr2(ctxt, ownerElem, child, error,
                            "%s: The content is not valid. Expected is %s.\n",
-                           BAD_CAST des, BAD_CAST content);
+                           des, xmlCharConstFromChar(content));
         } else {
             xmlSchemaPErr2(ctxt, ownerElem, child, error,
-                           "%s: The content is not valid.\n", BAD_CAST des,
+                           "%s: The content is not valid.\n", des,
                            NULL);
         }
     }
@@ -4356,7 +4354,7 @@ xmlSchemaGetPropNode (xmlNodePtr node, const char *name)
         return NULL;
     prop = node->properties;
     while (prop != NULL) {
-        if (prop->ns == NULL && xmlStrEqual(prop->name, BAD_CAST name))
+        if (prop->ns == NULL && xmlStrEqual(prop->name, xmlCharConstFromChar(name)))
             return prop;
         prop = prop->next;
     }
@@ -4381,8 +4379,8 @@ xmlSchemaGetPropNodeNs (xmlNodePtr node, const char *uri, const char *name)
         return NULL;
     prop = node->properties;
     while (prop != NULL) {
-        if (prop->ns != NULL && xmlStrEqual(prop->name, BAD_CAST name)
-            && xmlStrEqual(prop->ns->href, BAD_CAST uri))
+        if (prop->ns != NULL && xmlStrEqual(prop->name, xmlCharConstFromChar(name))
+            && xmlStrEqual(prop->ns->href, xmlCharConstFromChar(uri)))
             return prop;
         prop = prop->next;
     }
@@ -4397,7 +4395,7 @@ xmlSchemaGetNodeContent (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node)
 
     val = xmlNodeGetContent(node);
     if (val == NULL)
-        val = xmlStrdup((xmlChar *) "");
+        val = xmlStrdup(xmlCharConstFromChar(""));
     ret = xmlDictLookup(ctxt->dict, val, -1);
     xmlFree(val);
     if (ret == NULL)
@@ -4426,7 +4424,7 @@ xmlSchemaGetProp (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     xmlChar *val;
     const xmlChar *ret;
 
-    val = xmlGetNoNsProp(node, BAD_CAST name);
+    val = xmlGetNoNsProp(node, xmlCharConstFromChar(name));
     if (val == NULL)
         return NULL;
     ret = xmlDictLookup(ctxt->dict, val, -1);
@@ -4674,7 +4672,7 @@ xmlSchemaGetNamedComponent (xmlSchemaPtr schema, xmlSchemaTypeType itemType,
  * @returns 1 if the string is NULL or made of blanks chars, 0 otherwise
  */
 static int
-xmlSchemaIsBlank (xmlChar *str, int len)
+xmlSchemaIsBlank (const xmlChar *str, int len)
 {
     if (str == NULL)
         return 1;
@@ -5430,7 +5428,7 @@ xmlSchemaPValAttrNodeQNameValue (xmlSchemaParserCtxtPtr ctxt,
     } else if (ret < 0)
         return -1;
 
-    if (!strchr((char *) value, ':')) {
+    if (!strchr(charFromXmlCharConst(value), ':')) {
         ns = xmlSearchNs(attr->doc, attr->parent, NULL);
         if (ns && ns->href && ns->href[0])
             *uri = xmlDictLookup(ctxt->dict, ns->href, -1);
@@ -5567,7 +5565,7 @@ xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
 	    */
             strip = xmlSchemaCollapseString(value);
             if (strip != NULL) {
-                xmlFree((xmlChar *) value);
+                xmlFree(const_drop(value));
                 value = strip;
             }
             res = xmlAddIDSafe(attr, value);
@@ -5594,7 +5592,7 @@ xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
             value, NULL);
     }
     if (value != NULL)
-        xmlFree((xmlChar *) value);
+        xmlFree(const_drop(value));
 
     return ret;
 }
@@ -5681,7 +5679,7 @@ xmlGetMaxOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
     * but a value that overflows the "int" we store it in can't be
     * honored, so reject it rather than silently clamping to INT_MAX.
     */
-    if (*cur != 0 || overflow || ret < min || max != -1 && ret > max) {
+    if (*cur != 0 || overflow || ret < min || (max != -1 && ret > max)) {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                 NULL, xmlAttrAsNode(attr), NULL, expected, val,
@@ -5749,7 +5747,7 @@ xmlGetMinOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
     * but a value that overflows the "int" we store it in can't be
     * honored, so reject it rather than silently clamping to INT_MAX.
     */
-    if (*cur != 0 || overflow || ret < min || max != -1 && ret > max) {
+    if (*cur != 0 || overflow || ret < min || (max != -1 && ret > max)) {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
                                 NULL, xmlAttrAsNode(attr), NULL, expected, val,
@@ -5780,19 +5778,19 @@ xmlSchemaPGetBoolNodeValue (xmlSchemaParserCtxtPtr ctxt,
     * An instance of a datatype that is defined as `boolean`
     * can have the following legal literals {true, false, 1, 0}.
     */
-    if (xmlStrEqual(BAD_CAST value, BAD_CAST "true"))
+    if (xmlStrEqual(value, xmlCharConstFromChar("true")))
         res = 1;
-    else if (xmlStrEqual(BAD_CAST value, BAD_CAST "false"))
+    else if (xmlStrEqual(value, xmlCharConstFromChar("false")))
         res = 0;
-    else if (xmlStrEqual(BAD_CAST value, BAD_CAST "1"))
+    else if (xmlStrEqual(value, xmlCharConstFromChar("1")))
         res = 1;
-    else if (xmlStrEqual(BAD_CAST value, BAD_CAST "0"))
+    else if (xmlStrEqual(value, xmlCharConstFromChar("0")))
         res = 0;
     else {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_INVALID_BOOLEAN, ownerItem,
                                 node,
                                 xmlSchemaGetBuiltInType(XML_SCHEMAS_BOOLEAN),
-                                NULL, BAD_CAST value, xmlSchemaNoMsg, NULL,
+                                NULL, value, xmlSchemaNoMsg, NULL,
                                 NULL);
     }
     if (value != NULL)
@@ -5824,13 +5822,13 @@ xmlGetBooleanProp (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     * An instance of a datatype that is defined as `boolean`
     * can have the following legal literals {true, false, 1, 0}.
     */
-    if (xmlStrEqual(val, BAD_CAST "true"))
+    if (xmlStrEqual(val, xmlCharConstFromChar("true")))
         def = 1;
-    else if (xmlStrEqual(val, BAD_CAST "false"))
+    else if (xmlStrEqual(val, xmlCharConstFromChar("false")))
         def = 0;
-    else if (xmlStrEqual(val, BAD_CAST "1"))
+    else if (xmlStrEqual(val, xmlCharConstFromChar("1")))
         def = 1;
-    else if (xmlStrEqual(val, BAD_CAST "0"))
+    else if (xmlStrEqual(val, xmlCharConstFromChar("0")))
         def = 0;
     else {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_INVALID_BOOLEAN, NULL,
@@ -6137,15 +6135,15 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
         ret = NULL;
     attr = node->properties;
     while (attr != NULL) {
-        if (attr->ns == NULL && !xmlStrEqual(attr->name, BAD_CAST "id")
-            || attr->ns != NULL
-                && xmlStrEqual(attr->ns->href, xmlSchemaNs)) {
+        if ((attr->ns == NULL && !xmlStrEqual(attr->name, xmlCharConstFromChar("id")))
+            || (attr->ns != NULL
+                && xmlStrEqual(attr->ns->href, xmlSchemaNs))) {
             xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                      NULL, attr);
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * And now for the children...
     */
@@ -6160,10 +6158,10 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
 	    */
             attr = child->properties;
             while (attr != NULL) {
-                if (attr->ns == NULL
-                     && !xmlStrEqual(attr->name, BAD_CAST "source")
-                    || attr->ns != NULL
-                        && xmlStrEqual(attr->ns->href, xmlSchemaNs)) {
+                if ((attr->ns == NULL
+                     && !xmlStrEqual(attr->name, xmlCharConstFromChar("source")))
+                    || (attr->ns != NULL
+                        && xmlStrEqual(attr->ns->href, xmlSchemaNs))) {
                     xmlSchemaPIllegalAttrErr(
                         ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                 }
@@ -6183,15 +6181,15 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
             attr = child->properties;
             while (attr != NULL) {
                 if (attr->ns == NULL) {
-                    if (!xmlStrEqual(attr->name, BAD_CAST "source")) {
+                    if (!xmlStrEqual(attr->name, xmlCharConstFromChar("source"))) {
                         xmlSchemaPIllegalAttrErr(
                             ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                     }
                 } else {
                     if (xmlStrEqual(attr->ns->href, xmlSchemaNs)
-                        || xmlStrEqual(attr->name, BAD_CAST "lang")
+                        || (xmlStrEqual(attr->name, xmlCharConstFromChar("lang"))
                             && !xmlStrEqual(attr->ns->href,
-                                             XML_XML_NAMESPACE)) {
+                                             XML_XML_NAMESPACE))) {
                         xmlSchemaPIllegalAttrErr(
                             ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                     }
@@ -6284,7 +6282,7 @@ xmlSchemaParseFacet (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         xmlSchemaFreeFacet(facet);
         return NULL;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     facet->value = value;
     if (facet->type != XML_SCHEMA_FACET_PATTERN
         && facet->type != XML_SCHEMA_FACET_ENUMERATION) {
@@ -6292,7 +6290,7 @@ xmlSchemaParseFacet (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
 
         fixed = xmlSchemaGetProp(ctxt, node, "fixed");
         if (fixed != NULL) {
-            if (xmlStrEqual(fixed, BAD_CAST "true"))
+            if (xmlStrEqual(fixed, xmlCharConstFromChar("true")))
                 facet->fixed = 1;
         }
     }
@@ -6354,9 +6352,9 @@ xmlSchemaParseWildcardNs (xmlSchemaParserCtxtPtr ctxt,
     ns = xmlSchemaGetNodeContent(ctxt, xmlAttrAsNode(attr));
     if (ns == NULL)
         return -1;
-    if (attr == NULL || xmlStrEqual(ns, BAD_CAST "##any"))
+    if (attr == NULL || xmlStrEqual(ns, xmlCharConstFromChar("##any")))
         wildc->any = 1;
-    else if (xmlStrEqual(ns, BAD_CAST "##other")) {
+    else if (xmlStrEqual(ns, xmlCharConstFromChar("##other"))) {
         wildc->negNsSet = xmlSchemaNewWildcardNsConstraint(ctxt);
         if (wildc->negNsSet == NULL) {
             return -1;
@@ -6375,8 +6373,8 @@ xmlSchemaParseWildcardNs (xmlSchemaParserCtxtPtr ctxt,
             if (end == cur)
                 break;
             nsItem = xmlStrndup(cur, end - cur);
-            if (xmlStrEqual(nsItem, BAD_CAST "##other")
-                || xmlStrEqual(nsItem, BAD_CAST "##any")) {
+            if (xmlStrEqual(nsItem, xmlCharConstFromChar("##other"))
+                || xmlStrEqual(nsItem, xmlCharConstFromChar("##any"))) {
                 xmlSchemaPSimpleTypeErr(
                     ctxt, XML_SCHEMAP_WILDCARD_INVALID_NS_MEMBER, NULL,
                     xmlAttrAsNode(attr), NULL,
@@ -6385,9 +6383,9 @@ xmlSchemaParseWildcardNs (xmlSchemaParserCtxtPtr ctxt,
                     nsItem, xmlSchemaNoMsg, NULL, NULL);
                 ret = XML_SCHEMAP_WILDCARD_INVALID_NS_MEMBER;
             } else {
-                if (xmlStrEqual(nsItem, BAD_CAST "##targetNamespace")) {
+                if (xmlStrEqual(nsItem, xmlCharConstFromChar("##targetNamespace"))) {
                     dictnsItem = ctxt->targetNamespace;
-                } else if (xmlStrEqual(nsItem, BAD_CAST "##local")) {
+                } else if (xmlStrEqual(nsItem, xmlCharConstFromChar("##local"))) {
                     dictnsItem = NULL;
                 } else {
                     /*
@@ -6502,11 +6500,11 @@ xmlSchemaParseAny (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "minOccurs")
-                && !xmlStrEqual(attr->name, BAD_CAST "maxOccurs")
-                && !xmlStrEqual(attr->name, BAD_CAST "namespace")
-                && !xmlStrEqual(attr->name, BAD_CAST "processContents")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("minOccurs"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("maxOccurs"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("namespace"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("processContents"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -6516,7 +6514,7 @@ xmlSchemaParseAny (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * minOccurs/maxOccurs.
     */
@@ -6589,7 +6587,7 @@ xmlSchemaParseNotation (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     ret = xmlSchemaAddNotation(ctxt, schema, name, ctxt->targetNamespace, node);
     if (ret == NULL)
         return NULL;
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
@@ -6635,9 +6633,9 @@ xmlSchemaParseAnyAttribute (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "namespace")
-                && !xmlStrEqual(attr->name, BAD_CAST "processContents")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("namespace"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("processContents"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -6647,7 +6645,7 @@ xmlSchemaParseAnyAttribute (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * Parse the namespace list.
     */
@@ -6721,33 +6719,33 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
     while (attr != NULL) {
         if (attr->ns == NULL) {
             if (isRef) {
-                if (xmlStrEqual(attr->name, BAD_CAST "id")) {
+                if (xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                     xmlSchemaPValAttrNodeID(pctxt, attr);
                     goto attr_next;
-                } else if (xmlStrEqual(attr->name, BAD_CAST "ref")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("ref"))) {
                     goto attr_next;
                 }
             } else {
-                if (xmlStrEqual(attr->name, BAD_CAST "name")) {
+                if (xmlStrEqual(attr->name, xmlCharConstFromChar("name"))) {
                     goto attr_next;
-                } else if (xmlStrEqual(attr->name, BAD_CAST "id")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                     xmlSchemaPValAttrNodeID(pctxt, attr);
                     goto attr_next;
-                } else if (xmlStrEqual(attr->name, BAD_CAST "type")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("type"))) {
                     xmlSchemaPValAttrNodeQName(pctxt, schema, NULL, attr,
                                                &tmpNs, &tmpName);
                     goto attr_next;
-                } else if (xmlStrEqual(attr->name, BAD_CAST "form")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("form"))) {
                     /*
 		    * Evaluate the target namespace
 		    */
                     hasForm = 1;
                     attrValue
                         = xmlSchemaGetNodeContent(pctxt, xmlAttrAsNode(attr));
-                    if (xmlStrEqual(attrValue, BAD_CAST "qualified")) {
+                    if (xmlStrEqual(attrValue, xmlCharConstFromChar("qualified"))) {
                         ns = pctxt->targetNamespace;
                     } else if (!xmlStrEqual(attrValue,
-                                            BAD_CAST "unqualified")) {
+                                            xmlCharConstFromChar("unqualified"))) {
                         xmlSchemaPSimpleTypeErr(
                             pctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                             xmlAttrAsNode(attr), NULL,
@@ -6757,7 +6755,7 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                     goto attr_next;
                 }
             }
-            if (xmlStrEqual(attr->name, BAD_CAST "use")) {
+            if (xmlStrEqual(attr->name, xmlCharConstFromChar("use"))) {
                 xmlChar *strip;
                 const xmlChar *cmpValue;
 
@@ -6768,11 +6766,11 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                  */
                 strip = xmlSchemaCollapseString(attrValue);
                 cmpValue = (strip != NULL) ? strip : attrValue;
-                if (xmlStrEqual(cmpValue, BAD_CAST "optional"))
+                if (xmlStrEqual(cmpValue, xmlCharConstFromChar("optional")))
                     occurs = XML_SCHEMAS_ATTR_USE_OPTIONAL;
-                else if (xmlStrEqual(cmpValue, BAD_CAST "prohibited"))
+                else if (xmlStrEqual(cmpValue, xmlCharConstFromChar("prohibited")))
                     occurs = XML_SCHEMAS_ATTR_USE_PROHIBITED;
-                else if (xmlStrEqual(cmpValue, BAD_CAST "required"))
+                else if (xmlStrEqual(cmpValue, xmlCharConstFromChar("required")))
                     occurs = XML_SCHEMAS_ATTR_USE_REQUIRED;
                 else {
                     xmlSchemaPSimpleTypeErr(
@@ -6784,7 +6782,7 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                 if (strip != NULL)
                     xmlFree(strip);
                 goto attr_next;
-            } else if (xmlStrEqual(attr->name, BAD_CAST "default")) {
+            } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("default"))) {
                 /*
 		* 3.2.3 : 1
 		* default and fixed must not both be present.
@@ -6799,7 +6797,7 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                     defValueType = WXS_ATTR_DEF_VAL_DEFAULT;
                 }
                 goto attr_next;
-            } else if (xmlStrEqual(attr->name, BAD_CAST "fixed")) {
+            } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("fixed"))) {
                 /*
 		* 3.2.3 : 1
 		* default and fixed must not both be present.
@@ -6874,7 +6872,7 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
 	* 3.2.6 Schema Component Constraint: xmlns Not Allowed
 	* TODO: Move this to the component layer.
 	*/
-        if (xmlStrEqual(name, BAD_CAST "xmlns")) {
+        if (xmlStrEqual(name, xmlCharConstFromChar("xmlns"))) {
             xmlSchemaPSimpleTypeErr(
                 pctxt, XML_SCHEMAP_NO_XMLNS, NULL, xmlAttrAsNode(attr),
                 xmlSchemaGetBuiltInType(XML_SCHEMAS_NCNAME), NULL, NULL,
@@ -7111,7 +7109,7 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
     * 3.2.6 Schema Component Constraint: xmlns Not Allowed
     * TODO: Move this to the component layer.
     */
-    if (xmlStrEqual(attrValue, BAD_CAST "xmlns")) {
+    if (xmlStrEqual(attrValue, xmlCharConstFromChar("xmlns"))) {
         xmlSchemaPSimpleTypeErr(
             pctxt, XML_SCHEMAP_NO_XMLNS, NULL, xmlAttrAsNode(attr),
             xmlSchemaGetBuiltInType(XML_SCHEMAS_NCNAME), NULL, NULL,
@@ -7142,11 +7140,11 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "default")
-                && !xmlStrEqual(attr->name, BAD_CAST "fixed")
-                && !xmlStrEqual(attr->name, BAD_CAST "name")
-                && !xmlStrEqual(attr->name, BAD_CAST "type")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("default"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("fixed"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("type"))) {
                 xmlSchemaPIllegalAttrErr(
                     pctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
             }
@@ -7159,7 +7157,7 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
     xmlSchemaPValAttrQName(pctxt, schema, NULL, node, "type", &ret->typeNs,
                            &ret->typeName);
 
-    xmlSchemaPValAttrID(pctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
     /*
     * Attribute "fixed".
     */
@@ -7251,8 +7249,8 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "ref")
-                && !xmlStrEqual(attr->name, BAD_CAST "id")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("ref"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                 xmlSchemaPIllegalAttrErr(
                     pctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
             }
@@ -7263,7 +7261,7 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
         attr = attr->next;
     }
     /* Attribute ID */
-    xmlSchemaPValAttrID(pctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
 
     /*
     * And now for the children...
@@ -7388,8 +7386,8 @@ xmlSchemaParseAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "name")
-                && !xmlStrEqual(attr->name, BAD_CAST "id")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                 xmlSchemaPIllegalAttrErr(
                     pctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
             }
@@ -7400,7 +7398,7 @@ xmlSchemaParseAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
         attr = attr->next;
     }
     /* Attribute ID */
-    xmlSchemaPValAttrID(pctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
     /*
     * And now for the children...
     */
@@ -7445,10 +7443,10 @@ static int
 xmlSchemaPValAttrFormDefault (const xmlChar *value, int *flags,
                               int flagQualified)
 {
-    if (xmlStrEqual(value, BAD_CAST "qualified")) {
+    if (xmlStrEqual(value, xmlCharConstFromChar("qualified"))) {
         if ((*flags & flagQualified) == 0)
             *flags |= flagQualified;
-    } else if (!xmlStrEqual(value, BAD_CAST "unqualified"))
+    } else if (!xmlStrEqual(value, xmlCharConstFromChar("unqualified")))
         return 1;
 
     return 0;
@@ -7480,7 +7478,7 @@ xmlSchemaPValAttrBlockFinal (const xmlChar *value, int *flags, int flagAll,
         return -1;
     if (value[0] == 0)
         return 0;
-    if (xmlStrEqual(value, BAD_CAST "#all")) {
+    if (xmlStrEqual(value, xmlCharConstFromChar("#all"))) {
         if (flagAll != -1)
             *flags |= flagAll;
         else {
@@ -7508,28 +7506,28 @@ xmlSchemaPValAttrBlockFinal (const xmlChar *value, int *flags, int flagAll,
             if (end == cur)
                 break;
             item = xmlStrndup(cur, end - cur);
-            if (xmlStrEqual(item, BAD_CAST "extension")) {
+            if (xmlStrEqual(item, xmlCharConstFromChar("extension"))) {
                 if (flagExtension != -1 && (*flags & flagExtension) == 0)
                     *flags |= flagExtension;
                 else
                     ret = 1;
-            } else if (xmlStrEqual(item, BAD_CAST "restriction")) {
+            } else if (xmlStrEqual(item, xmlCharConstFromChar("restriction"))) {
                 if (flagRestriction != -1 && (*flags & flagRestriction) == 0)
                     *flags |= flagRestriction;
                 else
                     ret = 1;
-            } else if (xmlStrEqual(item, BAD_CAST "substitution")) {
+            } else if (xmlStrEqual(item, xmlCharConstFromChar("substitution"))) {
                 if (flagSubstitution != -1
                         && (*flags & flagSubstitution) == 0)
                     *flags |= flagSubstitution;
                 else
                     ret = 1;
-            } else if (xmlStrEqual(item, BAD_CAST "list")) {
+            } else if (xmlStrEqual(item, xmlCharConstFromChar("list"))) {
                 if (flagList != -1 && (*flags & flagList) == 0)
                     *flags |= flagList;
                 else
                     ret = 1;
-            } else if (xmlStrEqual(item, BAD_CAST "union")) {
+            } else if (xmlStrEqual(item, xmlCharConstFromChar("union"))) {
                 if (flagUnion != -1 && (*flags & flagUnion) == 0)
                     *flags |= flagUnion;
                 else
@@ -7616,7 +7614,7 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
             selector->xpathComp = (void *) xmlPatterncompile(
                 selector->xpath, NULL, XML_PATTERN_XSSEL, nsArray);
         if (nsArray != NULL)
-            xmlFree((xmlChar **) nsArray);
+            xmlFree(const_drop(nsArray));
 
         if (selector->xpathComp == NULL) {
             xmlSchemaPCustomErr(ctxt,
@@ -7772,8 +7770,8 @@ xmlSchemaParseIDCSelectorAndField (xmlSchemaParserCtxtPtr ctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "xpath")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("xpath"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -7814,7 +7812,7 @@ xmlSchemaParseIDCSelectorAndField (xmlSchemaParserCtxtPtr ctxt,
                 NULL, NULL);
         }
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * And now for the children...
     */
@@ -7862,10 +7860,10 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "name")
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
                 && ((idcCategory != XML_SCHEMA_TYPE_IDC_KEYREF)
-                    || (!xmlStrEqual(attr->name, BAD_CAST "refer")))) {
+                    || (!xmlStrEqual(attr->name, xmlCharConstFromChar("refer"))))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -7895,7 +7893,7 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     if (item == NULL)
         return NULL;
 
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     if (idcCategory == XML_SCHEMA_TYPE_IDC_KEYREF) {
         /*
 	* Attribute "refer" (mandatory).
@@ -8018,7 +8016,7 @@ xmlSchemaParseElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     } else
         isRef = 1;
 
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -8066,11 +8064,11 @@ xmlSchemaParseElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = node->properties;
         while (attr != NULL) {
             if (attr->ns == NULL) {
-                if (xmlStrEqual(attr->name, BAD_CAST "ref")
-                    || xmlStrEqual(attr->name, BAD_CAST "name")
-                    || xmlStrEqual(attr->name, BAD_CAST "id")
-                    || xmlStrEqual(attr->name, BAD_CAST "maxOccurs")
-                    || xmlStrEqual(attr->name, BAD_CAST "minOccurs")) {
+                if (xmlStrEqual(attr->name, xmlCharConstFromChar("ref"))
+                    || xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
+                    || xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                    || xmlStrEqual(attr->name, xmlCharConstFromChar("maxOccurs"))
+                    || xmlStrEqual(attr->name, xmlCharConstFromChar("minOccurs"))) {
                     attr = attr->next;
                     continue;
                 } else {
@@ -8132,9 +8130,9 @@ declaration_part: {
         attr = xmlSchemaGetPropNode(node, "form");
         if (attr != NULL) {
             attrValue = xmlSchemaGetNodeContent(ctxt, xmlAttrAsNode(attr));
-            if (xmlStrEqual(attrValue, BAD_CAST "qualified")) {
+            if (xmlStrEqual(attrValue, xmlCharConstFromChar("qualified"))) {
                 ns = ctxt->targetNamespace;
-            } else if (!xmlStrEqual(attrValue, BAD_CAST "unqualified")) {
+            } else if (!xmlStrEqual(attrValue, xmlCharConstFromChar("unqualified"))) {
                 xmlSchemaPSimpleTypeErr(
                     ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE, NULL,
                     xmlAttrAsNode(attr), NULL, "(qualified | unqualified)",
@@ -8153,24 +8151,24 @@ declaration_part: {
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "name")
-                && !xmlStrEqual(attr->name, BAD_CAST "type")
-                && !xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "default")
-                && !xmlStrEqual(attr->name, BAD_CAST "fixed")
-                && !xmlStrEqual(attr->name, BAD_CAST "block")
-                && !xmlStrEqual(attr->name, BAD_CAST "nillable")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("type"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("default"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("fixed"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("block"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("nillable"))) {
                 if (topLevel == 0) {
-                    if (!xmlStrEqual(attr->name, BAD_CAST "maxOccurs")
-                        && !xmlStrEqual(attr->name, BAD_CAST "minOccurs")
-                        && !xmlStrEqual(attr->name, BAD_CAST "form")) {
+                    if (!xmlStrEqual(attr->name, xmlCharConstFromChar("maxOccurs"))
+                        && !xmlStrEqual(attr->name, xmlCharConstFromChar("minOccurs"))
+                        && !xmlStrEqual(attr->name, xmlCharConstFromChar("form"))) {
                         xmlSchemaPIllegalAttrErr(
                             ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                     }
-                } else if (!xmlStrEqual(attr->name, BAD_CAST "final")
-                           && !xmlStrEqual(attr->name, BAD_CAST "abstract")
+                } else if (!xmlStrEqual(attr->name, xmlCharConstFromChar("final"))
+                           && !xmlStrEqual(attr->name, xmlCharConstFromChar("abstract"))
                            && !xmlStrEqual(attr->name,
-                                            BAD_CAST "substitutionGroup")) {
+                                            xmlCharConstFromChar("substitutionGroup"))) {
                     xmlSchemaPIllegalAttrErr(
                         ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                 }
@@ -8399,8 +8397,8 @@ xmlSchemaParseUnion (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "memberTypes")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("memberTypes"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -8410,7 +8408,7 @@ xmlSchemaParseUnion (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * Attribute "memberTypes". This is a list of QNames.
     */
@@ -8440,7 +8438,7 @@ xmlSchemaParseUnion (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                 return -1;
             }
             if (xmlSchemaPValAttrNodeQNameValue(
-                    ctxt, schema, NULL, attr, BAD_CAST tmp, &nsName, &localName)
+                    ctxt, schema, NULL, attr, tmp, &nsName, &localName)
                 == 0) {
                 /*
 		* Create the member type link.
@@ -8575,8 +8573,8 @@ xmlSchemaParseList (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "itemType")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("itemType"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -8587,7 +8585,7 @@ xmlSchemaParseList (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
 
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
     * Attribute "itemType". NOTE that we will use the "ref" and "refNs"
@@ -8739,7 +8737,7 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = node->properties;
         while (attr != NULL) {
             if (attr->ns == NULL) {
-                if (!xmlStrEqual(attr->name, BAD_CAST "id")) {
+                if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                     xmlSchemaPIllegalAttrErr(
                         ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                 }
@@ -8768,9 +8766,9 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = node->properties;
         while (attr != NULL) {
             if (attr->ns == NULL) {
-                if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                    && !xmlStrEqual(attr->name, BAD_CAST "name")
-                    && !xmlStrEqual(attr->name, BAD_CAST "final")) {
+                if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                    && !xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
+                    && !xmlStrEqual(attr->name, xmlCharConstFromChar("final"))) {
                     xmlSchemaPIllegalAttrErr(
                         ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                 }
@@ -8807,7 +8805,7 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
     }
     type->targetNamespace = ctxt->targetNamespace;
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * And now for the children...
     */
@@ -8901,10 +8899,10 @@ xmlSchemaParseModelGroupDefRef (xmlSchemaParserCtxtPtr ctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "ref")
-                && !xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "minOccurs")
-                && !xmlStrEqual(attr->name, BAD_CAST "maxOccurs")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("ref"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("minOccurs"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("maxOccurs"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -8914,7 +8912,7 @@ xmlSchemaParseModelGroupDefRef (xmlSchemaParserCtxtPtr ctxt,
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     item = xmlSchemaAddParticle(ctxt, node, min, max);
     if (item == NULL)
         return NULL;
@@ -8994,8 +8992,8 @@ xmlSchemaParseModelGroupDefinition (xmlSchemaParserCtxtPtr ctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "name")
-                && !xmlStrEqual(attr->name, BAD_CAST "id")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("name"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -9005,7 +9003,7 @@ xmlSchemaParseModelGroupDefinition (xmlSchemaParserCtxtPtr ctxt,
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * And now for the children...
     */
@@ -9150,7 +9148,7 @@ xmlSchemaParseSchemaElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     * since they are not visible at the component level. I.e.
     * they are used if processing schema *documents* only.
     */
-    res = xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    res = xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     HFAILURE;
 
     /*
@@ -9842,7 +9840,7 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
 	    * but the new location provided for import was different.
 	    */
             if (schemaLocation == NULL)
-                schemaLocation = BAD_CAST "in_memory_buffer";
+                schemaLocation = xmlCharConstFromChar("in_memory_buffer");
             if (!xmlStrEqual(schemaLocation, bkt->schemaLocation)) {
                 xmlSchemaCustomErr(
                     ACTXT_CAST pctxt, err, invokingNode, NULL,
@@ -9858,7 +9856,7 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
 	    * was different.
 	    */
             if (schemaLocation == NULL)
-                schemaLocation = BAD_CAST "in_memory_buffer";
+                schemaLocation = xmlCharConstFromChar("in_memory_buffer");
             if (!xmlStrEqual(schemaLocation, bkt->schemaLocation)) {
                 xmlSchemaCustomErr(
                     ACTXT_CAST pctxt, err, invokingNode, NULL,
@@ -9910,7 +9908,7 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
 		    * res = XML_SCHEMAP_SRC_IMPORT;
 		    */
                     if (schemaLocation == NULL)
-                        schemaLocation = BAD_CAST "in_memory_buffer";
+                        schemaLocation = xmlCharConstFromChar("in_memory_buffer");
 
                     xmlSchemaCustomWarning(
                         ACTXT_CAST pctxt, XML_SCHEMAP_WARN_SKIP_SCHEMA,
@@ -9991,7 +9989,7 @@ doc_load:
         if (schemaDoc->URL != NULL)
             schemaLocation = xmlDictLookup(pctxt->dict, schemaDoc->URL, -1);
         else
-            schemaLocation = BAD_CAST "in_memory_buffer";
+            schemaLocation = xmlCharConstFromChar("in_memory_buffer");
     } else if (schemaLocation != NULL || schemaBuffer != NULL) {
         xmlParserCtxtPtr parserCtxt;
 
@@ -10028,7 +10026,7 @@ doc_load:
             /* Parse from memory buffer. */
             doc = xmlCtxtReadMemory(parserCtxt, schemaBuffer, schemaBufferLen,
                                     NULL, NULL, SCHEMAS_PARSE_OPTIONS);
-            schemaLocation = BAD_CAST "in_memory_buffer";
+            schemaLocation = xmlCharConstFromChar("in_memory_buffer");
             if (doc != NULL)
                 doc->URL = xmlStrdup(schemaLocation);
         }
@@ -10194,9 +10192,9 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "namespace")
-                && !xmlStrEqual(attr->name, BAD_CAST "schemaLocation")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("namespace"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("schemaLocation"))) {
                 xmlSchemaPIllegalAttrErr(
                     pctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
             }
@@ -10321,7 +10319,7 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
 static int
 xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
                                       xmlSchemaPtr schema, xmlNodePtr node,
-                                      xmlChar **schemaLocation, int type)
+                                      const xmlChar **schemaLocation, int type)
 {
     xmlAttrPtr attr;
 
@@ -10337,8 +10335,8 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "schemaLocation")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("schemaLocation"))) {
                 xmlSchemaPIllegalAttrErr(
                     pctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
             }
@@ -10348,7 +10346,7 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
         }
         attr = attr->next;
     }
-    xmlSchemaPValAttrID(pctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
     /*
     * Preliminary step, extract the URI-Reference and make an URI
     * from the base.
@@ -10363,7 +10361,7 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
 
         if (xmlSchemaPValAttrNode(pctxt, NULL, attr,
                                   xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYURI),
-                                  (const xmlChar **) schemaLocation)
+                                  schemaLocation)
             != 0)
             goto exit_error;
         base = xmlNodeGetBase(node->doc, node);
@@ -10378,7 +10376,7 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
                        "could not build an URI from the schemaLocation")
             goto exit_failure;
         }
-        (*schemaLocation) = (xmlChar *) xmlDictLookup(pctxt->dict, uri, -1);
+        (*schemaLocation) = xmlDictLookup(pctxt->dict, uri, -1);
         xmlFree(uri);
     } else {
         xmlSchemaPMissingAttrErr(pctxt, XML_SCHEMAP_S4S_ATTR_MISSING, NULL,
@@ -10428,7 +10426,7 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
     * be already converted to an absolute URI.
     */
     res = xmlSchemaParseIncludeOrRedefineAttrs(
-        pctxt, schema, node, (xmlChar **) (&schemaLocation), type);
+        pctxt, schema, node, &schemaLocation, type);
     if (res != 0)
         return res;
     /*
@@ -10697,9 +10695,9 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = node->properties;
         while (attr != NULL) {
             if (attr->ns == NULL) {
-                if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                    && !xmlStrEqual(attr->name, BAD_CAST "maxOccurs")
-                    && !xmlStrEqual(attr->name, BAD_CAST "minOccurs")) {
+                if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                    && !xmlStrEqual(attr->name, xmlCharConstFromChar("maxOccurs"))
+                    && !xmlStrEqual(attr->name, xmlCharConstFromChar("minOccurs"))) {
                     xmlSchemaPIllegalAttrErr(
                         ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                 }
@@ -10716,7 +10714,7 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = node->properties;
         while (attr != NULL) {
             if (attr->ns == NULL) {
-                if (!xmlStrEqual(attr->name, BAD_CAST "id")) {
+                if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                     xmlSchemaPIllegalAttrErr(
                         ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED, NULL, attr);
                 }
@@ -10731,7 +10729,7 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     /*
     * Extract and validate attributes.
     */
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * And now for the children...
     */
@@ -10927,8 +10925,8 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "base")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("base"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -10941,7 +10939,7 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     /*
     * Extract and validate attributes.
     */
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
     * Attribute
     */
@@ -11226,8 +11224,8 @@ xmlSchemaParseExtension (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "base")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("base"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -11238,7 +11236,7 @@ xmlSchemaParseExtension (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
 
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
     * Attribute "base" - mandatory.
@@ -11358,7 +11356,7 @@ xmlSchemaParseSimpleContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -11369,7 +11367,7 @@ xmlSchemaParseSimpleContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
 
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
     * And now for the children...
@@ -11442,8 +11440,8 @@ xmlSchemaParseComplexContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (!xmlStrEqual(attr->name, BAD_CAST "id")
-                && !xmlStrEqual(attr->name, BAD_CAST "mixed")) {
+            if (!xmlStrEqual(attr->name, xmlCharConstFromChar("id"))
+                && !xmlStrEqual(attr->name, xmlCharConstFromChar("mixed"))) {
                 xmlSchemaPIllegalAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_NOT_ALLOWED,
                                          NULL, attr);
             }
@@ -11454,7 +11452,7 @@ xmlSchemaParseComplexContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
 
-    xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
+    xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
     * Set the 'mixed' on the complex type ancestor.
@@ -11582,12 +11580,12 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
-            if (xmlStrEqual(attr->name, BAD_CAST "id")) {
+            if (xmlStrEqual(attr->name, xmlCharConstFromChar("id"))) {
                 /*
 		* Attribute "id".
 		*/
-                xmlSchemaPValAttrID(ctxt, node, BAD_CAST "id");
-            } else if (xmlStrEqual(attr->name, BAD_CAST "mixed")) {
+                xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
+            } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("mixed"))) {
                 /*
 		* Attribute "mixed".
 		*/
@@ -11597,16 +11595,16 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                 /*
 		* Attributes of global complex type definitions.
 		*/
-                if (xmlStrEqual(attr->name, BAD_CAST "name")) {
+                if (xmlStrEqual(attr->name, xmlCharConstFromChar("name"))) {
                     /* Pass. */
-                } else if (xmlStrEqual(attr->name, BAD_CAST "abstract")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("abstract"))) {
                     /*
 		    * Attribute "abstract".
 		    */
                     if (xmlSchemaPGetBoolNodeValue(ctxt, NULL,
                                                    xmlAttrAsNode(attr)))
                         type->flags |= XML_SCHEMAS_TYPE_ABSTRACT;
-                } else if (xmlStrEqual(attr->name, BAD_CAST "final")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("final"))) {
                     /*
 		    * Attribute "final".
 		    */
@@ -11624,7 +11622,7 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                             attrValue, xmlSchemaNoMsg, NULL, NULL);
                     } else
                         final = 1;
-                } else if (xmlStrEqual(attr->name, BAD_CAST "block")) {
+                } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("block"))) {
                     /*
 		    * Attribute "block".
 		    */
@@ -12119,13 +12117,13 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
 		    * 1. the {"*", "*"} for elements in a namespace.
 		    */
                 pctxt->state = xmlAutomataNewTransition2(
-                    pctxt->am, start, NULL, BAD_CAST "*", BAD_CAST "*", wild);
+                    pctxt->am, start, NULL, xmlCharConstFromChar("*"), xmlCharConstFromChar("*"), wild);
                 xmlAutomataNewEpsilon(pctxt->am, pctxt->state, end);
                 /*
 		    * 2. the {"*"} for elements in no namespace.
 		    */
                 pctxt->state = xmlAutomataNewTransition2(
-                    pctxt->am, start, NULL, BAD_CAST "*", NULL, wild);
+                    pctxt->am, start, NULL, xmlCharConstFromChar("*"), NULL, wild);
                 xmlAutomataNewEpsilon(pctxt->am, pctxt->state, end);
 
             } else if (wild->nsSet != NULL) {
@@ -12133,7 +12131,7 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
                 do {
                     pctxt->state = start;
                     pctxt->state = xmlAutomataNewTransition2(
-                        pctxt->am, pctxt->state, NULL, BAD_CAST "*", ns->value,
+                        pctxt->am, pctxt->state, NULL, xmlCharConstFromChar("*"), ns->value,
                         wild);
                     xmlAutomataNewEpsilon(pctxt->am, pctxt->state, end);
                     ns = ns->next;
@@ -12141,7 +12139,7 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
 
             } else if (wild->negNsSet != NULL) {
                 pctxt->state = xmlAutomataNewNegTrans(
-                    pctxt->am, start, end, BAD_CAST "*", wild->negNsSet->value,
+                    pctxt->am, start, end, xmlCharConstFromChar("*"), wild->negNsSet->value,
                     wild);
             }
         } else {
@@ -12157,23 +12155,23 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
             hop = xmlAutomataNewState(pctxt->am);
             if (wild->any == 1) {
                 pctxt->state = xmlAutomataNewTransition2(
-                    pctxt->am, start, NULL, BAD_CAST "*", BAD_CAST "*", wild);
+                    pctxt->am, start, NULL, xmlCharConstFromChar("*"), xmlCharConstFromChar("*"), wild);
                 xmlAutomataNewEpsilon(pctxt->am, pctxt->state, hop);
                 pctxt->state = xmlAutomataNewTransition2(
-                    pctxt->am, start, NULL, BAD_CAST "*", NULL, wild);
+                    pctxt->am, start, NULL, xmlCharConstFromChar("*"), NULL, wild);
                 xmlAutomataNewEpsilon(pctxt->am, pctxt->state, hop);
             } else if (wild->nsSet != NULL) {
                 ns = wild->nsSet;
                 do {
                     pctxt->state = xmlAutomataNewTransition2(
-                        pctxt->am, start, NULL, BAD_CAST "*", ns->value, wild);
+                        pctxt->am, start, NULL, xmlCharConstFromChar("*"), ns->value, wild);
                     xmlAutomataNewEpsilon(pctxt->am, pctxt->state, hop);
                     ns = ns->next;
                 } while (ns != NULL);
 
             } else if (wild->negNsSet != NULL) {
                 pctxt->state = xmlAutomataNewNegTrans(
-                    pctxt->am, start, hop, BAD_CAST "*", wild->negNsSet->value,
+                    pctxt->am, start, hop, xmlCharConstFromChar("*"), wild->negNsSet->value,
                     wild);
             }
             xmlAutomataNewCountedTrans(pctxt->am, hop, start, counter);
@@ -12478,8 +12476,8 @@ static void
 xmlSchemaBuildContentModel (xmlSchemaTypePtr type, xmlSchemaParserCtxtPtr ctxt)
 {
     if (type->type != XML_SCHEMA_TYPE_COMPLEX || type->contModel != NULL
-        || type->contentType != XML_SCHEMA_CONTENT_ELEMENTS
-            && type->contentType != XML_SCHEMA_CONTENT_MIXED)
+        || (type->contentType != XML_SCHEMA_CONTENT_ELEMENTS
+            && type->contentType != XML_SCHEMA_CONTENT_MIXED))
         return;
 
     ctxt->am = NULL;
@@ -12524,8 +12522,8 @@ xmlSchemaResolveElementReferences (xmlSchemaElementPtr elemDecl,
                                    xmlSchemaParserCtxtPtr ctxt)
 {
     if (ctxt == NULL || elemDecl == NULL
-        || elemDecl != NULL
-            && (elemDecl->flags & XML_SCHEMAS_ELEM_INTERNAL_RESOLVED))
+        || (elemDecl != NULL
+            && (elemDecl->flags & XML_SCHEMAS_ELEM_INTERNAL_RESOLVED)))
         return;
     elemDecl->flags |= XML_SCHEMAS_ELEM_INTERNAL_RESOLVED;
 
@@ -12882,10 +12880,10 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
     /*
      * 5.
      */
-    if (completeWild->negNsSet != NULL
-         && completeWild->negNsSet->value != NULL && curWild->nsSet != NULL
-        || curWild->negNsSet != NULL && curWild->negNsSet->value != NULL
-            && completeWild->nsSet != NULL) {
+    if ((completeWild->negNsSet != NULL
+         && completeWild->negNsSet->value != NULL && curWild->nsSet != NULL)
+        || (curWild->negNsSet != NULL && curWild->negNsSet->value != NULL
+            && completeWild->nsSet != NULL)) {
         int nsFound, absentFound = 0;
 
         if (completeWild->nsSet != NULL) {
@@ -12967,10 +12965,10 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
     /*
      * 6.
      */
-    if (completeWild->negNsSet != NULL
-         && completeWild->negNsSet->value == NULL && curWild->nsSet != NULL
-        || curWild->negNsSet != NULL && curWild->negNsSet->value == NULL
-            && completeWild->nsSet != NULL) {
+    if ((completeWild->negNsSet != NULL
+         && completeWild->negNsSet->value == NULL && curWild->nsSet != NULL)
+        || (curWild->negNsSet != NULL && curWild->negNsSet->value == NULL
+            && completeWild->nsSet != NULL)) {
         if (completeWild->nsSet != NULL) {
             cur = completeWild->nsSet;
         } else {
@@ -13082,8 +13080,8 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
     * `absent`), then that set, minus the negated value if it was in
     * the set, minus `absent` if it was in the set, must be the value.
     */
-    if (completeWild->negNsSet != NULL && curWild->nsSet != NULL
-        || curWild->negNsSet != NULL && completeWild->nsSet != NULL) {
+    if ((completeWild->negNsSet != NULL && curWild->nsSet != NULL)
+        || (curWild->negNsSet != NULL && completeWild->nsSet != NULL)) {
         const xmlChar *neg;
 
         if (completeWild->nsSet == NULL) {
@@ -15085,8 +15083,8 @@ xmlSchemaCheckCOSCTDerivedOK (xmlSchemaAbstractCtxtPtr actxt,
 	* SPEC (1) "If B and D are not the same type definition, then the
 	* {derivation method} of D must not be in the subset."
 	*/
-        if ((set & SUBSET_EXTENSION) && (WXS_IS_EXTENSION(type))
-            || (set & SUBSET_RESTRICTION) && (WXS_IS_RESTRICTION(type)))
+        if (((set & SUBSET_EXTENSION) && (WXS_IS_EXTENSION(type)))
+            || ((set & SUBSET_RESTRICTION) && (WXS_IS_RESTRICTION(type))))
             return 1;
     } else {
         /*
@@ -15243,9 +15241,9 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
 		* SPEC (1.4.3.2.2) "All of the following must be true:"
 		*/
                 if (type->contentType != base->contentType
-                    || type->contentType != XML_SCHEMA_CONTENT_MIXED
+                    || (type->contentType != XML_SCHEMA_CONTENT_MIXED
                         && type->contentType
-                            != XML_SCHEMA_CONTENT_ELEMENTS) {
+                            != XML_SCHEMA_CONTENT_ELEMENTS)) {
                     /*
 		    * SPEC (1.4.3.2.2.1) "Both {content type}s must be mixed
 		    * or both must be element-only."
@@ -15849,7 +15847,7 @@ xmlSchemaCheckRCaseNameAndTypeOK (xmlSchemaParserCtxtPtr ctxt,
  * error code if not and -1 if an internal error occurred.
  */
 static int
-xmlSchemaCheckRCaseNSCompat (xmlSchemaParserCtxtPtr ctxt,
+xmlSchemaCheckRCaseNSCompat (xmlSchemaParserCtxtPtr ctxt UNUSED,
                              xmlSchemaParticlePtr r, xmlSchemaParticlePtr b)
 {
     /* TODO:Error codes (rcase-NSCompat). */
@@ -15952,7 +15950,7 @@ xmlSchemaCheckRCaseRecurseAsIfGroup (xmlSchemaParserCtxtPtr ctxt,
  * error code if not and -1 if an internal error occurred.
  */
 static int
-xmlSchemaCheckRCaseNSSubset (xmlSchemaParserCtxtPtr ctxt,
+xmlSchemaCheckRCaseNSSubset (xmlSchemaParserCtxtPtr ctxt UNUSED,
                              xmlSchemaParticlePtr r, xmlSchemaParticlePtr b,
                              int isAnyTypeBase)
 {
@@ -16451,8 +16449,8 @@ xmlSchemaCheckCOSParticleRestrict (xmlSchemaParserCtxtPtr ctxt,
         fac1->node,                                                     \
         "It is an error for both '%s' and '%s' to be specified on the " \
         "same type definition",                                         \
-        BAD_CAST xmlSchemaFacetTypeToString(fac1->type),                \
-        BAD_CAST xmlSchemaFacetTypeToString(fac2->type), NULL);
+        xmlSchemaFacetTypeToString(fac1->type),                \
+        xmlSchemaFacetTypeToString(fac2->type), NULL);
 
 #define FACET_RESTR_ERR(fac1, msg)                              \
     xmlSchemaPCustomErr(pctxt, XML_SCHEMAP_INVALID_FACET_VALUE, \
@@ -16472,24 +16470,24 @@ xmlSchemaDeriveFacetErr (xmlSchemaParserCtxtPtr pctxt, xmlSchemaFacetPtr facet1,
 {
     xmlChar *msg = NULL;
 
-    msg = xmlStrdup(BAD_CAST "'");
+    msg = xmlStrdup(xmlCharConstFromChar("'"));
     msg = xmlStrcat(msg, xmlSchemaFacetTypeToString(facet1->type));
-    msg = xmlStrcat(msg, BAD_CAST "' has to be");
+    msg = xmlStrcat(msg, xmlCharConstFromChar("' has to be"));
     if (lessGreater == 0)
-        msg = xmlStrcat(msg, BAD_CAST " equal to");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(" equal to"));
     if (lessGreater == 1)
-        msg = xmlStrcat(msg, BAD_CAST " greater than");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(" greater than"));
     else
-        msg = xmlStrcat(msg, BAD_CAST " less than");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(" less than"));
 
     if (orEqual)
-        msg = xmlStrcat(msg, BAD_CAST " or equal to");
-    msg = xmlStrcat(msg, BAD_CAST " '");
+        msg = xmlStrcat(msg, xmlCharConstFromChar(" or equal to"));
+    msg = xmlStrcat(msg, xmlCharConstFromChar(" '"));
     msg = xmlStrcat(msg, xmlSchemaFacetTypeToString(facet2->type));
     if (ofBase)
-        msg = xmlStrcat(msg, BAD_CAST "' of the base type");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("' of the base type"));
     else
-        msg = xmlStrcat(msg, BAD_CAST "'");
+        msg = xmlStrcat(msg, xmlCharConstFromChar("'"));
 
     xmlSchemaPCustomErr(pctxt, XML_SCHEMAP_INVALID_FACET_VALUE,
                         WXS_BASIC_CAST facet1, NULL, (const char *) msg, NULL);
@@ -17458,7 +17456,7 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
 	    */
 #ifdef ENABLE_NAMED_LOCALS
             snprintf(buf, 29, "#scST%d", ++(pctxt->counter));
-            tmpname = xmlDictLookup(pctxt->dict, BAD_CAST buf, -1);
+            tmpname = xmlDictLookup(pctxt->dict, xmlCharConstFromChar(buf), -1);
             content = xmlSchemaAddType(pctxt, pctxt->schema,
                                        XML_SCHEMA_TYPE_SIMPLE, tmpname,
                                        type->targetNamespace, type->node, 0);
@@ -17572,13 +17570,13 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
 	* (2.1.1) + (2.1.2) + (2.1.3)
 	*/
         if (particle == NULL
-            || particle->type == XML_SCHEMA_TYPE_PARTICLE
+            || (particle->type == XML_SCHEMA_TYPE_PARTICLE
                 && ((particle->children->type == XML_SCHEMA_TYPE_ALL)
                     || (particle->children->type == XML_SCHEMA_TYPE_SEQUENCE)
                     || ((particle->children->type == XML_SCHEMA_TYPE_CHOICE)
                         && (particle->minOccurs == 0)))
                 && ((xmlSchemaTreeItemPtr) particle->children)->children
-                    == NULL) {
+                    == NULL)) {
             if (type->flags & XML_SCHEMAS_TYPE_MIXED) {
                 /*
 		* SPEC (2.1.4) "If the `effective mixed` is true, then
@@ -18003,19 +18001,19 @@ xmlSchemaCheckFacet (xmlSchemaFacet *facet, xmlSchemaType *typeDecl,
                     "The value '%s' of the facet '%s' is not a valid '%s'",
                     facet->value, xmlSchemaFacetTypeToString(facet->type),
                     (facet->type != XML_SCHEMA_FACET_TOTALDIGITS)
-                        ? BAD_CAST "nonNegativeInteger"
-                        : BAD_CAST "positiveInteger",
+                        ? xmlCharConstFromChar("nonNegativeInteger")
+                        : xmlCharConstFromChar("positiveInteger"),
                     NULL);
             }
         }
         break;
 
     case XML_SCHEMA_FACET_WHITESPACE: {
-        if (xmlStrEqual(facet->value, BAD_CAST "preserve")) {
+        if (xmlStrEqual(facet->value, xmlCharConstFromChar("preserve"))) {
             facet->whitespace = XML_SCHEMAS_FACET_PRESERVE;
-        } else if (xmlStrEqual(facet->value, BAD_CAST "replace")) {
+        } else if (xmlStrEqual(facet->value, xmlCharConstFromChar("replace"))) {
             facet->whitespace = XML_SCHEMAS_FACET_REPLACE;
-        } else if (xmlStrEqual(facet->value, BAD_CAST "collapse")) {
+        } else if (xmlStrEqual(facet->value, xmlCharConstFromChar("collapse"))) {
             facet->whitespace = XML_SCHEMAS_FACET_COLLAPSE;
         } else {
             ret = XML_SCHEMAP_INVALID_FACET_VALUE;
@@ -18895,10 +18893,10 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
         if (elemDecl->node != NULL) {
             if (elemDecl->flags & XML_SCHEMAS_ELEM_FIXED)
                 node
-                    = xmlAttrAsNode(xmlHasProp(elemDecl->node, BAD_CAST "fixed"));
+                    = xmlAttrAsNode(xmlHasProp(elemDecl->node, xmlCharConstFromChar("fixed")));
             else
                 node = xmlAttrAsNode(xmlHasProp(elemDecl->node,
-                                               BAD_CAST "default"));
+                                               xmlCharConstFromChar("default")));
         }
         vcret = xmlSchemaParseCheckCOSValidDefault(
             pctxt, node, typeDef, elemDecl->value, &(elemDecl->defVal));
@@ -20627,33 +20625,33 @@ xmlSchemaFacetTypeToString (xmlSchemaTypeType type)
 {
     switch (type) {
     case XML_SCHEMA_FACET_PATTERN:
-        return BAD_CAST "pattern";
+        return xmlCharConstFromChar("pattern");
     case XML_SCHEMA_FACET_MAXEXCLUSIVE:
-        return BAD_CAST "maxExclusive";
+        return xmlCharConstFromChar("maxExclusive");
     case XML_SCHEMA_FACET_MAXINCLUSIVE:
-        return BAD_CAST "maxInclusive";
+        return xmlCharConstFromChar("maxInclusive");
     case XML_SCHEMA_FACET_MINEXCLUSIVE:
-        return BAD_CAST "minExclusive";
+        return xmlCharConstFromChar("minExclusive");
     case XML_SCHEMA_FACET_MININCLUSIVE:
-        return BAD_CAST "minInclusive";
+        return xmlCharConstFromChar("minInclusive");
     case XML_SCHEMA_FACET_WHITESPACE:
-        return BAD_CAST "whiteSpace";
+        return xmlCharConstFromChar("whiteSpace");
     case XML_SCHEMA_FACET_ENUMERATION:
-        return BAD_CAST "enumeration";
+        return xmlCharConstFromChar("enumeration");
     case XML_SCHEMA_FACET_LENGTH:
-        return BAD_CAST "length";
+        return xmlCharConstFromChar("length");
     case XML_SCHEMA_FACET_MAXLENGTH:
-        return BAD_CAST "maxLength";
+        return xmlCharConstFromChar("maxLength");
     case XML_SCHEMA_FACET_MINLENGTH:
-        return BAD_CAST "minLength";
+        return xmlCharConstFromChar("minLength");
     case XML_SCHEMA_FACET_TOTALDIGITS:
-        return BAD_CAST "totalDigits";
+        return xmlCharConstFromChar("totalDigits");
     case XML_SCHEMA_FACET_FRACTIONDIGITS:
-        return BAD_CAST "fractionDigits";
+        return xmlCharConstFromChar("fractionDigits");
     default:
         break;
     }
-    return BAD_CAST "Internal Error";
+    return xmlCharConstFromChar("Internal Error");
 }
 
 static xmlSchemaWhitespaceValueType
@@ -20752,7 +20750,7 @@ xmlSchemaAssembleByLocation (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPtr schema,
     */
     if (node == NULL && vctxt->parserCtxt != NULL
         && vctxt->parserCtxt->input != NULL)
-        baseURI = BAD_CAST vctxt->parserCtxt->input->filename;
+        baseURI = xmlCharConstFromChar(vctxt->parserCtxt->input->filename);
     location = xmlSchemaBuildAbsoluteURI(pctxt->dict, location, node, baseURI);
     /*
     * Note that we pass XML_SCHEMA_SCHEMA_IMPORT here;
@@ -20945,9 +20943,9 @@ xmlSchemaLookupNamespace (xmlSchemaValidCtxtPtr vctxt, const xmlChar *prefix)
             if (vctxt->elemInfos[i]->nbNsBindings != 0) {
                 inode = vctxt->elemInfos[i];
                 for (j = 0; j < inode->nbNsBindings * 2; j += 2) {
-                    if (prefix == NULL && inode->nsBindings[j] == NULL
-                        || prefix != NULL
-                            && xmlStrEqual(prefix, inode->nsBindings[j])) {
+                    if ((prefix == NULL && inode->nsBindings[j] == NULL)
+                        || (prefix != NULL
+                            && xmlStrEqual(prefix, inode->nsBindings[j]))) {
                         /*
 			* Note that the namespace bindings are already
 			* in a string dict.
@@ -21014,7 +21012,7 @@ xmlSchemaValidateNotation (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPtr schema,
             const xmlChar *nsName = NULL;
 
             if (vctxt != NULL)
-                nsName = xmlSchemaLookupNamespace(vctxt, BAD_CAST prefix);
+                nsName = xmlSchemaLookupNamespace(vctxt, prefix);
             else if (node != NULL) {
                 xmlNsPtr ns = xmlSearchNs(node->doc, node, prefix);
                 if (ns != NULL)
@@ -21044,7 +21042,7 @@ xmlSchemaValidateNotation (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPtr schema,
             if (xmlSchemaGetNotation(schema, value, NULL) != NULL) {
                 if (valNeeded && val != NULL) {
                     (*val) = xmlSchemaNewNOTATIONValue(
-                        BAD_CAST xmlStrdup(value), NULL);
+                        xmlStrdup(value), NULL);
                     if (*val == NULL)
                         ret = -1;
                 }
@@ -21077,11 +21075,11 @@ xmlSchemaVAddNodeQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *lname,
     }
     /* Add new entry. */
     i = vctxt->nodeQNames->nbItems;
-    if (xmlSchemaItemListAdd(vctxt->nodeQNames, (void *) lname) < 0) {
+    if (xmlSchemaItemListAdd(vctxt->nodeQNames, const_drop(lname)) < 0) {
         xmlSchemaVErrMemory(vctxt);
         return -1;
     }
-    if (xmlSchemaItemListAdd(vctxt->nodeQNames, (void *) nsname) < 0) {
+    if (xmlSchemaItemListAdd(vctxt->nodeQNames, const_drop(nsname)) < 0) {
         vctxt->nodeQNames->nbItems--;
         xmlSchemaVErrMemory(vctxt);
         return -1;
@@ -21680,9 +21678,9 @@ xmlSchemaFormatIDCKeySequence_1 (xmlSchemaValidCtxtPtr vctxt, xmlChar **buf,
     int i, res;
     xmlChar *value = NULL;
 
-    *buf = xmlStrdup(BAD_CAST "[");
+    *buf = xmlStrdup(xmlCharConstFromChar("["));
     for (i = 0; i < count; i++) {
-        *buf = xmlStrcat(*buf, BAD_CAST "'");
+        *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
         if (!for_hash)
             res = xmlSchemaGetCanonValueWhtspExt(
                 seq[i]->val, xmlSchemaGetWhiteSpaceFacetValue(seq[i]->type),
@@ -21691,24 +21689,24 @@ xmlSchemaFormatIDCKeySequence_1 (xmlSchemaValidCtxtPtr vctxt, xmlChar **buf,
             res = xmlSchemaGetCanonValueHash(seq[i]->val, &value);
         }
         if (res == 0)
-            *buf = xmlStrcat(*buf, BAD_CAST value);
+            *buf = xmlStrcat(*buf, value);
         else {
             VERROR_INT("xmlSchemaFormatIDCKeySequence",
                        "failed to compute a canonical value");
-            *buf = xmlStrcat(*buf, BAD_CAST "???");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("???"));
         }
         if (i < count - 1)
-            *buf = xmlStrcat(*buf, BAD_CAST "', ");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("', "));
         else
-            *buf = xmlStrcat(*buf, BAD_CAST "'");
+            *buf = xmlStrcat(*buf, xmlCharConstFromChar("'"));
         if (value != NULL) {
             xmlFree(value);
             value = NULL;
         }
     }
-    *buf = xmlStrcat(*buf, BAD_CAST "]");
+    *buf = xmlStrcat(*buf, xmlCharConstFromChar("]"));
 
-    return BAD_CAST * buf;
+    return * buf;
 }
 
 static const xmlChar *
@@ -23098,20 +23096,20 @@ xmlSchemaValidatorPushAttribute (xmlSchemaValidCtxtPtr vctxt,
     * Evaluate if it's an XSI attribute.
     */
     if (nsName != NULL) {
-        if (xmlStrEqual(localName, BAD_CAST "nil")) {
+        if (xmlStrEqual(localName, xmlCharConstFromChar("nil"))) {
             if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
                 attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_NIL;
             }
-        } else if (xmlStrEqual(localName, BAD_CAST "type")) {
+        } else if (xmlStrEqual(localName, xmlCharConstFromChar("type"))) {
             if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
                 attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_TYPE;
             }
-        } else if (xmlStrEqual(localName, BAD_CAST "schemaLocation")) {
+        } else if (xmlStrEqual(localName, xmlCharConstFromChar("schemaLocation"))) {
             if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
                 attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC;
             }
         } else if (xmlStrEqual(localName,
-                               BAD_CAST "noNamespaceSchemaLocation")) {
+                               xmlCharConstFromChar("noNamespaceSchemaLocation"))) {
             if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
                 attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_NO_NS_SCHEMA_LOC;
             }
@@ -23176,7 +23174,7 @@ xmlSchemaClearElemInfo (xmlSchemaValidCtxtPtr vctxt, xmlSchemaNodeInfoPtr ielem)
         ielem->regexCtxt = NULL;
     }
     if (ielem->nsBindings != NULL) {
-        xmlFree((xmlChar **) ielem->nsBindings);
+        xmlFree(const_drop(ielem->nsBindings));
         ielem->nsBindings = NULL;
         ielem->nbNsBindings = 0;
         ielem->sizeNsBindings = 0;
@@ -23553,10 +23551,10 @@ xmlSchemaValidateQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *value,
     }
     if (valNeeded && val) {
         if (nsName != NULL)
-            *val = xmlSchemaNewQNameValue(BAD_CAST xmlStrdup(nsName),
-                                          BAD_CAST local);
+            *val = xmlSchemaNewQNameValue(xmlStrdup(nsName),
+                                          local);
         else
-            *val = xmlSchemaNewQNameValue(NULL, BAD_CAST local);
+            *val = xmlSchemaNewQNameValue(NULL, local);
     } else
         xmlFree(local);
     return 0;
@@ -23614,7 +23612,7 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     if (!valNeeded && (type->flags & XML_SCHEMAS_TYPE_FACETSNEEDVALUE))
         valNeeded = 1;
     if (value == NULL)
-        value = BAD_CAST "";
+        value = xmlCharConstFromChar("");
     if (WXS_IS_ANY_SIMPLE_TYPE(type) || WXS_IS_ATOMIC(type)) {
         xmlSchemaTypePtr biType; /* The built-in type. */
         /*
@@ -24271,13 +24269,13 @@ xmlSchemaClearAttrInfos (xmlSchemaValidCtxtPtr vctxt)
         attr = vctxt->attrInfos[i];
         if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
             if (attr->localName != NULL)
-                xmlFree((xmlChar *) attr->localName);
+                xmlFree(const_drop(attr->localName));
             if (attr->nsName != NULL)
-                xmlFree((xmlChar *) attr->nsName);
+                xmlFree(const_drop(attr->nsName));
         }
         if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
             if (attr->value != NULL)
-                xmlFree((xmlChar *) attr->value);
+                xmlFree(const_drop(attr->value));
         }
         if (attr->val != NULL) {
             xmlSchemaFreeValue(attr->val);
@@ -24605,10 +24603,10 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 	    */
             if (xpathRes || defAttrOwnerElem) {
                 if (iattr->use->defValue != NULL) {
-                    iattr->value = (xmlChar *) iattr->use->defValue;
+                    iattr->value = const_drop(iattr->use->defValue);
                     iattr->val = iattr->use->defVal;
                 } else {
-                    iattr->value = (xmlChar *) iattr->decl->defValue;
+                    iattr->value = const_drop(iattr->decl->defValue);
                     iattr->val = iattr->decl->defVal;
                 }
                 /*
@@ -24645,7 +24643,7 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                 normValue
                     = xmlSchemaNormalizeValue(iattr->typeDef, iattr->value);
                 if (normValue != NULL)
-                    value = BAD_CAST normValue;
+                    value = normValue;
 
                 if (iattr->nsName == NULL) {
                     if (xmlNewProp(defAttrOwnerElem, iattr->localName, value)
@@ -24672,7 +24670,7 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                         do {
                             snprintf((char *) prefix, 13, "p%d", counter++);
                             ns = xmlSearchNs(defAttrOwnerElem->doc,
-                                             defAttrOwnerElem, BAD_CAST prefix);
+                                             defAttrOwnerElem, prefix);
                             if (counter > 1000) {
                                 VERROR_INT(
                                     "xmlSchemaVAttributesComplex",
@@ -24684,7 +24682,7 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                             }
                         } while (ns != NULL);
                         ns = xmlNewNs(vctxt->validationRoot, iattr->nsName,
-                                      BAD_CAST prefix);
+                                      prefix);
                     }
                     /*
 		    * TODO:
@@ -24717,8 +24715,8 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 	* the attribute was a wild attribute.
 	*/
         if ((iattr->decl->flags & XML_SCHEMAS_ATTR_FIXED)
-            || iattr->use != NULL
-                && (iattr->use->flags & XML_SCHEMAS_ATTR_FIXED))
+            || (iattr->use != NULL
+                && (iattr->use->flags & XML_SCHEMAS_ATTR_FIXED)))
             fixed = 1;
         else
             fixed = 0;
@@ -25147,7 +25145,7 @@ xmlSchemaValidatorPopElem (xmlSchemaValidCtxtPtr vctxt)
             xmlRegExecNextValues(inode->regexCtxt, &nbval, &nbneg, &values[0],
                                  &terminal);
             ret = xmlRegExecPushString(inode->regexCtxt, NULL, NULL);
-            if (ret < 0 || ret == 0 && !INODE_NILLED(inode)) {
+            if (ret < 0 || (ret == 0 && !INODE_NILLED(inode))) {
                 /*
 		* Still missing something.
 		*/
@@ -25279,7 +25277,7 @@ character_content:
             normValue
                 = xmlSchemaNormalizeValue(inode->typeDef, inode->decl->value);
             if (normValue != NULL) {
-                textChild = xmlNewDocText(inode->node->doc, BAD_CAST normValue);
+                textChild = xmlNewDocText(inode->node->doc, normValue);
                 xmlFree(normValue);
             } else
                 textChild = xmlNewDocText(inode->node->doc, inode->decl->value);
@@ -25772,7 +25770,7 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 
     if (vctxt->inode->typeDef->contentType == XML_SCHEMA_CONTENT_ELEMENTS) {
         if (nodeType != XML_TEXT_NODE
-            || !xmlSchemaIsBlank((xmlChar *) value, len)) {
+            || !xmlSchemaIsBlank(value, len)) {
             /*
 	    * SPEC cvc-complex-type (2.3)
 	    * "If the {content type} is element-only, then the
@@ -25829,9 +25827,9 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 		* The value will be freed by the element info.
 		*/
             if (len != -1)
-                vctxt->inode->value = BAD_CAST xmlStrndup(value, len);
+                vctxt->inode->value = xmlStrndup(value, len);
             else
-                vctxt->inode->value = BAD_CAST xmlStrdup(value);
+                vctxt->inode->value = xmlStrdup(value);
             vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
             break;
         default:
@@ -25844,11 +25842,11 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 	* Concat the value.
 	*/
         if (vctxt->inode->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-            vctxt->inode->value = BAD_CAST xmlStrncat(
-                (xmlChar *) vctxt->inode->value, value, len);
+            vctxt->inode->value = xmlStrncat(
+                const_drop(vctxt->inode->value), value, len);
         } else {
             vctxt->inode->value
-                = BAD_CAST xmlStrncatNew(vctxt->inode->value, value, len);
+                = xmlStrncatNew(vctxt->inode->value, value, len);
             vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
         }
     }
@@ -26201,7 +26199,7 @@ root_found:
                 nodeType = XML_TEXT_NODE;
 
             value = xmlTextReaderValue(vctxt->reader);
-            ret = xmlSchemaVPushText(vctxt, nodeType, BAD_CAST value, -1,
+            ret = xmlSchemaVPushText(vctxt, nodeType, xmlCharConstFromChar(value), -1,
                                      XML_SCHEMA_PUSH_TEXT_CREATED, &consumed);
             if (!consumed)
                 xmlFree(value);
@@ -27771,7 +27769,7 @@ xmlSchemaValidateStreamLocator (void *ctx, const char **file,
 {
     xmlParserCtxtPtr ctxt;
 
-    if (ctx == NULL || file == NULL && line == NULL)
+    if (ctx == NULL || (file == NULL && line == NULL))
         return -1;
 
     if (file != NULL)

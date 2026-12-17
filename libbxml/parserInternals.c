@@ -731,7 +731,7 @@ xmlParserInputGrow (xmlParserInput *in, int len)
 
     in->base = xmlBufContent(in->buf->buffer);
     if (in->base == NULL) {
-        in->base = BAD_CAST "";
+        in->base = xmlCharConstFromChar("");
         in->cur = in->base;
         in->end = in->base;
         return -1;
@@ -883,7 +883,7 @@ xmlNextChar (xmlParserCtxt *ctxt)
 
             if (c < 0xf0) {
                 /* 3-byte code */
-                if (val < 0xe0a0 || val >= 0xeda0 && val < 0xee00)
+                if (val < 0xe0a0 || (val >= 0xeda0 && val < 0xee00))
                     goto encoding_error;
                 ctxt->input->cur += 3;
             } else {
@@ -1014,7 +1014,7 @@ xmlCurrentChar (xmlParserCtxt *ctxt, int *len)
                 val = (c & 0xf) << 12;
                 val |= (cur[1] & 0x3f) << 6;
                 val |= cur[2] & 0x3f;
-                if (val < 0x800 || val >= 0xd800 && val < 0xe000)
+                if (val < 0x800 || (val >= 0xd800 && val < 0xe000))
                     goto encoding_error;
                 *len = 3;
             } else {
@@ -1222,7 +1222,7 @@ xmlDetectEBCDIC (xmlParserCtxtPtr ctxt, xmlCharEncodingHandlerPtr *hout)
         if (out[i] == '>')
             break;
         if (out[i] == 'e'
-            && xmlStrncmp(out + i, BAD_CAST "encoding", 8) == 0) {
+            && xmlStrncmp(out + i, xmlCharConstFromChar("encoding"), 8) == 0) {
             int start, cur, quote;
 
             i += 8;
@@ -1237,9 +1237,9 @@ xmlDetectEBCDIC (xmlParserCtxtPtr ctxt, xmlCharEncodingHandlerPtr *hout)
                 break;
             start = i;
             cur = out[i];
-            while (cur >= 'a' && cur <= 'z'
-                   || cur >= 'A' && cur <= 'Z'
-                   || cur >= '0' && cur <= '9' || cur == '.'
+            while ((cur >= 'a' && cur <= 'z')
+                   || (cur >= 'A' && cur <= 'Z')
+                   || (cur >= '0' && cur <= '9') || cur == '.'
                    || cur == '_' || cur == '-')
                 cur = out[++i];
             if (cur != quote)
@@ -1325,7 +1325,7 @@ xmlSwitchInputEncodingName (xmlParserCtxtPtr ctxt, xmlParserInputPtr input,
                                        ctxt->convCtxt, &handler);
     if (res == XML_ERR_UNSUPPORTED_ENCODING) {
         xmlWarningMsg(ctxt, XML_ERR_UNSUPPORTED_ENCODING,
-                      "Unsupported encoding: %s\n", BAD_CAST encoding, NULL);
+                      "Unsupported encoding: %s\n", xmlCharConstFromChar(encoding), NULL);
         return -1;
     } else if (res != XML_ERR_OK) {
         xmlFatalErr(ctxt, res, encoding);
@@ -1392,7 +1392,7 @@ xmlInputSetEncodingHandler (xmlParserInput *input,
      * UTF-8 requires no encoding handler.
      */
     if (handler != NULL
-        && xmlStrcasecmp(BAD_CAST handler->name, BAD_CAST "UTF-8") == 0) {
+        && xmlStrcasecmp(xmlCharConstFromChar(handler->name), xmlCharConstFromChar("UTF-8")) == 0) {
         xmlCharEncCloseFunc(handler);
         handler = NULL;
     }
@@ -1720,7 +1720,7 @@ xmlSetDeclaredEncoding (xmlParserCtxt *ctxt, xmlChar *encoding)
             int match = 0;
 
             for (p = allowed; *p != NULL; p++) {
-                if (xmlStrcasecmp(encoding, BAD_CAST * p) == 0) {
+                if (xmlStrcasecmp(encoding, xmlCharConstFromChar(* p)) == 0) {
                     match = 1;
                     break;
                 }
@@ -1730,9 +1730,9 @@ xmlSetDeclaredEncoding (xmlParserCtxt *ctxt, xmlChar *encoding)
                 xmlWarningMsg(ctxt, XML_WAR_ENCODING_MISMATCH,
                               "Encoding '%s' doesn't match "
                               "auto-detected '%s'\n",
-                              encoding, BAD_CAST autoEnc);
+                              encoding, xmlCharConstFromChar(autoEnc));
                 xmlFree(encoding);
-                encoding = xmlStrdup(BAD_CAST autoEnc);
+                encoding = xmlStrdup(xmlCharConstFromChar(autoEnc));
                 if (encoding == NULL)
                     xmlCtxtErrMemory(ctxt);
             }
@@ -1775,9 +1775,9 @@ xmlGetActualEncoding (xmlParserCtxt *ctxt)
         /* Preserve encoding exactly */
         encoding = ctxt->encoding;
     } else if (ctxt->input->buf && ctxt->input->buf->encoder) {
-        encoding = BAD_CAST ctxt->input->buf->encoder->name;
+        encoding = xmlCharConstFromChar(ctxt->input->buf->encoder->name);
     } else if (ctxt->input->flags & XML_PINPUT_HAS_ENCODING) {
-        encoding = BAD_CAST "UTF-8";
+        encoding = xmlCharConstFromChar("UTF-8");
     }
 
     return encoding;
@@ -1801,11 +1801,11 @@ xmlFreeInputStream (xmlParserInput *input)
         return;
 
     if (input->filename != NULL)
-        xmlFree((char *) input->filename);
+        xmlFree(const_drop(input->filename));
     if (input->version != NULL)
-        xmlFree((char *) input->version);
+        xmlFree(const_drop(input->version));
     if (input->free != NULL && input->base != NULL)
-        input->free((xmlChar *) input->base);
+        input->free(const_drop(input->base));
     if (input->buf != NULL)
         xmlFreeParserInputBuffer(input->buf);
     xmlFree(input);
@@ -2285,8 +2285,8 @@ xmlNewEntityInputStream (xmlParserCtxt *ctxt, xmlEntity *ent)
         else
             rtype = XML_RESOURCE_GENERAL_ENTITY;
 
-        input = xmlLoadResource(ctxt, (char *) ent->URI,
-                                (char *) ent->ExternalID, rtype);
+        input = xmlLoadResource(ctxt, charFromXmlCharConst(ent->URI),
+                                charFromXmlCharConst(ent->ExternalID), rtype);
     } else {
         return NULL;
     }
@@ -2366,13 +2366,13 @@ xmlResolveFromCatalog (const char *url, const char *publicId,
      */
     if (localCatalogs != NULL) {
         resource = (char *) xmlCatalogLocalResolve(
-            localCatalogs, BAD_CAST publicId, BAD_CAST url);
+            localCatalogs, xmlCharConstFromChar(publicId), xmlCharConstFromChar(url));
     }
     /*
      * Try a global lookup
      */
     if (resource == NULL && allowGlobal) {
-        resource = (char *) xmlCatalogResolve(BAD_CAST publicId, BAD_CAST url);
+        resource = charFromXmlChar(xmlCatalogResolve(xmlCharConstFromChar(publicId), xmlCharConstFromChar(url)));
     }
 
     /*
@@ -2385,10 +2385,10 @@ xmlResolveFromCatalog (const char *url, const char *publicId,
     if (resource == NULL && url != NULL) {
         if (localCatalogs != NULL) {
             resource = (char *) xmlCatalogLocalResolveURI(localCatalogs,
-                                                          BAD_CAST url);
+                                                          xmlCharConstFromChar(url));
         }
         if (resource == NULL && allowGlobal) {
-            resource = (char *) xmlCatalogResolveURI(BAD_CAST url);
+            resource = charFromXmlChar(xmlCatalogResolveURI(xmlCharConstFromChar(url)));
         }
     }
 
@@ -2443,7 +2443,7 @@ xmlCtxtResolveFromCatalog (xmlParserCtxtPtr ctxt, const char *url,
                                  &resource);
     if (code != XML_ERR_OK)
         xmlCtxtErr(ctxt, NULL, XML_FROM_CATALOG, code, XML_ERR_ERROR,
-                   BAD_CAST url, BAD_CAST publicId, NULL, 0, "%s\n",
+                   xmlCharConstFromChar(url), xmlCharConstFromChar(publicId), NULL, 0, "%s\n",
                    xmlErrString(code), NULL);
 
     return resource;
@@ -2604,7 +2604,7 @@ xmlDefaultExternalEntityLoader (const char *url, const char *publicId,
      * an http URI is passed and NONET is set.
      */
     if (ctxt != NULL && (ctxt->options & XML_PARSE_NONET)
-        && xmlStrncasecmp(BAD_CAST url, BAD_CAST "http://", 7) == 0) {
+        && xmlStrncasecmp(xmlCharConstFromChar(url), xmlCharConstFromChar("http://"), 7) == 0) {
         xmlCtxtErrIO(ctxt, XML_IO_NETWORK_ATTEMPT, url);
     } else {
         input = xmlNewInputFromFile(ctxt, url);
@@ -3009,7 +3009,7 @@ xmlFreeParserCtxt (xmlParserCtxt *ctxt)
     if (ctxt->spaceTab != NULL)
         xmlFree(ctxt->spaceTab);
     if (ctxt->nameTab != NULL)
-        xmlFree((xmlChar **) ctxt->nameTab);
+        xmlFree(const_drop(ctxt->nameTab));
     if (ctxt->nodeTab != NULL)
         xmlFree(ctxt->nodeTab);
     if (ctxt->nodeInfoTab != NULL)
@@ -3026,7 +3026,7 @@ xmlFreeParserCtxt (xmlParserCtxt *ctxt)
         xmlFree(ctxt->extSubSystem);
 #ifdef LIBXML_SAX1_ENABLED
     if (ctxt->sax != NULL
-        && ctxt->sax != (xmlSAXHandlerPtr) &xmlDefaultSAXHandler)
+        && ctxt->sax != const_drop(&xmlDefaultSAXHandler))
 #else
     if (ctxt->sax != NULL)
 #endif /* LIBXML_SAX1_ENABLED */
@@ -3036,7 +3036,7 @@ xmlFreeParserCtxt (xmlParserCtxt *ctxt)
     if (ctxt->vctxt.nodeTab != NULL)
         xmlFree(ctxt->vctxt.nodeTab);
     if (ctxt->atts != NULL)
-        xmlFree((xmlChar **) ctxt->atts);
+        xmlFree(const_drop(ctxt->atts));
     if (ctxt->dict != NULL)
         xmlDictFree(ctxt->dict);
     if (ctxt->nsTab != NULL)
@@ -3305,8 +3305,8 @@ xmlCtxtGetDocument (xmlParserCtxt *ctxt)
         return NULL;
 
     if (ctxt->wellFormed
-        || ((ctxt->recovery) || (ctxt->html))
-            && !xmlCtxtIsCatastrophicError(ctxt)) {
+        || (((ctxt->recovery) || (ctxt->html))
+            && !xmlCtxtIsCatastrophicError(ctxt))) {
         doc = ctxt->myDoc;
     } else {
         if (ctxt->errNo == XML_ERR_OK)
@@ -3714,7 +3714,7 @@ xmlParserAddNodeInfo (xmlParserCtxt *ctxt, xmlParserNodeInfo *info)
         return;
 
     /* Find pos and check to see if node is already in the sequence */
-    pos = xmlParserFindNodeInfoIndex(&ctxt->node_seq, (xmlNodePtr) info->node);
+    pos = xmlParserFindNodeInfoIndex(&ctxt->node_seq, const_drop(info->node));
 
     if (pos < ctxt->node_seq.length && ctxt->node_seq.buffer != NULL
         && ctxt->node_seq.buffer[pos].node == info->node) {

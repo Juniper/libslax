@@ -54,41 +54,41 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
     xmlFreeURI(uri);
 
     xmlFuzzResetFailure();
-    strRes = BAD_CAST xmlURIUnescapeString(str1, -1, NULL);
+    strRes = xmlCharFromChar(xmlURIUnescapeString(str1, -1, NULL));
     xmlFuzzCheckFailureReport("xmlURIUnescapeString",
                               str1 != NULL && strRes == NULL, 0);
     xmlFree(strRes);
 
-    xmlFree(xmlURIEscape(BAD_CAST str1));
+    xmlFree(xmlURIEscape(xmlCharConstFromChar(str1)));
 
     xmlFuzzResetFailure();
-    strRes = xmlCanonicPath(BAD_CAST str1);
+    strRes = xmlCanonicPath(xmlCharConstFromChar(str1));
     xmlFuzzCheckFailureReport("xmlCanonicPath", str1 != NULL && strRes == NULL,
                               0);
     xmlFree(strRes);
 
     xmlFuzzResetFailure();
-    strRes = xmlPathToURI(BAD_CAST str1);
+    strRes = xmlPathToURI(xmlCharConstFromChar(str1));
     xmlFuzzCheckFailureReport("xmlPathToURI", str1 != NULL && strRes == NULL,
                               0);
     xmlFree(strRes);
 
     xmlFuzzResetFailure();
-    intRes = xmlBuildURISafe(BAD_CAST str2, BAD_CAST str1, &strRes);
+    intRes = xmlBuildURISafe(xmlCharConstFromChar(str2), xmlCharConstFromChar(str1), &strRes);
     xmlFuzzCheckFailureReport("xmlBuildURISafe", intRes == -1, 0);
     xmlFree(strRes);
 
-    xmlFree(xmlBuildURI(BAD_CAST str2, BAD_CAST str1));
+    xmlFree(xmlBuildURI(xmlCharConstFromChar(str2), xmlCharConstFromChar(str1)));
 
     xmlFuzzResetFailure();
-    intRes = xmlBuildRelativeURISafe(BAD_CAST str2, BAD_CAST str1, &strRes);
+    intRes = xmlBuildRelativeURISafe(xmlCharConstFromChar(str2), xmlCharConstFromChar(str1), &strRes);
     xmlFuzzCheckFailureReport("xmlBuildRelativeURISafe", intRes == -1, 0);
     xmlFree(strRes);
 
-    xmlFree(xmlBuildRelativeURI(BAD_CAST str2, BAD_CAST str1));
+    xmlFree(xmlBuildRelativeURI(xmlCharConstFromChar(str2), xmlCharConstFromChar(str1)));
 
     xmlFuzzResetFailure();
-    strRes = xmlURIEscapeStr(BAD_CAST str1, BAD_CAST str2);
+    strRes = xmlURIEscapeStr(xmlCharConstFromChar(str1), xmlCharConstFromChar(str2));
     xmlFuzzCheckFailureReport("xmlURIEscapeStr", str1 != NULL && strRes == NULL,
                               0);
     xmlFree(strRes);

@@ -1104,7 +1104,7 @@ xmlSchemaValueGetAsString (xmlSchemaVal *val)
     case XML_SCHEMAS_IDREF:
     case XML_SCHEMAS_ENTITY:
     case XML_SCHEMAS_ANYURI:
-        return BAD_CAST val->value.str;
+        return val->value.str;
     default:
         break;
     }
@@ -1149,7 +1149,7 @@ xmlSchemaNewStringValue (xmlSchemaValType type, const xmlChar *value)
     }
     memset(val, 0, sizeof(xmlSchemaVal));
     val->type = type;
-    val->value.str = (xmlChar *) value;
+    val->value.str = const_drop(value);
     return val;
 }
 
@@ -1170,9 +1170,9 @@ xmlSchemaNewNOTATIONValue (const xmlChar *name, const xmlChar *ns)
     if (val == NULL)
         return NULL;
 
-    val->value.qname.name = (xmlChar *) name;
+    val->value.qname.name = const_drop(name);
     if (ns != NULL)
-        val->value.qname.uri = (xmlChar *) ns;
+        val->value.qname.uri = const_drop(ns);
     return val;
 }
 
@@ -1193,8 +1193,8 @@ xmlSchemaNewQNameValue (const xmlChar *namespaceName, const xmlChar *localName)
     if (val == NULL)
         return NULL;
 
-    val->value.qname.name = (xmlChar *) localName;
-    val->value.qname.uri = (xmlChar *) namespaceName;
+    val->value.qname.name = const_drop(localName);
+    val->value.qname.uri = const_drop(namespaceName);
     return val;
 }
 
@@ -1411,7 +1411,7 @@ _xmlSchemaParseGYear (xmlSchemaValDatePtr dt, const xmlChar **str)
 
     /* year must be at least 4 digits (CCYY); over 4
      * digits cannot have a leading zero. */
-    if (digcnt < 4 || digcnt > 4 && *firstChar == '0')
+    if (digcnt < 4 || (digcnt > 4 && *firstChar == '0'))
         return 1;
 
     if (isneg)
@@ -2047,7 +2047,7 @@ xmlSchemaValidateDuration (xmlSchemaTypePtr type UNUSED,
         }
         cur++;
 
-        if (!has_digits || has_frac && seq != 5)
+        if (!has_digits || (has_frac && seq != 5))
             goto error;
 
         switch (seq) {
@@ -2224,7 +2224,7 @@ xmlSchemaCollapseString (const xmlChar *value)
     start = xmlStrdup(start);
     if (start == NULL)
         return NULL;
-    g = (xmlChar *) (start + col);
+    g = (xmlChar *) const_drop(start) + col;
     end = g;
     while (*end != 0) {
         if (IS_BLANK_CH(*end)) {
@@ -2237,7 +2237,7 @@ xmlSchemaCollapseString (const xmlChar *value)
             *g++ = *end++;
     }
     *g = 0;
-    return (xmlChar *) start;
+    return const_drop(start);
 }
 
 /**
@@ -2435,7 +2435,7 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
      * an empty one.
      */
     if (value == NULL)
-        value = BAD_CAST "";
+        value = xmlCharConstFromChar("");
 
     if (val != NULL)
         *val = NULL;
@@ -3233,9 +3233,9 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
                 IS_WSP_BLANK_CH(*cur) cur++;
 
         start = cur;
-        while (*cur >= '0' && *cur <= '9'
-               || *cur >= 'A' && *cur <= 'F'
-               || *cur >= 'a' && *cur <= 'f') {
+        while ((*cur >= '0' && *cur <= '9')
+               || (*cur >= 'A' && *cur <= 'F')
+               || (*cur >= 'a' && *cur <= 'f')) {
             i++;
             cur++;
         }
@@ -3265,14 +3265,14 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
 
             total = i / 2; /* number of octets */
 
-            base = (xmlChar *) cur;
+            base = const_drop(cur);
             while (i-- > 0) {
                 if (*base >= 'a')
                     *base = *base - ('a' - 'A');
                 base++;
             }
 
-            v->value.hex.str = (xmlChar *) cur;
+            v->value.hex.str = const_drop(cur);
             v->value.hex.total = total;
             *val = v;
         }
@@ -3460,10 +3460,15 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
             static const char minLong[] = "-9223372036854775808.0";
             tmpDecimal.fractionalPlaces = 1;
             tmpDecimal.integralPlaces = 19;
-            tmpDecimal.str = BAD_CAST maxLong;
+            /*
+             * tmpDecimal.str is mutable, but maxLong/minLong are
+             * static literals never written through, so dropping
+             * const here is safe.
+             */
+            tmpDecimal.str = xmlCharFromConstChar(maxLong);
             if (xmlSchemaValDecimalCompare(&decimal, &tmpDecimal) > 0)
                 goto valIntegerReturn1;
-            tmpDecimal.str = BAD_CAST minLong;
+            tmpDecimal.str = xmlCharFromConstChar(minLong);
             if (xmlSchemaValDecimalCompare(&decimal, &tmpDecimal) < 0)
                 goto valIntegerReturn1;
         } else if (type->builtInType == XML_SCHEMAS_ULONG) {
@@ -3471,7 +3476,7 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
             static const char maxULong[] = "+18446744073709551615.0";
             tmpDecimal.fractionalPlaces = 1;
             tmpDecimal.integralPlaces = 20;
-            tmpDecimal.str = (xmlChar *) maxULong;
+            tmpDecimal.str = xmlCharFromConstChar(maxULong);
             if (xmlSchemaValDecimalCompare(&decimal, &tmpDecimal) > 0)
                 goto valIntegerReturn1;
             if (xmlSchemaValDecimalCompareWithInteger(&decimal, 0) < 0)
@@ -3502,7 +3507,7 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
             static const char maxUInt[] = "+4294967295.0";
             tmpDecimal.fractionalPlaces = 1;
             tmpDecimal.integralPlaces = 10;
-            tmpDecimal.str = (xmlChar *) maxUInt;
+            tmpDecimal.str = xmlCharFromConstChar(maxUInt);
             if (xmlSchemaValDecimalCompare(&decimal, &tmpDecimal) > 0)
                 goto valIntegerReturn1;
             if (xmlSchemaValDecimalCompareWithInteger(&decimal, 0) < 0)
@@ -3803,7 +3808,7 @@ xmlSchemaCopyValue (xmlSchemaVal *val)
             if (cur == NULL)
                 goto error;
             if (val->value.str != NULL)
-                cur->value.str = xmlStrdup(BAD_CAST val->value.str);
+                cur->value.str = xmlStrdup(val->value.str);
             break;
         case XML_SCHEMAS_QNAME:
         case XML_SCHEMAS_NOTATION:
@@ -3812,16 +3817,16 @@ xmlSchemaCopyValue (xmlSchemaVal *val)
                 goto error;
             if (val->value.qname.name != NULL)
                 cur->value.qname.name
-                    = xmlStrdup(BAD_CAST val->value.qname.name);
+                    = xmlStrdup(val->value.qname.name);
             if (val->value.qname.uri != NULL)
-                cur->value.qname.uri = xmlStrdup(BAD_CAST val->value.qname.uri);
+                cur->value.qname.uri = xmlStrdup(val->value.qname.uri);
             break;
         case XML_SCHEMAS_HEXBINARY:
             cur = xmlSchemaDupVal(val);
             if (cur == NULL)
                 goto error;
             if (val->value.hex.str != NULL)
-                cur->value.hex.str = xmlStrdup(BAD_CAST val->value.hex.str);
+                cur->value.hex.str = xmlStrdup(val->value.hex.str);
             break;
         case XML_SCHEMAS_BASE64BINARY:
             cur = xmlSchemaDupVal(val);
@@ -3829,7 +3834,7 @@ xmlSchemaCopyValue (xmlSchemaVal *val)
                 goto error;
             if (val->value.base64.str != NULL)
                 cur->value.base64.str
-                    = xmlStrdup(BAD_CAST val->value.base64.str);
+                    = xmlStrdup(val->value.base64.str);
             break;
         case XML_SCHEMAS_DECIMAL:
         case XML_SCHEMAS_INTEGER:
@@ -3850,7 +3855,7 @@ xmlSchemaCopyValue (xmlSchemaVal *val)
                 goto error;
             if (val->value.decimal.str != NULL)
                 cur->value.decimal.str
-                    = xmlStrdup(BAD_CAST val->value.decimal.str);
+                    = xmlStrdup(val->value.decimal.str);
             break;
         default:
             cur = xmlSchemaDupVal(val);
@@ -4042,8 +4047,8 @@ xmlSchemaDateNormalize (xmlSchemaValPtr dt, double offset)
     if (dt == NULL)
         return NULL;
 
-    if (dt->type != XML_SCHEMAS_TIME && dt->type != XML_SCHEMAS_DATETIME
-         && dt->type != XML_SCHEMAS_DATE
+    if ((dt->type != XML_SCHEMAS_TIME && dt->type != XML_SCHEMAS_DATETIME
+         && dt->type != XML_SCHEMAS_DATE)
         || dt->value.date.tzo == 0)
         return xmlSchemaDupVal(dt);
 
@@ -5268,8 +5273,8 @@ xmlSchemaValidateLengthFacetInternal (xmlSchemaFacetPtr facet,
     * accepting that case safe, by rejecting any fractional value.
     */
     if (facet->val == NULL
-        || facet->val->type != XML_SCHEMAS_DECIMAL
-            && facet->val->type != XML_SCHEMAS_NNINTEGER
+        || (facet->val->type != XML_SCHEMAS_DECIMAL
+            && facet->val->type != XML_SCHEMAS_NNINTEGER)
         || !xmlSchemaValDecimalIsInteger(&facet->val->value.decimal)) {
         return -1;
     }
@@ -5523,8 +5528,8 @@ xmlSchemaValidateFacetInternal (xmlSchemaFacetPtr facet,
 	    * any fractional value.
 	    */
         if (facet->val == NULL
-            || facet->val->type != XML_SCHEMAS_DECIMAL
-                && facet->val->type != XML_SCHEMAS_NNINTEGER
+            || (facet->val->type != XML_SCHEMAS_DECIMAL
+                && facet->val->type != XML_SCHEMAS_NNINTEGER)
             || !xmlSchemaValDecimalIsInteger(&facet->val->value.decimal)) {
             return -1;
         }
@@ -5589,13 +5594,13 @@ xmlSchemaValidateFacetInternal (xmlSchemaFacetPtr facet,
     case XML_SCHEMA_FACET_FRACTIONDIGITS:
 
         if (facet->val == NULL
-            || facet->val->type != XML_SCHEMAS_PINTEGER
-                && facet->val->type != XML_SCHEMAS_NNINTEGER
+            || (facet->val->type != XML_SCHEMAS_PINTEGER
+                && facet->val->type != XML_SCHEMAS_NNINTEGER)
             || !xmlSchemaValDecimalIsInteger(&facet->val->value.decimal)) {
             return -1;
         }
         if (val == NULL
-            || val->type != XML_SCHEMAS_DECIMAL
+            || (val->type != XML_SCHEMAS_DECIMAL
                 && val->type != XML_SCHEMAS_INTEGER
                 && val->type != XML_SCHEMAS_NPINTEGER
                 && val->type != XML_SCHEMAS_NINTEGER
@@ -5608,7 +5613,7 @@ xmlSchemaValidateFacetInternal (xmlSchemaFacetPtr facet,
                 && val->type != XML_SCHEMAS_SHORT
                 && val->type != XML_SCHEMAS_USHORT
                 && val->type != XML_SCHEMAS_BYTE
-                && val->type != XML_SCHEMAS_UBYTE) {
+                && val->type != XML_SCHEMAS_UBYTE)) {
             return -1;
         }
         if (facet->type == XML_SCHEMA_FACET_TOTALDIGITS) {
@@ -5711,19 +5716,19 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
     switch (val->type) {
     case XML_SCHEMAS_STRING:
         if (val->value.str == NULL)
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "");
+            *retValue = xmlStrdup(xmlCharConstFromChar(""));
         else
-            *retValue = BAD_CAST xmlStrdup((const xmlChar *) val->value.str);
+            *retValue = xmlStrdup((const xmlChar *) val->value.str);
         break;
     case XML_SCHEMAS_NORMSTRING:
         if (val->value.str == NULL)
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "");
+            *retValue = xmlStrdup(xmlCharConstFromChar(""));
         else {
             *retValue
                 = xmlSchemaWhiteSpaceReplace((const xmlChar *) val->value.str);
             if ((*retValue) == NULL)
                 *retValue
-                    = BAD_CAST xmlStrdup((const xmlChar *) val->value.str);
+                    = xmlStrdup((const xmlChar *) val->value.str);
         }
         break;
     case XML_SCHEMAS_TOKEN:
@@ -5738,22 +5743,20 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
     case XML_SCHEMAS_ANYURI:   /* Unclear */
         if (val->value.str == NULL)
             return -1;
-        *retValue = BAD_CAST xmlSchemaCollapseString(BAD_CAST val->value.str);
+        *retValue = xmlSchemaCollapseString(val->value.str);
         if (*retValue == NULL)
-            *retValue = BAD_CAST xmlStrdup((const xmlChar *) val->value.str);
+            *retValue = xmlStrdup((const xmlChar *) val->value.str);
         break;
     case XML_SCHEMAS_QNAME:
         if (val->value.qname.uri == NULL) {
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST val->value.qname.name);
-            return 0;
+            *retValue = xmlStrdup(val->value.qname.name);
         } else {
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "{");
-            *retValue = BAD_CAST xmlStrcat((xmlChar *) (*retValue),
-                                           BAD_CAST val->value.qname.uri);
-            *retValue
-                = BAD_CAST xmlStrcat((xmlChar *) (*retValue), BAD_CAST "}");
-            *retValue = BAD_CAST xmlStrcat((xmlChar *) (*retValue),
-                                           BAD_CAST val->value.qname.name);
+            *retValue = xmlStrdup(xmlCharConstFromChar("{"));
+            *retValue = xmlStrcat(const_drop(*retValue), val->value.qname.uri);
+            *retValue = xmlStrcat(const_drop(*retValue),
+                                   xmlCharConstFromChar("}"));
+            *retValue = xmlStrcat(const_drop(*retValue),
+                                   val->value.qname.name);
         }
         break;
     case XML_SCHEMAS_DECIMAL: {
@@ -5786,14 +5789,14 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         *retValue = xmlMalloc(bufSize);
         if (*retValue) {
             /* no need to limit string length in format, it will only print bufSize-1 chars anyways */
-            snprintf((char *) *retValue, bufSize, "%s", start);
+            snprintf(const_drop(*retValue), bufSize, "%s", start);
         }
     } break;
     case XML_SCHEMAS_BOOLEAN:
         if (val->value.b)
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "true");
+            *retValue = xmlStrdup(xmlCharConstFromChar("true"));
         else
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "false");
+            *retValue = xmlStrdup(xmlCharConstFromChar("false"));
         break;
     case XML_SCHEMAS_DURATION: {
         char buf[100];
@@ -5828,14 +5831,14 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         else
             snprintf(buf, 100, "-P%luY%luM%luDT%luH%luM%.14gS", year, mon, day,
                      hour, min, sec);
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_GYEAR: {
         char buf[30];
         /* TODO: Unclear in XML Schema 1.0 */
         /* TODO: What to do with the timezone? */
         snprintf(buf, 30, "%04ld", val->value.date.year);
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_GMONTH: {
         /* TODO: Unclear in XML Schema 1.0 */
@@ -5843,7 +5846,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         *retValue = xmlMalloc(6);
         if (*retValue == NULL)
             return -1;
-        snprintf((char *) *retValue, 6, "--%02u", val->value.date.mon);
+        snprintf(const_drop(*retValue), 6, "--%02u", val->value.date.mon);
     } break;
     case XML_SCHEMAS_GDAY: {
         /* TODO: Unclear in XML Schema 1.0 */
@@ -5851,7 +5854,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         *retValue = xmlMalloc(6);
         if (*retValue == NULL)
             return -1;
-        snprintf((char *) *retValue, 6, "---%02u", val->value.date.day);
+        snprintf(const_drop(*retValue), 6, "---%02u", val->value.date.day);
     } break;
     case XML_SCHEMAS_GMONTHDAY: {
         /* TODO: Unclear in XML Schema 1.0 */
@@ -5859,7 +5862,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         *retValue = xmlMalloc(8);
         if (*retValue == NULL)
             return -1;
-        snprintf((char *) *retValue, 8, "--%02u-%02u", val->value.date.mon,
+        snprintf(const_drop(*retValue), 8, "--%02u-%02u", val->value.date.mon,
                  val->value.date.day);
     } break;
     case XML_SCHEMAS_GYEARMONTH: {
@@ -5872,7 +5875,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         else
             snprintf(buf, 35, "%04ld-%02u", val->value.date.year,
                      val->value.date.mon);
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_TIME: {
         char buf[30];
@@ -5894,7 +5897,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             snprintf(buf, 30, "%02u:%02u:%02.14g", val->value.date.hour,
                      val->value.date.min, val->value.date.sec);
         }
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_DATE: {
         char buf[30];
@@ -5916,7 +5919,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             snprintf(buf, 30, "%04ld-%02u-%02u", val->value.date.year,
                      val->value.date.mon, val->value.date.day);
         }
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_DATETIME: {
         char buf[50];
@@ -5941,10 +5944,10 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
                      val->value.date.day, val->value.date.hour,
                      val->value.date.min, val->value.date.sec);
         }
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_HEXBINARY:
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST val->value.hex.str);
+        *retValue = xmlStrdup(val->value.hex.str);
         break;
     case XML_SCHEMAS_BASE64BINARY:
         /*
@@ -5953,7 +5956,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
 	    * above does not conform to [RFC 2045], which requires breaking
 	    * with linefeeds at appropriate intervals."
 	    */
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST val->value.base64.str);
+        *retValue = xmlStrdup(val->value.base64.str);
         break;
     case XML_SCHEMAS_FLOAT: {
         char buf[30];
@@ -5964,7 +5967,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
 		* the whole range.
 		*/
         snprintf(buf, 30, "%01.14e", val->value.f);
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_DOUBLE: {
         char buf[40];
@@ -5975,10 +5978,10 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
 		* the whole range.
 		*/
         snprintf(buf, 40, "%01.14e", val->value.d);
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST buf);
+        *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     default:
-        *retValue = BAD_CAST xmlStrdup(BAD_CAST "???");
+        *retValue = xmlStrdup(xmlCharConstFromChar("???"));
         return 1;
     }
     if (*retValue == NULL)
@@ -6010,24 +6013,24 @@ xmlSchemaGetCanonValueWhtsp (xmlSchemaVal *val, const xmlChar **retValue,
     switch (val->type) {
     case XML_SCHEMAS_STRING:
         if (val->value.str == NULL)
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "");
+            *retValue = xmlStrdup(xmlCharConstFromChar(""));
         else if (ws == XML_SCHEMA_WHITESPACE_COLLAPSE)
             *retValue = xmlSchemaCollapseString(val->value.str);
         else if (ws == XML_SCHEMA_WHITESPACE_REPLACE)
             *retValue = xmlSchemaWhiteSpaceReplace(val->value.str);
         if ((*retValue) == NULL)
-            *retValue = BAD_CAST xmlStrdup(val->value.str);
+            *retValue = xmlStrdup(val->value.str);
         break;
     case XML_SCHEMAS_NORMSTRING:
         if (val->value.str == NULL)
-            *retValue = BAD_CAST xmlStrdup(BAD_CAST "");
+            *retValue = xmlStrdup(xmlCharConstFromChar(""));
         else {
             if (ws == XML_SCHEMA_WHITESPACE_COLLAPSE)
                 *retValue = xmlSchemaCollapseString(val->value.str);
             else
                 *retValue = xmlSchemaWhiteSpaceReplace(val->value.str);
             if ((*retValue) == NULL)
-                *retValue = BAD_CAST xmlStrdup(val->value.str);
+                *retValue = xmlStrdup(val->value.str);
         }
         break;
     default:

@@ -41,6 +41,7 @@
 #include "xsltInternals.h"
 #include "imports.h"
 #include "transform.h"
+#include "xsltverbose.h"
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -116,7 +117,7 @@ xsltGetCNsProp (xsltStylesheetPtr style, xmlNodePtr node, const xmlChar *name,
             tmp = xmlNodeListGetString(xmlNodeGetDoc(node),
                                        xmlAttrGetChildren(prop), 1);
             if (tmp == NULL)
-                ret = xmlDictLookup(style->dict, BAD_CAST "", 0);
+                ret = xmlDictLookup(style->dict, xmlCharConstFromChar(""), 0);
             else {
                 ret = xmlDictLookup(style->dict, tmp, -1);
                 xmlFree(tmp);
@@ -209,7 +210,7 @@ xsltGetNsProp (xmlNodePtr node, const xmlChar *name, const xmlChar *nameSpace)
             ret = xmlNodeListGetString(xmlNodeGetDoc(node),
                                        xmlAttrGetChildren(prop), 1);
             if (ret == NULL)
-                return xmlStrdup((xmlChar *) "");
+                return xmlStrdup(xmlCharConstFromChar(""));
             return ret;
         }
         prop = xmlAttrGetNext(prop);
@@ -888,7 +889,7 @@ xsltGetQNameURI2 (xsltStylesheetPtr style, xmlNodePtr node,
 
     if (name == NULL)
         return NULL;
-    qname = (xmlChar *) *name;
+    qname = const_drop(*name);
     if (qname == NULL || *qname == 0)
         return NULL;
     if (node == NULL) {
@@ -1251,7 +1252,7 @@ xsltDefaultSortFunction (xsltTransformContextPtr ctxt, xmlNodePtr *sorts,
         comp = xmlNodeGetPsvi(sorts[j]);
         if (comp->stype == NULL && comp->has_stype != 0) {
             xmlChar *stype = xsltEvalAttrValueTemplate(
-                ctxt, sorts[j], BAD_CAST "data-type", NULL);
+                ctxt, sorts[j], xmlCharConstFromChar("data-type"), NULL);
             number[j] = 0;
             if (stype != NULL) {
                 if (xmlStrEqual(stype, (const xmlChar *) "text"))
@@ -1271,7 +1272,7 @@ xsltDefaultSortFunction (xsltTransformContextPtr ctxt, xmlNodePtr *sorts,
         }
         if (comp->order == NULL && comp->has_order != 0) {
             xmlChar *order = xsltEvalAttrValueTemplate(ctxt, sorts[j],
-                                                       BAD_CAST "order", NULL);
+                                                       xmlCharConstFromChar("order"), NULL);
             desc[j] = 0;
             if (order != NULL) {
                 if (xmlStrEqual(order, (const xmlChar *) "ascending"))
@@ -1291,7 +1292,7 @@ xsltDefaultSortFunction (xsltTransformContextPtr ctxt, xmlNodePtr *sorts,
         }
         if (comp->case_order == NULL && comp->has_use != 0) {
             xmlChar *caseOrder = xsltEvalAttrValueTemplate(
-                ctxt, sorts[j], BAD_CAST "case-order", NULL);
+                ctxt, sorts[j], xmlCharConstFromChar("case-order"), NULL);
             lowerFirst[j] = 0;
             if (caseOrder != NULL) {
                 if (xmlStrEqual(caseOrder, (const xmlChar *) "upper-first"))
@@ -1310,10 +1311,11 @@ xsltDefaultSortFunction (xsltTransformContextPtr ctxt, xmlNodePtr *sorts,
         }
         hasCaseOrder[j] = comp->has_use;
         if (comp->lang == NULL && comp->has_lang != 0) {
-            lang = xsltEvalAttrValueTemplate(ctxt, sorts[j], (xmlChar *) "lang",
+            lang = xsltEvalAttrValueTemplate(ctxt, sorts[j],
+                                             xmlCharConstFromChar("lang"),
                                              NULL);
         } else {
-            lang = (xmlChar *) comp->lang;
+            lang = const_drop(comp->lang);
         }
         if (lang != NULL) {
             locale[j] = ctxt->newLocale(lang, comp->lower_first);
@@ -1652,8 +1654,8 @@ xsltSaveResultTo (xmlOutputBufferPtr buf, xmlDocPtr result,
     if (buf == NULL || result == NULL || style == NULL)
         return -1;
     if (xmlDocGetChildren(result) == NULL
-        || xmlNodeGetType(xmlDocGetChildren(result)) == XML_DTD_NODE
-            && xmlNodeGetNext(xmlDocGetChildren(result)) == NULL)
+        || (xmlNodeGetType(xmlDocGetChildren(result)) == XML_DTD_NODE
+            && xmlNodeGetNext(xmlDocGetChildren(result)) == NULL))
         return 0;
 
     if (style->methodURI != NULL
@@ -1838,9 +1840,9 @@ xsltSaveResultToFilename (const char *URL, xmlDocPtr result,
         xmlCharEncodingHandlerPtr encoder = NULL;
 
         /* Don't use UTF-8 dummy encoder */
-        if (xmlStrcasecmp(encoding, BAD_CAST "UTF-8") != 0
-            && xmlStrcasecmp(encoding, BAD_CAST "UTF8") != 0)
-            encoder = xmlFindCharEncodingHandler((char *) encoding);
+        if (xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF-8")) != 0
+            && xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF8")) != 0)
+            encoder = xmlFindCharEncodingHandler(charFromXmlCharConst(encoding));
         buf = xmlOutputBufferCreateFilename(URL, encoder, compression);
     } else {
         buf = xmlOutputBufferCreateFilename(URL, NULL, compression);
@@ -1881,9 +1883,9 @@ xsltSaveResultToFile (FILE *file, xmlDocPtr result, xsltStylesheetPtr style)
         xmlCharEncodingHandlerPtr encoder = NULL;
 
         /* Don't use UTF-8 dummy encoder */
-        if (xmlStrcasecmp(encoding, BAD_CAST "UTF-8") != 0
-            && xmlStrcasecmp(encoding, BAD_CAST "UTF8") != 0)
-            encoder = xmlFindCharEncodingHandler((char *) encoding);
+        if (xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF-8")) != 0
+            && xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF8")) != 0)
+            encoder = xmlFindCharEncodingHandler(charFromXmlCharConst(encoding));
         buf = xmlOutputBufferCreateFile(file, encoder);
     } else {
         buf = xmlOutputBufferCreateFile(file, NULL);
@@ -1925,9 +1927,9 @@ xsltSaveResultToFd (int fd, xmlDocPtr result, xsltStylesheetPtr style)
         xmlCharEncodingHandlerPtr encoder = NULL;
 
         /* Don't use UTF-8 dummy encoder */
-        if (xmlStrcasecmp(encoding, BAD_CAST "UTF-8") != 0
-            && xmlStrcasecmp(encoding, BAD_CAST "UTF8") != 0)
-            encoder = xmlFindCharEncodingHandler((char *) encoding);
+        if (xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF-8")) != 0
+            && xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF8")) != 0)
+            encoder = xmlFindCharEncodingHandler(charFromXmlCharConst(encoding));
         buf = xmlOutputBufferCreateFd(fd, encoder);
     } else {
         buf = xmlOutputBufferCreateFd(fd, NULL);
@@ -1968,9 +1970,9 @@ xsltSaveResultToString (xmlChar **doc_txt_ptr, int *doc_txt_len,
         xmlCharEncodingHandlerPtr encoder = NULL;
 
         /* Don't use UTF-8 dummy encoder */
-        if (xmlStrcasecmp(encoding, BAD_CAST "UTF-8") != 0
-            && xmlStrcasecmp(encoding, BAD_CAST "UTF8") != 0)
-            encoder = xmlFindCharEncodingHandler((char *) encoding);
+        if (xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF-8")) != 0
+            && xmlStrcasecmp(encoding, xmlCharConstFromChar("UTF8")) != 0)
+            encoder = xmlFindCharEncodingHandler(charFromXmlCharConst(encoding));
         buf = xmlAllocOutputBuffer(encoder);
     } else {
         buf = xmlAllocOutputBuffer(NULL);
@@ -2288,7 +2290,7 @@ static char *
 pretty_templ_match (xsltTemplatePtr templ)
 {
     static char dst[1001];
-    char *src = (char *) templ->match;
+    const char *src = charFromXmlChar(templ->match);
     int i = 0, j;
 
     /* strip white spaces */
@@ -2300,7 +2302,7 @@ pretty_templ_match (xsltTemplatePtr templ)
     if (i < 998 && templ->mode) {
         /* append [mode] */
         dst[i++] = '[';
-        src = (char *) templ->mode;
+        src = charFromXmlCharConst(templ->mode);
         for (j = 0; i < 999 && src[j]; i++, j++) {
             dst[i] = src[j];
         }
@@ -2360,8 +2362,8 @@ xsltSaveProfiling (xsltTransformContextPtr ctxt, FILE *output)
     for (i = 0; i < nb - 1; i++) {
         for (j = i + 1; j < nb; j++) {
             if (templates[i]->time <= templates[j]->time
-                || templates[i]->time == templates[j]->time
-                    && templates[i]->nbCalls <= templates[j]->nbCalls) {
+                || (templates[i]->time == templates[j]->time
+                    && templates[i]->nbCalls <= templates[j]->nbCalls)) {
                 templ1 = templates[j];
                 templates[j] = templates[i];
                 templates[i] = templ1;
@@ -2459,7 +2461,7 @@ xsltSaveProfiling (xsltTransformContextPtr ctxt, FILE *output)
 
             fprintf(output, "             %-8s %-8s %-12s     %s [%d]\n",
                     times_str, timec_str, called_str,
-                    templ2 ? (templ2->name ? (char *) templ2->name
+                    templ2 ? (templ2->name ? charFromXmlCharConst(templ2->name)
                                            : pretty_templ_match(templ2))
                            : "-",
                     k);
@@ -2474,7 +2476,7 @@ xsltSaveProfiling (xsltTransformContextPtr ctxt, FILE *output)
                  (float) childt[i] / XSLT_TIMESTAMP_TICS_PER_SEC);
         fprintf(output, "%-5s %-6s %-8s %-8s %6d     %s [%d]\n", ix_str,
                 timep_str, times_str, timec_str, templ1->nbCalls,
-                templ1->name ? (char *) templ1->name
+                templ1->name ? charFromXmlCharConst(templ1->name)
                              : pretty_templ_match(templ1),
                 i);
         /* callees
@@ -2506,7 +2508,7 @@ xsltSaveProfiling (xsltTransformContextPtr ctxt, FILE *output)
                     fprintf(output,
                             "             %-8s %-8s %-12s     %s [%d]\n",
                             times_str, timec_str, called_str,
-                            templ2->name ? (char *) templ2->name
+                            templ2->name ? charFromXmlCharConst(templ2->name)
                                          : pretty_templ_match(templ2),
                             k);
                 }
@@ -2519,7 +2521,7 @@ xsltSaveProfiling (xsltTransformContextPtr ctxt, FILE *output)
     for (i = 0; i < nb; i++) {
         templ1 = templates[i];
         fprintf(output, "[%d] %s (%s:%d)\n", i,
-                templ1->name ? (char *) templ1->name
+                templ1->name ? charFromXmlCharConst(templ1->name)
                              : pretty_templ_match(templ1),
                 xmlDocGetURL(templ1->style->doc), xmlNodeGetLine(templ1->elem));
     }
@@ -2605,8 +2607,8 @@ xsltGetProfileInformation (xsltTransformContextPtr ctxt)
     for (i = 0; i < nb - 1; i++) {
         for (j = i + 1; j < nb; j++) {
             if (templates[i]->time <= templates[j]->time
-                || templates[i]->time == templates[j]->time
-                    && templates[i]->nbCalls <= templates[j]->nbCalls) {
+                || (templates[i]->time == templates[j]->time
+                    && templates[i]->nbCalls <= templates[j]->nbCalls)) {
                 templ = templates[j];
                 templates[j] = templates[i];
                 templates[i] = templ;
@@ -2617,27 +2619,27 @@ xsltGetProfileInformation (xsltTransformContextPtr ctxt)
     /*
      * Generate a document corresponding to the results.
      */
-    ret = xmlNewDoc(BAD_CAST "1.0");
-    root = xmlNewDocNode(ret, NULL, BAD_CAST "profile", NULL);
+    ret = xmlNewDoc(xmlCharConstFromChar("1.0"));
+    root = xmlNewDocNode(ret, NULL, xmlCharConstFromChar("profile"), NULL);
     xmlDocSetRootElement(ret, root);
 
     for (i = 0; i < nb; i++) {
-        child = xmlNewChild(root, NULL, BAD_CAST "template", NULL);
+        child = xmlNewChild(root, NULL, xmlCharConstFromChar("template"), NULL);
         snprintf(buf, sizeof(buf), "%d", i + 1);
-        xmlSetProp(child, BAD_CAST "rank", BAD_CAST buf);
-        xmlSetProp(child, BAD_CAST "match", BAD_CAST templates[i]->match);
-        xmlSetProp(child, BAD_CAST "name", BAD_CAST templates[i]->name);
-        xmlSetProp(child, BAD_CAST "mode", BAD_CAST templates[i]->mode);
+        xmlSetProp(child, xmlCharConstFromChar("rank"), xmlCharConstFromChar(buf));
+        xmlSetProp(child, xmlCharConstFromChar("match"), templates[i]->match);
+        xmlSetProp(child, xmlCharConstFromChar("name"), templates[i]->name);
+        xmlSetProp(child, xmlCharConstFromChar("mode"), templates[i]->mode);
 
         snprintf(buf, sizeof(buf), "%d", templates[i]->nbCalls);
-        xmlSetProp(child, BAD_CAST "calls", BAD_CAST buf);
+        xmlSetProp(child, xmlCharConstFromChar("calls"), xmlCharConstFromChar(buf));
 
         snprintf(buf, sizeof(buf), "%ld", templates[i]->time);
-        xmlSetProp(child, BAD_CAST "time", BAD_CAST buf);
+        xmlSetProp(child, xmlCharConstFromChar("time"), xmlCharConstFromChar(buf));
 
         snprintf(buf, sizeof(buf), "%ld",
                  templates[i]->time / templates[i]->nbCalls);
-        xmlSetProp(child, BAD_CAST "average", BAD_CAST buf);
+        xmlSetProp(child, xmlCharConstFromChar("average"), xmlCharConstFromChar(buf));
     };
 
     xmlFree(templates);

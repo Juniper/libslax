@@ -16,6 +16,7 @@
 
 #include <stdarg.h>
 #include <libxml/xmlversion.h>
+#include <libpsu/psucommon.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -28,10 +29,49 @@ extern "C" {
  */
 typedef unsigned char xmlChar;
 
-/**
- * Macro to cast a string to an xmlChar * when one know its safe.
+/*
+ * Cast a mutable char * to an xmlChar *.  Use this when the
+ * destination genuinely needs a writable pointer.
  */
-#define BAD_CAST (xmlChar *)
+static inline xmlChar *
+xmlCharFromChar (char *str)
+{
+    return (xmlChar *) str;
+}
+
+/*
+ * Cast a const char * to a const xmlChar *.  This is the common
+ * case: the destination only ever reads the string.
+ */
+static inline const xmlChar *
+xmlCharConstFromChar (const char *str)
+{
+    return (const xmlChar *) str;
+}
+
+/*
+ * Drop const from a char * that must reach a mutable xmlChar *
+ * destination, for sources that can't themselves be made non-const
+ * (a string literal, or a public API's const parameter).  Uses
+ * const_drop() rather than a cast, so it doesn't trip -Wcast-qual.
+ */
+static inline xmlChar *
+xmlCharFromConstChar (const char *str)
+{
+    return (xmlChar *) const_drop(str);
+}
+
+static inline const char *
+charFromXmlCharConst (const xmlChar *str)
+{
+    return (const char *) str;
+}
+
+static inline char *
+charFromXmlChar (xmlChar *str)
+{
+    return (char *) str;
+}
 
 /*
  * xmlChar handling

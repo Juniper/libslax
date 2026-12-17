@@ -5,7 +5,7 @@
 
 #include <libxml/parser.h>
 
-int xmllintMain (int argc, const char **argv, FILE *errStream,
+int xmllintMain (int argc, const char * const *argv, FILE *errStream,
                  xmlResourceLoader loader);
 
 void xmllintShell (xmlDoc *doc, const char *filename, FILE *output);

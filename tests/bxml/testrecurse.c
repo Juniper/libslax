@@ -573,35 +573,35 @@ notRecursiveHugeTest (const char *filename UNUSED, const char *result UNUSED,
         xmlEntityPtr ent;
         unsigned long fixed_cost = 20;
         unsigned long allowed_expansion = 1000000;
-        unsigned long f_size = xmlStrlen(BAD_CAST "some internal data");
+        unsigned long f_size = xmlStrlen(xmlCharConstFromChar("some internal data"));
         unsigned long e_size;
         unsigned long d_size;
         unsigned long total_size;
 
-        ent = xmlGetDocEntity(doc, BAD_CAST "e");
-        e_size = f_size * 2 + xmlStrlen(BAD_CAST "&f;") * 2 + fixed_cost * 2;
+        ent = xmlGetDocEntity(doc, xmlCharConstFromChar("e"));
+        e_size = f_size * 2 + xmlStrlen(xmlCharConstFromChar("&f;")) * 2 + fixed_cost * 2;
         if (ent->expandedSize != e_size) {
             fprintf(stderr, "Wrong size for entity e: %lu (expected %lu)\n",
                     ent->expandedSize, e_size);
             res = 1;
         }
 
-        ent = xmlGetDocEntity(doc, BAD_CAST "b");
+        ent = xmlGetDocEntity(doc, xmlCharConstFromChar("b"));
         if (ent->expandedSize != e_size) {
             fprintf(stderr, "Wrong size for entity b: %lu (expected %lu)\n",
                     ent->expandedSize, e_size);
             res = 1;
         }
 
-        ent = xmlGetDocEntity(doc, BAD_CAST "d");
-        d_size = e_size * 2 + xmlStrlen(BAD_CAST "&e;") * 2 + fixed_cost * 2;
+        ent = xmlGetDocEntity(doc, xmlCharConstFromChar("d"));
+        d_size = e_size * 2 + xmlStrlen(xmlCharConstFromChar("&e;")) * 2 + fixed_cost * 2;
         if (ent->expandedSize != d_size) {
             fprintf(stderr, "Wrong size for entity d: %lu (expected %lu)\n",
                     ent->expandedSize, d_size);
             res = 1;
         }
 
-        ent = xmlGetDocEntity(doc, BAD_CAST "c");
+        ent = xmlGetDocEntity(doc, xmlCharConstFromChar("c"));
         if (ent->expandedSize != d_size) {
             fprintf(stderr, "Wrong size for entity c: %lu (expected %lu)\n",
                     ent->expandedSize, d_size);
@@ -668,7 +668,7 @@ hugeDtdTest (const char *filename UNUSED, const char *result UNUSED,
     } else {
         unsigned long fixed_cost = 20;
         unsigned long allowed_expansion = 1000000;
-        unsigned long a_size = xmlStrlen(BAD_CAST "<!-- comment -->");
+        unsigned long a_size = xmlStrlen(xmlCharConstFromChar("<!-- comment -->"));
         unsigned long b_size;
         unsigned long c_size;
         unsigned long e_size;

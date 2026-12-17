@@ -182,7 +182,7 @@ static int xmlTextReaderNextTree (xmlTextReaderPtr reader);
 #define DICT_FREE(str)                                                     \
     if ((str)                                                              \
         && ((!dict) || (xmlDictOwns(dict, (const xmlChar *) (str)) == 0))) \
-        xmlFree((char *) (str));
+        xmlFree(const_drop(str));
 
 static void xmlTextReaderFreeNode (xmlTextReaderPtr reader, xmlNodePtr cur);
 static void xmlTextReaderFreeNodeList (xmlTextReaderPtr reader, xmlNodePtr cur);
@@ -2360,7 +2360,7 @@ xmlTextReaderGetAttribute (xmlTextReader *reader, const xmlChar *name)
         /*
          * Namespace default decl
          */
-        if (xmlStrEqual(name, BAD_CAST "xmlns")) {
+        if (xmlStrEqual(name, xmlCharConstFromChar("xmlns"))) {
             ns = reader->node->nsDef;
             while (ns != NULL) {
                 if (ns->prefix == NULL) {
@@ -2380,7 +2380,7 @@ xmlTextReaderGetAttribute (xmlTextReader *reader, const xmlChar *name)
     /*
      * Namespace default decl
      */
-    if (xmlStrEqual(prefix, BAD_CAST "xmlns")) {
+    if (xmlStrEqual(prefix, xmlCharConstFromChar("xmlns"))) {
         ns = reader->node->nsDef;
         while (ns != NULL) {
             if (ns->prefix != NULL && xmlStrEqual(ns->prefix, localname)) {
@@ -2420,7 +2420,7 @@ xmlTextReaderGetAttributeNs (xmlTextReader *reader, const xmlChar *localName,
                              const xmlChar *namespaceURI)
 {
     xmlChar *ret = NULL;
-    xmlChar *prefix = NULL;
+    const xmlChar *prefix = NULL;
     xmlNsPtr ns;
     int result;
 
@@ -2441,15 +2441,15 @@ xmlTextReaderGetAttributeNs (xmlTextReader *reader, const xmlChar *localName,
     if (reader->node->type != XML_ELEMENT_NODE)
         return NULL;
 
-    if (xmlStrEqual(namespaceURI, BAD_CAST "http://www.w3.org/2000/xmlns/")) {
-        if (!xmlStrEqual(localName, BAD_CAST "xmlns")) {
-            prefix = BAD_CAST localName;
+    if (xmlStrEqual(namespaceURI, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"))) {
+        if (!xmlStrEqual(localName, xmlCharConstFromChar("xmlns"))) {
+            prefix = localName;
         }
         ns = reader->node->nsDef;
         while (ns != NULL) {
-            if (prefix == NULL && ns->prefix == NULL
-                || ns->prefix != NULL
-                    && xmlStrEqual(ns->prefix, localName)) {
+            if ((prefix == NULL && ns->prefix == NULL)
+                || (ns->prefix != NULL
+                    && xmlStrEqual(ns->prefix, localName))) {
                 return readerStrdup(reader, ns->href);
             }
             ns = ns->next;
@@ -2645,7 +2645,7 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
         /*
 	 * Namespace default decl
 	 */
-        if (xmlStrEqual(name, BAD_CAST "xmlns")) {
+        if (xmlStrEqual(name, xmlCharConstFromChar("xmlns"))) {
             ns = reader->node->nsDef;
             while (ns != NULL) {
                 if (ns->prefix == NULL) {
@@ -2677,7 +2677,7 @@ xmlTextReaderMoveToAttribute (xmlTextReader *reader, const xmlChar *name)
     /*
      * Namespace default decl
      */
-    if (xmlStrEqual(prefix, BAD_CAST "xmlns")) {
+    if (xmlStrEqual(prefix, xmlCharConstFromChar("xmlns"))) {
         ns = reader->node->nsDef;
         while (ns != NULL) {
             if (ns->prefix != NULL && xmlStrEqual(ns->prefix, localname)) {
@@ -2729,7 +2729,7 @@ xmlTextReaderMoveToAttributeNs (xmlTextReader *reader, const xmlChar *localName,
     xmlAttrPtr prop;
     xmlNodePtr node;
     xmlNsPtr ns;
-    xmlChar *prefix = NULL;
+    const xmlChar *prefix = NULL;
 
     if (reader == NULL || localName == NULL || namespaceURI == NULL)
         return -1;
@@ -2739,15 +2739,15 @@ xmlTextReaderMoveToAttributeNs (xmlTextReader *reader, const xmlChar *localName,
         return 0;
     node = reader->node;
 
-    if (xmlStrEqual(namespaceURI, BAD_CAST "http://www.w3.org/2000/xmlns/")) {
-        if (!xmlStrEqual(localName, BAD_CAST "xmlns")) {
-            prefix = BAD_CAST localName;
+    if (xmlStrEqual(namespaceURI, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"))) {
+        if (!xmlStrEqual(localName, xmlCharConstFromChar("xmlns"))) {
+            prefix = localName;
         }
         ns = reader->node->nsDef;
         while (ns != NULL) {
-            if (prefix == NULL && ns->prefix == NULL
-                || ns->prefix != NULL
-                    && xmlStrEqual(ns->prefix, localName)) {
+            if ((prefix == NULL && ns->prefix == NULL)
+                || (ns->prefix != NULL
+                    && xmlStrEqual(ns->prefix, localName))) {
                 reader->curnode = xmlNsAsNode(ns);
                 return 1;
             }
@@ -3106,7 +3106,7 @@ xmlTextReaderLocalName (xmlTextReader *reader)
     if (node->type == XML_NAMESPACE_DECL) {
         xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
-            return readerStrdup(reader, BAD_CAST "xmlns");
+            return readerStrdup(reader, xmlCharConstFromChar("xmlns"));
         else
             return readerStrdup(reader, ns->prefix);
     }
@@ -3135,7 +3135,7 @@ xmlTextReaderConstLocalName (xmlTextReader *reader)
     if (node->type == XML_NAMESPACE_DECL) {
         xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
-            return constString(reader, BAD_CAST "xmlns");
+            return constString(reader, xmlCharConstFromChar("xmlns"));
         else
             return ns->prefix;
     }
@@ -3174,21 +3174,21 @@ xmlTextReaderName (xmlTextReader *reader)
             xmlTextReaderErrMemory(reader);
         return ret;
     case XML_TEXT_NODE:
-        return readerStrdup(reader, BAD_CAST "#text");
+        return readerStrdup(reader, xmlCharConstFromChar("#text"));
     case XML_CDATA_SECTION_NODE:
-        return readerStrdup(reader, BAD_CAST "#cdata-section");
+        return readerStrdup(reader, xmlCharConstFromChar("#cdata-section"));
     case XML_ENTITY_NODE:
     case XML_ENTITY_REF_NODE:
         return readerStrdup(reader, node->name);
     case XML_PI_NODE:
         return readerStrdup(reader, node->name);
     case XML_COMMENT_NODE:
-        return readerStrdup(reader, BAD_CAST "#comment");
+        return readerStrdup(reader, xmlCharConstFromChar("#comment"));
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        return readerStrdup(reader, BAD_CAST "#document");
+        return readerStrdup(reader, xmlCharConstFromChar("#document"));
     case XML_DOCUMENT_FRAG_NODE:
-        return readerStrdup(reader, BAD_CAST "#document-fragment");
+        return readerStrdup(reader, xmlCharConstFromChar("#document-fragment"));
     case XML_NOTATION_NODE:
         return readerStrdup(reader, node->name);
     case XML_DOCUMENT_TYPE_NODE:
@@ -3198,8 +3198,8 @@ xmlTextReaderName (xmlTextReader *reader)
         xmlNsPtr ns = xmlNodeAsNs(node);
 
         if (ns->prefix == NULL)
-            return readerStrdup(reader, BAD_CAST "xmlns");
-        ret = xmlBuildQName(ns->prefix, BAD_CAST "xmlns", NULL, 0);
+            return readerStrdup(reader, xmlCharConstFromChar("xmlns"));
+        ret = xmlBuildQName(ns->prefix, xmlCharConstFromChar("xmlns"), NULL, 0);
         if (ret == NULL)
             xmlTextReaderErrMemory(reader);
         return ret;
@@ -3240,21 +3240,21 @@ xmlTextReaderConstName (xmlTextReader *reader)
             return node->name;
         return constQString(reader, node->ns->prefix, node->name);
     case XML_TEXT_NODE:
-        return constString(reader, BAD_CAST "#text");
+        return constString(reader, xmlCharConstFromChar("#text"));
     case XML_CDATA_SECTION_NODE:
-        return constString(reader, BAD_CAST "#cdata-section");
+        return constString(reader, xmlCharConstFromChar("#cdata-section"));
     case XML_ENTITY_NODE:
     case XML_ENTITY_REF_NODE:
         return constString(reader, node->name);
     case XML_PI_NODE:
         return constString(reader, node->name);
     case XML_COMMENT_NODE:
-        return constString(reader, BAD_CAST "#comment");
+        return constString(reader, xmlCharConstFromChar("#comment"));
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE:
-        return constString(reader, BAD_CAST "#document");
+        return constString(reader, xmlCharConstFromChar("#document"));
     case XML_DOCUMENT_FRAG_NODE:
-        return constString(reader, BAD_CAST "#document-fragment");
+        return constString(reader, xmlCharConstFromChar("#document-fragment"));
     case XML_NOTATION_NODE:
         return constString(reader, node->name);
     case XML_DOCUMENT_TYPE_NODE:
@@ -3264,8 +3264,8 @@ xmlTextReaderConstName (xmlTextReader *reader)
         xmlNsPtr ns = xmlNodeAsNs(node);
 
         if (ns->prefix == NULL)
-            return constString(reader, BAD_CAST "xmlns");
-        return constQString(reader, BAD_CAST "xmlns", ns->prefix);
+            return constString(reader, xmlCharConstFromChar("xmlns"));
+        return constQString(reader, xmlCharConstFromChar("xmlns"), ns->prefix);
     }
 
     case XML_ELEMENT_DECL:
@@ -3299,7 +3299,7 @@ xmlTextReaderPrefix (xmlTextReader *reader)
         xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
             return NULL;
-        return readerStrdup(reader, BAD_CAST "xmlns");
+        return readerStrdup(reader, xmlCharConstFromChar("xmlns"));
     }
     if (node->type != XML_ELEMENT_NODE && node->type != XML_ATTRIBUTE_NODE)
         return NULL;
@@ -3329,7 +3329,7 @@ xmlTextReaderConstPrefix (xmlTextReader *reader)
         xmlNsPtr ns = xmlNodeAsNs(node);
         if (ns->prefix == NULL)
             return NULL;
-        return constString(reader, BAD_CAST "xmlns");
+        return constString(reader, xmlCharConstFromChar("xmlns"));
     }
     if (node->type != XML_ELEMENT_NODE && node->type != XML_ATTRIBUTE_NODE)
         return NULL;
@@ -3356,7 +3356,7 @@ xmlTextReaderNamespaceUri (xmlTextReader *reader)
     else
         node = reader->node;
     if (node->type == XML_NAMESPACE_DECL)
-        return readerStrdup(reader, BAD_CAST "http://www.w3.org/2000/xmlns/");
+        return readerStrdup(reader, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"));
     if (node->type != XML_ELEMENT_NODE && node->type != XML_ATTRIBUTE_NODE)
         return NULL;
     if (node->ns != NULL)
@@ -3382,7 +3382,7 @@ xmlTextReaderConstNamespaceUri (xmlTextReader *reader)
     else
         node = reader->node;
     if (node->type == XML_NAMESPACE_DECL)
-        return constString(reader, BAD_CAST "http://www.w3.org/2000/xmlns/");
+        return constString(reader, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"));
     if (node->type != XML_ELEMENT_NODE && node->type != XML_ATTRIBUTE_NODE)
         return NULL;
     if (node->ns != NULL)
@@ -4082,7 +4082,7 @@ xmlTextReaderLocator (void *ctx, const char **file, unsigned long *line)
 {
     xmlTextReaderPtr reader;
 
-    if (ctx == NULL || file == NULL && line == NULL)
+    if (ctx == NULL || (file == NULL && line == NULL))
         return -1;
 
     if (file != NULL)
@@ -4609,7 +4609,7 @@ xmlTextReaderLocatorBaseURI (xmlTextReaderLocatorPtr locator)
         if (input->filename == NULL && ctx->inputNr > 1)
             input = ctx->inputTab[ctx->inputNr - 2];
         if (input != NULL) {
-            ret = xmlStrdup(BAD_CAST input->filename);
+            ret = xmlStrdup(xmlCharConstFromChar(input->filename));
         } else {
             ret = NULL;
         }

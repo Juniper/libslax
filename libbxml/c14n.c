@@ -294,8 +294,8 @@ static int
 xmlC14NVisibleNsStackAdd (xmlC14NVisibleNsStackPtr cur, xmlNsPtr ns,
                           xmlNodePtr node)
 {
-    if (cur == NULL || cur->nsTab == NULL && cur->nodeTab != NULL
-        || cur->nsTab != NULL && cur->nodeTab == NULL)
+    if (cur == NULL || (cur->nsTab == NULL && cur->nodeTab != NULL)
+        || (cur->nsTab != NULL && cur->nodeTab == NULL))
         return 1;
 
     if (cur->nsMax <= cur->nsCurEnd) {
@@ -404,8 +404,8 @@ xmlC14NVisibleNsStackFind (xmlC14NVisibleNsStackPtr cur, xmlNsPtr ns)
      * if the default namespace xmlns="" is not defined yet then
      * we do not want to print it out
      */
-    prefix = ((ns == NULL) || (ns->prefix == NULL)) ? BAD_CAST "" : ns->prefix;
-    href = ((ns == NULL) || (ns->href == NULL)) ? BAD_CAST "" : ns->href;
+    prefix = ((ns == NULL) || (ns->prefix == NULL)) ? xmlCharConstFromChar("") : ns->prefix;
+    href = ((ns == NULL) || (ns->href == NULL)) ? xmlCharConstFromChar("") : ns->href;
     has_empty_ns
         = (xmlC14NStrEqual(prefix, NULL) && xmlC14NStrEqual(href, NULL));
 
@@ -440,8 +440,8 @@ xmlExcC14NVisibleNsStackFind (xmlC14NVisibleNsStackPtr cur, xmlNsPtr ns,
      * if the default namespace xmlns="" is not defined yet then
      * we do not want to print it out
      */
-    prefix = ((ns == NULL) || (ns->prefix == NULL)) ? BAD_CAST "" : ns->prefix;
-    href = ((ns == NULL) || (ns->href == NULL)) ? BAD_CAST "" : ns->href;
+    prefix = ((ns == NULL) || (ns->prefix == NULL)) ? xmlCharConstFromChar("") : ns->prefix;
+    href = ((ns == NULL) || (ns->href == NULL)) ? xmlCharConstFromChar("") : ns->href;
     has_empty_ns
         = (xmlC14NStrEqual(prefix, NULL) && xmlC14NStrEqual(href, NULL));
 
@@ -474,7 +474,7 @@ xmlExcC14NVisibleNsStackFind (xmlC14NVisibleNsStackPtr cur, xmlNsPtr ns,
 static int
 xmlC14NIsXmlNs (xmlNsPtr ns)
 {
-    return (ns != NULL) && (xmlStrEqual(ns->prefix, BAD_CAST "xml"))
+    return (ns != NULL) && (xmlStrEqual(ns->prefix, xmlCharConstFromChar("xml")))
         && (xmlStrEqual(ns->href, XML_XML_NAMESPACE));
 }
 
@@ -727,8 +727,8 @@ xmlExcC14NProcessNamespacesAxis (xmlC14NCtxPtr ctx, xmlNodePtr cur, int visible)
             /*
 	     * Special values for namespace with empty prefix
 	     */
-            if (xmlStrEqual(prefix, BAD_CAST "#default")
-                || xmlStrEqual(prefix, BAD_CAST "")) {
+            if (xmlStrEqual(prefix, xmlCharConstFromChar("#default"))
+                || xmlStrEqual(prefix, xmlCharConstFromChar(""))) {
                 prefix = NULL;
                 has_empty_ns_in_inclusive_list = 1;
             }
@@ -1014,7 +1014,7 @@ xmlC14NFixupBaseAttr (xmlC14NCtxPtr ctx, xmlAttrPtr xml_base_attr)
     while (cur != NULL && !xmlC14NIsVisible(ctx, cur, cur->parent)) {
         int code;
 
-        attr = xmlHasNsProp(cur, BAD_CAST "base", XML_XML_NAMESPACE);
+        attr = xmlHasNsProp(cur, xmlCharConstFromChar("base"), XML_XML_NAMESPACE);
         if (attr != NULL) {
             /* get attr value */
             tmp_str = xmlNodeListGetString(ctx->doc, attr->children, 1);
@@ -1029,7 +1029,7 @@ xmlC14NFixupBaseAttr (xmlC14NCtxPtr ctx, xmlAttrPtr xml_base_attr)
             to ensure that we are forced to go "up" all the time */
             tmp_str_len = xmlStrlen(tmp_str);
             if (tmp_str_len > 1 && tmp_str[tmp_str_len - 2] == '.') {
-                tmp_str = xmlStrcat(tmp_str, BAD_CAST "/");
+                tmp_str = xmlStrcat(tmp_str, xmlCharConstFromChar("/"));
                 if (tmp_str == NULL) {
                     xmlFree(res);
 
@@ -1064,13 +1064,13 @@ xmlC14NFixupBaseAttr (xmlC14NCtxPtr ctx, xmlAttrPtr xml_base_attr)
     }
 
     /* check if result uri is empty or not */
-    if (res == NULL || xmlStrEqual(res, BAD_CAST "")) {
+    if (res == NULL || xmlStrEqual(res, xmlCharConstFromChar(""))) {
         xmlFree(res);
         return NULL;
     }
 
     /* create and return the new attribute node */
-    attr = xmlNewNsProp(NULL, xml_base_attr->ns, BAD_CAST "base", res);
+    attr = xmlNewNsProp(NULL, xml_base_attr->ns, xmlCharConstFromChar("base"), res);
     if (attr == NULL) {
         xmlFree(res);
 
@@ -1274,19 +1274,19 @@ xmlC14NProcessAttrsAxis (xmlC14NCtxPtr ctx, xmlNodePtr cur, int parent_visible)
 
                 /* check for simple inheritance attributes */
                 if (!matched && xml_lang_attr == NULL
-                    && xmlStrEqual(attr->name, BAD_CAST "lang")) {
+                    && xmlStrEqual(attr->name, xmlCharConstFromChar("lang"))) {
                     xml_lang_attr = attr;
                     matched = 1;
                 }
                 if (!matched && xml_space_attr == NULL
-                    && xmlStrEqual(attr->name, BAD_CAST "space")) {
+                    && xmlStrEqual(attr->name, xmlCharConstFromChar("space"))) {
                     xml_space_attr = attr;
                     matched = 1;
                 }
 
                 /* check for base attr */
                 if (!matched && xml_base_attr == NULL
-                    && xmlStrEqual(attr->name, BAD_CAST "base")) {
+                    && xmlStrEqual(attr->name, xmlCharConstFromChar("base"))) {
                     xml_base_attr = attr;
                     matched = 1;
                 }
@@ -1312,14 +1312,14 @@ xmlC14NProcessAttrsAxis (xmlC14NCtxPtr ctx, xmlNodePtr cur, int parent_visible)
             /* simple inheritance attributes - copy */
             if (xml_lang_attr == NULL) {
                 xml_lang_attr = xmlC14NFindHiddenParentAttr(
-                    ctx, cur->parent, BAD_CAST "lang", XML_XML_NAMESPACE);
+                    ctx, cur->parent, xmlCharConstFromChar("lang"), XML_XML_NAMESPACE);
             }
             if (xml_lang_attr != NULL) {
                 xmlListInsert(list, xml_lang_attr);
             }
             if (xml_space_attr == NULL) {
                 xml_space_attr = xmlC14NFindHiddenParentAttr(
-                    ctx, cur->parent, BAD_CAST "space", XML_XML_NAMESPACE);
+                    ctx, cur->parent, xmlCharConstFromChar("space"), XML_XML_NAMESPACE);
             }
             if (xml_space_attr != NULL) {
                 xmlListInsert(list, xml_space_attr);
@@ -1332,7 +1332,7 @@ xmlC14NProcessAttrsAxis (xmlC14NCtxPtr ctx, xmlNodePtr cur, int parent_visible)
 		 * have a "hidden" one above
 		 */
                 xml_base_attr = xmlC14NFindHiddenParentAttr(
-                    ctx, cur->parent, BAD_CAST "base", XML_XML_NAMESPACE);
+                    ctx, cur->parent, xmlCharConstFromChar("base"), XML_XML_NAMESPACE);
             }
             if (xml_base_attr != NULL) {
                 xml_base_attr = xmlC14NFixupBaseAttr(ctx, xml_base_attr);

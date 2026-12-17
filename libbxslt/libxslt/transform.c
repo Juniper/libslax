@@ -1515,7 +1515,7 @@ xsltCopyAttrListNoOverwrite (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
             value = xmlNodeListGetString(xmlAttrGetDoc(attr),
                                          xmlAttrGetChildren(attr), 1);
             copy = xmlNewNsProp(target, copyNs, xmlAttrGetName(attr),
-                                BAD_CAST value);
+                                value);
             xmlFree(value);
         } else {
             copy = xmlNewNsProp(target, copyNs, xmlAttrGetName(attr), NULL);
@@ -1789,7 +1789,7 @@ xsltShallowCopyNsNode (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
         if (xmlNodeGetNs(insert) == NULL)
             goto occupied;
     } else if (xmlNsGetPrefix(ns)[0] == 'x'
-               && xmlStrEqual(xmlNsGetPrefix(ns), BAD_CAST "xml")) {
+               && xmlStrEqual(xmlNsGetPrefix(ns), xmlCharConstFromChar("xml"))) {
         /*
 	* The XML namespace is built in.
 	*/
@@ -1981,7 +1981,7 @@ xsltCopyTree (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
                                     "'%s' failed.\n",
                                     xmlNsGetPrefix(*curns) != NULL
                                         ? xmlNsGetPrefix(*curns)
-                                        : BAD_CAST "(default)");
+                                        : xmlCharConstFromChar("(default)"));
                         }
                         if (xmlNodeGetNs(node) == *curns) {
                             /*
@@ -2084,7 +2084,7 @@ xsltApplyFallbacks (xsltTransformContextPtr ctxt, xmlNodePtr node,
     child = xmlNodeGetChildren(inst);
     while (child != NULL) {
         if (IS_XSLT_ELEM(child)
-            && xmlStrEqual(xmlNodeGetName(child), BAD_CAST "fallback")) {
+            && xmlStrEqual(xmlNodeGetName(child), xmlCharConstFromChar("fallback"))) {
             xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,
                              "applying xsl:fallback\n");
             ret++;
@@ -3169,7 +3169,7 @@ xsltApplyXSLTTemplate (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
         }
         if (xmlNodeGetType(cur) != XML_ELEMENT_NODE
             || xmlNodeGetName(cur)[0] != 'p' || xmlNodeGetPsvi(cur) == NULL
-            || !xmlStrEqual(xmlNodeGetName(cur), BAD_CAST "param")
+            || !xmlStrEqual(xmlNodeGetName(cur), xmlCharConstFromChar("param"))
             || !IS_XSLT_ELEM(cur)) {
             break;
         }
@@ -3457,7 +3457,7 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
     if (filename == NULL) {
         xmlChar *escURL;
 
-        escURL = xmlURIEscapeStr(URL, BAD_CAST ":/.?,");
+        escURL = xmlURIEscapeStr(URL, xmlCharConstFromChar(":/.?,"));
         if (escURL != NULL) {
             filename = xmlBuildURI(escURL, (const xmlChar *) ctxt->outputFile);
             xmlFree(escURL);
@@ -3643,7 +3643,7 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
                 URI = xsltGetQNameURI(inst, &element);
 
                 xmlHashAddEntry2(style->stripSpaces, element, URI,
-                                 (xmlChar *) "cdata");
+                                 const_drop("cdata"));
                 xmlFree(element);
             }
             element = end;
@@ -3912,7 +3912,7 @@ xsltCopy (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
             /*
 		* REVISIT NOTE: The "fake" is a doc-node, not an element node.
 		* REMOVED:
-		*   if (xmlStrEqual(node->name, BAD_CAST " fake node libxslt"))
+		*   if (xmlStrEqual(node->name, xmlCharConstFromChar(" fake node libxslt")))
 		*    return;
 		*/
 
@@ -4082,9 +4082,9 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
      * Create the new element
      */
     if (xmlDocGetDict(ctxt->output) == ctxt->dict) {
-        copy = xmlNewDocNodeEatName(ctxt->output, NULL, (xmlChar *) name, NULL);
+        copy = xmlNewDocNodeEatName(ctxt->output, NULL, const_drop(name), NULL);
     } else {
-        copy = xmlNewDocNode(ctxt->output, NULL, (xmlChar *) name, NULL);
+        copy = xmlNewDocNode(ctxt->output, NULL, (const xmlChar *) name, NULL);
     }
     if (copy == NULL) {
         xsltTransformError(ctxt, NULL, inst,
@@ -4123,11 +4123,11 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
 	    *  attribute has a null namespace URI."
 	    */
             if (tmpNsName != NULL && tmpNsName[0] != 0)
-                nsName = xmlDictLookup(ctxt->dict, BAD_CAST tmpNsName, -1);
+                nsName = xmlDictLookup(ctxt->dict, tmpNsName, -1);
             xmlFree(tmpNsName);
         }
 
-        if (xmlStrEqual(nsName, BAD_CAST "http://www.w3.org/2000/xmlns/")) {
+        if (xmlStrEqual(nsName, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"))) {
             xsltTransformError(
                 ctxt, NULL, inst,
                 "xsl:attribute: Namespace http://www.w3.org/2000/xmlns/ "
@@ -4135,8 +4135,8 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
             goto error;
         }
         if (xmlStrEqual(nsName, XML_XML_NAMESPACE)) {
-            prefix = BAD_CAST "xml";
-        } else if (xmlStrEqual(prefix, BAD_CAST "xml")) {
+            prefix = xmlCharConstFromChar("xml");
+        } else if (xmlStrEqual(prefix, xmlCharConstFromChar("xml"))) {
             prefix = NULL;
         }
     } else {
@@ -4170,9 +4170,9 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
     * Find/create a matching ns-decl in the result tree.
     */
     if (nsName != NULL) {
-        if (xmlStrEqual(prefix, BAD_CAST "xmlns")) {
+        if (xmlStrEqual(prefix, xmlCharConstFromChar("xmlns"))) {
             /* Don't use a prefix of "xmlns" */
-            xmlChar *pref = xmlStrdup(BAD_CAST "ns_1");
+            xmlChar *pref = xmlStrdup(xmlCharConstFromChar("ns_1"));
 
             xmlNodeSetNs(
                 copy, xsltGetSpecialNamespace(ctxt, inst, nsName, pref, copy));
@@ -4254,7 +4254,7 @@ xsltComment (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
     value = xsltEvalTemplateString(ctxt, node, inst);
     len = xmlStrlen(value);
     if (len > 0) {
-        if (value[len - 1] == '-' || xmlStrstr(value, BAD_CAST "--")) {
+        if (value[len - 1] == '-' || xmlStrstr(value, xmlCharConstFromChar("--"))) {
             xsltTransformError(
                 ctxt, NULL, inst,
                 "xsl:comment : '--' or ending '-' not allowed in comment\n");
@@ -4321,7 +4321,7 @@ xsltProcessingInstruction (xsltTransformContextPtr ctxt, xmlNodePtr node,
     }
 
     value = xsltEvalTemplateString(ctxt, node, inst);
-    if (xmlStrstr(value, BAD_CAST "?>") != NULL) {
+    if (xmlStrstr(value, xmlCharConstFromChar("?>")) != NULL) {
         xsltTransformError(
             ctxt, NULL, inst,
             "xsl:processing-instruction: '?>' not allowed within PI content\n");
@@ -4345,7 +4345,7 @@ xsltProcessingInstruction (xsltTransformContextPtr ctxt, xmlNodePtr node,
 
 error:
     if (name != NULL && name != comp->name)
-        xmlFree((xmlChar *) name);
+        xmlFree(const_drop(name));
     if (value != NULL)
         xmlFree(value);
 }

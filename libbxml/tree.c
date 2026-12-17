@@ -254,7 +254,7 @@ xmlBuildQName (const xmlChar *ncname, const xmlChar *prefix, xmlChar *memory,
     if (ncname == NULL || len < 0)
         return NULL;
     if (prefix == NULL)
-        return (xmlChar *) ncname;
+        return const_drop(ncname);
 
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
     /* Make allocation more likely */
@@ -262,8 +262,8 @@ xmlBuildQName (const xmlChar *ncname, const xmlChar *prefix, xmlChar *memory,
         len = 8;
 #endif
 
-    lenn = strlen((char *) ncname);
-    lenp = strlen((char *) prefix);
+    lenn = strlen(charFromXmlCharConst(ncname));
+    lenp = strlen(charFromXmlCharConst(prefix));
     if (lenn >= SIZE_MAX - lenp - 1)
         return NULL;
 
@@ -695,9 +695,9 @@ xmlFreeNs (xmlNs *cur)
         return;
     }
     if (cur->href != NULL)
-        xmlFree((char *) cur->href);
+        xmlFree(const_drop(cur->href));
     if (cur->prefix != NULL)
-        xmlFree((char *) cur->prefix);
+        xmlFree(const_drop(cur->prefix));
     xmlFree(cur);
 }
 
@@ -913,7 +913,7 @@ error:
 #define DICT_FREE(str)                                                     \
     if ((str)                                                              \
         && ((!dict) || (xmlDictOwns(dict, (const xmlChar *) (str)) == 0))) \
-        xmlFree((char *) (str));
+        xmlFree(const_drop(str));
 
 /**
  * Free a DTD structure.
@@ -1258,7 +1258,7 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlNode *parent, const xmlChar *value,
                         /*
 			 * Create a new REFERENCE_REF node
 			 */
-                        node = xmlNewEntityRef((xmlDocPtr) doc, val);
+                        node = xmlNewEntityRef(const_drop(doc), val);
                         val = NULL;
                         if (node == NULL)
                             goto out;
@@ -1326,7 +1326,7 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlNode *parent, const xmlChar *value,
         }
         last = node;
     } else if (head == NULL) {
-        head = xmlNewDocText(doc, BAD_CAST "");
+        head = xmlNewDocText(doc, xmlCharConstFromChar(""));
         if (head == NULL)
             goto out;
         head->parent = parent;
@@ -1417,14 +1417,14 @@ xmlNodeListGetStringInternal (const xmlNode *node, int escape, int flags)
     xmlChar *ret;
 
     if (node == NULL)
-        return xmlStrdup(BAD_CAST "");
+        return xmlStrdup(xmlCharConstFromChar(""));
 
     if (escape == 0
         && ((node->type == XML_TEXT_NODE)
             || (node->type == XML_CDATA_SECTION_NODE))
         && node->next == NULL) {
         if (node->content == NULL)
-            return xmlStrdup(BAD_CAST "");
+            return xmlStrdup(xmlCharConstFromChar(""));
         return xmlStrdup(node->content);
     }
 
@@ -1452,9 +1452,9 @@ xmlNodeListGetStringInternal (const xmlNode *node, int escape, int flags)
             if (escape == 0) {
                 xmlBufGetNodeContent(buf, node);
             } else {
-                xmlBufAdd(buf, BAD_CAST "&", 1);
+                xmlBufAdd(buf, xmlCharConstFromChar("&"), 1);
                 xmlBufCat(buf, node->name);
-                xmlBufAdd(buf, BAD_CAST ";", 1);
+                xmlBufAdd(buf, xmlCharConstFromChar(";"), 1);
             }
         }
 
@@ -1557,7 +1557,7 @@ xmlNewPropInternal (xmlNodePtr node, xmlNsPtr ns, const xmlChar *name,
         if (eatname == 1
             && ((node->doc == NULL) || (node->doc->dict == NULL)
                 || (!(xmlDictOwns(node->doc->dict, name)))))
-            xmlFree((xmlChar *) name);
+            xmlFree(const_drop(name));
         return NULL;
     }
 
@@ -1570,7 +1570,7 @@ xmlNewPropInternal (xmlNodePtr node, xmlNsPtr ns, const xmlChar *name,
             && ((node == NULL) || (node->doc == NULL)
                 || (node->doc->dict == NULL)
                 || (!(xmlDictOwns(node->doc->dict, name)))))
-            xmlFree((xmlChar *) name);
+            xmlFree(const_drop(name));
         return NULL;
     }
     memset(cur, 0, sizeof(xmlAttr));
@@ -1586,7 +1586,7 @@ xmlNewPropInternal (xmlNodePtr node, xmlNsPtr ns, const xmlChar *name,
 
     if (eatname == 0) {
         if (doc != NULL && doc->dict != NULL)
-            cur->name = (xmlChar *) xmlDictLookup(doc->dict, name, -1);
+            cur->name = const_drop(xmlDictLookup(doc->dict, name, -1));
         else
             cur->name = xmlStrdup(name);
         if (cur->name == NULL)
@@ -2368,7 +2368,7 @@ xmlNewReference (const xmlDoc *doc, const xmlChar *name)
     cur->column = -1;
     cur->type = XML_ENTITY_REF_NODE;
 
-    cur->doc = (xmlDoc *) doc;
+    cur->doc = const_drop(doc);
     if (name[0] == '&') {
         int len;
         name += 1;
@@ -2418,7 +2418,7 @@ xmlNewDocText (const xmlDoc *doc, const xmlChar *content)
 
     cur = xmlNewText(content);
     if (cur != NULL)
-        cur->doc = (xmlDoc *) doc;
+        cur->doc = const_drop(doc);
     return cur;
 }
 
@@ -2913,8 +2913,8 @@ xmlInsertProp (xmlDocPtr doc, xmlNodePtr cur, xmlNodePtr parent,
 {
     xmlAttrPtr attr;
 
-    if (prev != NULL && prev->type != XML_ATTRIBUTE_NODE
-        || next != NULL && next->type != XML_ATTRIBUTE_NODE)
+    if ((prev != NULL && prev->type != XML_ATTRIBUTE_NODE)
+        || (next != NULL && next->type != XML_ATTRIBUTE_NODE))
         return NULL;
 
     /* check if an attribute with the same name exists */
@@ -4875,16 +4875,16 @@ xmlGetNodePath (const xmlNode *node)
         if (cur->type == XML_DOCUMENT_NODE
             || cur->type == XML_HTML_DOCUMENT_NODE) {
             if (i == 0)
-                xmlBufCat(buf, BAD_CAST "/");
+                xmlBufCat(buf, xmlCharConstFromChar("/"));
         } else if (cur->type == XML_ELEMENT_NODE) {
             int generic = 0;
 
-            xmlBufCat(buf, BAD_CAST "/");
+            xmlBufCat(buf, xmlCharConstFromChar("/"));
 
             if (cur->ns) {
                 if (cur->ns->prefix != NULL) {
                     xmlBufCat(buf, cur->ns->prefix);
-                    xmlBufCat(buf, BAD_CAST ":");
+                    xmlBufCat(buf, xmlCharConstFromChar(":"));
                     xmlBufCat(buf, cur->name);
                 } else {
                     /*
@@ -4892,7 +4892,7 @@ xmlGetNodePath (const xmlNode *node)
 		    * namespace, so use "*".
 		    */
                     generic = 1;
-                    xmlBufCat(buf, BAD_CAST "*");
+                    xmlBufCat(buf, xmlCharConstFromChar("*"));
                 }
             } else {
                 xmlBufCat(buf, cur->name);
@@ -4932,7 +4932,7 @@ xmlGetNodePath (const xmlNode *node)
             } else
                 occur += 1;
         } else if (cur->type == XML_COMMENT_NODE) {
-            xmlBufCat(buf, BAD_CAST "/comment()");
+            xmlBufCat(buf, xmlCharConstFromChar("/comment()"));
 
             /*
              * Thumbler index computation
@@ -4956,7 +4956,7 @@ xmlGetNodePath (const xmlNode *node)
                 occur += 1;
         } else if (cur->type == XML_TEXT_NODE
                    || cur->type == XML_CDATA_SECTION_NODE) {
-            xmlBufCat(buf, BAD_CAST "/text()");
+            xmlBufCat(buf, xmlCharConstFromChar("/text()"));
 
             /*
              * Thumbler index computation
@@ -4985,9 +4985,9 @@ xmlGetNodePath (const xmlNode *node)
             } else
                 occur += 1;
         } else if (cur->type == XML_PI_NODE) {
-            xmlBufCat(buf, BAD_CAST "/processing-instruction('");
+            xmlBufCat(buf, xmlCharConstFromChar("/processing-instruction('"));
             xmlBufCat(buf, cur->name);
-            xmlBufCat(buf, BAD_CAST "')");
+            xmlBufCat(buf, xmlCharConstFromChar("')"));
 
             /*
              * Thumbler index computation
@@ -5013,10 +5013,10 @@ xmlGetNodePath (const xmlNode *node)
                 occur += 1;
 
         } else if (cur->type == XML_ATTRIBUTE_NODE) {
-            xmlBufCat(buf, BAD_CAST "/@");
+            xmlBufCat(buf, xmlCharConstFromChar("/@"));
             if (cur->ns && cur->ns->prefix != NULL) {
                 xmlBufCat(buf, cur->ns->prefix);
-                xmlBufCat(buf, BAD_CAST ":");
+                xmlBufCat(buf, xmlCharConstFromChar(":"));
             }
             xmlBufCat(buf, cur->name);
         } else {
@@ -5027,7 +5027,7 @@ xmlGetNodePath (const xmlNode *node)
             char tmpbuf[30];
 
             snprintf(tmpbuf, sizeof(tmpbuf), "[%d]", occur);
-            xmlBufCat(buf, BAD_CAST tmpbuf);
+            xmlBufCat(buf, xmlCharConstFromChar(tmpbuf));
         }
     }
 
@@ -5134,7 +5134,7 @@ xmlNodeSetLang (xmlNode *cur, const xmlChar *lang)
     res = xmlSearchNsByHrefSafe(cur, XML_XML_NAMESPACE, &ns);
     if (res != 0)
         return res;
-    attr = xmlSetNsProp(cur, ns, BAD_CAST "lang", lang);
+    attr = xmlSetNsProp(cur, ns, xmlCharConstFromChar("lang"), lang);
     if (attr == NULL)
         return -1;
 
@@ -5161,7 +5161,7 @@ xmlNodeGetLang (const xmlNode *cur)
         return NULL;
 
     while (cur != NULL) {
-        res = xmlNodeGetAttrValue(cur, BAD_CAST "lang", XML_XML_NAMESPACE,
+        res = xmlNodeGetAttrValue(cur, xmlCharConstFromChar("lang"), XML_XML_NAMESPACE,
                                   &lang);
         if (res < 0)
             return NULL;
@@ -5202,7 +5202,7 @@ xmlNodeSetSpacePreserve (xmlNode *cur, int val)
     else
         string = "preserve";
 
-    attr = xmlSetNsProp(cur, ns, BAD_CAST "space", BAD_CAST string);
+    attr = xmlSetNsProp(cur, ns, xmlCharConstFromChar("space"), xmlCharConstFromChar(string));
     if (attr == NULL)
         return -1;
 
@@ -5228,16 +5228,16 @@ xmlNodeGetSpacePreserve (const xmlNode *cur)
         return -1;
 
     while (cur != NULL) {
-        res = xmlNodeGetAttrValue(cur, BAD_CAST "space", XML_XML_NAMESPACE,
+        res = xmlNodeGetAttrValue(cur, xmlCharConstFromChar("space"), XML_XML_NAMESPACE,
                                   &space);
         if (res < 0)
             return -1;
         if (space != NULL) {
-            if (xmlStrEqual(space, BAD_CAST "preserve")) {
+            if (xmlStrEqual(space, xmlCharConstFromChar("preserve"))) {
                 xmlFree(space);
                 return 1;
             }
-            if (xmlStrEqual(space, BAD_CAST "default")) {
+            if (xmlStrEqual(space, xmlCharConstFromChar("default"))) {
                 xmlFree(space);
                 return 0;
             }
@@ -5294,7 +5294,7 @@ xmlNodeSetName (xmlNode *cur, const xmlChar *name)
     oldName = cur->name;
     cur->name = copy;
     if (oldName != NULL && ((dict == NULL) || (!xmlDictOwns(dict, oldName))))
-        xmlFree((xmlChar *) oldName);
+        xmlFree(const_drop(oldName));
 }
 
 /**
@@ -5342,7 +5342,7 @@ xmlNodeSetBase (xmlNode *cur, const xmlChar *uri)
     fixed = xmlPathToURI(uri);
     if (fixed == NULL)
         return -1;
-    if (xmlSetNsProp(cur, ns, BAD_CAST "base", fixed) == NULL) {
+    if (xmlSetNsProp(cur, ns, xmlCharConstFromChar("base"), fixed) == NULL) {
         xmlFree(fixed);
         return -1;
     }
@@ -5391,16 +5391,16 @@ xmlNodeGetBaseSafe (const xmlDoc *doc, const xmlNode *cur, xmlChar **baseOut)
                 cur = cur->next;
                 continue;
             }
-            if (!xmlStrcasecmp(cur->name, BAD_CAST "html")) {
+            if (!xmlStrcasecmp(cur->name, xmlCharConstFromChar("html"))) {
                 cur = cur->children;
                 continue;
             }
-            if (!xmlStrcasecmp(cur->name, BAD_CAST "head")) {
+            if (!xmlStrcasecmp(cur->name, xmlCharConstFromChar("head"))) {
                 cur = cur->children;
                 continue;
             }
-            if (!xmlStrcasecmp(cur->name, BAD_CAST "base")) {
-                if (xmlNodeGetAttrValue(cur, BAD_CAST "href", NULL, &ret) < 0)
+            if (!xmlStrcasecmp(cur->name, xmlCharConstFromChar("base"))) {
+                if (xmlNodeGetAttrValue(cur, xmlCharConstFromChar("href"), NULL, &ret) < 0)
                     return -1;
                 if (ret == NULL)
                     return 1;
@@ -5413,7 +5413,7 @@ xmlNodeGetBaseSafe (const xmlDoc *doc, const xmlNode *cur, xmlChar **baseOut)
 
     while (cur != NULL) {
         if (cur->type == XML_ENTITY_DECL) {
-            xmlEntityPtr ent = xmlNodeAsEntity((xmlNode *) cur);
+            xmlEntityPtr ent = xmlNodeAsEntity(const_drop(cur));
 
             if (ent->URI == NULL)
                 break;
@@ -5424,7 +5424,7 @@ xmlNodeGetBaseSafe (const xmlDoc *doc, const xmlNode *cur, xmlChar **baseOut)
             goto found;
         }
         if (cur->type == XML_ELEMENT_NODE) {
-            if (xmlNodeGetAttrValue(cur, BAD_CAST "base", XML_XML_NAMESPACE,
+            if (xmlNodeGetAttrValue(cur, xmlCharConstFromChar("base"), XML_XML_NAMESPACE,
                                     &base)
                 < 0) {
                 xmlFree(ret);
@@ -5441,9 +5441,9 @@ xmlNodeGetBaseSafe (const xmlDoc *doc, const xmlNode *cur, xmlChar **baseOut)
                 } else {
                     ret = base;
                 }
-                if (!xmlStrncmp(ret, BAD_CAST "http://", 7)
-                    || !xmlStrncmp(ret, BAD_CAST "ftp://", 6)
-                    || !xmlStrncmp(ret, BAD_CAST "urn:", 4))
+                if (!xmlStrncmp(ret, xmlCharConstFromChar("http://"), 7)
+                    || !xmlStrncmp(ret, xmlCharConstFromChar("ftp://"), 6)
+                    || !xmlStrncmp(ret, xmlCharConstFromChar("urn:"), 4))
                     goto found;
             }
         }
@@ -5620,7 +5620,7 @@ xmlBufGetNodeContent (xmlBuf *buf, const xmlNode *cur)
         break;
 
     case XML_NAMESPACE_DECL:
-        xmlBufCat(buf, xmlNodeAsNs((xmlNode *) cur)->href);
+        xmlBufCat(buf, xmlNodeAsNs(const_drop(cur))->href);
         break;
 
     default:
@@ -5665,14 +5665,14 @@ xmlNodeGetContent (const xmlNode *cur)
         xmlNodePtr children = cur->children;
 
         if (children == NULL)
-            return xmlStrdup(BAD_CAST "");
+            return xmlStrdup(xmlCharConstFromChar(""));
 
         /* Optimization for single text children */
         if (((children->type == XML_TEXT_NODE)
              || (children->type == XML_CDATA_SECTION_NODE))
             && children->next == NULL) {
             if (children->content == NULL)
-                return xmlStrdup(BAD_CAST "");
+                return xmlStrdup(xmlCharConstFromChar(""));
             return xmlStrdup(children->content);
         }
 
@@ -5686,10 +5686,10 @@ xmlNodeGetContent (const xmlNode *cur)
         if (cur->content != NULL)
             return xmlStrdup(cur->content);
         else
-            return xmlStrdup(BAD_CAST "");
+            return xmlStrdup(xmlCharConstFromChar(""));
 
     case XML_NAMESPACE_DECL:
-        return xmlStrdup(xmlNodeAsNs((xmlNode *) cur)->href);
+        return xmlStrdup(xmlNodeAsNs(const_drop(cur))->href);
 
     default:
         return NULL;
@@ -6001,7 +6001,7 @@ xmlNewXmlNs (void)
         xmlFreeNs(ns);
         return NULL;
     }
-    ns->prefix = xmlStrdup(BAD_CAST "xml");
+    ns->prefix = xmlStrdup(xmlCharConstFromChar("xml"));
     if (ns->prefix == NULL) {
         xmlFreeNs(ns);
         return NULL;
@@ -6327,7 +6327,8 @@ xmlNewReconciledNs (xmlNodePtr tree, xmlNsPtr ns)
     if (ns->prefix == NULL)
         snprintf((char *) prefix, sizeof(prefix), "default");
     else
-        snprintf((char *) prefix, sizeof(prefix), "%.20s", (char *) ns->prefix);
+        snprintf((char *) prefix, sizeof(prefix), "%.20s",
+                 charFromXmlCharConst(ns->prefix));
 
     res = xmlSearchNsSafe(tree, prefix, &def);
     if (res < 0)
@@ -6339,7 +6340,7 @@ xmlNewReconciledNs (xmlNodePtr tree, xmlNsPtr ns)
             snprintf((char *) prefix, sizeof(prefix), "default%d", counter++);
         else
             snprintf((char *) prefix, sizeof(prefix), "%.20s%d",
-                     (char *) ns->prefix, counter++);
+                     charFromXmlCharConst(ns->prefix), counter++);
         res = xmlSearchNsSafe(tree, prefix, &def);
         if (res < 0)
             return NULL;
@@ -6567,7 +6568,7 @@ xmlGetPropNodeInternal (const xmlNode *node, const xmlChar *name,
             tmpstr = xmlStrdup(node->ns->prefix);
             if (tmpstr == NULL)
                 return NULL;
-            tmpstr = xmlStrcat(tmpstr, BAD_CAST ":");
+            tmpstr = xmlStrcat(tmpstr, xmlCharConstFromChar(":"));
             if (tmpstr == NULL)
                 return NULL;
             tmpstr = xmlStrcat(tmpstr, node->name);
@@ -6575,7 +6576,7 @@ xmlGetPropNodeInternal (const xmlNode *node, const xmlChar *name,
                 return NULL;
             elemQName = tmpstr;
         } else
-            elemQName = (xmlChar *) node->name;
+            elemQName = const_drop(node->name);
         if (nsName == NULL) {
             /*
 	    * The common and nice case: Attr in no namespace.
@@ -6591,10 +6592,10 @@ xmlGetPropNodeInternal (const xmlNode *node, const xmlChar *name,
 	    * The XML namespace must be bound to prefix 'xml'.
 	    */
             attrDecl = xmlGetDtdQAttrDesc(doc->intSubset, elemQName, name,
-                                          BAD_CAST "xml");
+                                          xmlCharConstFromChar("xml"));
             if (attrDecl == NULL && doc->extSubset != NULL) {
                 attrDecl = xmlGetDtdQAttrDesc(doc->extSubset, elemQName, name,
-                                              BAD_CAST "xml");
+                                              xmlCharConstFromChar("xml"));
             }
         } else {
             xmlNsPtr *nsList, *cur;
@@ -6645,9 +6646,9 @@ xmlGetPropNodeValueInternal (const xmlAttr *prop)
     if (prop == NULL)
         return NULL;
     if (prop->type == XML_ATTRIBUTE_NODE) {
-        return xmlNodeGetContent((xmlNodePtr) prop);
+        return xmlNodeGetContent(xmlAttrAsNode(const_drop(prop)));
     } else if (prop->type == XML_ATTRIBUTE_DECL) {
-        return xmlStrdup(((xmlAttributePtr) prop)->defaultValue);
+        return xmlStrdup(((const xmlAttribute *) prop)->defaultValue);
     }
     return NULL;
 }
@@ -7673,10 +7674,10 @@ xmlSearchNsByNamespaceStrict (xmlDocPtr doc, xmlNodePtr node,
                         prevns = prev->nsDef;
                         do {
                             if (prevns->prefix == ns->prefix
-                                || prevns->prefix != NULL
+                                || (prevns->prefix != NULL
                                     && ns->prefix != NULL
                                     && xmlStrEqual(prevns->prefix,
-                                                   ns->prefix)) {
+                                                   ns->prefix))) {
                                 /*
 				* Shadowed.
 				*/
@@ -7848,9 +7849,9 @@ xmlDOMWrapNSNormDeclareNsForced (xmlDocPtr doc, xmlNodePtr elem,
         if (prefix == NULL) {
             snprintf((char *) buf, sizeof(buf), "ns_%d", counter);
         } else
-            snprintf((char *) buf, sizeof(buf), "%.30s_%d", (char *) prefix,
-                     counter);
-        pref = BAD_CAST buf;
+            snprintf((char *) buf, sizeof(buf), "%.30s_%d",
+                     charFromXmlCharConst(prefix), counter);
+        pref = xmlCharConstFromChar(buf);
     }
 }
 
@@ -8294,7 +8295,7 @@ xmlDOMWrapAdoptBranch (xmlDOMWrapCtxtPtr ctxt, xmlDocPtr sourceDoc UNUSED,
      * 1) there's no destination parent
      * 2) custom ns-reference handling is used
      */
-    if (destParent == NULL || ctxt && ctxt->getNsForNodeFunc) {
+    if (destParent == NULL || (ctxt && ctxt->getNsForNodeFunc)) {
         parnsdone = 1;
     } else
         parnsdone = 0;
@@ -8574,7 +8575,7 @@ xmlDOMWrapCloneNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     xmlDictPtr dict; /* The destination dict */
 
     if (node == NULL || resNode == NULL || destDoc == NULL
-        || destParent != NULL && destParent->doc != destDoc)
+        || (destParent != NULL && destParent->doc != destDoc))
         return -1;
 
     /*
@@ -9183,7 +9184,7 @@ xmlDOMWrapAdoptNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
 
     if (node == NULL || node->type == XML_NAMESPACE_DECL
         || destDoc == NULL
-        || destParent != NULL && destParent->doc != destDoc)
+        || (destParent != NULL && destParent->doc != destDoc))
         return -1;
     /*
     * Check node->doc sanity.
@@ -9243,23 +9244,17 @@ xmlDOMWrapAdoptNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
  ************************************************************************/
 
 #define XHTML_STRICT_PUBLIC_ID \
-    BAD_CAST                   \
-    "-//W3C//DTD XHTML 1.0 Strict//EN"
+    xmlCharConstFromChar("-//W3C//DTD XHTML 1.0 Strict//EN")
 #define XHTML_STRICT_SYSTEM_ID \
-    BAD_CAST                   \
-    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"
+    xmlCharConstFromChar("http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd")
 #define XHTML_FRAME_PUBLIC_ID \
-    BAD_CAST                  \
-    "-//W3C//DTD XHTML 1.0 Frameset//EN"
+    xmlCharConstFromChar("-//W3C//DTD XHTML 1.0 Frameset//EN")
 #define XHTML_FRAME_SYSTEM_ID \
-    BAD_CAST                  \
-    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd"
+    xmlCharConstFromChar("http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd")
 #define XHTML_TRANS_PUBLIC_ID \
-    BAD_CAST                  \
-    "-//W3C//DTD XHTML 1.0 Transitional//EN"
+    xmlCharConstFromChar("-//W3C//DTD XHTML 1.0 Transitional//EN")
 #define XHTML_TRANS_SYSTEM_ID \
-    BAD_CAST                  \
-    "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"
+    xmlCharConstFromChar("http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd")
 
 /**
  * Try to find if the document correspond to an XHTML DTD

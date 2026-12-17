@@ -359,7 +359,7 @@ xsltFindElemSpaceHandling (xsltTransformContextPtr ctxt, xmlNodePtr node)
                 xmlNsGetHref(xmlNodeGetNs(node)));
             if (val == NULL) {
                 val = (const xmlChar *) xmlHashLookup2(
-                    style->stripSpaces, BAD_CAST "*",
+                    style->stripSpaces, xmlCharConstFromChar("*"),
                     xmlNsGetHref(xmlNodeGetNs(node)));
             }
         } else {
@@ -367,9 +367,9 @@ xsltFindElemSpaceHandling (xsltTransformContextPtr ctxt, xmlNodePtr node)
                                                    xmlNodeGetName(node), NULL);
         }
         if (val != NULL) {
-            if (xmlStrEqual(val, (xmlChar *) "strip"))
+            if (xmlStrEqual(val, xmlCharConstFromChar("strip")))
                 return 1;
-            if (xmlStrEqual(val, (xmlChar *) "preserve"))
+            if (xmlStrEqual(val, xmlCharConstFromChar("preserve")))
                 return 0;
         }
         if (style->stripAll == 1)

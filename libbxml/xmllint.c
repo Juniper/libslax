@@ -777,11 +777,11 @@ resolveEntityDebug (void *ctx, const xmlChar *publicId, const xmlChar *systemId)
 
     fprintf(stdout, "SAX.resolveEntity(");
     if (publicId != NULL)
-        fprintf(stdout, "%s", (char *) publicId);
+        fprintf(stdout, "%s", publicId);
     else
         fprintf(stdout, " ");
     if (systemId != NULL)
-        fprintf(stdout, ", %s)\n", (char *) systemId);
+        fprintf(stdout, ", %s)\n", systemId);
     else
         fprintf(stdout, ", )\n");
     return NULL;
@@ -817,7 +817,7 @@ entityDeclDebug (void *ctx, const xmlChar *name, int type,
                  xmlChar *content)
 {
     xmllintState *lint = ctx;
-    const xmlChar *nullstr = BAD_CAST "(null)";
+    const xmlChar *nullstr = xmlCharConstFromChar("(null)");
 
     /* not all libraries handle printing null pointers nicely */
     if (publicId == NULL)
@@ -825,7 +825,7 @@ entityDeclDebug (void *ctx, const xmlChar *name, int type,
     if (systemId == NULL)
         systemId = nullstr;
     if (content == NULL)
-        content = (xmlChar *) nullstr;
+        content = const_drop(nullstr);
     lint->callbacks++;
     if (lint->noout)
         return;
@@ -873,8 +873,8 @@ notationDeclDebug (void *ctx, const xmlChar *name, const xmlChar *publicId,
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.notationDecl(%s, %s, %s)\n", (char *) name,
-            (char *) publicId, (char *) systemId);
+    fprintf(stdout, "SAX.notationDecl(%s, %s, %s)\n", name,
+            publicId, systemId);
 }
 
 static void
@@ -883,7 +883,7 @@ unparsedEntityDeclDebug (void *ctx, const xmlChar *name,
                          const xmlChar *notationName)
 {
     xmllintState *lint = ctx;
-    const xmlChar *nullstr = BAD_CAST "(null)";
+    const xmlChar *nullstr = xmlCharConstFromChar("(null)");
 
     if (publicId == NULL)
         publicId = nullstr;
@@ -894,8 +894,8 @@ unparsedEntityDeclDebug (void *ctx, const xmlChar *name,
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.unparsedEntityDecl(%s, %s, %s, %s)\n", (char *) name,
-            (char *) publicId, (char *) systemId, (char *) notationName);
+    fprintf(stdout, "SAX.unparsedEntityDecl(%s, %s, %s, %s)\n", name,
+            publicId, systemId, notationName);
 }
 
 static void
@@ -940,7 +940,7 @@ startElementDebug (void *ctx, const xmlChar *name, const xmlChar **atts)
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.startElement(%s", (char *) name);
+    fprintf(stdout, "SAX.startElement(%s", name);
     if (atts != NULL) {
         for (i = 0; (atts[i] != NULL); i++) {
             fprintf(stdout, ", %s='", atts[i++]);
@@ -959,7 +959,7 @@ endElementDebug (void *ctx, const xmlChar *name)
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.endElement(%s)\n", (char *) name);
+    fprintf(stdout, "SAX.endElement(%s)\n", name);
 }
 
 static void
@@ -1016,11 +1016,11 @@ processingInstructionDebug (void *ctx, const xmlChar *target,
     if (lint->noout)
         return;
     if (data != NULL)
-        fprintf(stdout, "SAX.processingInstruction(%s, %s)\n", (char *) target,
-                (char *) data);
+        fprintf(stdout, "SAX.processingInstruction(%s, %s)\n", target,
+                data);
     else
         fprintf(stdout, "SAX.processingInstruction(%s, NULL)\n",
-                (char *) target);
+                target);
 }
 
 static void
@@ -1031,7 +1031,7 @@ cdataBlockDebug (void *ctx, const xmlChar *value, int len)
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.pcdata(%.20s, %d)\n", (char *) value, len);
+    fprintf(stdout, "SAX.pcdata(%.20s, %d)\n", value, len);
 }
 
 static void
@@ -1140,15 +1140,15 @@ startElementNsDebug (void *ctx, const xmlChar *localname, const xmlChar *prefix,
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.startElementNs(%s", (char *) localname);
+    fprintf(stdout, "SAX.startElementNs(%s", localname);
     if (prefix == NULL)
         fprintf(stdout, ", NULL");
     else
-        fprintf(stdout, ", %s", (char *) prefix);
+        fprintf(stdout, ", %s", prefix);
     if (URI == NULL)
         fprintf(stdout, ", NULL");
     else
-        fprintf(stdout, ", '%s'", (char *) URI);
+        fprintf(stdout, ", '%s'", URI);
     fprintf(stdout, ", %d", nb_namespaces);
 
     if (namespaces != NULL) {
@@ -1183,15 +1183,15 @@ endElementNsDebug (void *ctx, const xmlChar *localname, const xmlChar *prefix,
     lint->callbacks++;
     if (lint->noout)
         return;
-    fprintf(stdout, "SAX.endElementNs(%s", (char *) localname);
+    fprintf(stdout, "SAX.endElementNs(%s", localname);
     if (prefix == NULL)
         fprintf(stdout, ", NULL");
     else
-        fprintf(stdout, ", %s", (char *) prefix);
+        fprintf(stdout, ", %s", prefix);
     if (URI == NULL)
         fprintf(stdout, ", NULL)\n");
     else
-        fprintf(stdout, ", '%s')\n", (char *) URI);
+        fprintf(stdout, ", '%s')\n", URI);
 }
 
 static const xmlSAXHandler debugSAX2Handler = {internalSubsetDebug,
@@ -1302,7 +1302,7 @@ processNode (xmllintState *lint, xmlTextReaderPtr reader)
     if (lint->appOptions & XML_LINT_DEBUG_ENABLED) {
         name = xmlTextReaderConstName(reader);
         if (name == NULL)
-            name = BAD_CAST "--";
+            name = xmlCharConstFromChar("--");
 
         value = xmlTextReaderConstValue(reader);
 
@@ -1355,7 +1355,7 @@ processNode (xmllintState *lint, xmlTextReaderPtr reader)
                 }
             }
             if (type == XML_READER_TYPE_END_ELEMENT
-                || type == XML_READER_TYPE_ELEMENT && empty) {
+                || (type == XML_READER_TYPE_ELEMENT && empty)) {
                 ret = xmlStreamPop(lint->patstream);
                 if (ret < 0) {
                     fprintf(lint->errStream, "xmlStreamPop() failure\n");
@@ -1747,7 +1747,7 @@ doXPathQuery (xmllintState *lint, xmlDocPtr doc, const char *query)
         goto error;
     }
 
-    comp = xmlXPathCtxtCompile(ctxt, BAD_CAST query);
+    comp = xmlXPathCtxtCompile(ctxt, xmlCharConstFromChar(query));
     if (comp == NULL) {
         fprintf(lint->errStream, "XPath compilation failure\n");
         lint->progresult = XMLLINT_ERR_XPATH;
@@ -1792,18 +1792,18 @@ parseFile (xmllintState *lint, const char *filename)
     if ((lint->appOptions & XML_LINT_GENERATE) && filename == NULL) {
         xmlNodePtr n;
 
-        doc = xmlNewDoc(BAD_CAST "1.0");
+        doc = xmlNewDoc(xmlCharConstFromChar("1.0"));
         if (doc == NULL) {
             lint->progresult = XMLLINT_ERR_MEM;
             return NULL;
         }
-        n = xmlNewDocNode(doc, NULL, BAD_CAST "info", NULL);
+        n = xmlNewDocNode(doc, NULL, xmlCharConstFromChar("info"), NULL);
         if (n == NULL) {
             xmlFreeDoc(doc);
             lint->progresult = XMLLINT_ERR_MEM;
             return NULL;
         }
-        if (xmlNodeSetContent(n, BAD_CAST "abc") < 0) {
+        if (xmlNodeSetContent(n, xmlCharConstFromChar("abc")) < 0) {
             xmlFreeNode(n);
             xmlFreeDoc(doc);
             lint->progresult = XMLLINT_ERR_MEM;
@@ -1984,7 +1984,7 @@ parseAndPrintFile (xmllintState *lint, const char *filename)
                             "%d element types can be inserted under root:\n",
                             nb);
                     for (i = 0; i < nb; i++) {
-                        fprintf(errStream, "%s\n", (char *) list[i]);
+                        fprintf(errStream, "%s\n", list[i]);
                     }
                 }
             }
@@ -2145,9 +2145,9 @@ parseAndPrintFile (xmllintState *lint, const char *filename)
             startTimer(lint);
         }
         if (lint->dtdvalid != NULL)
-            dtd = xmlParseDTD(NULL, BAD_CAST lint->dtdvalid);
+            dtd = xmlParseDTD(NULL, xmlCharConstFromChar(lint->dtdvalid));
         else
-            dtd = xmlParseDTD(BAD_CAST lint->dtdvalidfpi, NULL);
+            dtd = xmlParseDTD(xmlCharConstFromChar(lint->dtdvalidfpi), NULL);
         if ((lint->appOptions & XML_LINT_TIMINGS) && lint->repeat == 1) {
             endTimer(lint, "Parsing DTD");
         }
@@ -2633,7 +2633,7 @@ xmllintOptWarnNoSupport (FILE *errStream, const char *opt, const char *nosupp)
 }
 
 static int
-xmllintParseOptions (xmllintState *lint, int argc, const char **argv)
+xmllintParseOptions (xmllintState *lint, int argc, const char * const *argv)
 {
     FILE *errStream = lint->errStream;
     const char *specialMode = NULL;
@@ -2928,7 +2928,7 @@ xmllintParseOptions (xmllintState *lint, int argc, const char **argv)
         } else if (!strcmp(argv[i], "-path")
                    || !strcmp(argv[i], "--path")) {
             i++;
-            parsePath(lint, BAD_CAST argv[i]);
+            parsePath(lint, xmlCharConstFromChar(argv[i]));
 #ifdef LIBXML_XPATH_ENABLED
         } else if (!strcmp(argv[i], "-xpath")
                    || !strcmp(argv[i], "--xpath")) {
@@ -3105,7 +3105,7 @@ xmllintParseOptions (xmllintState *lint, int argc, const char **argv)
 }
 
 int
-xmllintMain (int argc, const char **argv, FILE *errStream,
+xmllintMain (int argc, const char * const *argv, FILE *errStream,
              xmlResourceLoader loader)
 {
     xmllintState state, *lint;
@@ -3270,7 +3270,7 @@ xmllintMain (int argc, const char **argv, FILE *errStream,
 #if defined(LIBXML_READER_ENABLED) && defined(LIBXML_PATTERN_ENABLED)
     if (lint->pattern != NULL
         && (lint->appOptions & XML_LINT_USE_WALKER) != XML_LINT_USE_WALKER) {
-        res = xmlPatternCompileSafe(BAD_CAST lint->pattern, NULL, 0, NULL,
+        res = xmlPatternCompileSafe(xmlCharConstFromChar(lint->pattern), NULL, 0, NULL,
                                     &lint->patternc);
         if (lint->patternc == NULL) {
             if (res < 0) {

@@ -147,7 +147,7 @@ xsltNamespaceAlias (xsltStylesheetPtr style, xmlNodePtr node)
             goto error;
         }
         xmlHashAddEntry((xmlHashTablePtr) style->nsAliases, literalNsName,
-                        (void *) targetNsName);
+                        const_drop(targetNsName));
     }
 
 error:
@@ -271,7 +271,7 @@ xsltGetSpecialNamespace (xsltTransformContextPtr ctxt, xmlNodePtr invocNode,
             /*
 	    * Undeclare the default namespace.
 	    */
-            xmlNewNs(target, BAD_CAST "", NULL);
+            xmlNewNs(target, xmlCharConstFromChar(""), NULL);
             /*
 	    * A NULL from xmlNewNs() on OOM is indistinguishable from,
 	    * and handled the same as, every other "couldn't undeclare"
@@ -437,12 +437,12 @@ declare_new_prefix:
         int counter = 1;
 
         if (nsPrefix == NULL) {
-            nsPrefix = BAD_CAST "ns";
+            nsPrefix = xmlCharConstFromChar("ns");
         }
 
         do {
             snprintf((char *) pref, 30, "%s_%d", nsPrefix, counter++);
-            ns = xmlSearchNs(xmlNodeGetDoc(target), target, BAD_CAST pref);
+            ns = xmlSearchNs(xmlNodeGetDoc(target), target, pref);
             if (counter > 1000) {
                 xsltTransformError(
                     ctxt, NULL, invocNode,
@@ -452,7 +452,7 @@ declare_new_prefix:
                 return NULL;
             }
         } while (ns != NULL);
-        ns = xmlNewNs(target, nsName, BAD_CAST pref);
+        ns = xmlNewNs(target, nsName, pref);
         /* See the NULL-on-OOM note above; same contract applies. */
         return ns;
     }

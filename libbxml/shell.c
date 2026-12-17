@@ -238,9 +238,10 @@ xmllintLsOneNode (FILE *output, xmlNodePtr node)
         xmlNsPtr ns = xmlNodeAsNs(node);
 
         if (ns->prefix == NULL)
-            fprintf(output, "default -> %s", (char *) ns->href);
+            fprintf(output, "default -> %s", charFromXmlCharConst(ns->href));
         else
-            fprintf(output, "%s -> %s", (char *) ns->prefix, (char *) ns->href);
+            fprintf(output, "%s -> %s", charFromXmlCharConst(ns->prefix),
+                    charFromXmlCharConst(ns->href));
         break;
     }
     default:
@@ -372,7 +373,7 @@ xmllintShellRegisterNamespace (xmllintShellCtxtPtr ctxt, char *arg,
 
         /* find prefix */
         prefix = next;
-        next = (xmlChar *) xmlStrchr(next, '=');
+        next = const_drop(xmlStrchr(next, '='));
         if (next == NULL) {
             fprintf(ctxt->output, "setns: prefix=[nsuri] required\n");
             xmlFree(nsListDup);
@@ -382,7 +383,7 @@ xmllintShellRegisterNamespace (xmllintShellCtxtPtr ctxt, char *arg,
 
         /* find href */
         href = next;
-        next = (xmlChar *) xmlStrchr(next, ' ');
+        next = const_drop(xmlStrchr(next, ' '));
         if (next != NULL) {
             *(next++) = '\0';
         }
@@ -423,7 +424,7 @@ xmllintShellRegisterRootNamespaces (xmllintShellCtxtPtr ctxt, char *arg UNUSED,
     ns = root->nsDef;
     while (ns != NULL) {
         if (ns->prefix == NULL)
-            xmlXPathRegisterNs(ctxt->pctxt, BAD_CAST "defaultns", ns->href);
+            xmlXPathRegisterNs(ctxt->pctxt, xmlCharConstFromChar("defaultns"), ns->href);
         else
             xmlXPathRegisterNs(ctxt->pctxt, ns->prefix, ns->href);
         ns = ns->next;
@@ -1086,7 +1087,7 @@ xmllintShell (xmlDoc *doc, const char *filename, FILE *output)
     ctxt->loaded = 0;
     ctxt->doc = doc;
     ctxt->output = output;
-    ctxt->filename = (char *) xmlStrdup((xmlChar *) filename);
+    ctxt->filename = charFromXmlChar(xmlStrdup(xmlCharConstFromChar(filename)));
     ctxt->node = xmlDocAsNode(ctxt->doc);
 
 #ifdef LIBXML_XPATH_ENABLED

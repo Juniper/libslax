@@ -1486,7 +1486,7 @@ xmlRelaxNGRemoveRedefine (xmlRelaxNGParserCtxtPtr ctxt,
             xmlUnlinkNode(tmp);
             xmlFreeNode(tmp);
         } else if (name != NULL && IS_RELAXNG(tmp, "define")) {
-            name2 = xmlGetProp(tmp, BAD_CAST "name");
+            name2 = xmlGetProp(tmp, xmlCharConstFromChar("name"));
             xmlRelaxNGNormExtSpace(name2);
             if (name2 != NULL) {
                 if (xmlStrEqual(name, name2)) {
@@ -1502,7 +1502,7 @@ xmlRelaxNGRemoveRedefine (xmlRelaxNGParserCtxtPtr ctxt,
 
             if (inc != NULL && inc->doc != NULL
                 && inc->doc->children != NULL) {
-                if (xmlStrEqual(inc->doc->children->name, BAD_CAST "grammar")) {
+                if (xmlStrEqual(inc->doc->children->name, xmlCharConstFromChar("grammar"))) {
                     if (xmlRelaxNGRemoveRedefine(
                             ctxt, href,
                             xmlDocGetRootElement(inc->doc)->children, name)
@@ -1582,8 +1582,8 @@ xmlRelaxNGLoadInclude (xmlRelaxNGParserCtxtPtr ctxt, const xmlChar *URL,
     if (ns != NULL) {
         root = xmlDocGetRootElement(doc);
         if (root != NULL) {
-            if (xmlHasProp(root, BAD_CAST "ns") == NULL) {
-                xmlSetProp(root, BAD_CAST "ns", ns);
+            if (xmlHasProp(root, xmlCharConstFromChar("ns")) == NULL) {
+                xmlSetProp(root, xmlCharConstFromChar("ns"), ns);
             }
         }
     }
@@ -1645,7 +1645,7 @@ xmlRelaxNGLoadInclude (xmlRelaxNGParserCtxtPtr ctxt, const xmlChar *URL,
         } else if (IS_RELAXNG(cur, "define")) {
             xmlChar *name;
 
-            name = xmlGetProp(cur, BAD_CAST "name");
+            name = xmlGetProp(cur, xmlCharConstFromChar("name"));
             if (name == NULL) {
                 xmlRngPErr(ctxt, node, XML_RNGP_NAME_MISSING,
                            "xmlRelaxNG: include %s has define without name\n",
@@ -1766,10 +1766,10 @@ xmlRelaxNGValidErrorPop (xmlRelaxNGValidCtxtPtr ctxt)
     cur = &ctxt->errTab[ctxt->errNr];
     if (cur->flags & ERROR_IS_DUP) {
         if (cur->arg1 != NULL)
-            xmlFree((xmlChar *) cur->arg1);
+            xmlFree(const_drop(cur->arg1));
         cur->arg1 = NULL;
         if (cur->arg2 != NULL)
-            xmlFree((xmlChar *) cur->arg2);
+            xmlFree(const_drop(cur->arg2));
         cur->arg2 = NULL;
         cur->flags = 0;
     }
@@ -1895,8 +1895,8 @@ xmlRelaxNGLoadExternalRef (xmlRelaxNGParserCtxtPtr ctxt, const xmlChar *URL,
     if (ns != NULL) {
         root = xmlDocGetRootElement(doc);
         if (root != NULL) {
-            if (xmlHasProp(root, BAD_CAST "ns") == NULL) {
-                xmlSetProp(root, BAD_CAST "ns", ns);
+            if (xmlHasProp(root, xmlCharConstFromChar("ns")) == NULL) {
+                xmlSetProp(root, xmlCharConstFromChar("ns"), ns);
             }
         }
     }
@@ -2002,9 +2002,9 @@ xmlRelaxNGGetErrorString (xmlRelaxNGValidErr err, const xmlChar *arg1,
     xmlChar *result;
 
     if (arg1 == NULL)
-        arg1 = BAD_CAST "";
+        arg1 = xmlCharConstFromChar("");
     if (arg2 == NULL)
-        arg2 = BAD_CAST "";
+        arg2 = xmlCharConstFromChar("");
 
     msg[0] = 0;
     switch (err) {
@@ -2164,10 +2164,10 @@ xmlRelaxNGPopErrors (xmlRelaxNGValidCtxtPtr ctxt, int level)
         err = &ctxt->errTab[i];
         if (err->flags & ERROR_IS_DUP) {
             if (err->arg1 != NULL)
-                xmlFree((xmlChar *) err->arg1);
+                xmlFree(const_drop(err->arg1));
             err->arg1 = NULL;
             if (err->arg2 != NULL)
-                xmlFree((xmlChar *) err->arg2);
+                xmlFree(const_drop(err->arg2));
             err->arg2 = NULL;
             err->flags = 0;
         }
@@ -2206,10 +2206,10 @@ xmlRelaxNGDumpValidError (xmlRelaxNGValidCtxtPtr ctxt)
     skip:
         if (err->flags & ERROR_IS_DUP) {
             if (err->arg1 != NULL)
-                xmlFree((xmlChar *) err->arg1);
+                xmlFree(const_drop(err->arg1));
             err->arg1 = NULL;
             if (err->arg2 != NULL)
-                xmlFree((xmlChar *) err->arg2);
+                xmlFree(const_drop(err->arg2));
             err->arg2 = NULL;
             err->flags = 0;
         }
@@ -2292,7 +2292,7 @@ xmlRelaxNGSchemaTypeHave (void *data UNUSED, const xmlChar *type)
     if (type == NULL)
         return -1;
     typ = xmlSchemaGetPredefinedType(
-        type, BAD_CAST "http://www.w3.org/2001/XMLSchema");
+        type, xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema"));
     if (typ == NULL)
         return 0;
     return 1;
@@ -2319,7 +2319,7 @@ xmlRelaxNGSchemaTypeCheck (void *data UNUSED, const xmlChar *type,
     if (type == NULL || value == NULL)
         return -1;
     typ = xmlSchemaGetPredefinedType(
-        type, BAD_CAST "http://www.w3.org/2001/XMLSchema");
+        type, xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema"));
     if (typ == NULL)
         return -1;
     ret = xmlSchemaValPredefTypeNode(typ, value, (xmlSchemaValPtr *) result,
@@ -2356,7 +2356,7 @@ xmlRelaxNGSchemaFacetCheck (void *data UNUSED, const xmlChar *type,
     if (type == NULL || strval == NULL)
         return -1;
     typ = xmlSchemaGetPredefinedType(
-        type, BAD_CAST "http://www.w3.org/2001/XMLSchema");
+        type, xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema"));
     if (typ == NULL)
         return -1;
 
@@ -2364,29 +2364,29 @@ xmlRelaxNGSchemaFacetCheck (void *data UNUSED, const xmlChar *type,
     if (facet == NULL)
         return -1;
 
-    if (xmlStrEqual(facetname, BAD_CAST "minInclusive")) {
+    if (xmlStrEqual(facetname, xmlCharConstFromChar("minInclusive"))) {
         facet->type = XML_SCHEMA_FACET_MININCLUSIVE;
-    } else if (xmlStrEqual(facetname, BAD_CAST "minExclusive")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("minExclusive"))) {
         facet->type = XML_SCHEMA_FACET_MINEXCLUSIVE;
-    } else if (xmlStrEqual(facetname, BAD_CAST "maxInclusive")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("maxInclusive"))) {
         facet->type = XML_SCHEMA_FACET_MAXINCLUSIVE;
-    } else if (xmlStrEqual(facetname, BAD_CAST "maxExclusive")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("maxExclusive"))) {
         facet->type = XML_SCHEMA_FACET_MAXEXCLUSIVE;
-    } else if (xmlStrEqual(facetname, BAD_CAST "totalDigits")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("totalDigits"))) {
         facet->type = XML_SCHEMA_FACET_TOTALDIGITS;
-    } else if (xmlStrEqual(facetname, BAD_CAST "fractionDigits")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("fractionDigits"))) {
         facet->type = XML_SCHEMA_FACET_FRACTIONDIGITS;
-    } else if (xmlStrEqual(facetname, BAD_CAST "pattern")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("pattern"))) {
         facet->type = XML_SCHEMA_FACET_PATTERN;
-    } else if (xmlStrEqual(facetname, BAD_CAST "enumeration")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("enumeration"))) {
         facet->type = XML_SCHEMA_FACET_ENUMERATION;
-    } else if (xmlStrEqual(facetname, BAD_CAST "whiteSpace")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("whiteSpace"))) {
         facet->type = XML_SCHEMA_FACET_WHITESPACE;
-    } else if (xmlStrEqual(facetname, BAD_CAST "length")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("length"))) {
         facet->type = XML_SCHEMA_FACET_LENGTH;
-    } else if (xmlStrEqual(facetname, BAD_CAST "maxLength")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("maxLength"))) {
         facet->type = XML_SCHEMA_FACET_MAXLENGTH;
-    } else if (xmlStrEqual(facetname, BAD_CAST "minLength")) {
+    } else if (xmlStrEqual(facetname, xmlCharConstFromChar("minLength"))) {
         facet->type = XML_SCHEMA_FACET_MINLENGTH;
     } else {
         xmlSchemaFreeFacet(facet);
@@ -2444,7 +2444,7 @@ xmlRelaxNGSchemaTypeCompare (void *data UNUSED, const xmlChar *type,
     if (type == NULL || value1 == NULL || value2 == NULL)
         return -1;
     typ = xmlSchemaGetPredefinedType(
-        type, BAD_CAST "http://www.w3.org/2001/XMLSchema");
+        type, xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema"));
     if (typ == NULL)
         return -1;
     if (comp1 == NULL) {
@@ -2486,9 +2486,9 @@ xmlRelaxNGDefaultTypeHave (void *data UNUSED, const xmlChar *type)
 {
     if (type == NULL)
         return -1;
-    if (xmlStrEqual(type, BAD_CAST "string"))
+    if (xmlStrEqual(type, xmlCharConstFromChar("string")))
         return 1;
-    if (xmlStrEqual(type, BAD_CAST "token"))
+    if (xmlStrEqual(type, xmlCharConstFromChar("token")))
         return 1;
     return 0;
 }
@@ -2511,9 +2511,9 @@ xmlRelaxNGDefaultTypeCheck (void *data UNUSED, const xmlChar *type UNUSED,
 {
     if (value == NULL)
         return -1;
-    if (xmlStrEqual(type, BAD_CAST "string"))
+    if (xmlStrEqual(type, xmlCharConstFromChar("string")))
         return 1;
-    if (xmlStrEqual(type, BAD_CAST "token")) {
+    if (xmlStrEqual(type, xmlCharConstFromChar("token"))) {
         return 1;
     }
 
@@ -2541,9 +2541,9 @@ xmlRelaxNGDefaultTypeCompare (void *data UNUSED, const xmlChar *type,
 {
     int ret = -1;
 
-    if (xmlStrEqual(type, BAD_CAST "string")) {
+    if (xmlStrEqual(type, xmlCharConstFromChar("string"))) {
         ret = xmlStrEqual(value1, value2);
-    } else if (xmlStrEqual(type, BAD_CAST "token")) {
+    } else if (xmlStrEqual(type, xmlCharConstFromChar("token"))) {
         if (!xmlStrEqual(value1, value2)) {
             xmlChar *nval, *nvalue;
 
@@ -2586,7 +2586,7 @@ xmlRelaxNGFreeTypeLibrary (void *payload, const xmlChar *namespace UNUSED)
     if (lib == NULL)
         return;
     if (lib->namespace != NULL)
-        xmlFree((xmlChar *) lib->namespace);
+        xmlFree(const_drop(lib->namespace));
     xmlFree(lib);
 }
 
@@ -2675,7 +2675,7 @@ xmlRelaxNGInitTypes (void)
         return -1;
     }
     xmlRelaxNGRegisterTypeLibrary(
-        BAD_CAST "http://www.w3.org/2001/XMLSchema-datatypes", NULL,
+        xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema-datatypes"), NULL,
         xmlRelaxNGSchemaTypeHave, xmlRelaxNGSchemaTypeCheck,
         xmlRelaxNGSchemaTypeCompare, xmlRelaxNGSchemaFacetCheck,
         xmlRelaxNGSchemaFreeValue);
@@ -3023,7 +3023,7 @@ xmlRelaxNGCompile (xmlRelaxNGParserCtxtPtr ctxt, xmlRelaxNGDefinePtr def)
         oldstate = ctxt->state;
         xmlRelaxNGCompile(ctxt, def->content);
         xmlAutomataNewTransition(ctxt->am, ctxt->state, ctxt->state,
-                                 BAD_CAST "#text", NULL);
+                                 xmlCharConstFromChar("#text"), NULL);
         ctxt->state = xmlAutomataNewEpsilon(ctxt->am, oldstate, NULL);
         break;
     }
@@ -3040,7 +3040,7 @@ xmlRelaxNGCompile (xmlRelaxNGParserCtxtPtr ctxt, xmlRelaxNGDefinePtr def)
     case XML_RELAXNG_VALUE:
         xmlRngPErr(ctxt, NULL, XML_ERR_INTERNAL_ERROR,
                    "RNG internal error trying to compile %s\n",
-                   BAD_CAST xmlRelaxNGDefName(def), NULL);
+                   xmlCharConstFromChar(xmlRelaxNGDefName(def)), NULL);
         break;
     }
     return ret;
@@ -3255,13 +3255,13 @@ xmlRelaxNGGetDataTypeLibrary (xmlRelaxNGParserCtxtPtr ctxt UNUSED,
         return NULL;
 
     if (IS_RELAXNG(node, "data") || IS_RELAXNG(node, "value")) {
-        ret = xmlGetProp(node, BAD_CAST "datatypeLibrary");
+        ret = xmlGetProp(node, xmlCharConstFromChar("datatypeLibrary"));
         if (ret != NULL) {
             if (ret[0] == 0) {
                 xmlFree(ret);
                 return NULL;
             }
-            escape = xmlURIEscapeStr(ret, BAD_CAST ":/#?");
+            escape = xmlURIEscapeStr(ret, xmlCharConstFromChar(":/#?"));
             if (escape == NULL) {
                 return ret;
             }
@@ -3271,13 +3271,13 @@ xmlRelaxNGGetDataTypeLibrary (xmlRelaxNGParserCtxtPtr ctxt UNUSED,
     }
     node = node->parent;
     while (node != NULL && node->type == XML_ELEMENT_NODE) {
-        ret = xmlGetProp(node, BAD_CAST "datatypeLibrary");
+        ret = xmlGetProp(node, xmlCharConstFromChar("datatypeLibrary"));
         if (ret != NULL) {
             if (ret[0] == 0) {
                 xmlFree(ret);
                 return NULL;
             }
-            escape = xmlURIEscapeStr(ret, BAD_CAST ":/#?");
+            escape = xmlURIEscapeStr(ret, xmlCharConstFromChar(":/#?"));
             if (escape == NULL) {
                 return ret;
             }
@@ -3310,7 +3310,7 @@ xmlRelaxNGParseValue (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
         return NULL;
     def->type = XML_RELAXNG_VALUE;
 
-    type = xmlGetProp(node, BAD_CAST "type");
+    type = xmlGetProp(node, xmlCharConstFromChar("type"));
     if (type != NULL) {
         xmlRelaxNGNormExtSpace(type);
         if (xmlValidateNCName(type, 0)) {
@@ -3319,7 +3319,7 @@ xmlRelaxNGParseValue (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
         }
         library = xmlRelaxNGGetDataTypeLibrary(ctxt, node);
         if (library == NULL)
-            library = xmlStrdup(BAD_CAST "http://relaxng.org/ns/structure/1.0");
+            library = xmlStrdup(xmlCharConstFromChar("http://relaxng.org/ns/structure/1.0"));
 
         def->name = type;
         def->ns = library;
@@ -3349,9 +3349,9 @@ xmlRelaxNGParseValue (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
         }
     }
     if (node->children == NULL) {
-        def->value = xmlStrdup(BAD_CAST "");
-    } else if (node->children->type != XML_TEXT_NODE
-                && node->children->type != XML_CDATA_SECTION_NODE
+        def->value = xmlStrdup(xmlCharConstFromChar(""));
+    } else if ((node->children->type != XML_TEXT_NODE
+                && node->children->type != XML_CDATA_SECTION_NODE)
                || node->children->next != NULL) {
         xmlRngPErr(ctxt, node, XML_RNGP_TEXT_EXPECTED,
                    "Expecting a single text value for <value>content\n", NULL,
@@ -3396,7 +3396,7 @@ xmlRelaxNGParseData (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
     xmlNodePtr content;
     int tmp;
 
-    type = xmlGetProp(node, BAD_CAST "type");
+    type = xmlGetProp(node, xmlCharConstFromChar("type"));
     if (type == NULL) {
         xmlRngPErr(ctxt, node, XML_RNGP_TYPE_MISSING, "data has no type\n",
                    NULL, NULL);
@@ -3409,7 +3409,7 @@ xmlRelaxNGParseData (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
     }
     library = xmlRelaxNGGetDataTypeLibrary(ctxt, node);
     if (library == NULL)
-        library = xmlStrdup(BAD_CAST "http://relaxng.org/ns/structure/1.0");
+        library = xmlStrdup(xmlCharConstFromChar("http://relaxng.org/ns/structure/1.0"));
 
     def = xmlRelaxNGNewDefine(ctxt, node);
     if (def == NULL) {
@@ -3442,10 +3442,9 @@ xmlRelaxNGParseData (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
                     def->name, library);
             } else if (xmlStrEqual(
                            library,
-                           BAD_CAST
-                           "http://www.w3.org/2001/XMLSchema-datatypes")
-                       && ((xmlStrEqual(def->name, BAD_CAST "IDREF"))
-                           || (xmlStrEqual(def->name, BAD_CAST "IDREFS")))) {
+                           xmlCharConstFromChar("http://www.w3.org/2001/XMLSchema-datatypes"))
+                       && ((xmlStrEqual(def->name, xmlCharConstFromChar("IDREF")))
+                           || (xmlStrEqual(def->name, xmlCharConstFromChar("IDREFS"))))) {
                 ctxt->idref = 1;
             }
         }
@@ -3456,22 +3455,22 @@ xmlRelaxNGParseData (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
      * Handle optional params
      */
     while (content != NULL) {
-        if (!xmlStrEqual(content->name, BAD_CAST "param"))
+        if (!xmlStrEqual(content->name, xmlCharConstFromChar("param")))
             break;
         if (xmlStrEqual(library,
-                        BAD_CAST "http://relaxng.org/ns/structure/1.0")) {
+                        xmlCharConstFromChar("http://relaxng.org/ns/structure/1.0"))) {
             xmlRngPErr(ctxt, node, XML_RNGP_PARAM_FORBIDDEN,
                        "Type library '%s' does not allow type parameters\n",
                        library, NULL);
             content = content->next;
             while (content != NULL
-                   && xmlStrEqual(content->name, BAD_CAST "param"))
+                   && xmlStrEqual(content->name, xmlCharConstFromChar("param")))
                 content = content->next;
         } else {
             param = xmlRelaxNGNewDefine(ctxt, node);
             if (param != NULL) {
                 param->type = XML_RELAXNG_PARAM;
-                param->name = xmlGetProp(content, BAD_CAST "name");
+                param->name = xmlGetProp(content, xmlCharConstFromChar("name"));
                 if (param->name == NULL) {
                     xmlRngPErr(ctxt, node, XML_RNGP_PARAM_NAME_MISSING,
                                "param has no name\n", NULL, NULL);
@@ -3492,7 +3491,7 @@ xmlRelaxNGParseData (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
     /*
      * Handle optional except
      */
-    if (content != NULL && xmlStrEqual(content->name, BAD_CAST "except")) {
+    if (content != NULL && xmlStrEqual(content->name, xmlCharConstFromChar("except"))) {
         xmlNodePtr child;
         xmlRelaxNGDefinePtr tmp2, last = NULL;
 
@@ -3533,7 +3532,7 @@ xmlRelaxNGParseData (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
     return def;
 }
 
-static const xmlChar *invalidName = BAD_CAST "\1";
+static const xmlChar invalidName[] = { 1, 0 };
 
 /**
  * Compare the 2 lists of element definitions. The comparison is
@@ -3767,16 +3766,16 @@ xmlRelaxNGGetElements (xmlRelaxNGParserCtxtPtr ctxt, xmlRelaxNGDefinePtr def,
     parent = NULL;
     cur = def;
     while (cur != NULL) {
-        if (eora == 0
+        if ((eora == 0
              && ((cur->type == XML_RELAXNG_ELEMENT)
-                 || (cur->type == XML_RELAXNG_TEXT))
-            || eora == 1 && cur->type == XML_RELAXNG_ATTRIBUTE
-            || eora == 2
+                 || (cur->type == XML_RELAXNG_TEXT)))
+            || (eora == 1 && cur->type == XML_RELAXNG_ATTRIBUTE)
+            || (eora == 2
                 && ((cur->type == XML_RELAXNG_DATATYPE)
                     || (cur->type == XML_RELAXNG_ELEMENT)
                     || (cur->type == XML_RELAXNG_LIST)
                     || (cur->type == XML_RELAXNG_TEXT)
-                    || (cur->type == XML_RELAXNG_VALUE))) {
+                    || (cur->type == XML_RELAXNG_VALUE)))) {
             if (ret == NULL) {
                 max = 10;
                 ret = (xmlRelaxNGDefinePtr *) xmlMalloc(
@@ -3911,7 +3910,7 @@ xmlRelaxNGCheckChoiceDeterminism (xmlRelaxNGParserCtxtPtr ctxt,
             tmp = list[i];
             while (*tmp != NULL && is_triable == 1) {
                 if ((*tmp)->type == XML_RELAXNG_TEXT) {
-                    res = xmlHashAddEntry2(triage, BAD_CAST "#text", NULL,
+                    res = xmlHashAddEntry2(triage, xmlCharConstFromChar("#text"), NULL,
                                            (void *) cur);
                     if (res != 0)
                         is_triable = -1;
@@ -3927,10 +3926,10 @@ xmlRelaxNGCheckChoiceDeterminism (xmlRelaxNGParserCtxtPtr ctxt,
                         is_triable = -1;
                 } else if ((*tmp)->type == XML_RELAXNG_ELEMENT) {
                     if ((*tmp)->ns == NULL || (*tmp)->ns[0] == 0)
-                        res = xmlHashAddEntry2(triage, BAD_CAST "#any", NULL,
+                        res = xmlHashAddEntry2(triage, xmlCharConstFromChar("#any"), NULL,
                                                (void *) cur);
                     else
-                        res = xmlHashAddEntry2(triage, BAD_CAST "#any",
+                        res = xmlHashAddEntry2(triage, xmlCharConstFromChar("#any"),
                                                (*tmp)->ns, (void *) cur);
                     if (res != 0)
                         is_triable = -1;
@@ -3989,8 +3988,8 @@ xmlRelaxNGCheckGroupAttrs (xmlRelaxNGParserCtxtPtr ctxt,
     int nbchild = 0, i, j, ret;
 
     if (def == NULL
-        || def->type != XML_RELAXNG_GROUP
-            && def->type != XML_RELAXNG_ELEMENT)
+        || (def->type != XML_RELAXNG_GROUP
+            && def->type != XML_RELAXNG_ELEMENT))
         return;
 
     if (def->dflags & IS_PROCESSED)
@@ -4153,7 +4152,7 @@ xmlRelaxNGComputeInterleaves (void *payload, void *data,
         if (tmp != NULL && *tmp != NULL) {
             while (*tmp != NULL) {
                 if ((*tmp)->type == XML_RELAXNG_TEXT) {
-                    res = xmlHashAddEntry2(partitions->triage, BAD_CAST "#text",
+                    res = xmlHashAddEntry2(partitions->triage, xmlCharConstFromChar("#text"),
                                            NULL, XML_INT_TO_PTR(i + 1));
                     if (res != 0)
                         is_determinist = -1;
@@ -4171,11 +4170,11 @@ xmlRelaxNGComputeInterleaves (void *payload, void *data,
                 } else if ((*tmp)->type == XML_RELAXNG_ELEMENT) {
                     if ((*tmp)->ns == NULL || (*tmp)->ns[0] == 0)
                         res = xmlHashAddEntry2(partitions->triage,
-                                               BAD_CAST "#any", NULL,
+                                               xmlCharConstFromChar("#any"), NULL,
                                                XML_INT_TO_PTR(i + 1));
                     else
                         res = xmlHashAddEntry2(partitions->triage,
-                                               BAD_CAST "#any", (*tmp)->ns,
+                                               xmlCharConstFromChar("#any"), (*tmp)->ns,
                                                XML_INT_TO_PTR(i + 1));
                     if ((*tmp)->nameClass != NULL)
                         is_determinist = 2;
@@ -4246,7 +4245,7 @@ xmlRelaxNGParseInterleave (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
         char name[32];
 
         snprintf(name, 32, "interleave%d", ctxt->nbInterleaves++);
-        if (xmlHashAddEntry(ctxt->interleaves, BAD_CAST name, def) < 0) {
+        if (xmlHashAddEntry(ctxt->interleaves, xmlCharConstFromChar(name), def) < 0) {
             xmlRngPErr(ctxt, node, XML_RNGP_INTERLEAVE_ADD,
                        "Failed to add %s to hash table\n",
                        (const xmlChar *) name, NULL);
@@ -4304,7 +4303,7 @@ xmlRelaxNGParseInclude (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
                    NULL, NULL);
         return -1;
     }
-    if (!xmlStrEqual(root->name, BAD_CAST "grammar")) {
+    if (!xmlStrEqual(root->name, xmlCharConstFromChar("grammar"))) {
         xmlRngPErr(ctxt, node, XML_RNGP_GRAMMAR_MISSING,
                    "Include document root is not a grammar\n", NULL, NULL);
         return -1;
@@ -4341,7 +4340,7 @@ xmlRelaxNGParseDefine (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
     xmlRelaxNGDefinePtr def;
     const xmlChar *olddefine;
 
-    name = xmlGetProp(node, BAD_CAST "name");
+    name = xmlGetProp(node, xmlCharConstFromChar("name"));
     if (name == NULL) {
         xmlRngPErr(ctxt, node, XML_RNGP_DEFINE_NAME_MISSING,
                    "define has no name\n", NULL, NULL);
@@ -4494,18 +4493,18 @@ xmlRelaxNGProcessExternalRef (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
             /*
              * ns transmission rules
              */
-            ns = xmlGetProp(root, BAD_CAST "ns");
+            ns = xmlGetProp(root, xmlCharConstFromChar("ns"));
             if (ns == NULL) {
                 tmp = node;
                 while (tmp != NULL && tmp->type == XML_ELEMENT_NODE) {
-                    ns = xmlGetProp(tmp, BAD_CAST "ns");
+                    ns = xmlGetProp(tmp, xmlCharConstFromChar("ns"));
                     if (ns != NULL) {
                         break;
                     }
                     tmp = tmp->parent;
                 }
                 if (ns != NULL) {
-                    xmlSetProp(root, BAD_CAST "ns", ns);
+                    xmlSetProp(root, xmlCharConstFromChar("ns"), ns);
                     newNs = 1;
                     xmlFree(ns);
                 }
@@ -4530,7 +4529,7 @@ xmlRelaxNGProcessExternalRef (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
              * the externalRef may be reused in a different ns context
              */
             if (newNs == 1) {
-                xmlUnsetProp(root, BAD_CAST "ns");
+                xmlUnsetProp(root, xmlCharConstFromChar("ns"));
             }
         }
         def->content = docu->content;
@@ -4639,7 +4638,7 @@ xmlRelaxNGParsePattern (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
         if (def == NULL)
             return NULL;
         def->type = XML_RELAXNG_REF;
-        def->name = xmlGetProp(node, BAD_CAST "name");
+        def->name = xmlGetProp(node, xmlCharConstFromChar("name"));
         if (def->name == NULL) {
             xmlRngPErr(ctxt, node, XML_RNGP_REF_NO_NAME, "ref has no name\n",
                        NULL, NULL);
@@ -4741,7 +4740,7 @@ xmlRelaxNGParsePattern (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
         if (def == NULL)
             return NULL;
         def->type = XML_RELAXNG_PARENTREF;
-        def->name = xmlGetProp(node, BAD_CAST "name");
+        def->name = xmlGetProp(node, xmlCharConstFromChar("name"));
         if (def->name == NULL) {
             xmlRngPErr(ctxt, node, XML_RNGP_PARENTREF_NO_NAME,
                        "parentRef has no name\n", NULL, NULL);
@@ -5000,16 +4999,16 @@ xmlRelaxNGParseNameClass (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node,
                            "name '%s' is not an NCName\n", val, NULL);
         }
         ret->name = val;
-        val = xmlGetProp(node, BAD_CAST "ns");
+        val = xmlGetProp(node, xmlCharConstFromChar("ns"));
         ret->ns = val;
         if ((ctxt->flags & XML_RELAXNG_IN_ATTRIBUTE) && val != NULL
-            && xmlStrEqual(val, BAD_CAST "http://www.w3.org/2000/xmlns")) {
+            && xmlStrEqual(val, xmlCharConstFromChar("http://www.w3.org/2000/xmlns"))) {
             xmlRngPErr(ctxt, node, XML_RNGP_XML_NS,
                        "Attribute with namespace '%s' is not allowed\n", val,
                        NULL);
         }
         if ((ctxt->flags & XML_RELAXNG_IN_ATTRIBUTE) && val != NULL
-            && val[0] == 0 && xmlStrEqual(ret->name, BAD_CAST "xmlns")) {
+            && val[0] == 0 && xmlStrEqual(ret->name, xmlCharConstFromChar("xmlns"))) {
             xmlRngPErr(ctxt, node, XML_RNGP_XMLNS_NAME,
                        "Attribute with QName 'xmlns' is not allowed\n", val,
                        NULL);
@@ -5023,14 +5022,14 @@ xmlRelaxNGParseNameClass (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node,
         }
     } else if (IS_RELAXNG(node, "nsName")) {
         ret->name = NULL;
-        ret->ns = xmlGetProp(node, BAD_CAST "ns");
+        ret->ns = xmlGetProp(node, xmlCharConstFromChar("ns"));
         if (ret->ns == NULL) {
             xmlRngPErr(ctxt, node, XML_RNGP_NSNAME_NO_NS,
                        "nsName has no ns attribute\n", NULL, NULL);
         }
         if ((ctxt->flags & XML_RELAXNG_IN_ATTRIBUTE) && ret->ns != NULL
             && xmlStrEqual(ret->ns,
-                            BAD_CAST "http://www.w3.org/2000/xmlns")) {
+                            xmlCharConstFromChar("http://www.w3.org/2000/xmlns"))) {
             xmlRngPErr(ctxt, node, XML_RNGP_XML_NS,
                        "Attribute with namespace '%s' is not allowed\n",
                        ret->ns, NULL);
@@ -5431,9 +5430,9 @@ xmlRelaxNGCheckCombine (void *payload, void *data, const xmlChar *name)
         return;
     cur = define;
     while (cur != NULL) {
-        combine = xmlGetProp(cur->node, BAD_CAST "combine");
+        combine = xmlGetProp(cur->node, xmlCharConstFromChar("combine"));
         if (combine != NULL) {
-            if (xmlStrEqual(combine, BAD_CAST "choice")) {
+            if (xmlStrEqual(combine, xmlCharConstFromChar("choice"))) {
                 if (choiceOrInterleave == -1)
                     choiceOrInterleave = 1;
                 else if (choiceOrInterleave == 0) {
@@ -5442,7 +5441,7 @@ xmlRelaxNGCheckCombine (void *payload, void *data, const xmlChar *name)
                         "Defines for %s use both 'choice' and 'interleave'\n",
                         name, NULL);
                 }
-            } else if (xmlStrEqual(combine, BAD_CAST "interleave")) {
+            } else if (xmlStrEqual(combine, xmlCharConstFromChar("interleave"))) {
                 if (choiceOrInterleave == -1)
                     choiceOrInterleave = 0;
                 else if (choiceOrInterleave == 1) {
@@ -5515,7 +5514,7 @@ xmlRelaxNGCheckCombine (void *payload, void *data, const xmlChar *name)
             char tmpname[32];
 
             snprintf(tmpname, 32, "interleave%d", ctxt->nbInterleaves++);
-            if (xmlHashAddEntry(ctxt->interleaves, BAD_CAST tmpname, cur) < 0) {
+            if (xmlHashAddEntry(ctxt->interleaves, xmlCharConstFromChar(tmpname), cur) < 0) {
                 xmlRngPErr(ctxt, define->node,
                            XML_RNGP_INTERLEAVE_CREATE_FAILED,
                            "Failed to add %s to hash table\n",
@@ -5548,16 +5547,16 @@ xmlRelaxNGCombineStart (xmlRelaxNGParserCtxtPtr ctxt,
     cur = starts;
     while (cur != NULL) {
         if (cur->node == NULL || cur->node->parent == NULL
-            || !xmlStrEqual(cur->node->parent->name, BAD_CAST "start")) {
+            || !xmlStrEqual(cur->node->parent->name, xmlCharConstFromChar("start"))) {
             combine = NULL;
             xmlRngPErr(ctxt, cur->node, XML_RNGP_START_MISSING,
                        "Internal error: start element not found\n", NULL, NULL);
         } else {
-            combine = xmlGetProp(cur->node->parent, BAD_CAST "combine");
+            combine = xmlGetProp(cur->node->parent, xmlCharConstFromChar("combine"));
         }
 
         if (combine != NULL) {
-            if (xmlStrEqual(combine, BAD_CAST "choice")) {
+            if (xmlStrEqual(combine, xmlCharConstFromChar("choice"))) {
                 if (choiceOrInterleave == -1)
                     choiceOrInterleave = 1;
                 else if (choiceOrInterleave == 0) {
@@ -5566,7 +5565,7 @@ xmlRelaxNGCombineStart (xmlRelaxNGParserCtxtPtr ctxt,
                                "<start> use both 'choice' and 'interleave'\n",
                                NULL, NULL);
                 }
-            } else if (xmlStrEqual(combine, BAD_CAST "interleave")) {
+            } else if (xmlStrEqual(combine, xmlCharConstFromChar("interleave"))) {
                 if (choiceOrInterleave == -1)
                     choiceOrInterleave = 0;
                 else if (choiceOrInterleave == 1) {
@@ -5614,7 +5613,7 @@ xmlRelaxNGCombineStart (xmlRelaxNGParserCtxtPtr ctxt,
             char tmpname[32];
 
             snprintf(tmpname, 32, "interleave%d", ctxt->nbInterleaves++);
-            if (xmlHashAddEntry(ctxt->interleaves, BAD_CAST tmpname, cur) < 0) {
+            if (xmlHashAddEntry(ctxt->interleaves, xmlCharConstFromChar(tmpname), cur) < 0) {
                 xmlRngPErr(ctxt, cur->node, XML_RNGP_INTERLEAVE_CREATE_FAILED,
                            "Failed to add %s to hash table\n",
                            (const xmlChar *) tmpname, NULL);
@@ -5982,7 +5981,7 @@ xmlRelaxNGCheckRules (xmlRelaxNGParserCtxtPtr ctxt, xmlRelaxNGDefinePtr cur,
                 else
                     xmlRngPErr(ctxt, cur->node, XML_RNGP_REF_NO_DEF,
                                "Internal found no define for ref %s\n",
-                               cur->name ? cur->name : BAD_CAST "null", NULL);
+                               cur->name ? cur->name : xmlCharConstFromChar("null"), NULL);
             }
             if (cur->depth > -4) {
                 cur->depth = -4;
@@ -6583,39 +6582,39 @@ xmlRelaxNGCleanupAttributes (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
     while (cur != NULL) {
         next = cur->next;
         if (cur->ns == NULL || xmlStrEqual(cur->ns->href, xmlRelaxNGNs)) {
-            if (xmlStrEqual(cur->name, BAD_CAST "name")) {
-                if (!xmlStrEqual(node->name, BAD_CAST "element")
-                    && !xmlStrEqual(node->name, BAD_CAST "attribute")
-                    && !xmlStrEqual(node->name, BAD_CAST "ref")
-                    && !xmlStrEqual(node->name, BAD_CAST "parentRef")
-                    && !xmlStrEqual(node->name, BAD_CAST "param")
-                    && !xmlStrEqual(node->name, BAD_CAST "define")) {
+            if (xmlStrEqual(cur->name, xmlCharConstFromChar("name"))) {
+                if (!xmlStrEqual(node->name, xmlCharConstFromChar("element"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("attribute"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("ref"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("parentRef"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("param"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("define"))) {
                     xmlRngPErr(ctxt, node, XML_RNGP_FORBIDDEN_ATTRIBUTE,
                                "Attribute %s is not allowed on %s\n", cur->name,
                                node->name);
                 }
-            } else if (xmlStrEqual(cur->name, BAD_CAST "type")) {
-                if (!xmlStrEqual(node->name, BAD_CAST "value")
-                    && !xmlStrEqual(node->name, BAD_CAST "data")) {
+            } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("type"))) {
+                if (!xmlStrEqual(node->name, xmlCharConstFromChar("value"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("data"))) {
                     xmlRngPErr(ctxt, node, XML_RNGP_FORBIDDEN_ATTRIBUTE,
                                "Attribute %s is not allowed on %s\n", cur->name,
                                node->name);
                 }
-            } else if (xmlStrEqual(cur->name, BAD_CAST "href")) {
-                if (!xmlStrEqual(node->name, BAD_CAST "externalRef")
-                    && !xmlStrEqual(node->name, BAD_CAST "include")) {
+            } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("href"))) {
+                if (!xmlStrEqual(node->name, xmlCharConstFromChar("externalRef"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("include"))) {
                     xmlRngPErr(ctxt, node, XML_RNGP_FORBIDDEN_ATTRIBUTE,
                                "Attribute %s is not allowed on %s\n", cur->name,
                                node->name);
                 }
-            } else if (xmlStrEqual(cur->name, BAD_CAST "combine")) {
-                if (!xmlStrEqual(node->name, BAD_CAST "start")
-                    && !xmlStrEqual(node->name, BAD_CAST "define")) {
+            } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("combine"))) {
+                if (!xmlStrEqual(node->name, xmlCharConstFromChar("start"))
+                    && !xmlStrEqual(node->name, xmlCharConstFromChar("define"))) {
                     xmlRngPErr(ctxt, node, XML_RNGP_FORBIDDEN_ATTRIBUTE,
                                "Attribute %s is not allowed on %s\n", cur->name,
                                node->name);
                 }
-            } else if (xmlStrEqual(cur->name, BAD_CAST "datatypeLibrary")) {
+            } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("datatypeLibrary"))) {
                 xmlChar *val;
                 xmlURIPtr uri;
 
@@ -6645,7 +6644,7 @@ xmlRelaxNGCleanupAttributes (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr node)
                     }
                     xmlFree(val);
                 }
-            } else if (!xmlStrEqual(cur->name, BAD_CAST "ns")) {
+            } else if (!xmlStrEqual(cur->name, xmlCharConstFromChar("ns"))) {
                 xmlRngPErr(ctxt, node, XML_RNGP_UNKNOWN_ATTRIBUTE,
                            "Unknown attribute %s on %s\n", cur->name,
                            node->name);
@@ -6683,10 +6682,10 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                 || !xmlStrEqual(cur->ns->href, xmlRelaxNGNs)) {
                 if (cur->parent != NULL
                     && cur->parent->type == XML_ELEMENT_NODE
-                    && ((xmlStrEqual(cur->parent->name, BAD_CAST "name"))
-                        || (xmlStrEqual(cur->parent->name, BAD_CAST "value"))
+                    && ((xmlStrEqual(cur->parent->name, xmlCharConstFromChar("name")))
+                        || (xmlStrEqual(cur->parent->name, xmlCharConstFromChar("value")))
                         || (xmlStrEqual(cur->parent->name,
-                                        BAD_CAST "param")))) {
+                                        xmlCharConstFromChar("param"))))) {
                     xmlRngPErr(ctxt, cur, XML_RNGP_FOREIGN_ELEMENT,
                                "element %s doesn't allow foreign elements\n",
                                cur->parent->name, NULL);
@@ -6695,24 +6694,24 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                 goto skip_children;
             } else {
                 xmlRelaxNGCleanupAttributes(ctxt, cur);
-                if (xmlStrEqual(cur->name, BAD_CAST "externalRef")) {
+                if (xmlStrEqual(cur->name, xmlCharConstFromChar("externalRef"))) {
                     xmlChar *href, *ns, *base, *URL;
                     xmlRelaxNGDocumentPtr docu;
                     xmlNodePtr tmp;
                     xmlURIPtr uri;
 
-                    ns = xmlGetProp(cur, BAD_CAST "ns");
+                    ns = xmlGetProp(cur, xmlCharConstFromChar("ns"));
                     if (ns == NULL) {
                         tmp = cur->parent;
                         while (tmp != NULL
                                && tmp->type == XML_ELEMENT_NODE) {
-                            ns = xmlGetProp(tmp, BAD_CAST "ns");
+                            ns = xmlGetProp(tmp, xmlCharConstFromChar("ns"));
                             if (ns != NULL)
                                 break;
                             tmp = tmp->parent;
                         }
                     }
-                    href = xmlGetProp(cur, BAD_CAST "href");
+                    href = xmlGetProp(cur, xmlCharConstFromChar("href"));
                     if (href == NULL) {
                         xmlRngPErr(ctxt, cur, XML_RNGP_MISSING_HREF,
                                    "xmlRelaxNGParse: externalRef has no href "
@@ -6783,12 +6782,12 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                         xmlFree(ns);
                     xmlFree(URL);
                     cur->psvi = docu;
-                } else if (xmlStrEqual(cur->name, BAD_CAST "include")) {
+                } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("include"))) {
                     xmlChar *href, *ns, *base, *URL;
                     xmlRelaxNGIncludePtr incl;
                     xmlNodePtr tmp;
 
-                    href = xmlGetProp(cur, BAD_CAST "href");
+                    href = xmlGetProp(cur, xmlCharConstFromChar("href"));
                     if (href == NULL) {
                         xmlRngPErr(
                             ctxt, cur, XML_RNGP_MISSING_HREF,
@@ -6814,12 +6813,12 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                         xmlFree(href);
                     if (base != NULL)
                         xmlFree(base);
-                    ns = xmlGetProp(cur, BAD_CAST "ns");
+                    ns = xmlGetProp(cur, xmlCharConstFromChar("ns"));
                     if (ns == NULL) {
                         tmp = cur->parent;
                         while (tmp != NULL
                                && tmp->type == XML_ELEMENT_NODE) {
-                            ns = xmlGetProp(tmp, BAD_CAST "ns");
+                            ns = xmlGetProp(tmp, xmlCharConstFromChar("ns"));
                             if (ns != NULL)
                                 break;
                             tmp = tmp->parent;
@@ -6837,8 +6836,8 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                     }
                     xmlFree(URL);
                     cur->psvi = incl;
-                } else if (xmlStrEqual(cur->name, BAD_CAST "element")
-                           || xmlStrEqual(cur->name, BAD_CAST "attribute")) {
+                } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("element"))
+                           || xmlStrEqual(cur->name, xmlCharConstFromChar("attribute"))) {
                     xmlChar *name, *ns;
                     xmlNodePtr text = NULL;
 
@@ -6846,16 +6845,16 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                      * Simplification 4.8. name attribute of element
                      * and attribute elements
                      */
-                    name = xmlGetProp(cur, BAD_CAST "name");
+                    name = xmlGetProp(cur, xmlCharConstFromChar("name"));
                     if (name != NULL) {
                         if (cur->children == NULL) {
-                            text = xmlNewChild(cur, cur->ns, BAD_CAST "name",
+                            text = xmlNewChild(cur, cur->ns, xmlCharConstFromChar("name"),
                                                name);
                         } else {
                             xmlNodePtr node;
 
                             node = xmlNewDocNode(cur->doc, cur->ns,
-                                                 BAD_CAST "name", NULL);
+                                                 xmlCharConstFromChar("name"), NULL);
                             if (node != NULL) {
                                 xmlAddPrevSibling(cur->children, node);
                                 text = xmlNewDocText(node->doc, name);
@@ -6868,48 +6867,48 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                                        "Failed to create a name %s element\n",
                                        name, NULL);
                         }
-                        xmlUnsetProp(cur, BAD_CAST "name");
+                        xmlUnsetProp(cur, xmlCharConstFromChar("name"));
                         xmlFree(name);
-                        ns = xmlGetProp(cur, BAD_CAST "ns");
+                        ns = xmlGetProp(cur, xmlCharConstFromChar("ns"));
                         if (ns != NULL) {
                             if (text != NULL) {
-                                xmlSetProp(text, BAD_CAST "ns", ns);
-                                /* xmlUnsetProp(cur, BAD_CAST "ns"); */
+                                xmlSetProp(text, xmlCharConstFromChar("ns"), ns);
+                                /* xmlUnsetProp(cur, xmlCharConstFromChar("ns")); */
                             }
                             xmlFree(ns);
                         } else if (xmlStrEqual(cur->name,
-                                               BAD_CAST "attribute")) {
-                            xmlSetProp(text, BAD_CAST "ns", BAD_CAST "");
+                                               xmlCharConstFromChar("attribute"))) {
+                            xmlSetProp(text, xmlCharConstFromChar("ns"), xmlCharConstFromChar(""));
                         }
                     }
-                } else if (xmlStrEqual(cur->name, BAD_CAST "name")
-                           || xmlStrEqual(cur->name, BAD_CAST "nsName")
-                           || xmlStrEqual(cur->name, BAD_CAST "value")) {
+                } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("name"))
+                           || xmlStrEqual(cur->name, xmlCharConstFromChar("nsName"))
+                           || xmlStrEqual(cur->name, xmlCharConstFromChar("value"))) {
                     /*
                      * Simplification 4.8. name attribute of element
                      * and attribute elements
                      */
-                    if (xmlHasProp(cur, BAD_CAST "ns") == NULL) {
+                    if (xmlHasProp(cur, xmlCharConstFromChar("ns")) == NULL) {
                         xmlNodePtr node;
                         xmlChar *ns = NULL;
 
                         node = cur->parent;
                         while (node != NULL
                                && node->type == XML_ELEMENT_NODE) {
-                            ns = xmlGetProp(node, BAD_CAST "ns");
+                            ns = xmlGetProp(node, xmlCharConstFromChar("ns"));
                             if (ns != NULL) {
                                 break;
                             }
                             node = node->parent;
                         }
                         if (ns == NULL) {
-                            xmlSetProp(cur, BAD_CAST "ns", BAD_CAST "");
+                            xmlSetProp(cur, xmlCharConstFromChar("ns"), xmlCharConstFromChar(""));
                         } else {
-                            xmlSetProp(cur, BAD_CAST "ns", ns);
+                            xmlSetProp(cur, xmlCharConstFromChar("ns"), ns);
                             xmlFree(ns);
                         }
                     }
-                    if (xmlStrEqual(cur->name, BAD_CAST "name")) {
+                    if (xmlStrEqual(cur->name, xmlCharConstFromChar("name"))) {
                         xmlChar *name, *local, *prefix;
 
                         /*
@@ -6929,7 +6928,7 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                                                "for prefix %s\n",
                                                prefix, NULL);
                                 } else {
-                                    xmlSetProp(cur, BAD_CAST "ns", ns->href);
+                                    xmlSetProp(cur, xmlCharConstFromChar("ns"), ns->href);
                                     xmlNodeSetContent(cur, local);
                                 }
                                 xmlFree(local);
@@ -6941,7 +6940,7 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                     /*
                      * 4.16
                      */
-                    if (xmlStrEqual(cur->name, BAD_CAST "nsName")) {
+                    if (xmlStrEqual(cur->name, xmlCharConstFromChar("nsName"))) {
                         if (ctxt->flags & XML_RELAXNG_IN_NSEXCEPT) {
                             xmlRngPErr(ctxt, cur,
                                        XML_RNGP_PAT_NSNAME_EXCEPT_NSNAME,
@@ -6950,7 +6949,7 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                                        NULL, NULL);
                         }
                     }
-                } else if (xmlStrEqual(cur->name, BAD_CAST "except")
+                } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("except"))
                            && cur != root) {
                     int oldflags = ctxt->flags;
 
@@ -6959,20 +6958,20 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                      */
                     if (cur->parent != NULL
                         && xmlStrEqual(cur->parent->name,
-                                        BAD_CAST "anyName")) {
+                                        xmlCharConstFromChar("anyName"))) {
                         ctxt->flags |= XML_RELAXNG_IN_ANYEXCEPT;
                         xmlRelaxNGCleanupTree(ctxt, cur);
                         ctxt->flags = oldflags;
                         goto skip_children;
                     } else if (cur->parent != NULL
                                && xmlStrEqual(cur->parent->name,
-                                               BAD_CAST "nsName")) {
+                                               xmlCharConstFromChar("nsName"))) {
                         ctxt->flags |= XML_RELAXNG_IN_NSEXCEPT;
                         xmlRelaxNGCleanupTree(ctxt, cur);
                         ctxt->flags = oldflags;
                         goto skip_children;
                     }
-                } else if (xmlStrEqual(cur->name, BAD_CAST "anyName")) {
+                } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("anyName"))) {
                     /*
                      * 4.16
                      */
@@ -6994,7 +6993,7 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                  * This is not an else since "include" is transformed
                  * into a div
                  */
-                if (xmlStrEqual(cur->name, BAD_CAST "div")) {
+                if (xmlStrEqual(cur->name, xmlCharConstFromChar("div"))) {
                     xmlChar *ns;
                     xmlNodePtr child, ins, tmp;
 
@@ -7002,14 +7001,14 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
                      * implements rule 4.11
                      */
 
-                    ns = xmlGetProp(cur, BAD_CAST "ns");
+                    ns = xmlGetProp(cur, xmlCharConstFromChar("ns"));
 
                     child = cur->children;
                     ins = cur;
                     while (child != NULL) {
                         if (ns != NULL) {
-                            if (!xmlHasProp(child, BAD_CAST "ns")) {
-                                xmlSetProp(child, BAD_CAST "ns", ns);
+                            if (!xmlHasProp(child, xmlCharConstFromChar("ns"))) {
+                                xmlSetProp(child, xmlCharConstFromChar("ns"), ns);
                             }
                         }
                         tmp = child->next;
@@ -7046,8 +7045,8 @@ xmlRelaxNGCleanupTree (xmlRelaxNGParserCtxtPtr ctxt, xmlNodePtr root)
             if (IS_BLANK_NODE(cur)) {
                 if (cur->parent != NULL
                     && cur->parent->type == XML_ELEMENT_NODE) {
-                    if (!xmlStrEqual(cur->parent->name, BAD_CAST "value")
-                        && !xmlStrEqual(cur->parent->name, BAD_CAST "param"))
+                    if (!xmlStrEqual(cur->parent->name, xmlCharConstFromChar("value"))
+                        && !xmlStrEqual(cur->parent->name, xmlCharConstFromChar("param")))
                         delete = cur;
                 } else {
                     delete = cur;
@@ -7181,8 +7180,8 @@ xmlRelaxNGParse (xmlRelaxNGParserCtxt *ctxt)
                        NULL);
             return NULL;
         }
-        doc->URL = xmlStrdup(BAD_CAST "in_memory_buffer");
-        ctxt->URL = xmlStrdup(BAD_CAST "in_memory_buffer");
+        doc->URL = xmlStrdup(xmlCharConstFromChar("in_memory_buffer"));
+        ctxt->URL = xmlStrdup(xmlCharConstFromChar("in_memory_buffer"));
     } else if (ctxt->document != NULL) {
         doc = ctxt->document;
     } else {
@@ -7209,7 +7208,7 @@ xmlRelaxNGParse (xmlRelaxNGParserCtxt *ctxt)
     if (root == NULL) {
         xmlRngPErr(ctxt, xmlDocAsNode(doc), XML_RNGP_EMPTY,
                    "xmlRelaxNGParse: %s is empty\n",
-                   ctxt->URL ? ctxt->URL : BAD_CAST "schemas", NULL);
+                   ctxt->URL ? ctxt->URL : xmlCharConstFromChar("schemas"), NULL);
 
         xmlFreeDoc(ctxt->document);
         ctxt->document = NULL;
@@ -7679,7 +7678,7 @@ xmlRelaxNGValidateCompiledContent (xmlRelaxNGValidCtxtPtr ctxt,
         case XML_CDATA_SECTION_NODE:
             if (xmlIsBlankNode(cur))
                 break;
-            ret = xmlRegExecPushString(exec, BAD_CAST "#text", ctxt);
+            ret = xmlRegExecPushString(exec, xmlCharConstFromChar("#text"), ctxt);
             if (ret < 0) {
                 VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, cur->parent->name);
             }
@@ -7713,7 +7712,7 @@ xmlRelaxNGValidateCompiledContent (xmlRelaxNGValidCtxtPtr ctxt,
         /*
          * TODO: get some of the names needed to exit the current state of exec
          */
-        VALID_ERR2(XML_RELAXNG_ERR_NOELEM, BAD_CAST "");
+        VALID_ERR2(XML_RELAXNG_ERR_NOELEM, xmlCharConstFromChar(""));
         ret = -1;
         if ((ctxt->flags & FLAGS_IGNORABLE) == 0)
             xmlRelaxNGDumpValidError(ctxt);
@@ -8034,12 +8033,12 @@ xmlRelaxNGValidatePushCData (xmlRelaxNGValidCtxt *ctxt, const xmlChar *data,
     if (*data == 0)
         return 1;
 
-    ret = xmlRegExecPushString(ctxt->elem, BAD_CAST "#text", ctxt);
+    ret = xmlRegExecPushString(ctxt->elem, xmlCharConstFromChar("#text"), ctxt);
     if (ret < 0) {
         if (ctxt->state != NULL)
             VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, ctxt->state->node->name)
         else
-            VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, BAD_CAST "")
+            VALID_ERR2(XML_RELAXNG_ERR_TEXTWRONG, xmlCharConstFromChar(""))
 
         return -1;
     }
@@ -8072,7 +8071,7 @@ xmlRelaxNGValidatePopElement (xmlRelaxNGValidCtxt *ctxt, xmlDoc *doc UNUSED,
         /*
          * TODO: get some of the names needed to exit the current state of exec
          */
-        VALID_ERR2(XML_RELAXNG_ERR_NOELEM, BAD_CAST "");
+        VALID_ERR2(XML_RELAXNG_ERR_NOELEM, xmlCharConstFromChar(""));
         ret = -1;
     } else if (ret < 0) {
         ret = -1;
@@ -8272,11 +8271,11 @@ xmlRelaxNGValidateDatatype (xmlRelaxNGValidCtxtPtr ctxt, const xmlChar *value,
 
         oldvalue = ctxt->state->value;
         oldendvalue = ctxt->state->endvalue;
-        ctxt->state->value = (xmlChar *) value;
+        ctxt->state->value = const_drop(value);
         ctxt->state->endvalue = NULL;
         ret = xmlRelaxNGValidateValue(ctxt, define->content);
-        ctxt->state->value = (xmlChar *) oldvalue;
-        ctxt->state->endvalue = (xmlChar *) oldendvalue;
+        ctxt->state->value = const_drop(oldvalue);
+        ctxt->state->endvalue = const_drop(oldendvalue);
     }
     if (result != NULL && lib != NULL && lib->freef != NULL)
         lib->freef(lib->data, result);
@@ -8447,7 +8446,7 @@ xmlRelaxNGValidateValue (xmlRelaxNGValidCtxtPtr ctxt,
 
         val = xmlStrdup(oldvalue);
         if (val == NULL) {
-            val = xmlStrdup(BAD_CAST "");
+            val = xmlStrdup(xmlCharConstFromChar(""));
         }
         if (val == NULL) {
             VALID_ERR(XML_RELAXNG_ERR_NOSTATE);
@@ -8700,10 +8699,10 @@ xmlRelaxNGValidateAttribute (xmlRelaxNGValidCtxtPtr ctxt,
         for (i = 0; i < ctxt->state->nbAttrs; i++) {
             tmp = ctxt->state->attrs[i];
             if (tmp != NULL && xmlStrEqual(define->name, tmp->name)) {
-                if (((define->ns == NULL) || (define->ns[0] == 0))
-                     && tmp->ns == NULL
-                    || tmp->ns != NULL
-                        && xmlStrEqual(define->ns, tmp->ns->href)) {
+                if ((((define->ns == NULL) || (define->ns[0] == 0))
+                     && tmp->ns == NULL)
+                    || (tmp->ns != NULL
+                        && xmlStrEqual(define->ns, tmp->ns->href))) {
                     prop = tmp;
                     break;
                 }
@@ -8941,7 +8940,7 @@ xmlRelaxNGValidateInterleave (xmlRelaxNGValidCtxtPtr ctxt,
 
             if (cur->type == XML_TEXT_NODE
                 || cur->type == XML_CDATA_SECTION_NODE) {
-                tmp = xmlHashLookup2(partitions->triage, BAD_CAST "#text",
+                tmp = xmlHashLookup2(partitions->triage, xmlCharConstFromChar("#text"),
                                      NULL);
             } else if (cur->type == XML_ELEMENT_NODE) {
                 if (cur->ns != NULL) {
@@ -8949,11 +8948,11 @@ xmlRelaxNGValidateInterleave (xmlRelaxNGValidCtxtPtr ctxt,
                                          cur->ns->href);
                     if (tmp == NULL)
                         tmp = xmlHashLookup2(partitions->triage,
-                                             BAD_CAST "#any", cur->ns->href);
+                                             xmlCharConstFromChar("#any"), cur->ns->href);
                 } else
                     tmp = xmlHashLookup2(partitions->triage, cur->name, NULL);
                 if (tmp == NULL)
-                    tmp = xmlHashLookup2(partitions->triage, BAD_CAST "#any",
+                    tmp = xmlHashLookup2(partitions->triage, xmlCharConstFromChar("#any"),
                                          NULL);
             }
 
@@ -9162,7 +9161,7 @@ xmlRelaxNGValidateDefinitionList (xmlRelaxNGValidCtxtPtr ctxt,
     int ret = 0, res;
 
     if (defines == NULL) {
-        VALID_ERR2(XML_RELAXNG_ERR_INTERNAL, BAD_CAST "NULL definition list");
+        VALID_ERR2(XML_RELAXNG_ERR_INTERNAL, xmlCharConstFromChar("NULL definition list"));
         return -1;
     }
     while (defines != NULL) {
@@ -9831,17 +9830,17 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
                      */
             if (node->type == XML_TEXT_NODE
                 || node->type == XML_CDATA_SECTION_NODE) {
-                list = xmlHashLookup2(triage, BAD_CAST "#text", NULL);
+                list = xmlHashLookup2(triage, xmlCharConstFromChar("#text"), NULL);
             } else if (node->type == XML_ELEMENT_NODE) {
                 if (node->ns != NULL) {
                     list = xmlHashLookup2(triage, node->name, node->ns->href);
                     if (list == NULL)
-                        list = xmlHashLookup2(triage, BAD_CAST "#any",
+                        list = xmlHashLookup2(triage, xmlCharConstFromChar("#any"),
                                               node->ns->href);
                 } else
                     list = xmlHashLookup2(triage, node->name, NULL);
                 if (list == NULL)
-                    list = xmlHashLookup2(triage, BAD_CAST "#any", NULL);
+                    list = xmlHashLookup2(triage, xmlCharConstFromChar("#any"), NULL);
             }
             if (list == NULL) {
                 ret = -1;
@@ -9946,7 +9945,7 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
             break;
         }
         if (content == NULL) {
-            content = xmlStrdup(BAD_CAST "");
+            content = xmlStrdup(xmlCharConstFromChar(""));
             if (content == NULL) {
                 xmlRngVErrMemory(ctxt);
                 ret = -1;
@@ -9994,7 +9993,7 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
             break;
         }
         if (content == NULL) {
-            content = xmlStrdup(BAD_CAST "");
+            content = xmlStrdup(xmlCharConstFromChar(""));
             if (content == NULL) {
                 xmlRngVErrMemory(ctxt);
                 ret = -1;
@@ -10050,7 +10049,7 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
             break;
         }
         if (content == NULL) {
-            content = xmlStrdup(BAD_CAST "");
+            content = xmlStrdup(xmlCharConstFromChar(""));
             if (content == NULL) {
                 xmlRngVErrMemory(ctxt);
                 ret = -1;
@@ -10321,9 +10320,9 @@ xmlRelaxNGCleanPSVI (xmlNodePtr node)
     xmlNodePtr cur;
 
     if (node == NULL
-        || node->type != XML_ELEMENT_NODE
+        || (node->type != XML_ELEMENT_NODE
             && node->type != XML_DOCUMENT_NODE
-            && node->type != XML_HTML_DOCUMENT_NODE)
+            && node->type != XML_HTML_DOCUMENT_NODE))
         return;
     if (node->type == XML_ELEMENT_NODE)
         node->psvi = NULL;

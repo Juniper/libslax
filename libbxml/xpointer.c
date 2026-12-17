@@ -299,8 +299,8 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
         XP_ERROR(XPTR_SYNTAX_ERROR);
     }
 
-    if (xmlStrEqual(name, (xmlChar *) "xpointer")
-        || xmlStrEqual(name, (xmlChar *) "xpath1")) {
+    if (xmlStrEqual(name, xmlCharConstFromChar("xpointer"))
+        || xmlStrEqual(name, xmlCharConstFromChar("xpath1"))) {
         const xmlChar *oldBase = ctxt->base;
         const xmlChar *oldCur = ctxt->cur;
 
@@ -317,7 +317,7 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
         xmlXPathEvalExpr(ctxt);
         ctxt->base = oldBase;
         ctxt->cur = oldCur;
-    } else if (xmlStrEqual(name, (xmlChar *) "element")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("element"))) {
         const xmlChar *oldBase = ctxt->base;
         const xmlChar *oldCur = ctxt->cur;
         xmlChar *name2;
@@ -340,7 +340,7 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
         ctxt->base = oldBase;
         ctxt->cur = oldCur;
 #ifdef XPTR_XMLNS_SCHEME
-    } else if (xmlStrEqual(name, (xmlChar *) "xmlns")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("xmlns"))) {
         const xmlChar *oldBase = ctxt->base;
         const xmlChar *oldCur = ctxt->cur;
         xmlChar *prefix;

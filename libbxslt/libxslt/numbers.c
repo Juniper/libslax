@@ -60,8 +60,13 @@ struct _xsltFormat {
 
 static const char alpha_upper_list[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 static const char alpha_lower_list[] = "abcdefghijklmnopqrstuvwxyz";
+/*
+ * A real (non-const) buffer for the default separator, since the
+ * separator field is xmlChar * and this entry is never freed.
+ */
+static xmlChar default_separator[] = DEFAULT_SEPARATOR;
 static const xsltFormatToken default_token
-    = {BAD_CAST(DEFAULT_SEPARATOR), DEFAULT_TOKEN, 1};
+    = {default_separator, DEFAULT_TOKEN, 1};
 
 /*
  * Helper functions copied from libxml2
@@ -973,7 +978,7 @@ xsltFormatNumberConversion (xsltDecimalFormatPtr self, xmlChar *format,
     *result = NULL;
     if (xmlXPathIsNaN(number)) {
         if (self == NULL || self->noNumber == NULL)
-            *result = xmlStrdup(BAD_CAST "NaN");
+            *result = xmlStrdup(xmlCharConstFromChar("NaN"));
         else
             *result = xmlStrdup(self->noNumber);
         return status;
@@ -1130,8 +1135,8 @@ xsltFormatNumberConversion (xsltDecimalFormatPtr self, xmlChar *format,
     suffix = the_format;
     suffix_length = xsltFormatNumberPreSuffix(self, &the_format, &format_info);
     if (suffix_length < 0
-        || *the_format != 0
-            && xsltUTF8Charcmp(the_format, self->patternSeparator) != 0) {
+        || (*the_format != 0
+            && xsltUTF8Charcmp(the_format, self->patternSeparator) != 0)) {
         found_error = 1;
         goto OUTPUT_NUMBER;
     }
@@ -1151,7 +1156,7 @@ xsltFormatNumberConversion (xsltDecimalFormatPtr self, xmlChar *format,
             default_sign = 1;
         } else {
             /* Skip over pattern separator (accounting for UTF8) */
-            the_format = (xmlChar *) xmlUTF8Strpos(format, j + 1);
+            the_format = const_drop(xmlUTF8Strpos(format, j + 1));
             /*
 	     * Flag changes interpretation of percent/permille
 	     * in -ve pattern
@@ -1213,10 +1218,10 @@ xsltFormatNumberConversion (xsltDecimalFormatPtr self, xmlChar *format,
 	     */
             if (nprefix_length != prefix_length
                 || nsuffix_length != suffix_length
-                || nprefix_length > 0
-                    && xmlStrncmp(nprefix, prefix, prefix_length) != 0
-                || nsuffix_length > 0
-                    && xmlStrncmp(nsuffix, suffix, suffix_length) != 0) {
+                || (nprefix_length > 0
+                    && xmlStrncmp(nprefix, prefix, prefix_length) != 0)
+                || (nsuffix_length > 0
+                    && xmlStrncmp(nsuffix, suffix, suffix_length) != 0)) {
                 prefix = nprefix;
                 prefix_length = nprefix_length;
                 suffix = nsuffix;
@@ -1250,13 +1255,13 @@ OUTPUT_NUMBER:
     switch (xmlXPathIsInf(number)) {
     case -1:
         if (self->minusSign == NULL)
-            *result = xmlStrdup(BAD_CAST "-");
+            *result = xmlStrdup(xmlCharConstFromChar("-"));
         else
             *result = xmlStrdup(self->minusSign);
         /* Intentional fall-through */
     case 1:
         if (self == NULL || self->infinity == NULL)
-            *result = xmlStrcat(*result, BAD_CAST "Infinity");
+            *result = xmlStrcat(*result, xmlCharConstFromChar("Infinity"));
         else
             *result = xmlStrcat(*result, self->infinity);
         return status;

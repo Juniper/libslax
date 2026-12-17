@@ -209,7 +209,7 @@ _exsltDateParseGYear (exsltDateValPtr dt, const xmlChar **str)
 
     /* year must be at least 4 digits (CCYY); over 4
      * digits cannot have a leading zero. */
-    if (digcnt < 4 || digcnt > 4 && *firstChar == '0')
+    if (digcnt < 4 || (digcnt > 4 && *firstChar == '0'))
         return 1;
 
     if (dt->year == 0)
@@ -1014,7 +1014,7 @@ exsltDateParseDuration (const xmlChar *duration)
         }
         cur++;
 
-        if (!has_digits || has_frac && seq != 5)
+        if (!has_digits || (has_frac && seq != 5))
             goto error;
 
         switch (seq) {
@@ -1148,7 +1148,7 @@ exsltDateFormatDuration (const exsltDateDurValPtr dur)
 
     /* quick and dirty check */
     if (dur->sec == 0.0 && dur->day == 0 && dur->mon == 0)
-        return xmlStrdup((xmlChar *) "P0D");
+        return xmlStrdup(xmlCharConstFromChar("P0D"));
 
     secs = dur->sec;
     days = dur->day;
@@ -1553,8 +1553,8 @@ _exsltDateAdd (exsltDateValPtr dt, exsltDateDurValPtr dur)
      * pathological cases.
      */
     carry += (dur->day / DAYS_PER_EPOCH) * YEARS_PER_EPOCH;
-    if (carry > 0 && dt->year > YEAR_MAX - carry
-        || carry < 0 && dt->year < YEAR_MIN - carry) {
+    if ((carry > 0 && dt->year > YEAR_MAX - carry)
+        || (carry < 0 && dt->year < YEAR_MIN - carry)) {
         /* Overflow */
         exsltDateFreeDate(ret);
         return NULL;
@@ -1734,16 +1734,16 @@ _exsltDateAddDurCalc (exsltDateDurValPtr ret, exsltDateDurValPtr x,
                       exsltDateDurValPtr y)
 {
     /* months */
-    if (x->mon > 0 && y->mon > LONG_MAX - x->mon
-        || x->mon < 0 && y->mon <= LONG_MIN - x->mon) {
+    if ((x->mon > 0 && y->mon > LONG_MAX - x->mon)
+        || (x->mon < 0 && y->mon <= LONG_MIN - x->mon)) {
         /* Overflow */
         return 0;
     }
     ret->mon = x->mon + y->mon;
 
     /* days */
-    if (x->day > 0 && y->day > LONG_MAX - x->day
-        || x->day < 0 && y->day <= LONG_MIN - x->day) {
+    if ((x->day > 0 && y->day > LONG_MAX - x->day)
+        || (x->day < 0 && y->day <= LONG_MIN - x->day)) {
         /* Overflow */
         return 0;
     }

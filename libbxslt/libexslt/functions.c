@@ -622,10 +622,10 @@ exsltFuncResultComp (xsltStylesheetPtr style, xmlNodePtr inst,
          test = xmlNodeGetParent(test)) {
         if (/* Traversal has reached the top-level document without
          * finding a func:function ancestor. */
-            test != NULL && xmlNodeGetType(test) == XML_DOCUMENT_NODE ||
+            (test != NULL && xmlNodeGetType(test) == XML_DOCUMENT_NODE) ||
             /* Traversal reached a stylesheet-namespace node,
          * and has left the function namespace. */
-            IS_XSLT_ELEM(test) && IS_XSLT_NAME(test, "stylesheet")) {
+            (IS_XSLT_ELEM(test) && IS_XSLT_NAME(test, "stylesheet"))) {
             xsltGenericError(xsltGenericErrorContext,
                              "func:result element not a descendant "
                              "of a func:function\n");

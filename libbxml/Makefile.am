@@ -1,5 +1,15 @@
 ## Process this file with automake to produce Makefile.in
 
+if SLAX_WARNINGS_HIGH
+SLAX_WARNINGS = HIGH
+endif
+if HAVE_GCC
+GCC_WARNINGS = yes
+endif
+include ${top_srcdir}/warnings.mk
+
+AM_CFLAGS = ${WARNINGS}
+
 ACLOCAL_AMFLAGS = -I m4
 
 include ${top_srcdir}/lto.mk

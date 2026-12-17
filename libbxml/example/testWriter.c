@@ -86,43 +86,43 @@ testXmlwriterFilename (const char *uri)
 
     /* Start an element named "EXAMPLE". Since this is the first
      * element, this will be the root element of the document. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "EXAMPLE");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("EXAMPLE"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is a comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is a comment"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteComment\n");
         return;
     }
 
     /* Start an element named "ORDER" as child of EXAMPLE. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ORDER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ORDER"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Add an attribute with name "version" and value "1.0" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "version",
-                                     BAD_CAST "1.0");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("version"),
+                                     xmlCharConstFromChar("1.0"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Add an attribute with name "xml:lang" and value "de" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "xml:lang",
-                                     BAD_CAST "de");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("xml:lang"),
+                                     xmlCharConstFromChar("de"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Write a comment as child of ORDER */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is another comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is another comment"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at "
                "xmlTextWriterWriteFormatComment\n");
@@ -130,14 +130,14 @@ testXmlwriterFilename (const char *uri)
     }
 
     /* Start an element named "HEADER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "HEADER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("HEADER"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "X_ORDER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "X_ORDER_ID", "%010d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("X_ORDER_ID"), "%010d",
                                          53535);
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at "
@@ -146,7 +146,7 @@ testXmlwriterFilename (const char *uri)
     }
 
     /* Write an element named "CUSTOMER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "CUSTOMER_ID", "%d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("CUSTOMER_ID"), "%d",
                                          1010);
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at "
@@ -155,15 +155,15 @@ testXmlwriterFilename (const char *uri)
     }
 
     /* Write an element named "NAME_1" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_1",
-                                   BAD_CAST "Mueller");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_1"),
+                                   xmlCharConstFromChar("Mueller"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "NAME_2" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_2", BAD_CAST "Joerg");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_2"), xmlCharConstFromChar("Joerg"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteElement\n");
         return;
@@ -177,29 +177,29 @@ testXmlwriterFilename (const char *uri)
     }
 
     /* Start an element named "ENTRIES" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRIES");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRIES"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test>"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 10);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 10);
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at "
                "xmlTextWriterWriteFormatElement\n");
@@ -214,22 +214,22 @@ testXmlwriterFilename (const char *uri)
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test 2>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test 2>"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 20);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 20);
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at "
                "xmlTextWriterWriteFormatElement\n");
@@ -251,15 +251,15 @@ testXmlwriterFilename (const char *uri)
     }
 
     /* Start an element named "FOOTER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "FOOTER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("FOOTER"));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "TEXT" as child of FOOTER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "TEXT",
-                                   BAD_CAST "This is a text.");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("TEXT"),
+                                   xmlCharConstFromChar("This is a text."));
     if (rc < 0) {
         printf("testXmlwriterFilename: Error at xmlTextWriterWriteElement\n");
         return;
@@ -325,44 +325,44 @@ testXmlwriterMemory (void)
 
     /* Start an element named "EXAMPLE". Since this is the first
      * element, this will be the root element of the document. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "EXAMPLE");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("EXAMPLE"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write a comment as child of EXAMPLE. */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is a comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is a comment"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteComment\n");
         return;
     }
 
     /* Start an element named "ORDER" as child of EXAMPLE. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ORDER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ORDER"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Add an attribute with name "version" and value "1.0" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "version",
-                                     BAD_CAST "1.0");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("version"),
+                                     xmlCharConstFromChar("1.0"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Add an attribute with name "xml:lang" and value "de" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "xml:lang",
-                                     BAD_CAST "de");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("xml:lang"),
+                                     xmlCharConstFromChar("de"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Write a comment as child of ORDER */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is another comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is another comment"));
     if (rc < 0) {
         printf(
             "testXmlwriterMemory: Error at xmlTextWriterWriteFormatComment\n");
@@ -370,14 +370,14 @@ testXmlwriterMemory (void)
     }
 
     /* Start an element named "HEADER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "HEADER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("HEADER"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "X_ORDER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "X_ORDER_ID", "%010d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("X_ORDER_ID"), "%010d",
                                          53535);
     if (rc < 0) {
         printf(
@@ -386,7 +386,7 @@ testXmlwriterMemory (void)
     }
 
     /* Write an element named "CUSTOMER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "CUSTOMER_ID", "%d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("CUSTOMER_ID"), "%d",
                                          1010);
     if (rc < 0) {
         printf(
@@ -395,15 +395,15 @@ testXmlwriterMemory (void)
     }
 
     /* Write an element named "NAME_1" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_1",
-                                   BAD_CAST "Mueller");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_1"),
+                                   xmlCharConstFromChar("Mueller"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "NAME_2" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_2", BAD_CAST "Joerg");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_2"), xmlCharConstFromChar("Joerg"));
 
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteElement\n");
@@ -418,29 +418,29 @@ testXmlwriterMemory (void)
     }
 
     /* Start an element named "ENTRIES" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRIES");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRIES"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test>"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 10);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 10);
     if (rc < 0) {
         printf(
             "testXmlwriterMemory: Error at xmlTextWriterWriteFormatElement\n");
@@ -455,22 +455,22 @@ testXmlwriterMemory (void)
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test 2>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test 2>"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 20);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 20);
     if (rc < 0) {
         printf(
             "testXmlwriterMemory: Error at xmlTextWriterWriteFormatElement\n");
@@ -492,15 +492,15 @@ testXmlwriterMemory (void)
     }
 
     /* Start an element named "FOOTER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "FOOTER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("FOOTER"));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "TEXT" as child of FOOTER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "TEXT",
-                                   BAD_CAST "This is a text.");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("TEXT"),
+                                   xmlCharConstFromChar("This is a text."));
     if (rc < 0) {
         printf("testXmlwriterMemory: Error at xmlTextWriterWriteElement\n");
         return;
@@ -559,58 +559,58 @@ testXmlwriterDoc (void)
 
     /* Start an element named "EXAMPLE". Since this is the first
      * element, this will be the root element of the document. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "EXAMPLE");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("EXAMPLE"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write a comment as child of EXAMPLE. */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is a comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is a comment"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteComment\n");
         return;
     }
 
     /* Start an element named "ORDER" as child of EXAMPLE. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ORDER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ORDER"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Add an attribute with name "version" and value "1.0" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "version",
-                                     BAD_CAST "1.0");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("version"),
+                                     xmlCharConstFromChar("1.0"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Add an attribute with name "xml:lang" and value "de" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "xml:lang",
-                                     BAD_CAST "de");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("xml:lang"),
+                                     xmlCharConstFromChar("de"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Write a comment as child of ORDER */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is another comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is another comment"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteFormatComment\n");
         return;
     }
 
     /* Start an element named "HEADER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "HEADER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("HEADER"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "X_ORDER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "X_ORDER_ID", "%010d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("X_ORDER_ID"), "%010d",
                                          53535);
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteFormatElement\n");
@@ -618,7 +618,7 @@ testXmlwriterDoc (void)
     }
 
     /* Write an element named "CUSTOMER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "CUSTOMER_ID", "%d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("CUSTOMER_ID"), "%d",
                                          1010);
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteFormatElement\n");
@@ -626,15 +626,15 @@ testXmlwriterDoc (void)
     }
 
     /* Write an element named "NAME_1" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_1",
-                                   BAD_CAST "Mueller");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_1"),
+                                   xmlCharConstFromChar("Mueller"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "NAME_2" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_2", BAD_CAST "Joerg");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_2"), xmlCharConstFromChar("Joerg"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteElement\n");
         return;
@@ -648,29 +648,29 @@ testXmlwriterDoc (void)
     }
 
     /* Start an element named "ENTRIES" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRIES");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRIES"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test>"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 10);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 10);
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteFormatElement\n");
         return;
@@ -684,22 +684,22 @@ testXmlwriterDoc (void)
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test 2>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test 2>"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 20);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 20);
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteFormatElement\n");
         return;
@@ -720,15 +720,15 @@ testXmlwriterDoc (void)
     }
 
     /* Start an element named "FOOTER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "FOOTER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("FOOTER"));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "TEXT" as child of FOOTER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "TEXT",
-                                   BAD_CAST "This is a text.");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("TEXT"),
+                                   xmlCharConstFromChar("This is a text."));
     if (rc < 0) {
         printf("testXmlwriterDoc: Error at xmlTextWriterWriteElement\n");
         return;
@@ -772,7 +772,7 @@ testXmlwriterTree (void)
 
     /* Create a new XML DOM tree, to which the XML document will be
      * written */
-    doc = xmlNewDoc(BAD_CAST XML_DEFAULT_VERSION);
+    doc = xmlNewDoc(xmlCharConstFromChar(XML_DEFAULT_VERSION));
     if (doc == NULL) {
         printf("testXmlwriterTree: Error creating the xml document tree\n");
         return;
@@ -780,7 +780,7 @@ testXmlwriterTree (void)
 
     /* Create a new XML node, to which the XML document will be
      * appended */
-    node = xmlNewDocNode(doc, NULL, BAD_CAST "EXAMPLE", NULL);
+    node = xmlNewDocNode(doc, NULL, xmlCharConstFromChar("EXAMPLE"), NULL);
     if (node == NULL) {
         printf("testXmlwriterTree: Error creating the xml node\n");
         return;
@@ -806,51 +806,51 @@ testXmlwriterTree (void)
     }
 
     /* Write a comment as child of EXAMPLE. */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is a comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is a comment"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteComment\n");
         return;
     }
 
     /* Start an element named "ORDER" as child of EXAMPLE. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ORDER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ORDER"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Add an attribute with name "version" and value "1.0" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "version",
-                                     BAD_CAST "1.0");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("version"),
+                                     xmlCharConstFromChar("1.0"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Add an attribute with name "xml:lang" and value "de" to ORDER. */
-    rc = xmlTextWriterWriteAttribute(writer, BAD_CAST "xml:lang",
-                                     BAD_CAST "de");
+    rc = xmlTextWriterWriteAttribute(writer, xmlCharConstFromChar("xml:lang"),
+                                     xmlCharConstFromChar("de"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteAttribute\n");
         return;
     }
 
     /* Write a comment as child of ORDER */
-    rc = xmlTextWriterWriteComment(writer, BAD_CAST "This is another comment");
+    rc = xmlTextWriterWriteComment(writer, xmlCharConstFromChar("This is another comment"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteFormatComment\n");
         return;
     }
 
     /* Start an element named "HEADER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "HEADER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("HEADER"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "X_ORDER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "X_ORDER_ID", "%010d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("X_ORDER_ID"), "%010d",
                                          53535);
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteFormatElement\n");
@@ -858,7 +858,7 @@ testXmlwriterTree (void)
     }
 
     /* Write an element named "CUSTOMER_ID" as child of HEADER. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "CUSTOMER_ID", "%d",
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("CUSTOMER_ID"), "%d",
                                          1010);
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteFormatElement\n");
@@ -866,15 +866,15 @@ testXmlwriterTree (void)
     }
 
     /* Write an element named "NAME_1" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_1",
-                                   BAD_CAST "Mueller");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_1"),
+                                   xmlCharConstFromChar("Mueller"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "NAME_2" as child of HEADER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "NAME_2", BAD_CAST "Joerg");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("NAME_2"), xmlCharConstFromChar("Joerg"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteElement\n");
         return;
@@ -888,29 +888,29 @@ testXmlwriterTree (void)
     }
 
     /* Start an element named "ENTRIES" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRIES");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRIES"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test>"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 10);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 10);
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteFormatElement\n");
         return;
@@ -924,22 +924,22 @@ testXmlwriterTree (void)
     }
 
     /* Start an element named "ENTRY" as child of ENTRIES. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "ENTRY");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("ENTRY"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "ARTICLE" as child of ENTRY. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "ARTICLE",
-                                   BAD_CAST "<Test 2>");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("ARTICLE"),
+                                   xmlCharConstFromChar("<Test 2>"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteElement\n");
         return;
     }
 
     /* Write an element named "ENTRY_NO" as child of ENTRY. */
-    rc = xmlTextWriterWriteFormatElement(writer, BAD_CAST "ENTRY_NO", "%d", 20);
+    rc = xmlTextWriterWriteFormatElement(writer, xmlCharConstFromChar("ENTRY_NO"), "%d", 20);
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteFormatElement\n");
         return;
@@ -960,15 +960,15 @@ testXmlwriterTree (void)
     }
 
     /* Start an element named "FOOTER" as child of ORDER. */
-    rc = xmlTextWriterStartElement(writer, BAD_CAST "FOOTER");
+    rc = xmlTextWriterStartElement(writer, xmlCharConstFromChar("FOOTER"));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterStartElement\n");
         return;
     }
 
     /* Write an element named "TEXT" as child of FOOTER. */
-    rc = xmlTextWriterWriteElement(writer, BAD_CAST "TEXT",
-                                   BAD_CAST "This is a text.");
+    rc = xmlTextWriterWriteElement(writer, xmlCharConstFromChar("TEXT"),
+                                   xmlCharConstFromChar("This is a text."));
     if (rc < 0) {
         printf("testXmlwriterTree: Error at xmlTextWriterWriteElement\n");
         return;

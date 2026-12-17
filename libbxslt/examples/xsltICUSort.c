@@ -106,13 +106,13 @@ error:
 int
 main (void)
 {
-    xmlDocPtr sourceDoc = xmlReadDoc(BAD_CAST "<d>\n"
+    xmlDocPtr sourceDoc = xmlReadDoc(xmlCharConstFromChar("<d>\n"
                                               "  <e>Berta</e>\n"
                                               "  <e>Ärger</e>\n"
-                                              "</d>\n",
+                                              "</d>\n"),
                                      NULL, NULL, 0);
     xmlDocPtr styleDoc = xmlReadDoc(
-        BAD_CAST "<xsl:stylesheet"
+        xmlCharConstFromChar("<xsl:stylesheet"
                  " version='1.0'"
                  " xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>\n"
                  "  <xsl:template match='d'>\n"
@@ -121,7 +121,7 @@ main (void)
                  "      <xsl:copy-of select='.'/>\n"
                  "    </xsl:for-each>\n"
                  "  </xsl:template>\n"
-                 "</xsl:stylesheet>\n",
+                 "</xsl:stylesheet>\n"),
         NULL, NULL, 0);
     xsltStylesheetPtr style = xsltParseStylesheetDoc(styleDoc);
     if (style == NULL)

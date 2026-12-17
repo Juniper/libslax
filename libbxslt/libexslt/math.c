@@ -363,7 +363,7 @@ exsltMathConstant (xmlChar *name, double precision)
         return NAN;
     }
 
-    if (xmlStrEqual(name, BAD_CAST "PI")) {
+    if (xmlStrEqual(name, xmlCharConstFromChar("PI"))) {
         int len = xmlStrlen(EXSLT_PI);
 
         if (precision <= len)
@@ -371,7 +371,7 @@ exsltMathConstant (xmlChar *name, double precision)
 
         str = xmlStrsub(EXSLT_PI, 0, len);
 
-    } else if (xmlStrEqual(name, BAD_CAST "E")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("E"))) {
         int len = xmlStrlen(EXSLT_E);
 
         if (precision <= len)
@@ -379,7 +379,7 @@ exsltMathConstant (xmlChar *name, double precision)
 
         str = xmlStrsub(EXSLT_E, 0, len);
 
-    } else if (xmlStrEqual(name, BAD_CAST "SQRRT2")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("SQRRT2"))) {
         int len = xmlStrlen(EXSLT_SQRRT2);
 
         if (precision <= len)
@@ -387,7 +387,7 @@ exsltMathConstant (xmlChar *name, double precision)
 
         str = xmlStrsub(EXSLT_SQRRT2, 0, len);
 
-    } else if (xmlStrEqual(name, BAD_CAST "LN2")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("LN2"))) {
         int len = xmlStrlen(EXSLT_LN2);
 
         if (precision <= len)
@@ -395,7 +395,7 @@ exsltMathConstant (xmlChar *name, double precision)
 
         str = xmlStrsub(EXSLT_LN2, 0, len);
 
-    } else if (xmlStrEqual(name, BAD_CAST "LN10")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("LN10"))) {
         int len = xmlStrlen(EXSLT_LN10);
 
         if (precision <= len)
@@ -403,7 +403,7 @@ exsltMathConstant (xmlChar *name, double precision)
 
         str = xmlStrsub(EXSLT_LN10, 0, len);
 
-    } else if (xmlStrEqual(name, BAD_CAST "LOG2E")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("LOG2E"))) {
         int len = xmlStrlen(EXSLT_LOG2E);
 
         if (precision <= len)
@@ -411,7 +411,7 @@ exsltMathConstant (xmlChar *name, double precision)
 
         str = xmlStrsub(EXSLT_LOG2E, 0, len);
 
-    } else if (xmlStrEqual(name, BAD_CAST "SQRT1_2")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("SQRT1_2"))) {
         int len = xmlStrlen(EXSLT_SQRT1_2);
 
         if (precision <= len)

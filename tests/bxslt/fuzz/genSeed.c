@@ -55,7 +55,7 @@ fuzzResourceRecorder (void *data ATTRIBUTE_UNUSED, const char *URL,
     *out = NULL;
 
     if (globalData.entities == NULL
-        || xmlHashLookup(globalData.entities, BAD_CAST URL) == NULL) {
+        || xmlHashLookup(globalData.entities, xmlCharConstFromChar(URL)) == NULL) {
         data = xmlSlurpFile(URL, NULL);
 
         if (globalData.entities == NULL)
@@ -170,7 +170,7 @@ processXslt (const char *sheetFile, FILE *out)
 
     fuzzRecorderInit(out);
 
-    sheet = xsltParseStylesheetFile(BAD_CAST sheetFile);
+    sheet = xsltParseStylesheetFile(xmlCharConstFromChar(sheetFile));
 
     ctxt = xmlNewParserCtxt();
     xmlCtxtSetErrorHandler(ctxt, xmlFuzzSErrorFunc, NULL);

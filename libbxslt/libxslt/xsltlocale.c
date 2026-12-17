@@ -166,7 +166,7 @@ xsltNewLocale (const xmlChar *languageTag, int lowerFirst UNUSED)
     if (llen != 2)
         return NULL;
 
-    region = (char *) xsltDefaultRegion((xmlChar *) localeName);
+    region = charFromXmlCharConst(xsltDefaultRegion((xmlChar *) localeName));
     if (region == NULL)
         return NULL;
 
@@ -450,7 +450,7 @@ xsltDefaultRegion (const xmlChar *localeName)
             region = "ZA";
         break;
     }
-    return (xmlChar *) region;
+    return (const xmlChar *) region;
 }
 
 /**

@@ -46,7 +46,7 @@ extern "C" {
  */
 #define XSLT_MARK_RES_TREE_FRAG(n)      \
     xmlNodeSetNameRaw((xmlNodePtr) (n), \
-                      xmlStrdup(BAD_CAST " fake node libxslt"));
+                      xmlStrdup(xmlCharConstFromChar(" fake node libxslt")));
 
 /**
  * XSLT_IS_RES_TREE_FRAG:

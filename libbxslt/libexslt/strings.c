@@ -761,9 +761,9 @@ exsltStrReplaceFunction (xmlXPathParserContextPtr ctxt, int nargs)
 
             src += xmlUTF8Strsize(src, 1);
         } else {
-            if (start < src && xmlBufferAdd(buf, start, src - start)
-                || rlen[i_match]
-                    && xmlBufferAdd(buf, replace[i_match], rlen[i_match])) {
+            if ((start < src && xmlBufferAdd(buf, start, src - start))
+                || (rlen[i_match]
+                    && xmlBufferAdd(buf, replace[i_match], rlen[i_match]))) {
                 xmlXPathSetError(ctxt, XPATH_MEMORY_ERROR);
                 goto fail_buffer_add;
             }

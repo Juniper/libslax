@@ -142,9 +142,9 @@ xsltFuzzXPath (const char *data, size_t size)
         goto error;
     root = xmlDocGetRootElement(doc);
     if (root != NULL) {
-        xmlNewNs(root, BAD_CAST "a", BAD_CAST "a");
-        xmlNewNs(root, BAD_CAST "b", BAD_CAST "b");
-        xmlNewNs(root, BAD_CAST "c", BAD_CAST "c");
+        xmlNewNs(root, xmlCharConstFromChar("a"), xmlCharConstFromChar("a"));
+        xmlNewNs(root, xmlCharConstFromChar("b"), xmlCharConstFromChar("b"));
+        xmlNewNs(root, xmlCharConstFromChar("c"), xmlCharConstFromChar("c"));
     }
 
     tctxt = xsltNewTransformContext(globalStyle, doc);
@@ -172,28 +172,28 @@ xsltFuzzXPath (const char *data, size_t size)
     xpctxt->opLimit = 500000;
 
     /* Test namespaces */
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "a", BAD_CAST "a");
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "b", BAD_CAST "b");
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "c", BAD_CAST "c");
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("a"), xmlCharConstFromChar("a"));
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("b"), xmlCharConstFromChar("b"));
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("c"), xmlCharConstFromChar("c"));
 
     /* EXSLT namespaces */
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "crypto", EXSLT_CRYPTO_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "date", EXSLT_DATE_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "dyn", EXSLT_DYNAMIC_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "exsl", EXSLT_COMMON_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "math", EXSLT_MATH_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "saxon", SAXON_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "set", EXSLT_SETS_NAMESPACE);
-    xmlXPathRegisterNs(xpctxt, BAD_CAST "str", EXSLT_STRINGS_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("crypto"), EXSLT_CRYPTO_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("date"), EXSLT_DATE_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("dyn"), EXSLT_DYNAMIC_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("exsl"), EXSLT_COMMON_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("math"), EXSLT_MATH_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("saxon"), SAXON_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("set"), EXSLT_SETS_NAMESPACE);
+    xmlXPathRegisterNs(xpctxt, xmlCharConstFromChar("str"), EXSLT_STRINGS_NAMESPACE);
 
     /* Register variables */
-    xmlXPathRegisterVariable(xpctxt, BAD_CAST "f", xmlXPathNewFloat(-1.5));
-    xmlXPathRegisterVariable(xpctxt, BAD_CAST "b", xmlXPathNewBoolean(1));
-    xmlXPathRegisterVariable(xpctxt, BAD_CAST "s",
-                             xmlXPathNewString(BAD_CAST "var"));
+    xmlXPathRegisterVariable(xpctxt, xmlCharConstFromChar("f"), xmlXPathNewFloat(-1.5));
+    xmlXPathRegisterVariable(xpctxt, xmlCharConstFromChar("b"), xmlXPathNewBoolean(1));
+    xmlXPathRegisterVariable(xpctxt, xmlCharConstFromChar("s"),
+                             xmlXPathNewString(xmlCharConstFromChar("var")));
     xmlXPathRegisterVariable(
-        xpctxt, BAD_CAST "n",
-        xmlXPathEval(BAD_CAST "//node() | /*/*/namespace::*", xpctxt));
+        xpctxt, xmlCharConstFromChar("n"),
+        xmlXPathEval(xmlCharConstFromChar("//node() | /*/*/namespace::*"), xpctxt));
 
     /* Compile and return early if the expression is invalid */
     xmlXPathCompExprPtr compExpr
@@ -299,16 +299,16 @@ xsltFuzzXslt (const char *data, size_t size)
         goto exit;
     root = xmlDocGetRootElement(xsltDoc);
     if (root != NULL) {
-        xmlNewNs(root, XSLT_NAMESPACE, BAD_CAST "x");
-        xmlNewNs(root, EXSLT_COMMON_NAMESPACE, BAD_CAST "exsl");
-        xmlNewNs(root, EXSLT_COMMON_NAMESPACE, BAD_CAST "exslt");
-        xmlNewNs(root, EXSLT_CRYPTO_NAMESPACE, BAD_CAST "crypto");
-        xmlNewNs(root, EXSLT_DATE_NAMESPACE, BAD_CAST "date");
-        xmlNewNs(root, EXSLT_DYNAMIC_NAMESPACE, BAD_CAST "dyn");
-        xmlNewNs(root, EXSLT_MATH_NAMESPACE, BAD_CAST "math");
-        xmlNewNs(root, EXSLT_SETS_NAMESPACE, BAD_CAST "set");
-        xmlNewNs(root, EXSLT_STRINGS_NAMESPACE, BAD_CAST "str");
-        xmlNewNs(root, SAXON_NAMESPACE, BAD_CAST "saxon");
+        xmlNewNs(root, XSLT_NAMESPACE, xmlCharConstFromChar("x"));
+        xmlNewNs(root, EXSLT_COMMON_NAMESPACE, xmlCharConstFromChar("exsl"));
+        xmlNewNs(root, EXSLT_COMMON_NAMESPACE, xmlCharConstFromChar("exslt"));
+        xmlNewNs(root, EXSLT_CRYPTO_NAMESPACE, xmlCharConstFromChar("crypto"));
+        xmlNewNs(root, EXSLT_DATE_NAMESPACE, xmlCharConstFromChar("date"));
+        xmlNewNs(root, EXSLT_DYNAMIC_NAMESPACE, xmlCharConstFromChar("dyn"));
+        xmlNewNs(root, EXSLT_MATH_NAMESPACE, xmlCharConstFromChar("math"));
+        xmlNewNs(root, EXSLT_SETS_NAMESPACE, xmlCharConstFromChar("set"));
+        xmlNewNs(root, EXSLT_STRINGS_NAMESPACE, xmlCharConstFromChar("str"));
+        xmlNewNs(root, SAXON_NAMESPACE, xmlCharConstFromChar("saxon"));
     }
 
     xmlFuzzMemSetLimit(maxAllocs);
@@ -324,9 +324,9 @@ xsltFuzzXslt (const char *data, size_t size)
 
     root = xmlDocGetRootElement(doc);
     if (root != NULL) {
-        xmlNewNs(root, BAD_CAST "a", BAD_CAST "a");
-        xmlNewNs(root, BAD_CAST "b", BAD_CAST "b");
-        xmlNewNs(root, BAD_CAST "c", BAD_CAST "c");
+        xmlNewNs(root, xmlCharConstFromChar("a"), xmlCharConstFromChar("a"));
+        xmlNewNs(root, xmlCharConstFromChar("b"), xmlCharConstFromChar("b"));
+        xmlNewNs(root, xmlCharConstFromChar("c"), xmlCharConstFromChar("c"));
     }
 
     ctxt = xsltNewTransformContext(sheet, doc);

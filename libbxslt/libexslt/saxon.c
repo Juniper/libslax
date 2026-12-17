@@ -216,7 +216,7 @@ exsltSaxonSystemIdFunction (xmlXPathParserContextPtr ctxt, int nargs)
                   xmlXPathNewString(xmlDocGetURL(xmlXPathContextGetDoc(
                       xmlXPathParserContextGetContext(ctxt)))));
     else
-        valuePush(ctxt, xmlXPathNewString(BAD_CAST ""));
+        valuePush(ctxt, xmlXPathNewString(xmlCharConstFromChar("")));
 }
 
 /**

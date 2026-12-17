@@ -39,9 +39,9 @@
 
 #define SCHEMATRON_PARSE_OPTIONS XML_PARSE_NOENT
 
-#define SCT_OLD_NS BAD_CAST "http://www.ascc.net/xml/schematron"
+#define SCT_OLD_NS xmlCharConstFromChar("http://www.ascc.net/xml/schematron")
 
-#define XML_SCHEMATRON_NS BAD_CAST "http://purl.oclc.org/dsdl/schematron"
+#define XML_SCHEMATRON_NS xmlCharConstFromChar("http://purl.oclc.org/dsdl/schematron")
 
 static const xmlChar *xmlSchematronNs = XML_SCHEMATRON_NS;
 static const xmlChar *xmlOldSchematronNs = SCT_OLD_NS;
@@ -813,7 +813,7 @@ xmlSchematronParseTestReportMsg (xmlSchematronParserCtxtPtr ctxt,
         } else if (IS_SCHEMATRON(child, "value-of")) {
             xmlChar *select;
 
-            select = xmlGetNoNsProp(child, BAD_CAST "select");
+            select = xmlGetNoNsProp(child, xmlCharConstFromChar("select"));
 
             if (select == NULL) {
                 xmlSchematronPErr(ctxt, child, XML_SCHEMAV_ATTRINVALID,
@@ -861,7 +861,7 @@ xmlSchematronParseRule (xmlSchematronParserCtxtPtr ctxt,
     if ((ctxt == NULL) || (rule == NULL))
         return;
 
-    context = xmlGetNoNsProp(rule, BAD_CAST "context");
+    context = xmlGetNoNsProp(rule, xmlCharConstFromChar("context"));
     if (context == NULL) {
         xmlSchematronPErr(ctxt, rule, XML_SCHEMAP_NOROOT,
                           "rule has no context attribute", NULL, NULL);
@@ -887,7 +887,7 @@ xmlSchematronParseRule (xmlSchematronParserCtxtPtr ctxt,
             xmlXPathCompExprPtr var_comp;
             xmlSchematronLetPtr let;
 
-            name = xmlGetNoNsProp(cur, BAD_CAST "name");
+            name = xmlGetNoNsProp(cur, xmlCharConstFromChar("name"));
             if (name == NULL) {
                 xmlSchematronPErr(ctxt, cur, XML_SCHEMAP_NOROOT,
                                   "let has no name attribute", NULL, NULL);
@@ -899,7 +899,7 @@ xmlSchematronParseRule (xmlSchematronParserCtxtPtr ctxt,
                 xmlFree(name);
                 return;
             }
-            value = xmlGetNoNsProp(cur, BAD_CAST "value");
+            value = xmlGetNoNsProp(cur, xmlCharConstFromChar("value"));
             if (value == NULL) {
                 xmlSchematronPErr(ctxt, cur, XML_SCHEMAP_NOROOT,
                                   "let has no value attribute", NULL, NULL);
@@ -945,7 +945,7 @@ xmlSchematronParseRule (xmlSchematronParserCtxtPtr ctxt,
             xmlFree(value);
         } else if (IS_SCHEMATRON(cur, "assert")) {
             nbChecks++;
-            test = xmlGetNoNsProp(cur, BAD_CAST "test");
+            test = xmlGetNoNsProp(cur, xmlCharConstFromChar("test"));
             if (test == NULL) {
                 xmlSchematronPErr(ctxt, cur, XML_SCHEMAP_NOROOT,
                                   "assert has no test attribute", NULL, NULL);
@@ -967,7 +967,7 @@ xmlSchematronParseRule (xmlSchematronParserCtxtPtr ctxt,
             }
         } else if (IS_SCHEMATRON(cur, "report")) {
             nbChecks++;
-            test = xmlGetNoNsProp(cur, BAD_CAST "test");
+            test = xmlGetNoNsProp(cur, xmlCharConstFromChar("test"));
             if (test == NULL) {
                 xmlSchematronPErr(ctxt, cur, XML_SCHEMAP_NOROOT,
                                   "assert has no test attribute", NULL, NULL);
@@ -1019,9 +1019,9 @@ xmlSchematronParsePattern (xmlSchematronParserCtxtPtr ctxt, xmlNodePtr pat)
     if ((ctxt == NULL) || (pat == NULL))
         return;
 
-    id = xmlGetNoNsProp(pat, BAD_CAST "id");
+    id = xmlGetNoNsProp(pat, xmlCharConstFromChar("id"));
     if (id == NULL) {
-        id = xmlGetNoNsProp(pat, BAD_CAST "name");
+        id = xmlGetNoNsProp(pat, xmlCharConstFromChar("name"));
     }
     pattern = xmlSchematronAddPattern(ctxt, ctxt->schema, pat, id);
     if (pattern == NULL) {
@@ -1092,8 +1092,8 @@ xmlSchematronParse (xmlSchematronParserCtxt *ctxt)
                               NULL);
             return NULL;
         }
-        doc->URL = xmlStrdup(BAD_CAST "in_memory_buffer");
-        ctxt->URL = xmlDictLookup(ctxt->dict, BAD_CAST "in_memory_buffer", -1);
+        doc->URL = xmlStrdup(xmlCharConstFromChar("in_memory_buffer"));
+        ctxt->URL = xmlDictLookup(ctxt->dict, xmlCharConstFromChar("in_memory_buffer"), -1);
         ctxt->preserve = 0;
     } else if (ctxt->doc != NULL) {
         doc = ctxt->doc;
@@ -1145,8 +1145,8 @@ xmlSchematronParse (xmlSchematronParserCtxt *ctxt)
         NEXT_SCHEMATRON(cur);
     }
     while (IS_SCHEMATRON(cur, "ns")) {
-        xmlChar *prefix = xmlGetNoNsProp(cur, BAD_CAST "prefix");
-        xmlChar *uri = xmlGetNoNsProp(cur, BAD_CAST "uri");
+        xmlChar *prefix = xmlGetNoNsProp(cur, xmlCharConstFromChar("prefix"));
+        xmlChar *uri = xmlGetNoNsProp(cur, xmlCharConstFromChar("uri"));
         if ((uri == NULL) || (uri[0] == 0)) {
             xmlSchematronPErr(ctxt, cur, XML_SCHEMAP_NOROOT,
                               "ns element has no uri", NULL, NULL);
@@ -1271,7 +1271,7 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
             xmlXPathObject *obj = NULL;
             xmlChar *path;
 
-            path = xmlGetNoNsProp(child, BAD_CAST "path");
+            path = xmlGetNoNsProp(child, xmlCharConstFromChar("path"));
 
             node = cur;
             if (path != NULL) {
@@ -1290,7 +1290,7 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
                     ret = xmlStrcat(ret, node->name);
                 else {
                     ret = xmlStrcat(ret, node->ns->prefix);
-                    ret = xmlStrcat(ret, BAD_CAST ":");
+                    ret = xmlStrcat(ret, xmlCharConstFromChar(":"));
                     ret = xmlStrcat(ret, node->name);
                 }
                 break;
@@ -1322,7 +1322,7 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
             xmlChar *select;
             xmlXPathObjectPtr eval;
 
-            select = xmlGetNoNsProp(child, BAD_CAST "select");
+            select = xmlGetNoNsProp(child, xmlCharConstFromChar("select"));
             comp = xmlXPathCtxtCompile(ctxt->xctxt, select);
             eval = xmlXPathCompiledEval(comp, ctxt->xctxt);
             if (eval == NULL) {
@@ -1334,7 +1334,7 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
             switch (eval->type) {
             case XPATH_NODESET: {
                 int indx;
-                xmlChar *spacer = BAD_CAST " ";
+                xmlChar *spacer = xmlCharConstFromChar(" ");
 
                 if (eval->nodesetval) {
                     for (indx = 0; indx < eval->nodesetval->nodeNr; indx++) {
@@ -1348,7 +1348,7 @@ xmlSchematronFormatReport (xmlSchematronValidCtxtPtr ctxt, xmlNodePtr test,
             }
             case XPATH_BOOLEAN: {
                 const char *str = eval->boolval ? "True" : "False";
-                ret = xmlStrcat(ret, BAD_CAST str);
+                ret = xmlStrcat(ret, xmlCharConstFromChar(str));
                 break;
             }
             case XPATH_NUMBER: {

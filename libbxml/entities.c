@@ -36,46 +36,62 @@
 #endif
 
 /*
- * The XML predefined entities.
+ * The XML predefined entities.  entity->name/orig/content are mutable
+ * for ordinary (heap) entities, but these five are singletons that
+ * xmlFreeEntity() never sees.  Each name/text is backed by its own
+ * writable array (a string literal assigned to a non-const array is
+ * not a cast, so -Wcast-qual has nothing to object to) rather than a
+ * string literal cast through a pointer.
  */
+
+static xmlChar xmlEntityLtName[] = "lt";
+static xmlChar xmlEntityLtText[] = "<";
+static xmlChar xmlEntityGtName[] = "gt";
+static xmlChar xmlEntityGtText[] = ">";
+static xmlChar xmlEntityAmpName[] = "amp";
+static xmlChar xmlEntityAmpText[] = "&";
+static xmlChar xmlEntityQuotName[] = "quot";
+static xmlChar xmlEntityQuotText[] = "\"";
+static xmlChar xmlEntityAposName[] = "apos";
+static xmlChar xmlEntityAposText[] = "'";
 
 static xmlEntity xmlEntityLt = {
     .type = XML_ENTITY_DECL,
-    .name = BAD_CAST "lt",
-    .orig = BAD_CAST "<",
-    .content = BAD_CAST "<",
+    .name = xmlEntityLtName,
+    .orig = xmlEntityLtText,
+    .content = xmlEntityLtText,
     .length = 1,
     .etype = XML_INTERNAL_PREDEFINED_ENTITY,
 };
 static xmlEntity xmlEntityGt = {
     .type = XML_ENTITY_DECL,
-    .name = BAD_CAST "gt",
-    .orig = BAD_CAST ">",
-    .content = BAD_CAST ">",
+    .name = xmlEntityGtName,
+    .orig = xmlEntityGtText,
+    .content = xmlEntityGtText,
     .length = 1,
     .etype = XML_INTERNAL_PREDEFINED_ENTITY,
 };
 static xmlEntity xmlEntityAmp = {
     .type = XML_ENTITY_DECL,
-    .name = BAD_CAST "amp",
-    .orig = BAD_CAST "&",
-    .content = BAD_CAST "&",
+    .name = xmlEntityAmpName,
+    .orig = xmlEntityAmpText,
+    .content = xmlEntityAmpText,
     .length = 1,
     .etype = XML_INTERNAL_PREDEFINED_ENTITY,
 };
 static xmlEntity xmlEntityQuot = {
     .type = XML_ENTITY_DECL,
-    .name = BAD_CAST "quot",
-    .orig = BAD_CAST "\"",
-    .content = BAD_CAST "\"",
+    .name = xmlEntityQuotName,
+    .orig = xmlEntityQuotText,
+    .content = xmlEntityQuotText,
     .length = 1,
     .etype = XML_INTERNAL_PREDEFINED_ENTITY,
 };
 static xmlEntity xmlEntityApos = {
     .type = XML_ENTITY_DECL,
-    .name = BAD_CAST "apos",
-    .orig = BAD_CAST "'",
-    .content = BAD_CAST "'",
+    .name = xmlEntityAposName,
+    .orig = xmlEntityAposText,
+    .content = xmlEntityAposText,
     .length = 1,
     .etype = XML_INTERNAL_PREDEFINED_ENTITY,
 };
@@ -101,13 +117,13 @@ xmlFreeEntity (xmlEntity *entity)
         xmlFreeNodeList(entity->children);
     if (entity->name != NULL
         && ((dict == NULL) || (!xmlDictOwns(dict, entity->name))))
-        xmlFree((char *) entity->name);
+        xmlFree(const_drop(entity->name));
     if (entity->ExternalID != NULL)
-        xmlFree((char *) entity->ExternalID);
+        xmlFree(const_drop(entity->ExternalID));
     if (entity->SystemID != NULL)
-        xmlFree((char *) entity->SystemID);
+        xmlFree(const_drop(entity->SystemID));
     if (entity->URI != NULL)
-        xmlFree((char *) entity->URI);
+        xmlFree(const_drop(entity->URI));
     if (entity->content != NULL)
         xmlFree((char *) entity->content);
     if (entity->orig != NULL)
@@ -228,7 +244,8 @@ xmlAddEntity (xmlDoc *doc, int extSubset, const xmlChar *name, int type,
                     valid = 1;
                 } else if (content[0] == '&' && content[1] == '#') {
                     if (content[2] == 'x') {
-                        xmlChar *hex = BAD_CAST "0123456789ABCDEF";
+                        const xmlChar *hex
+                            = xmlCharConstFromChar("0123456789ABCDEF");
                         xmlChar ref[] = "00;";
 
                         ref[0] = hex[c / 16 % 16];
@@ -314,21 +331,21 @@ xmlGetPredefinedEntity (const xmlChar *name)
         return NULL;
     switch (name[0]) {
     case 'l':
-        if (xmlStrEqual(name, BAD_CAST "lt"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("lt")))
             return &xmlEntityLt;
         break;
     case 'g':
-        if (xmlStrEqual(name, BAD_CAST "gt"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("gt")))
             return &xmlEntityGt;
         break;
     case 'a':
-        if (xmlStrEqual(name, BAD_CAST "amp"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("amp")))
             return &xmlEntityAmp;
-        if (xmlStrEqual(name, BAD_CAST "apos"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("apos")))
             return &xmlEntityApos;
         break;
     case 'q':
-        if (xmlStrEqual(name, BAD_CAST "quot"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("quot")))
             return &xmlEntityQuot;
         break;
     default:
