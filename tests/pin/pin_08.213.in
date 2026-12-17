@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.213.xml
+# quiet dump clean xml pin_08.213.xml indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Core test-json-04's case: its $input (now the input document)
+    copied more than once into one result, with a literal element
+    between the copies.  "order" and "fries" are same-named siblings
+    that are not adjacent, so each group is one array in first-seen
+    order; "tax" gathers the copied and literal ones.  Expected:
+    "slaxproc -r" (and "-r -g") on this file, converted with
+    "slaxproc -s".
+  -->
+
+  <xsl:output method="json"/>
+
+  <xsl:template match="/">
+    <full>
+      <xsl:copy-of select="input/*"/>
+      <tax type="number">5</tax>
+      <xsl:copy-of select="input/*"/>
+    </full>
+  </xsl:template>
+</xsl:stylesheet>

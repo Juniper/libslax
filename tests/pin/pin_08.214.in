@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.214.xml
+# quiet dump clean xml pin_08.214.xml indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    The "json" method's rules, on literal elements: non-adjacent
+    same-named siblings ("a", joined by an element whose "name"
+    attribute is "a"); a "name" with a quote, a backslash and a tab;
+    an empty element; text with a newline, a tab, a quote and a
+    backslash; "true", "false", "null" and "number" types; "member" inside an array, plain members, and an array
+    in an array.  Expected: "slaxproc -r" (and "-r -g") on this
+    file, converted with "slaxproc -s".
+  -->
+
+  <xsl:output method="json"/>
+
+  <xsl:template match="/">
+    <r>
+      <a>1</a>
+      <b type="number">2</b>
+      <a>3</a>
+      <element name="a" type="number">4</element>
+      <x name="n &quot;q&quot; \ s&#9;t">v</x>
+      <empty/>
+      <t>line1&#10;line2&#9;tab "q" back\slash</t>
+      <yes type="true">true</yes>
+      <no type="false">false</no>
+      <nil type="null">null</nil>
+      <arr type="array">
+        <member type="member">
+          <k>1</k>
+        </member>
+        <member>plain</member>
+        <member type="number">3</member>
+        <member type="array">
+          <member type="number">5</member>
+          <member type="number">6</member>
+        </member>
+      </arr>
+    </r>
+  </xsl:template>
+</xsl:stylesheet>

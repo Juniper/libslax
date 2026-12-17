@@ -1,0 +1,9 @@
+compiled 1 pattern
+{ "item": [ 1, 2 ], "name": "first", "extra": "lit" }
+--- also xml ---
+<res>
+   <item type="number">1</item>
+   <name>first</name>
+   <item type="number">2</item>
+   <extra>lit</extra>
+</res>

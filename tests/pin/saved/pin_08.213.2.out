@@ -1,0 +1,48 @@
+compiled 1 pattern
+{
+    "order": [
+        {
+            "fries": [
+                1,
+                2
+            ],
+            "burger": {
+                "cheese": [
+                    "pepper jack",
+                    "american"
+                ],
+                "tomato": "sliced"
+            }
+        },
+        {
+            "water": "flat",
+            "sandwich": {
+                "fish": "grouper"
+            }
+        },
+        {
+            "fries": [
+                1,
+                2
+            ],
+            "burger": {
+                "cheese": [
+                    "pepper jack",
+                    "american"
+                ],
+                "tomato": "sliced"
+            }
+        },
+        {
+            "water": "flat",
+            "sandwich": {
+                "fish": "grouper"
+            }
+        }
+    ],
+    "tax": [
+        4000,
+        5,
+        4000
+    ]
+}
