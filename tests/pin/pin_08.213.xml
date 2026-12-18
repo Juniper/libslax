@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<input>
+  <order>
+    <fries type="number">1</fries>
+    <burger>
+      <cheese>pepper jack</cheese>
+      <cheese>american</cheese>
+      <tomato>sliced</tomato>
+    </burger>
+    <fries type="number">2</fries>
+  </order>
+  <tax type="number">4000</tax>
+  <order>
+    <water>flat</water>
+    <sandwich>
+      <fish>grouper</fish>
+    </sandwich>
+  </order>
+</input>

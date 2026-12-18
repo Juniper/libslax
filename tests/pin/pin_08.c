@@ -19,13 +19,25 @@
  *   input <xslt_file>    XSLT stylesheet (passed automatically by run-tests.sh)
  *   xml <xml_file>       XML document to parse
  *   modes                enumerate modes in the stylesheet, then exit
- *   action save|discard  action for non-foreach matched templates (default: discard)
+ *   action save|save-simple|discard
+ *                        action for non-foreach matched templates
+ *                        (default: discard); "save-simple" keeps an
+ *                        element's attributes as one raw string
  *   passthru             pass unmatched elements through to output (default)
  *   nopassthru           discard unmatched elements instead of passing through
  *   dump                 emit parsed tree as XML to stdout after parsing
  *   quiet                suppress debug logging
  *   clean                delete the mmap backing file before opening
  *   debug                enable PIN_PF_DEBUG on the parser
+ *   indent               indent the output, as slaxproc's "--indent"
+ *   method <name>        output method, in place of the stylesheet's
+ *   buf                  write the output to a memory stream, and
+ *                        print its bytes after the parse
+ *   also <name>          a second output (fan-out), in method <name>,
+ *                        to a memory stream printed after the parse
+ *
+ * A test-only output method, "count", writes the number of each kind
+ * of event when the output finishes.
  *   highwater            report the store's high-water mark on stderr
  *   db <file>            override mmap backing file (default /tmp/pin08.sxb)
  */
@@ -46,15 +58,174 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
+#include <libnus/nus_tree.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
+#include <libpin/pin_output_select.h>
+#include <libnus/nus_output_stream.h>
+#include <libnus/nus_output_method.h>
 
 #define PIN08_DB_FILE	"/tmp/pin08.sxb"
+
+/*
+ * The "count" method: counts each kind of event, and writes the
+ * counts at finish.  It covers nus_output_method_register().
+ */
+typedef enum {
+    P8C_START, P8C_OPEN, P8C_NS, P8C_ATTRIB, P8C_ATTRIB_RAW,
+    P8C_END_ATTRIBS, P8C_TEXT, P8C_COMMENT, P8C_PI, P8C_CLOSE,
+    P8C_MAX
+} pin08_count_kind_t;
+
+static const char *pin08_count_names[P8C_MAX] = {
+    "start", "open", "ns", "attrib", "attrib_raw",
+    "end_attribs", "text", "comment", "pi", "close",
+};
+
+typedef struct {
+    nus_output_stream_t p8c_stream; /* Where the counts go (not ours) */
+    unsigned p8c_count[P8C_MAX]; /* Events seen, by kind */
+} pin08_count_t;
+
+#define PIN08_COUNT(_opaque, _kind)					\
+    do {								\
+	pin08_count_t *_cp = (_opaque);					\
+	_cp->p8c_count[_kind] += 1;					\
+	return 0;							\
+    } while (0)
+
+static int
+pin08_count_start (NUS_OUTPUT_START_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_START);
+}
+
+static int
+pin08_count_open (NUS_OUTPUT_OPEN_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_OPEN);
+}
+
+static int
+pin08_count_ns (NUS_OUTPUT_NS_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_NS);
+}
+
+static int
+pin08_count_attrib (NUS_OUTPUT_ATTRIB_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_ATTRIB);
+}
+
+static int
+pin08_count_attrib_raw (NUS_OUTPUT_ATTRIB_RAW_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_ATTRIB_RAW);
+}
+
+static int
+pin08_count_end_attribs (NUS_OUTPUT_END_ATTRIBS_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_END_ATTRIBS);
+}
+
+static int
+pin08_count_text (NUS_OUTPUT_TEXT_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_TEXT);
+}
+
+static int
+pin08_count_comment (NUS_OUTPUT_COMMENT_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_COMMENT);
+}
+
+static int
+pin08_count_pi (NUS_OUTPUT_PI_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_PI);
+}
+
+static int
+pin08_count_close (NUS_OUTPUT_CLOSE_ARGS)
+{
+    PIN08_COUNT(opaque, P8C_CLOSE);
+}
+
+static int
+pin08_count_finish (NUS_OUTPUT_FINISH_ARGS)
+{
+    pin08_count_t *cp = opaque;
+
+    for (int i = 0; i < P8C_MAX; i++)
+	if (nus_output_stream_printf(&cp->p8c_stream, "count: %s %u\n",
+				     pin08_count_names[i],
+				     cp->p8c_count[i]) < 0)
+	    return -1;
+
+    return nus_output_stream_flush(&cp->p8c_stream);
+}
+
+static void
+pin08_count_free (NUS_OUTPUT_FREE_ARGS)
+{
+    free(opaque);
+}
+
+static const nus_output_funcs_t pin08_count_funcs = {
+    .nof_version     = NUS_OUTPUT_FUNCS_VERSION,
+    .nof_name        = "count",
+    .nof_start       = pin08_count_start,
+    .nof_open        = pin08_count_open,
+    .nof_ns          = pin08_count_ns,
+    .nof_attrib      = pin08_count_attrib,
+    .nof_attrib_raw  = pin08_count_attrib_raw,
+    .nof_end_attribs = pin08_count_end_attribs,
+    .nof_text        = pin08_count_text,
+    .nof_comment     = pin08_count_comment,
+    .nof_pi          = pin08_count_pi,
+    .nof_close       = pin08_count_close,
+    .nof_finish      = pin08_count_finish,
+    .nof_error       = nus_output_error_stderr,
+    .nof_free        = pin08_count_free,
+};
+
+static int
+pin08_count_init (nus_output_t *sinkp, const nus_output_method_args_t *argsp)
+{
+    pin08_count_t *cp = calloc(1, sizeof(*cp));
+    if (cp == NULL)
+	return -1;
+
+    cp->p8c_stream = *argsp->noma_streamp;
+    sinkp->no_funcs = &pin08_count_funcs;
+    sinkp->no_opaque = cp;
+    return 0;
+}
+
+static const nus_output_method_t pin08_count_method = {
+    .nom_version = NUS_OUTPUT_METHOD_VERSION,
+    .nom_name = "count",
+    .nom_init = pin08_count_init,
+};
+
+/* Print the bytes of a memory stream, then free it */
+static void
+pin08_print_buf (nus_output_stream_t *streamp)
+{
+    size_t len = 0;
+    const char *data = nus_output_stream_buf_data(streamp, &len);
+
+    if (data)
+	fwrite(data, 1, len, stdout);
+    nus_output_stream_free(streamp);
+}
 
 static const char *
 check_arg (const char *arg, const char *name)
@@ -83,7 +254,7 @@ main (int argc, char **argv)
     const char *opt_xslt = NULL;
     const char *opt_xml = NULL;
     const char *opt_db = PIN08_DB_FILE;
-    pin_action_type_t opt_action = PIA_DISCARD;
+    nus_action_type_t opt_action = PIA_DISCARD;
     int opt_quiet = 0;
     int opt_dump = 0;
     int opt_clean = 0;
@@ -92,9 +263,14 @@ main (int argc, char **argv)
     int opt_passthru = 1;
     int opt_highwater = 0;
     int opt_fraghigh = 0;
+    int opt_rtfs = 0;
+    unsigned opt_out_flags = 0;
+    const char *opt_method = NULL;
+    const char *opt_also = NULL;
+    int opt_buf = 0;
 
     /* Collected param name=value overrides */
-    const char *opt_param_names[64];
+    char *opt_param_names[64];
     const char *opt_param_values[64];
     int opt_param_count = 0;
 
@@ -113,7 +289,12 @@ main (int argc, char **argv)
 	    opt_modes = 1;
 	} else if (strcmp(cp, "action") == 0) {
 	    const char *a = check_arg(argv[++i], "action");
-	    opt_action = (strcmp(a, "save") == 0) ? PIA_SAVE : PIA_DISCARD;
+	    if (strcmp(a, "save") == 0)
+		opt_action = PIA_SAVE;
+	    else if (strcmp(a, "save-simple") == 0)
+		opt_action = PIA_SAVE_ATSTR;
+	    else
+		opt_action = PIA_DISCARD;
 	} else if (strcmp(cp, "dump") == 0) {
 	    opt_dump = 1;
 	} else if (strcmp(cp, "quiet") == 0) {
@@ -122,10 +303,20 @@ main (int argc, char **argv)
 	    opt_clean = 1;
 	} else if (strcmp(cp, "debug") == 0) {
 	    opt_debug = 1;
+	} else if (strcmp(cp, "indent") == 0) {
+	    opt_out_flags |= PIN_OUTPUT_SELECT_F_INDENT;
+	} else if (strcmp(cp, "method") == 0) {
+	    opt_method = check_arg(argv[++i], "method name");
+	} else if (strcmp(cp, "also") == 0) {
+	    opt_also = check_arg(argv[++i], "method name");
+	} else if (strcmp(cp, "buf") == 0) {
+	    opt_buf = 1;
 	} else if (strcmp(cp, "highwater") == 0) {
 	    opt_highwater = 1;
 	} else if (strcmp(cp, "fraghigh") == 0) {
 	    opt_fraghigh = 1;
+	} else if (strcmp(cp, "rtfs") == 0) {
+	    opt_rtfs = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -150,6 +341,9 @@ main (int argc, char **argv)
 
     if (opt_xslt == NULL)
 	errx(1, "missing required 'input' argument");
+
+    if (nus_output_method_register(&pin08_count_method) < 0)
+	errx(1, "nus_output_method_register failed");
 
     if (!opt_quiet)
 	psu_log_enable(1);
@@ -193,12 +387,15 @@ main (int argc, char **argv)
     if (pmp == NULL)
 	errx(1, "%s: pa_mmap_open failed", opt_db);
 
-    pin_workspace_t *workp = pin_workspace_open(pmp, "pin08");
+    nus_workspace_t *workp = nus_workspace_open(pmp, "pin08");
     if (workp == NULL)
-	errx(1, "%s: pin_workspace_open failed", opt_db);
+	errx(1, "%s: nus_workspace_open failed", opt_db);
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "pin08");
+
+    /* "rtfs" restores the refusal to step into a fragment */
+    pin_rulebook_set_rtfs(rb, opt_rtfs);
 
     int count = pin_compile(docp, xfp, rb, opt_action, 0);
     xmlFreeDoc(docp);
@@ -222,9 +419,24 @@ main (int argc, char **argv)
     for (int i = 0; i < opt_param_count; i++)
 	pin_parse_set_param(parsep, opt_param_names[i], opt_param_values[i]);
 
-    /* Output is written as it is made */
-    if (opt_dump && pin_parse_add_output_xml(parsep, stdout) < 0)
-	errx(1, "pin_parse_add_output_xml failed");
+    /*
+     * Output is written as it is made, in the stylesheet's method
+     * (or "method"), to stdout (or, with "buf", to memory).  "also"
+     * adds a second output, to memory.
+     */
+    nus_output_stream_t stream, also_stream;
+    if (opt_dump) {
+	int rc = opt_buf ? nus_output_stream_buf_init(&stream)
+	    : nus_output_stream_file_init(&stream, stdout);
+	if (rc < 0 || pin_parse_add_output_method(parsep, opt_method, &stream,
+						   opt_out_flags) < 0)
+	    errx(1, "pin_parse_add_output_method failed");
+
+	if (opt_also && (nus_output_stream_buf_init(&also_stream) < 0
+		|| pin_parse_add_output_method(parsep, opt_also, &also_stream,
+					       opt_out_flags) < 0))
+	    errx(1, "pin_parse_add_output_method failed for 'also'");
+    }
 
     pin_parse(parsep);
 
@@ -236,10 +448,23 @@ main (int argc, char **argv)
 		pin_parse_frag_high_water(parsep));
 
     pin_parse_destroy(parsep);
+
+    /* The sinks are gone, so the memory streams can be read and freed */
+    if (opt_dump && opt_buf) {
+	printf("--- buf ---\n");
+	pin08_print_buf(&stream);
+    }
+    if (opt_dump && opt_also) {
+	printf("--- also %s ---\n", opt_also);
+	pin08_print_buf(&also_stream);
+    }
     pin_filter_destroy(xfp);
     pin_rulebook_close(rb);
-    pin_workspace_close(workp);
+    nus_workspace_close(workp);
     pa_mmap_close(pmp);
+
+    for (int i = 0; i < opt_param_count; i++)
+	free(opt_param_names[i]);
 
     return 0;
 }

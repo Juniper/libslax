@@ -35,6 +35,7 @@
 #include <libslax/slaxinternals.h>
 #include <libpsu/psucommon.h>
 #include <libpsu/psulog.h>
+#include <libback/back.h>
 
 #include "jsonlexer.h"
 #include "jsonwriter.h"
@@ -374,6 +375,7 @@ extXutilXmlToJson (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
     valuePush(ctxt, xmlXPathWrapCString(buf));
 
  bail:
+    slaxDataListClean(&list);
     xmlXPathFreeObject(xop);
 }
 
@@ -499,13 +501,32 @@ extXutilSlaxToXml (xmlXPathParserContext *ctxt, int nargs)
 	return;
     }
     
+    /* slaxLoadBuffer owns and frees "str" */
     xmlDocPtr docp = slaxLoadBuffer("slax-to-xml", str, NULL, TRUE);
-    if (docp) {
-	xmlNodePtr nodep;
 
-	nodep = xmlDocGetChildren(docp);
-	valuePush(ctxt, xmlXPathNewNodeSet(nodep));
+    xmlXPathObjectPtr ret = xmlXPathNewNodeSet(NULL);
+    if (ret == NULL) {
+	xmlFreeDoc(docp);
+	return;
     }
+
+    /*
+     * The parsed document belongs to no one, so copy its top node
+     * into an RTF the transform context will free, then drop it.
+     */
+    xmlNodePtr nodep = docp ? xmlDocGetChildren(docp) : NULL;
+    xmlDocPtr container = nodep ? slaxMakeRtf(ctxt) : NULL;
+    if (container) {
+	xmlNodePtr newp = xmlDocCopyNode(nodep, container, 1);
+	if (newp) {
+	    newp = slaxAddChild(xmlDocAsNode(container), newp);
+	    if (newp)
+		xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), newp);
+	}
+    }
+
+    xmlFreeDoc(docp);
+    valuePush(ctxt, ret);
 }
 
 /*
@@ -558,6 +579,7 @@ extXutilXmlToSlax (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 	}
     }
 
+    xmlXPathFreeObject(xop);
     xmlFreeAndEasy(version);
     xmlXPathReturnString(ctxt, (xmlChar *) pb.pb_buf);
 }
@@ -907,6 +929,11 @@ extXutilCheck (xmlXPathParserContext *ctxt, int nargs, int common)
 	break;
     }
 
+    /* The result nodes live in their documents, not in these objects */
+    xmlXPathFreeObject(base);
+    for (ndx = 0; ndx < nargs - 1; ndx++)
+	xmlXPathFreeObject(objstack[ndx]);
+
     /* Wrap up our nodeset and return it */
     valuePush(ctxt, xmlXPathWrapNodeSet(results));
 }
@@ -951,56 +978,6 @@ extXutilFirstNode (xmlXPathObjectPtr xop)
 }
 
 /*
- * Name for an xmlDataType value, as used by node-type()/
- * set-node-type(); "" for XML_DATA_TYPE_NONE and anything else
- * unrecognized.
- */
-static const char *
-extXutilDataTypeName (unsigned char data_type)
-{
-    switch (data_type) {
-    case XML_DATA_TYPE_STRING:
-        return "string";
-    case XML_DATA_TYPE_INT64:
-        return "int64";
-    case XML_DATA_TYPE_UINT64:
-        return "uint64";
-    case XML_DATA_TYPE_DOUBLE:
-        return "double";
-    case XML_DATA_TYPE_BOOLEAN:
-        return "boolean";
-    default:
-        return "";
-    }
-}
-
-/*
- * Reverse of extXutilDataTypeName(): the xmlDataType for a name, or
- * -1 if name isn't one of the recognized ones. "" (or NULL) maps to
- * XML_DATA_TYPE_NONE, the reset value -- handled directly, since
- * streq() assumes a non-empty first character on both sides.
- */
-static int
-extXutilDataTypeByName (const char *name)
-{
-    if (name == NULL || name[0] == '\0')
-        return XML_DATA_TYPE_NONE;
-
-    if (streq(name, "string"))
-        return XML_DATA_TYPE_STRING;
-    if (streq(name, "int64"))
-        return XML_DATA_TYPE_INT64;
-    if (streq(name, "uint64"))
-        return XML_DATA_TYPE_UINT64;
-    if (streq(name, "double"))
-        return XML_DATA_TYPE_DOUBLE;
-    if (streq(name, "boolean"))
-        return XML_DATA_TYPE_BOOLEAN;
-
-    return -1;
-}
-
-/*
  * node-type: report the in-memory data-type tag that xsltValueOf()/
  * xsltCopyOf() (or set-node-type(), below) recorded for a node's
  * content. "" means no tag was ever recorded.
@@ -1025,7 +1002,7 @@ extXutilNodeType (xmlXPathParserContext *ctxt, int nargs)
     }
 
     xmlXPathReturnString(ctxt, xmlStrdup(
-        (const xmlChar *) extXutilDataTypeName(xmlNodeGetDataType(nop))));
+        (const xmlChar *) back_data_type(xmlNodeGetDataType(nop))));
 }
 
 /*
@@ -1063,7 +1040,7 @@ extXutilSetNodeType (xmlXPathParserContext *ctxt, int nargs)
         return;
     }
 
-    data_type = extXutilDataTypeByName((const char *) name);
+    data_type = back_data_type_by_name((const char *) name);
     xmlFree(name);
 
     if (data_type < 0) {
@@ -1073,6 +1050,7 @@ extXutilSetNodeType (xmlXPathParserContext *ctxt, int nargs)
     }
 
     xmlNodeSetDataType(nop, data_type);
+    back_op_update_node(nop, BACK_UPDATE_DATA_TYPE);
     xmlXPathReturnEmptyString(ctxt);
 }
 

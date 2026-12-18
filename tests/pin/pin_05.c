@@ -39,10 +39,10 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
+#include <libnus/nus_tree.h>
 #include <libpin/pin_parse.h>
 #include <libxo/xo.h>
 #include <libxo/xo_buf.h>
@@ -90,7 +90,7 @@ main (int argc, char **argv)
     int opt_clean = 0;
     int opt_debug = 0;
     int opt_passthru = 1;
-    pin_source_flags_t flags = 0;
+    nus_source_flags_t flags = 0;
 
     for (argc = 1; argv[argc]; argc++) {
 	const char *cp = argv[argc];
@@ -131,14 +131,14 @@ main (int argc, char **argv)
     pa_mmap_t *pmp = pa_mmap_open(opt_db, "pin05", 0, 0644);
     assert(pmp);
 
-    pin_workspace_t *workp = pin_workspace_open(pmp, "pin05");
+    nus_workspace_t *workp = nus_workspace_open(pmp, "pin05");
     assert(workp);
 
     /* Build filter if any XPath patterns were given */
     xo_filter_t *xfp = NULL;
     pin_rulebook_t *rb = NULL;
-    pin_rule_id_t save_rid = pin_rule_id_null_atom();
-    pin_rule_id_t discard_rid = pin_rule_id_null_atom();
+    nus_rule_id_t save_rid = nus_rule_id_null_atom();
+    nus_rule_id_t discard_rid = nus_rule_id_null_atom();
 
     if (n_pats > 0) {
 	xfp = pin_filter_create(NULL, workp);
@@ -153,16 +153,16 @@ main (int argc, char **argv)
 	    rb = pin_rulebook_setup(workp, NULL, "pin05");
 	    assert(rb);
 
-	    pin_rule_t *sp = pin_rule_alloc(rb, &save_rid);
-	    sp->pr_action = PIA_SAVE;
+	    nus_rule_t *sp = pin_rule_alloc(rb, &save_rid);
+	    sp->nr_action = PIA_SAVE;
 
-	    pin_rule_t *dp = pin_rule_alloc(rb, &discard_rid);
-	    dp->pr_action = PIA_DISCARD;
+	    nus_rule_t *dp = pin_rule_alloc(rb, &discard_rid);
+	    dp->nr_action = PIA_DISCARD;
 	}
 
-	uint32_t save_action = pa_fixed_atom_of(pin_rule_id_atom_of(save_rid));
+	uint32_t save_action = pa_fixed_atom_of(nus_rule_id_atom_of(save_rid));
 	uint32_t discard_action
-	    = pa_fixed_atom_of(pin_rule_id_atom_of(discard_rid));
+	    = pa_fixed_atom_of(nus_rule_id_atom_of(discard_rid));
 
 	for (int i = 0; i < n_pats; i++) {
 	    if (pats[i].type == PAT_FILTER)
@@ -199,7 +199,7 @@ main (int argc, char **argv)
     pin_parse_destroy(parsep);
     pin_filter_destroy(xfp);
     pin_rulebook_close(rb);
-    pin_workspace_close(workp);
+    nus_workspace_close(workp);
     pa_mmap_close(pmp);
 
     return 0;

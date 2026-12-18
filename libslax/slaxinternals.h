@@ -242,4 +242,9 @@ slaxDebugLastToken (const char *entry, size_t *lenp);
 void
 slaxDebugSetAllowHidden (int value);
 
+/*
+ * Flags given to slaxDebugInitFlags() (SDBF_*)
+ */
+extern slaxDebugFlags_t slaxDebugFlags;
+
 #endif /* SLAX_SLAXINTERNALS_H */

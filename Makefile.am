@@ -13,7 +13,9 @@ ACLOCAL_AMFLAGS = -I m4
 SUBDIRS = \
     libpsu \
     parrotdb \
+    libnus \
     libbxml \
+    libback \
     libbxslt \
     libpin \
     libslax \
@@ -116,7 +118,7 @@ packages:
 
 ENT_PLIST = ${top_srcdir}/packaging/macos.entitlement.plist
 
-LEAK_ENV = DYLD_LIBRARY_PATH=${top_builddir}/libpsu/.libs:${top_builddir}/libpin/.libs:${top_builddir}/parrotdb/.libs
+LEAK_ENV = DYLD_LIBRARY_PATH=${top_builddir}/libpsu/.libs:${top_builddir}/libnus/.libs:${top_builddir}/libpin/.libs:${top_builddir}/parrotdb/.libs
 
 LEAK_TEST = pin_08.test
 LEAK_TARGET = ${top_builddir}/tests/pin/.libs/${LEAK_TEST}

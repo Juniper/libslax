@@ -30,6 +30,7 @@
 #include <limits.h>
 #include <stddef.h>
 #include <libpsu/psucommon.h>
+#include <libback/back_data.h>
 #include <libxml/xmlversion.h>
 #include <libxml/xmlstring.h>
 #include <libxml/xmlmemory.h>
@@ -347,11 +348,11 @@ struct _xmlEnumeration {
 };
 
 /*
- * The ten fields below sit at identical byte offsets in xmlNode,
+ * The thirteen fields below sit at identical byte offsets in xmlNode,
  * xmlDoc, xmlAttr, xmlDtd, xmlEntity, xmlNs, xmlAttribute, and
  * xmlElement (enforced by the _Static_assert block after their
  * definitions), so code can cast any of the eight to xmlNodePtr and
- * read/write the common part.  Three of the ten still differ in
+ * read/write the common part.  Three of them still differ in
  * pointee *type* from one struct to the next -- xmlAttr's siblings
  * are other xmlAttr nodes, xmlDtd's/xmlEntity's/xmlAttribute's/
  * xmlElement's parent is always their owning xmlDoc/xmlDtd, and
@@ -381,7 +382,13 @@ struct _xmlEnumeration {
     /** Associated document */                                        \
     struct _xmlDoc *doc;                                               \
     /** Classification of this struct's content, an xmlDataType value */ \
-    unsigned char data_type
+    unsigned char data_type;                                          \
+    /** What back_reference points to, a BACK_TYPE_* value (libback) */ \
+    unsigned short back_type;                                         \
+    /** The underlying object this node stands for, or NULL */        \
+    void *back_reference;                                             \
+    /** Back type's data for the doc back_reference lives in, or NULL */ \
+    void *back_handle
 
 /** Attribute declaration */
 typedef struct _xmlAttribute xmlAttribute;
@@ -698,18 +705,33 @@ struct _xmlRef {
  */
 typedef unsigned char xmlDataType;
 
+/*
+ * The values are libback's BACK_DATA_TYPE_* (libback/back_data.h),
+ * which are the definitive ones.
+ */
 /** No classification has been recorded */
-#define XML_DATA_TYPE_NONE    0
+#define XML_DATA_TYPE_NONE    BACK_DATA_TYPE_NONE
 /** Content is a string, or mixed/concatenated content */
-#define XML_DATA_TYPE_STRING  1
+#define XML_DATA_TYPE_STRING  BACK_DATA_TYPE_STRING
 /** Content is a whole number that fits in int64_t */
-#define XML_DATA_TYPE_INT64   2
+#define XML_DATA_TYPE_INT64   BACK_DATA_TYPE_INT64
 /** Content is a whole number that needs uint64_t (exceeds INT64_MAX) */
-#define XML_DATA_TYPE_UINT64  3
+#define XML_DATA_TYPE_UINT64  BACK_DATA_TYPE_UINT64
 /** Content is a non-integral or out-of-range number */
-#define XML_DATA_TYPE_DOUBLE  4
+#define XML_DATA_TYPE_DOUBLE  BACK_DATA_TYPE_DOUBLE
 /** Content is "true" or "false" */
-#define XML_DATA_TYPE_BOOLEAN 5
+#define XML_DATA_TYPE_BOOLEAN BACK_DATA_TYPE_BOOLEAN
+
+/*
+ * What a node stands for.  A node can stand for an object outside
+ * libxml2, such as a node in another store that it was copied from;
+ * back_reference holds that object, back_type says what kind it is
+ * (BACK_TYPE_* in libback/back.h), and back_handle holds whatever the
+ * back type needs for the doc that object lives in (a workspace, a
+ * database handle, ...).  Copying a node (xmlCopyNode,
+ * xmlDocCopyNode, ...) copies none of the three, since the copy is a
+ * different node.
+ */
 
 /** Generic node type in an XML or HTML tree */
 typedef struct _xmlNode xmlNode;

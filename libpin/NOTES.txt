@@ -393,3 +393,42 @@ replacement impossible.
 I'm working on the XPath implementation currently, looking at FSA to
 make regex-like state-based pattern matching.  It's still very early
 and, well, it's pretty ugly.  But very interesting......
+
+* File roles
+
+The code is in two libraries.  libnus holds the data and never names
+libpin; libpin holds the engine and is built on libnus.  See
+doc/libpin.rst ("Libraries") for the rule; bin/check-layering.sh
+checks it.
+
+** libnus (data)
+
+- nus_common.h -- node types (NUS_TYPE_*) and shared base types
+- nus_node.h -- nus_node_t and the namespace map
+- nus_workspace.[ch] -- the pools for nodes, names, namespaces, text
+- nus_tree.[ch] -- trees of nodes in a workspace
+- nus_nodeset.h -- node-sets, in chunks
+- nus_source.[ch] -- the pull tokenizer for XML input
+- nus_nav.[ch] -- navigation: string values, names, axis steps,
+  document order, emitting a subtree to a sink
+- nus_output.[ch] -- the output event API: sinks, the writer, the
+  fan-out sink and the destination stack
+- nus_output_xml.c -- the XML sink
+- nus_output_store.[ch] -- the store sink, building fragments
+- nus_code.h -- the layout of compiled code: rules, states, ops,
+  body instructions, apply and mode index entries
+
+** libpin (engine)
+
+- pin_engine.h -- forward declarations of the engine's handles
+- pin_rules.[ch] -- the rulebook: states, rules, actions (PIA_*)
+- pin_compile.[ch] -- compiles a stylesheet into the rulebook
+- pin_parse.[ch] -- the streaming parse and dispatch
+- pin_insert.h -- the parse's insertion stacks
+- pin_body.h -- the body FSM: instruction codes (BIA_*), run state
+- pin_exec.[ch] -- op execution
+- pin_value.h -- pin_value_t, the op stack's value type
+- pin_filter.[ch], pin_filter_int.h -- the libxo filter backend
+- pin_xml.c -- the libxml2 bridge for extension functions
+- pin_dyn.h -- the extension function provider API
+- pin_sort.[ch] -- sorting

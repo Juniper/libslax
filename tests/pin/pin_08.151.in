@@ -6,10 +6,9 @@
 
   <!--
     A step or predicate below a plain variable body (a result tree
-    fragment), local or global, is refused at compile time, once per
-    expression.  libxslt fails at run time with "Invalid type".
-    Expected: three "holds a result tree fragment" errors, for $v/a/b,
-    $g//b and count($v[1]), and no output.
+    fragment), local or global, reads the fragment as a node-set, as
+    libslax does by default.  pin_08.201 is this test with "rtfs".
+    Expected: <v>vb</v>, <g>gb</g>, <p>1</p>.
   -->
 
   <xsl:variable name="g">

@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<top>
+  <e name="a &quot;q&quot; &amp; b" type="number">1</e>
+  <e name='single' type='true'>true</e>
+  <e other="x" name = "spaced" type = "null">null</e>
+  <e name="single">again</e>
+  <plain id="7">text</plain>
+  <list type="array">x</list>
+</top>

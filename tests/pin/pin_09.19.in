@@ -1,0 +1,30 @@
+version 1.3;
+
+/*
+# quiet dump clean slax xml pin_08.151.xml
+ */
+
+/*
+ * A SLAX ":=" variable is a node-set, so a path steps into it, local
+ * or global.  By default ":=" no longer wraps its value in
+ * node-set(), so pin sees a plain variable with a body and reads the
+ * fragment as a node-set, as libslax does.
+ * Expected: <v>vb</v>, <g>gb</g>, <n>2</n>.
+ */
+
+var $g := <a> {
+    <b> "gb";
+}
+
+match top {
+    var $v := <a> {
+        <b> "vb";
+        <b> "vc";
+    }
+
+    <out> {
+        <v> $v/a/b[1];
+        <g> $g//b;
+        <n> count($v/a/b);
+    }
+}

@@ -981,6 +981,8 @@ xsltFreeTransformContext (xsltTransformContextPtr ctxt)
         xmlFree(ctxt->varsTab);
     if (ctxt->profTab != NULL)
         xmlFree(ctxt->profTab);
+    if (ctxt->frameTab != NULL)
+        xmlFree(ctxt->frameTab);
     if (ctxt->extrasNr > 0 && ctxt->extras != NULL) {
         int i;
 

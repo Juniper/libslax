@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.215.xml action save-simple
+# quiet dump clean xml pin_08.215.xml action save-simple indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Input attributes kept as one raw string (NUS_TYPE_ATSTR): with
+    "action save-simple", the empty templates send each matched
+    element to the output with its attributes unparsed.  The "json"
+    method finds "name" and "type" in the string: double and single
+    quotes, entities, spaces around "=", other attributes first, and
+    a later "single" that joins the earlier one in an array.
+    Expected: "slaxproc -r" (and "-r -g") on this input with
+      match top { <res> { copy-of *; } }
+    under "output-method json".
+  -->
+
+  <xsl:output method="json"/>
+
+  <xsl:template match="top">
+    <res>
+      <xsl:apply-templates/>
+    </res>
+  </xsl:template>
+  <xsl:template match="e"/>
+  <xsl:template match="plain"/>
+  <xsl:template match="list"/>
+</xsl:stylesheet>

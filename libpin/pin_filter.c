@@ -38,87 +38,19 @@
 #include <libxo/xo_buf.h>
 #include <libxo/xo_filter.h>
 
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_exec.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
+#include <libnus/nus_tree.h>
+#include <libnus/nus_nav.h>
 #include <libpin/pin_parse.h>
-#include <libpin/pin_source.h>
+#include <libnus/nus_source.h>
 #include <libpin/pin_filter.h>
+#include <libpin/pin_filter_int.h>
 #include <libpin/pin_dyn.h>
-#include <libpin/pin_output_store.h>
+#include <libnus/nus_output_store.h>
 
-#include <libxml/xpathInternals.h>
-#include <libxml/parserInternals.h>
-
-/*
- * Real definition of xo_filter_data_t for the pin backend.
- * Only this translation unit sees the layout; the filter core in
- * xo_filter.so sees only the forward declaration from xo_filter.h.
- *
- * xfd_node_stack / xfd_node_depth track, for each depth of the live
- * xo_filter frame stack, the retained-tree node (if any) that corresponds
- * to the element currently open at that depth.  xfdo_event_open/close
- * push/pop a slot in lock-step with the filter's own frame stack;
- * pin_filter_set_cur_node fills in the real node id once pin_parse has
- * created (or reused) it, which happens slightly after the filter's own
- * open event fires.  Every input element has a node, discarded or not;
- * a slot left null_atom (an element opened only in the output) simply
- * yields "not found" lookups.
- */
-struct xo_filter_data_s {
-    pin_workspace_t *xfd_workspace; /* namepool and mmap backing */
-    const char *xfd_attribs;        /* raw attr string for current token */
-    char *xfd_value_buf;            /* scratch space for xfdo_value_of result */
-    size_t xfd_value_buf_max;       /* allocated size of xfd_value_buf */
-    pin_node_id_t *xfd_node_stack;  /* retained node per depth */
-    size_t xfd_node_stack_max;      /* allocated slot count of xfd_node_stack */
-    int xfd_node_depth;             /* index of the current (top) slot */
-    pin_exec_state_t *xfd_esp;      /* current exec state, for xfdo_variable_of */
-    const pin_ns_map_t *xfd_compile_ns; /* in-scope prefix/uri bindings at compile site */
-    size_t xfd_compile_ns_count;    /* number of entries in xfd_compile_ns */
-    struct pin_filter_ns_s *xfd_sets; /* node-sets handed to libxo */
-    uint32_t xfd_sets_count;        /* slots in use or freed */
-    uint32_t xfd_sets_max;          /* allocated slot count of xfd_sets */
-    xo_buffer_t xfd_string_buf;     /* xfdo_string_value result */
-    xo_buffer_t xfd_name_buf;       /* xfdo_node_name's "prefix:local" */
-    xo_buffer_t xfd_result_buf;     /* A func:function's string result */
-    struct pin_rulebook_s *xfd_rulebook; /* global variables, for $name */
-    struct pin_filter_doc_s *xfd_docs; /* Live pin_dyn_copy_nodes docs */
-    uint32_t xfd_docs_count;        /* Entries in use in xfd_docs */
-    uint32_t xfd_docs_max;          /* Allocated size of xfd_docs */
-    xo_filter_t *xfd_filter;        /* The filter this data belongs to */
-    struct pin_parse_s *xfd_parse;  /* Parser whose exec state runs functions */
-    pin_function_t *xfd_func;       /* func:function found by the last lookup */
-};
-
-/*
- * A node-set for libxo's evaluator.  The handle is the slot index + 1.
- * libxo never changes a set after it's built, so a copy shares the
- * slot and counts a reference; a slot with no references is free.
- */
-typedef struct pin_filter_ns_s {
-    pin_node_id_t *pfn_nodes;	/* Nodes, in the order appended */
-    uint32_t pfn_count;		/* Nodes in use */
-    uint32_t pfn_max;		/* Allocated size of pfn_nodes */
-    uint32_t pfn_refs;		/* References; 0 means the slot is free */
-} pin_filter_ns_t;
-
-/*
- * A libxml2 doc that pin_dyn_copy_nodes made.  Each node copied from
- * the store keeps its store node's handle in _private, so a function
- * that returns an argument's node gives back the store node itself;
- * the doc node stands for the root it was copied from, if any.  A
- * call whose arguments hold several roots gets a doc for each, since
- * each is a separate tree (two RTFs must not merge); the extra docs
- * are owned by the call's first doc and freed with it.
- */
-typedef struct pin_filter_doc_s {
-    xmlDocPtr pfd_doc;		/* The doc */
-    xo_eval_node_t pfd_root;	/* The root the doc stands for, or 0 */
-    xmlDocPtr pfd_owner;	/* The doc this one is freed with, or NULL */
-} pin_filter_doc_t;
 
 /*
  * Data vtable implementation
@@ -151,9 +83,7 @@ pin_filter_data_destroy (xo_filter_data_t *dp)
     for (uint32_t i = 0; i < dp->xfd_sets_count; i++)
 	free(dp->xfd_sets[i].pfn_nodes);
     free(dp->xfd_sets);
-    for (uint32_t i = 0; i < dp->xfd_docs_count; i++)
-	xmlFreeDoc(dp->xfd_docs[i].pfd_doc);
-    free(dp->xfd_docs);
+    pin_xml_free_docs(dp);
     xo_buf_cleanup(&dp->xfd_string_buf);
     xo_buf_cleanup(&dp->xfd_name_buf);
     xo_buf_cleanup(&dp->xfd_result_buf);
@@ -215,7 +145,7 @@ pin_filter_data_node_stack_grow (xo_filter_data_t *dp, size_t need)
     while (newsize < need)
         newsize *= 2;
 
-    pin_node_id_t *newp = realloc(dp->xfd_node_stack, newsize * sizeof(*newp));
+    nus_node_id_t *newp = realloc(dp->xfd_node_stack, newsize * sizeof(*newp));
     if (newp == NULL)
         return -1;
 
@@ -239,8 +169,8 @@ pin_filter_data_name_intern (xo_filter_data_t *dp,
     if (name == NULL)
 	return nid;
 
-    pin_name_id_t name_id = pin_namepool_atom(dp->xfd_workspace, name, TRUE);
-    nid.ni_id = pin_name_id_atom_of(name_id);
+    nus_name_id_t name_id = nus_namepool_atom(dp->xfd_workspace, name, TRUE);
+    nid.ni_id = nus_name_id_atom_of(name_id);
     return nid;
 }
 
@@ -260,8 +190,8 @@ pin_filter_data_name_eq (xo_filter_data_t *dp, xo_name_id_t id,
     if (tag == NULL || id.ni_id == PA_NULL_ATOM)
 	return 0;
 
-    pin_name_id_t tag_id = pin_namepool_atom(dp->xfd_workspace, tag, FALSE);
-    return (!pin_name_id_is_null(tag_id) && pin_name_id_atom_of(tag_id) == id.ni_id);
+    nus_name_id_t tag_id = nus_namepool_atom(dp->xfd_workspace, tag, FALSE);
+    return (!nus_name_id_is_null(tag_id) && nus_name_id_atom_of(tag_id) == id.ni_id);
 }
 
 /*
@@ -277,7 +207,7 @@ pin_filter_data_event_open (xo_filter_data_t *dp,
 	return;
 
     dp->xfd_node_depth += 1;
-    dp->xfd_node_stack[dp->xfd_node_depth] = pin_node_id_null_atom();
+    dp->xfd_node_stack[dp->xfd_node_depth] = nus_node_id_null_atom();
 }
 
 static void
@@ -303,11 +233,11 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
     if (dp->xfd_node_depth < 0)
 	return NULL;
 
-    pin_node_id_t cur = dp->xfd_node_stack[dp->xfd_node_depth];
-    if (pin_node_id_is_null(cur))
+    nus_node_id_t cur = dp->xfd_node_stack[dp->xfd_node_depth];
+    if (nus_node_id_is_null(cur))
 	return NULL;
 
-    pin_workspace_t *pwp = dp->xfd_workspace;
+    nus_workspace_t *pwp = dp->xfd_workspace;
     const char *result = NULL;
 
     /* Trailing attribute step ("a/b/@x" or bare "@x"): split at the '@'. */
@@ -317,10 +247,10 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
 	if (elt_len > 0 && name[elt_len - 1] == '/')
 	    elt_len -= 1;
 
-	pin_node_id_t target = cur;
+	nus_node_id_t target = cur;
 	if (elt_len > 0)
-	    target = pin_exec_node_at_path(pwp, cur, name, elt_len);
-	if (pin_node_id_is_null(target))
+	    target = nus_nav_node_at_path(pwp, cur, name, elt_len);
+	if (nus_node_id_is_null(target))
 	    return NULL;
 
 	size_t alen = (size_t) nlen - (size_t) (at - name) - 1;
@@ -330,25 +260,25 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
 	memcpy(abuf, at + 1, alen);
 	abuf[alen] = '\0';
 
-	pin_node_t *tnodep = pin_node_addr(pwp, target);
+	nus_node_t *tnodep = nus_node_addr(pwp, target);
 	if (tnodep == NULL)
 	    return NULL;
-	pin_name_id_t aname = pin_namepool_atom(pwp, abuf, FALSE);
-	if (pin_name_id_is_null(aname))
+	nus_name_id_t aname = nus_namepool_atom(pwp, abuf, FALSE);
+	if (nus_name_id_is_null(aname))
 	    return NULL;
-	result = pin_get_attrib_string(pwp, tnodep, aname);
+	result = nus_get_attrib_string(pwp, tnodep, aname);
 	if (result == NULL)
 	    return NULL;
 
     } else {
-	pin_node_id_t target = pin_exec_node_at_path(pwp, cur, name,
+	nus_node_id_t target = nus_nav_node_at_path(pwp, cur, name,
 						      (size_t) nlen);
-	if (pin_node_id_is_null(target))
+	if (nus_node_id_is_null(target))
 	    return NULL;
 
 	xo_buffer_t tbuf;
 	xo_buf_init(&tbuf);
-	result = pin_exec_node_text(pwp, target, &tbuf);
+	result = nus_nav_node_text(pwp, target, &tbuf);
 	const char *copy = result ? pin_filter_data_value_copy(dp, result)
 	    : NULL;
 	xo_buf_cleanup(&tbuf);
@@ -434,7 +364,7 @@ pin_filter_data_value_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 		return NULL;
 	    memcpy(dp->xfd_value_buf, vp, vlen);
 	    /* The raw string is escaped; values are seen decoded */
-	    vlen = pin_source_unescape(NULL, dp->xfd_value_buf, vlen);
+	    vlen = nus_source_unescape(NULL, dp->xfd_value_buf, vlen);
 	    dp->xfd_value_buf[vlen] = '\0';
 	    return dp->xfd_value_buf;
 	}
@@ -474,11 +404,11 @@ pin_filter_data_variable_find (xo_filter_data_t *dp, const char *name,
     memcpy(buf, name, (size_t) nlen);
     buf[nlen] = '\0';
 
-    pin_name_id_t var_name = pin_namepool_atom(dp->xfd_workspace, buf, FALSE);
-    if (pin_name_id_is_null(var_name))
+    nus_name_id_t var_name = nus_namepool_atom(dp->xfd_workspace, buf, FALSE);
+    if (nus_name_id_is_null(var_name))
 	return NULL;
 
-    return pin_exec_var_find(dp->xfd_esp, pin_name_id_atom_of(var_name));
+    return pin_exec_var_find(dp->xfd_esp, nus_name_id_atom_of(var_name));
 }
 
 /*
@@ -487,13 +417,13 @@ pin_filter_data_variable_find (xo_filter_data_t *dp, const char *name,
  * copied into a run-time string.  NULL when there is no text.
  */
 static const char *
-pin_filter_node_text_keep (pin_exec_state_t *esp, pin_workspace_t *pwp,
-			   pin_node_id_t nid)
+pin_filter_node_text_keep (pin_exec_state_t *esp, nus_workspace_t *pwp,
+			   nus_node_id_t nid)
 {
     xo_buffer_t buf;
     xo_buf_init(&buf);
 
-    const char *text = pin_exec_node_text(pwp, nid, &buf);
+    const char *text = nus_nav_node_text(pwp, nid, &buf);
     if (text && xo_buf_offset(&buf) > 0) {
 	/* Collected into buf; keep a copy */
 	pin_value_t v = pin_exec_str_value(esp, PVT_STRING, text,
@@ -512,7 +442,7 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
     if (vp == NULL)
 	return NULL;
 
-    pin_workspace_t *pwp = dp->xfd_workspace;
+    nus_workspace_t *pwp = dp->xfd_workspace;
     pin_exec_state_t *esp = dp->xfd_esp;
     pin_value_t v = vp->pvb_value;
     const char *result = NULL;
@@ -539,7 +469,7 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
 	break;
 
     case PVT_NODE:
-	result = pin_filter_node_text_keep(esp, pwp, pin_node_id(v.pv_atom));
+	result = pin_filter_node_text_keep(esp, pwp, nus_node_id(v.pv_atom));
 	break;
 
     case PVT_NODESET:
@@ -547,7 +477,7 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
 	    pin_ns_entry_t *ns = &esp->pes_nodesets[v.pv_atom];
 	    if (ns->pne_count > 0)
 		result = pin_filter_node_text_keep(esp, pwp,
-				pin_node_id(ns->pne_nodes[0]));
+				nus_node_id(ns->pne_nodes[0]));
 	}
 	break;
 
@@ -565,22 +495,7 @@ pin_filter_data_variable_of (xo_filter_data_t *dp, const char *name, ssize_t nle
  * retained tree through these: a node is a pin node atom and a
  * node-set is a slot in dp->xfd_sets.
  */
-static inline xo_eval_node_t
-pin_filter_node_handle (pin_node_id_t id)
-{
-    return pa_fixed_atom_of(pin_node_id_atom_of(id));
-}
-
-static inline pin_node_t *
-pin_filter_node_addr (xo_filter_data_t *dp, xo_eval_node_t node)
-{
-    if (node == 0)
-	return NULL;
-
-    return pin_node_addr(dp->xfd_workspace, pin_node_id(node));
-}
-
-static pin_filter_ns_t *
+pin_filter_ns_t *
 pin_filter_ns_addr (xo_filter_data_t *dp, xo_eval_ns_t ns)
 {
     if (ns == 0 || ns > dp->xfd_sets_count)
@@ -590,7 +505,7 @@ pin_filter_ns_addr (xo_filter_data_t *dp, xo_eval_ns_t ns)
     return nsp->pfn_refs ? nsp : NULL;
 }
 
-static xo_eval_ns_t
+xo_eval_ns_t
 pin_filter_ns_alloc (xo_filter_data_t *dp)
 {
     uint32_t slot;
@@ -632,12 +547,12 @@ pin_filter_ns_free (xo_filter_data_t *dp, xo_eval_ns_t ns)
 	nsp->pfn_count = 0;
 }
 
-static int
-pin_filter_ns_append_id (pin_filter_ns_t *nsp, pin_node_id_t id)
+int
+pin_filter_ns_append_id (pin_filter_ns_t *nsp, nus_node_id_t id)
 {
     if (nsp->pfn_count == nsp->pfn_max) {
 	uint32_t newmax = nsp->pfn_max ? nsp->pfn_max * 2 : 8;
-	pin_node_id_t *newp = realloc(nsp->pfn_nodes, newmax * sizeof(*newp));
+	nus_node_id_t *newp = realloc(nsp->pfn_nodes, newmax * sizeof(*newp));
 	if (newp == NULL)
 	    return -1;
 
@@ -658,17 +573,17 @@ pin_filter_ns_append (xo_filter_data_t *dp, xo_eval_ns_t ns,
     if (nsp == NULL || node == 0)
 	return -1;
 
-    return pin_filter_ns_append_id(nsp, pin_node_id(node));
+    return pin_filter_ns_append_id(nsp, nus_node_id(node));
 }
 
-static uint32_t
+uint32_t
 pin_filter_ns_count (xo_filter_data_t *dp, xo_eval_ns_t ns)
 {
     pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, ns);
     return nsp ? nsp->pfn_count : 0;
 }
 
-static xo_eval_node_t
+xo_eval_node_t
 pin_filter_ns_get (xo_filter_data_t *dp, xo_eval_ns_t ns, uint32_t idx)
 {
     pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, ns);
@@ -701,7 +616,7 @@ pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns)
 	idx = pin_exec_nodeset_alloc(esp);
 	for (uint32_t i = 0; idx != UINT32_MAX && i < nsp->pfn_count; i++) {
 	    uint32_t atom = pa_fixed_atom_of(
-		    pin_node_id_atom_of(nsp->pfn_nodes[i]));
+		    nus_node_id_atom_of(nsp->pfn_nodes[i]));
 	    pin_exec_nodeset_append(esp, idx, atom);
 	}
     }
@@ -712,218 +627,128 @@ pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns)
 }
 
 /*
- * The node test for one step.  The principal node type is attribute
- * on the attribute axis and element everywhere else, so "*" and a
- * name only match that type.  A name test also needs the namespace
- * URI to match: null for an unprefixed name, which matches only a
- * node in no namespace.  "p:*" (pft_ns_star) needs only the URI.
- */
-typedef struct pin_filter_test_s {
-    xo_eval_ntest_t pft_ntest;	/* XO_NTEST_* */
-    pin_node_type_t pft_principal; /* PIN_TYPE_ELT or PIN_TYPE_ATTRIB */
-    pin_name_id_t pft_name;	/* XO_NTEST_NAME: the local name */
-    pin_name_id_t pft_uri;	/* XO_NTEST_NAME: namespace URI, or null */
-    bool pft_ns_star;		/* XO_NTEST_NAME: "p:*" (any local name) */
-    pin_workspace_t *pft_workspace; /* For the node's namespace map */
-} pin_filter_test_t;
-
-/*
- * The namespace URI of a node, or null when it has none.
- */
-static pin_name_id_t
-pin_filter_node_uri (pin_workspace_t *pwp, pin_node_t *np)
-{
-    if (np->pn_ns_map == PA_NULL_ATOM)
-	return pin_name_id_null_atom();
-
-    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_ns_map_id(np->pn_ns_map));
-    return mp ? mp->pnm_uri : pin_name_id_null_atom();
-}
-
-static int
-pin_filter_test_node (const pin_filter_test_t *ptp, pin_node_t *np)
-{
-    switch (ptp->pft_ntest) {
-    case XO_NTEST_NODE:
-	return 1;
-
-    case XO_NTEST_TEXT:
-	return np->pn_type == PIN_TYPE_TEXT || np->pn_type == PIN_TYPE_UNESC;
-
-    case XO_NTEST_COMMENT:
-	return np->pn_type == PIN_TYPE_COMMENT;
-
-    case XO_NTEST_STAR:
-	return np->pn_type == ptp->pft_principal;
-
-    case XO_NTEST_NAME:
-	if (np->pn_type != ptp->pft_principal)
-	    return 0;
-	if (!ptp->pft_ns_star && !pin_name_id_equal(np->pn_name, ptp->pft_name))
-	    return 0;
-	return pin_name_id_equal(pin_filter_node_uri(ptp->pft_workspace, np),
-				 ptp->pft_uri);
-    }
-
-    return 0;
-}
-
-/*
- * Attributes and namespace nodes are children in the store, but they
- * aren't on the child or descendant axes.
- */
-static inline int
-pin_filter_is_child_type (pin_node_type_t type)
-{
-    return type != PIN_TYPE_ATTRIB && type != PIN_TYPE_NS
-	&& type != PIN_TYPE_ATSTR && type != PIN_TYPE_NSPREF;
-}
-
-static int
-pin_filter_step_add (pin_filter_ns_t *nsp, const pin_filter_test_t *ptp,
-		     pin_node_id_t id, pin_node_t *np)
-{
-    if (!pin_filter_test_node(ptp, np))
-	return 0;
-
-    return pin_filter_ns_append_id(nsp, id);
-}
-
-static int
-pin_filter_step_descend (pin_workspace_t *pwp, pin_filter_ns_t *nsp,
-			 const pin_filter_test_t *ptp, pin_node_t *np)
-{
-    pin_node_id_t cid = pin_node_child(np);
-
-    while (!pin_node_id_is_null(cid)) {
-	pin_node_t *child = pin_node_addr(pwp, cid);
-	if (child == NULL || child->pn_depth <= np->pn_depth)
-	    break;
-
-	if (pin_filter_is_child_type(child->pn_type)) {
-	    if (pin_filter_step_add(nsp, ptp, cid, child) < 0)
-		return -1;
-	    if (pin_filter_step_descend(pwp, nsp, ptp, child) < 0)
-		return -1;
-	}
-
-	cid = child->pn_next;
-    }
-
-    return 0;
-}
-
-/*
- * The following-sibling or preceding-sibling axis, in axis order:
- * the preceding ones nearest first.  An attribute has no siblings.
- */
-static int
-pin_filter_step_sibling (pin_workspace_t *pwp, pin_filter_ns_t *nsp,
-			 const pin_filter_test_t *ptp, pin_node_id_t id,
-			 pin_node_t *np, bool preceding)
-{
-    if (!pin_filter_is_child_type(np->pn_type)
-	    || pin_node_id_is_null(np->pn_parent))
-	return 0;
-
-    pin_node_t *pnp = pin_node_addr(pwp, np->pn_parent);
-    if (pnp == NULL)
-	return 0;
-
-    if (!preceding) {
-	for (pin_node_id_t cid = np->pn_next; !pin_node_id_is_null(cid); ) {
-	    pin_node_t *child = pin_node_addr(pwp, cid);
-	    if (child == NULL || child->pn_depth <= pnp->pn_depth)
-		break;
-	    if (pin_filter_is_child_type(child->pn_type)
-		    && pin_filter_step_add(nsp, ptp, cid, child) < 0)
-		return -1;
-	    cid = child->pn_next;
-	}
-	return 0;
-    }
-
-    /* Collect the ones before 'id', then add them nearest first */
-    uint32_t count = 0, max = 0;
-    pin_node_id_t *ids = NULL;
-    int rc = 0;
-
-    for (pin_node_id_t cid = pin_node_child(pnp);
-	     !pin_node_id_is_null(cid) && !pin_node_id_equal(cid, id); ) {
-	pin_node_t *child = pin_node_addr(pwp, cid);
-	if (child == NULL || child->pn_depth <= pnp->pn_depth)
-	    break;
-	if (pin_filter_is_child_type(child->pn_type)) {
-	    if (count == max) {
-		max = max ? max * 2 : 16;
-		pin_node_id_t *newp = realloc(ids, max * sizeof(*ids));
-		if (newp == NULL) {
-		    free(ids);
-		    return -1;
-		}
-		ids = newp;
-	    }
-	    ids[count] = cid;
-	    count += 1;
-	}
-	cid = child->pn_next;
-    }
-
-    for (uint32_t i = count; i > 0 && rc == 0; i--)
-	rc = pin_filter_step_add(nsp, ptp, ids[i - 1],
-				 pin_node_addr(pwp, ids[i - 1]));
-
-    free(ids);
-    return rc;
-}
-
-/*
  * Find the URI bound to "prefix" in the running expression's
  * namespace bindings, nearest first.  Returns FALSE when it's unbound,
  * or when no node can have it (it was never interned).
  */
 static bool
 pin_filter_prefix_uri (xo_filter_data_t *dp, const char *prefix,
-		       pin_name_id_t *urip)
+		       nus_name_id_t *urip)
 {
     for (size_t i = dp->xfd_compile_ns_count; i > 0; i--) {
-	const pin_ns_map_t *nsp = &dp->xfd_compile_ns[i - 1];
-	const char *pfx = pin_namepool_string(dp->xfd_workspace,
-					      nsp->pnm_prefix);
+	const nus_ns_map_t *nsp = &dp->xfd_compile_ns[i - 1];
+	const char *pfx = nus_namepool_string(dp->xfd_workspace,
+					      nsp->nnm_prefix);
 	if (pfx == NULL || strcmp(pfx, prefix) != 0)
 	    continue;
 
 	/* The stylesheet's atom may not be the input's; go by string */
-	const char *uri = pin_namepool_string(dp->xfd_workspace,
-					      nsp->pnm_uri);
+	const char *uri = nus_namepool_string(dp->xfd_workspace,
+					      nsp->nnm_uri);
 	if (uri == NULL)
 	    return FALSE;
-	*urip = pin_namepool_atom(dp->xfd_workspace, uri, FALSE);
-	return !pin_name_id_is_null(*urip);
+	*urip = nus_namepool_atom(dp->xfd_workspace, uri, FALSE);
+	return !nus_name_id_is_null(*urip);
     }
 
     return FALSE;
 }
 
+/* Callback for nus_nav_step: add a node to the filter's node-set */
+static int
+pin_filter_step_add (void *opaque, nus_node_id_t id)
+{
+    return pin_filter_ns_append_id(opaque, id);
+}
+
+/* The pin_nav node test type for an XO_NTEST_* value */
+static nus_nav_test_type_t
+pin_filter_test_type (xo_eval_ntest_t ntest)
+{
+    switch (ntest) {
+    case XO_NTEST_NAME:
+        return NUS_NAV_TEST_NAME;
+
+    case XO_NTEST_STAR:
+        return NUS_NAV_TEST_STAR;
+
+    case XO_NTEST_TEXT:
+        return NUS_NAV_TEST_TEXT;
+
+    case XO_NTEST_NODE:
+        return NUS_NAV_TEST_NODE;
+
+    case XO_NTEST_COMMENT:
+        return NUS_NAV_TEST_COMMENT;
+    }
+
+    return NUS_NAV_TEST_NONE;
+}
+
+/*
+ * The pin_nav axis for an XO_AXIS_* value, or 0 (which nus_nav_step
+ * rejects) for one it doesn't know.
+ */
+static nus_nav_axis_t
+pin_filter_axis (xo_eval_axis_t axis)
+{
+    switch (axis) {
+    case XO_AXIS_SELF:
+        return NUS_NAV_AXIS_SELF;
+
+    case XO_AXIS_CHILD:
+        return NUS_NAV_AXIS_CHILD;
+
+    case XO_AXIS_ATTRIBUTE:
+        return NUS_NAV_AXIS_ATTRIBUTE;
+
+    case XO_AXIS_PARENT:
+        return NUS_NAV_AXIS_PARENT;
+
+    case XO_AXIS_ANCESTOR:
+        return NUS_NAV_AXIS_ANCESTOR;
+
+    case XO_AXIS_ANCESTOR_OR_SELF:
+        return NUS_NAV_AXIS_ANCESTOR_OR_SELF;
+
+    case XO_AXIS_DESCENDANT:
+        return NUS_NAV_AXIS_DESCENDANT;
+
+    case XO_AXIS_DESCENDANT_OR_SELF:
+        return NUS_NAV_AXIS_DESCENDANT_OR_SELF;
+
+    case XO_AXIS_FOLLOWING_SIBLING:
+        return NUS_NAV_AXIS_FOLLOWING_SIBLING;
+
+    case XO_AXIS_PRECEDING_SIBLING:
+        return NUS_NAV_AXIS_PRECEDING_SIBLING;
+    }
+
+    return 0;
+}
+
+/*
+ * Take one step for the evaluator.  A name test's prefix is resolved
+ * here, against the expression's namespace bindings; the walk itself
+ * is nus_nav_step.
+ */
 static int
 pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 		 xo_eval_axis_t axis, xo_eval_ntest_t ntest,
 		 const char *name, ssize_t len, xo_eval_ns_t ns)
 {
-    pin_workspace_t *pwp = dp->xfd_workspace;
+    nus_workspace_t *pwp = dp->xfd_workspace;
     pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, ns);
-    pin_node_t *np = pin_filter_node_addr(dp, node);
+    nus_node_t *np = pin_filter_node_addr(dp, node);
     if (nsp == NULL || np == NULL)
 	return -1;
 
-    pin_node_id_t id = pin_node_id(node);
-    pin_filter_test_t test = {
-	.pft_ntest = ntest,
-	.pft_principal = (axis == XO_AXIS_ATTRIBUTE)
-	    ? PIN_TYPE_ATTRIB : PIN_TYPE_ELT,
-	.pft_name = pin_name_id_null_atom(),
-	.pft_uri = pin_name_id_null_atom(),
-	.pft_workspace = pwp,
+    nus_nav_test_t test = {
+	.nnvt_type = pin_filter_test_type(ntest),
+	.nnvt_principal = (axis == XO_AXIS_ATTRIBUTE)
+	    ? NUS_TYPE_ATTRIB : NUS_TYPE_ELT,
+	.nnvt_name = nus_name_id_null_atom(),
+	.nnvt_uri = nus_name_id_null_atom(),
     };
 
     if (ntest == XO_NTEST_NAME) {
@@ -940,176 +765,45 @@ pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 	if (colon) {
 	    *colon = '\0';
 	    local = colon + 1;
-	    if (!pin_filter_prefix_uri(dp, nbuf, &test.pft_uri))
+	    if (!pin_filter_prefix_uri(dp, nbuf, &test.nnvt_uri))
 		return 0;	/* Unbound, or a URI no node has */
-	    test.pft_ns_star = (strcmp(local, "*") == 0);
+	    test.nnvt_ns_star = (strcmp(local, "*") == 0);
 	}
 
 	/* A name that was never interned can't match any node */
-	if (!test.pft_ns_star) {
-	    test.pft_name = pin_namepool_atom(pwp, local, FALSE);
-	    if (pin_name_id_is_null(test.pft_name))
+	if (!test.nnvt_ns_star) {
+	    test.nnvt_name = nus_namepool_atom(pwp, local, FALSE);
+	    if (nus_name_id_is_null(test.nnvt_name))
 		return 0;
 	}
     }
 
-    switch (axis) {
-    case XO_AXIS_SELF:
-	return pin_filter_step_add(nsp, &test, id, np);
-
-    case XO_AXIS_CHILD:
-    case XO_AXIS_ATTRIBUTE:;
-	pin_boolean_t want_attr = (axis == XO_AXIS_ATTRIBUTE);
-	pin_node_id_t cid = pin_node_child(np);
-
-	while (!pin_node_id_is_null(cid)) {
-	    pin_node_t *child = pin_node_addr(pwp, cid);
-	    if (child == NULL || child->pn_depth <= np->pn_depth)
-		break;
-
-	    if (want_attr ? child->pn_type == PIN_TYPE_ATTRIB
-		    : pin_filter_is_child_type(child->pn_type)) {
-		if (pin_filter_step_add(nsp, &test, cid, child) < 0)
-		    return -1;
-	    }
-
-	    cid = child->pn_next;
-	}
-	return 0;
-
-    case XO_AXIS_PARENT:
-	if (pin_node_id_is_null(np->pn_parent))
-	    return 0;
-
-	return pin_filter_step_add(nsp, &test, np->pn_parent,
-				   pin_node_addr(pwp, np->pn_parent));
-
-    case XO_AXIS_ANCESTOR:
-    case XO_AXIS_ANCESTOR_OR_SELF:
-	if (axis == XO_AXIS_ANCESTOR_OR_SELF
-		&& pin_filter_step_add(nsp, &test, id, np) < 0)
-	    return -1;
-
-	for (pin_node_id_t pid = np->pn_parent; !pin_node_id_is_null(pid); ) {
-	    pin_node_t *pnp = pin_node_addr(pwp, pid);
-	    if (pnp == NULL)
-		break;
-	    if (pin_filter_step_add(nsp, &test, pid, pnp) < 0)
-		return -1;
-	    pid = pnp->pn_parent;
-	}
-	return 0;
-
-    case XO_AXIS_DESCENDANT:
-    case XO_AXIS_DESCENDANT_OR_SELF:
-	if (axis == XO_AXIS_DESCENDANT_OR_SELF
-		&& pin_filter_step_add(nsp, &test, id, np) < 0)
-	    return -1;
-
-	return pin_filter_step_descend(pwp, nsp, &test, np);
-
-    case XO_AXIS_FOLLOWING_SIBLING:
-    case XO_AXIS_PRECEDING_SIBLING:
-	return pin_filter_step_sibling(pwp, nsp, &test, id, np,
-				       axis == XO_AXIS_PRECEDING_SIBLING);
-    }
-
-    return -1;
-}
-
-/*
- * The string value: an element or root gives the text of all its
- * descendants, in document order; text and attributes give their own.
- */
-static void
-pin_filter_text_collect (pin_workspace_t *pwp, pin_node_t *np,
-			 xo_buffer_t *xbp)
-{
-    pin_node_id_t cid = pin_node_child(np);
-
-    while (!pin_node_id_is_null(cid)) {
-	pin_node_t *child = pin_node_addr(pwp, cid);
-	if (child == NULL || child->pn_depth <= np->pn_depth)
-	    break;
-
-	if (child->pn_type == PIN_TYPE_TEXT
-		|| child->pn_type == PIN_TYPE_UNESC) {
-	    const char *text = pin_textpool_string(pwp,
-				    pa_arb_atom_of(pin_node_text(child)));
-	    if (text)
-		xo_buf_append(xbp, text, (ssize_t) strlen(text));
-	} else if (child->pn_type == PIN_TYPE_ELT) {
-	    pin_filter_text_collect(pwp, child, xbp);
-	}
-
-	cid = child->pn_next;
-    }
+    return nus_nav_step(pwp, nus_node_id(node), pin_filter_axis(axis), &test,
+			pin_filter_step_add, nsp);
 }
 
 static const char *
 pin_filter_string_value (xo_filter_data_t *dp, xo_eval_node_t node)
 {
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_node_t *np = pin_filter_node_addr(dp, node);
+    nus_node_t *np = pin_filter_node_addr(dp, node);
     if (np == NULL)
 	return "";
 
-    switch (np->pn_type) {
-    case PIN_TYPE_TEXT:
-    case PIN_TYPE_UNESC:
-    case PIN_TYPE_ATTRIB:;
-	const char *text = pin_textpool_string(pwp,
-				pa_arb_atom_of(pin_node_text(np)));
-	return text ? text : "";
-
-    case PIN_TYPE_ELT:
-    case PIN_TYPE_ROOT:;
-	xo_buffer_t *xbp = &dp->xfd_string_buf;
-	xo_buf_reset(xbp);
-	pin_filter_text_collect(pwp, np, xbp);
-	xo_buf_append(xbp, "", 1);
-	return xo_buf_data(xbp, 0);
-    }
-
-    return "";
+    return nus_nav_string_value(dp->xfd_workspace, np, &dp->xfd_string_buf);
 }
 
 /*
- * The qualified name of a node, for name(): "prefix:local" for an
- * element or attribute whose namespace has a prefix, else the local
- * name.  local-name() takes it from here, less the prefix.
+ * The qualified name of a node, for name().  local-name() takes it
+ * from here, less the prefix.
  */
 static const char *
 pin_filter_node_name (xo_filter_data_t *dp, xo_eval_node_t node)
 {
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_node_t *np = pin_filter_node_addr(dp, node);
-    if (np == NULL || pin_name_id_is_null(np->pn_name))
+    nus_node_t *np = pin_filter_node_addr(dp, node);
+    if (np == NULL)
 	return "";
 
-    if (np->pn_type != PIN_TYPE_ELT && np->pn_type != PIN_TYPE_ATTRIB
-	    && np->pn_type != PIN_TYPE_PI)
-	return "";
-
-    const char *name = pin_namepool_string(pwp, np->pn_name);
-    if (name == NULL)
-	return "";
-
-    if (np->pn_type == PIN_TYPE_PI || np->pn_ns_map == PA_NULL_ATOM)
-	return name;
-
-    pin_ns_map_t *mp = pin_ns_map_addr(pwp, pin_ns_map_id(np->pn_ns_map));
-    const char *prefix = mp ? pin_namepool_string(pwp, mp->pnm_prefix) : NULL;
-    if (prefix == NULL || *prefix == '\0')
-	return name;
-
-    xo_buffer_t *xbp = &dp->xfd_name_buf;
-    xo_buf_reset(xbp);
-    xo_buf_append_str(xbp, prefix);
-    xo_buf_append(xbp, ":", 1);
-    xo_buf_append_str(xbp, name);
-    xo_buf_append(xbp, "", 1);
-    return xo_buf_data(xbp, 0);
+    return nus_nav_node_name(dp->xfd_workspace, np, &dp->xfd_name_buf);
 }
 
 /*
@@ -1118,99 +812,22 @@ pin_filter_node_name (xo_filter_data_t *dp, xo_eval_node_t node)
 static const char *
 pin_filter_node_ns_uri (xo_filter_data_t *dp, xo_eval_node_t node)
 {
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_node_t *np = pin_filter_node_addr(dp, node);
-    if (np == NULL || (np->pn_type != PIN_TYPE_ELT
-		       && np->pn_type != PIN_TYPE_ATTRIB))
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    nus_node_t *np = pin_filter_node_addr(dp, node);
+    if (np == NULL || (np->nn_type != NUS_TYPE_ELT
+		       && np->nn_type != NUS_TYPE_ATTRIB))
 	return "";
 
-    const char *uri = pin_namepool_string(pwp, pin_filter_node_uri(pwp, np));
+    const char *uri = nus_namepool_string(pwp, nus_nav_node_uri(pwp, np));
     return uri ? uri : "";
 }
 
-static uint32_t
-pin_filter_node_height (pin_workspace_t *pwp, pin_node_id_t id)
-{
-    uint32_t height = 0;
-
-    for (;;) {
-	pin_node_t *np = pin_node_addr(pwp, id);
-	if (np == NULL || pin_node_id_is_null(np->pn_parent))
-	    break;
-	id = np->pn_parent;
-	height += 1;
-    }
-
-    return height;
-}
-
-static inline pin_node_id_t
-pin_filter_node_parent (pin_workspace_t *pwp, pin_node_id_t id)
-{
-    pin_node_t *np = pin_node_addr(pwp, id);
-    return np ? np->pn_parent : pin_node_id_null_atom();
-}
-
-/*
- * Document order: lift the deeper node to the other's height, then
- * both together until they share a parent, and see which of those two
- * siblings comes first.  An ancestor comes before its descendants.
- * Attributes are the first children in the store, so they come before
- * the element's other children, as XPath wants.  Nodes in different
- * trees are ordered by their roots.
- */
 static int
 pin_filter_doc_compare (xo_filter_data_t *dp, xo_eval_node_t node1,
 			xo_eval_node_t node2)
 {
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_node_id_t id1 = pin_node_id(node1);
-    pin_node_id_t id2 = pin_node_id(node2);
-
-    if (node1 == node2)
-	return 0;
-
-    uint32_t height1 = pin_filter_node_height(pwp, id1);
-    uint32_t height2 = pin_filter_node_height(pwp, id2);
-
-    for ( ; height1 > height2; height1--)
-	id1 = pin_filter_node_parent(pwp, id1);
-    for ( ; height2 > height1; height2--)
-	id2 = pin_filter_node_parent(pwp, id2);
-
-    if (pin_node_id_equal(id1, id2))
-	return (node1 == pin_filter_node_handle(id1)) ? -1 : 1;
-
-    for (;;) {
-	pin_node_id_t parent1 = pin_filter_node_parent(pwp, id1);
-	pin_node_id_t parent2 = pin_filter_node_parent(pwp, id2);
-	if (pin_node_id_equal(parent1, parent2))
-	    break;
-	id1 = parent1;
-	id2 = parent2;
-    }
-
-    pin_node_t *pnp = pin_node_addr(pwp, pin_filter_node_parent(pwp, id1));
-    if (pnp == NULL) {
-	xo_eval_node_t root1 = pin_filter_node_handle(id1);
-	xo_eval_node_t root2 = pin_filter_node_handle(id2);
-	return (root1 < root2) ? -1 : 1;
-    }
-
-    pin_node_id_t cid = pin_node_child(pnp);
-    while (!pin_node_id_is_null(cid)) {
-	if (pin_node_id_equal(cid, id1))
-	    return -1;
-	if (pin_node_id_equal(cid, id2))
-	    return 1;
-
-	pin_node_t *child = pin_node_addr(pwp, cid);
-	if (child == NULL || child->pn_depth <= pnp->pn_depth)
-	    break;
-	cid = child->pn_next;
-    }
-
-    return 0;
+    return nus_nav_doc_compare(dp->xfd_workspace, nus_node_id(node1),
+			       nus_node_id(node2));
 }
 
 /*
@@ -1222,7 +839,7 @@ static const char *
 pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 {
     pin_rulebook_t *prbp = dp->xfd_rulebook;
-    pin_workspace_t *pwp = dp->xfd_workspace;
+    nus_workspace_t *pwp = dp->xfd_workspace;
 
     if (prbp == NULL || name == NULL)
 	return NULL;
@@ -1235,13 +852,13 @@ pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
     memcpy(buf, name, (size_t) nlen);
     buf[nlen] = '\0';
 
-    pin_name_id_t nid = pin_namepool_atom(pwp, buf, FALSE);
-    if (pin_name_id_is_null(nid))
+    nus_name_id_t nid = nus_namepool_atom(pwp, buf, FALSE);
+    if (nus_name_id_is_null(nid))
 	return NULL;
 
-    pin_name_id_t gval = pin_rulebook_global_find(prbp, nid);
+    nus_name_id_t gval = pin_rulebook_global_find(prbp, nid);
 
-    return pin_name_id_is_null(gval) ? NULL : pin_namepool_string(pwp, gval);
+    return nus_name_id_is_null(gval) ? NULL : nus_namepool_string(pwp, gval);
 }
 
 /*
@@ -1297,11 +914,11 @@ pin_filter_value_ext (xo_filter_data_t *dp, pin_exec_state_t *esp,
 	    return rv;
 
 	if (v.pv_type == PVT_NODE) {
-	    pin_filter_ns_append_id(nsp, pin_node_id(v.pv_atom));
+	    pin_filter_ns_append_id(nsp, nus_node_id(v.pv_atom));
 	} else if (v.pv_atom < esp->pes_nodeset_count) {
 	    pin_ns_entry_t *nep = &esp->pes_nodesets[v.pv_atom];
 	    for (uint32_t i = 0; i < nep->pne_count; i++)
-		pin_filter_ns_append_id(nsp, pin_node_id(nep->pne_nodes[i]));
+		pin_filter_ns_append_id(nsp, nus_node_id(nep->pne_nodes[i]));
 	}
 
 	rv.xee_type = XO_EVAL_EXT_NODESET;
@@ -1371,735 +988,6 @@ void
 pin_dyn_free (char *str)
 {
     xo_free(str);
-}
-
-/*
- * Link a node as the last child of 'parent'.  xmlAddChild() would
- * merge adjacent text nodes, freeing one that a node-set may hold.
- */
-static void
-pin_filter_xml_link (xmlNodePtr parent, xmlNodePtr nodep)
-{
-    nodep->parent = parent;
-    nodep->doc = parent->doc;
-
-    if (parent->last == NULL) {
-	parent->children = nodep;
-    } else {
-	parent->last->next = nodep;
-	nodep->prev = parent->last;
-    }
-
-    parent->last = nodep;
-}
-
-/*
- * Copying a call's node-set arguments into one libxml2 doc.  The map
- * pairs each copied store node with its copy, so an argument's nodes
- * can be found among the copies, wherever they landed.
- */
-typedef struct pin_filter_map_s {
-    xo_eval_node_t pfm_node;	/* The store node */
-    xmlNodePtr pfm_copy;	/* Its copy */
-} pin_filter_map_t;
-
-typedef struct pin_filter_copy_s {
-    pin_workspace_t *pfc_workspace; /* Where the store nodes are */
-    pin_filter_map_t *pfc_map;	/* Copies made */
-    uint32_t pfc_count;		/* Entries in use in pfc_map */
-    uint32_t pfc_max;		/* Allocated size of pfc_map */
-} pin_filter_copy_t;
-
-/*
- * Record a copy: the map entry, plus the store node's handle in
- * _private, for pin_filter_xml_origin().
- */
-static void
-pin_filter_copy_record (pin_filter_copy_t *pfcp, pin_node_id_t id,
-			xmlNodePtr nodep)
-{
-    xo_eval_node_t node = pin_filter_node_handle(id);
-
-    if (nodep != xmlDocAsNode(nodep->doc))
-	nodep->_private = (void *) (uintptr_t) node;
-
-    if (pfcp->pfc_count == pfcp->pfc_max) {
-	uint32_t newmax = pfcp->pfc_max ? pfcp->pfc_max * 2 : 32;
-	pin_filter_map_t *newp = realloc(pfcp->pfc_map,
-					 newmax * sizeof(*newp));
-	if (newp == NULL)
-	    return;
-
-	pfcp->pfc_map = newp;
-	pfcp->pfc_max = newmax;
-    }
-
-    pfcp->pfc_map[pfcp->pfc_count].pfm_node = node;
-    pfcp->pfc_map[pfcp->pfc_count].pfm_copy = nodep;
-    pfcp->pfc_count += 1;
-}
-
-static xmlNodePtr
-pin_filter_xml_copy (pin_filter_copy_t *pfcp, pin_node_id_t id,
-		     xmlNodePtr parent);
-
-/*
- * Copy the children of an element or root.  Namespace nodes aren't
- * copied; an element keeps its name, prefix and all, as one string.
- */
-static void
-pin_filter_xml_copy_children (pin_filter_copy_t *pfcp, pin_node_t *np,
-			      xmlNodePtr parent)
-{
-    pin_workspace_t *pwp = pfcp->pfc_workspace;
-    pin_node_id_t cid = pin_node_child(np);
-
-    while (!pin_node_id_is_null(cid)) {
-	pin_node_t *child = pin_node_addr(pwp, cid);
-	if (child == NULL || child->pn_depth <= np->pn_depth)
-	    break;
-
-	pin_filter_xml_copy(pfcp, cid, parent);
-	cid = child->pn_next;
-    }
-}
-
-/*
- * The store holds a PI as "target\ncontent"
- */
-static xmlNodePtr
-pin_filter_xml_pi (pin_workspace_t *pwp, pin_node_t *np, xmlDocPtr docp)
-{
-    const char *text = pin_textpool_string(pwp, np->pn_contents) ?: "";
-    const char *nl = strchr(text, '\n');
-    size_t tlen = nl ? (size_t) (nl - text) : strlen(text);
-    char target[tlen + 1];
-
-    memcpy(target, text, tlen);
-    target[tlen] = '\0';
-
-    return xmlNewDocPI(docp, (const xmlChar *) target,
-		       (const xmlChar *) (nl ? nl + 1 : NULL));
-}
-
-static xmlNodePtr
-pin_filter_xml_copy (pin_filter_copy_t *pfcp, pin_node_id_t id,
-		     xmlNodePtr parent)
-{
-    pin_workspace_t *pwp = pfcp->pfc_workspace;
-    pin_node_t *np = pin_node_addr(pwp, id);
-    xmlDocPtr docp = parent->doc;
-    xmlNodePtr nodep = NULL;
-    const char *name;
-    const char *text;
-
-    if (np == NULL)
-	return NULL;
-
-    switch (np->pn_type) {
-    case PIN_TYPE_ELT:
-	name = pin_namepool_string(pwp, np->pn_name);
-	nodep = xmlNewDocNode(docp, NULL, (const xmlChar *) (name ?: ""),
-			      NULL);
-	if (nodep == NULL)
-	    return NULL;
-
-	pin_filter_copy_record(pfcp, id, nodep);
-	pin_filter_xml_link(parent, nodep);
-	pin_filter_xml_copy_children(pfcp, np, nodep);
-	return nodep;
-
-    case PIN_TYPE_ATTRIB:
-	name = pin_namepool_string(pwp, np->pn_name);
-	text = pin_textpool_string(pwp, pa_arb_atom_of(pin_node_text(np)));
-	nodep = xmlAttrAsNode(xmlNewProp(parent,
-					(const xmlChar *) (name ?: ""),
-					(const xmlChar *) (text ?: "")));
-	if (nodep != NULL)
-	    pin_filter_copy_record(pfcp, id, nodep);
-	return nodep;
-
-    case PIN_TYPE_TEXT:
-    case PIN_TYPE_UNESC:
-	text = pin_textpool_string(pwp, pa_arb_atom_of(pin_node_text(np)));
-	nodep = xmlNewDocText(docp, (const xmlChar *) (text ?: ""));
-	break;
-
-    case PIN_TYPE_COMMENT:
-	text = pin_textpool_string(pwp, np->pn_contents);
-	nodep = xmlNewDocComment(docp, (const xmlChar *) (text ?: ""));
-	break;
-
-    case PIN_TYPE_PI:
-	nodep = pin_filter_xml_pi(pwp, np, docp);
-	break;
-
-    default:
-	return NULL;
-    }
-
-    if (nodep != NULL) {
-	pin_filter_copy_record(pfcp, id, nodep);
-	pin_filter_xml_link(parent, nodep);
-    }
-
-    return nodep;
-}
-
-/* Add a doc to the list of live copies; returns its entry */
-static pin_filter_doc_t *
-pin_filter_doc_add (xo_filter_data_t *dp, xmlDocPtr docp)
-{
-    if (dp->xfd_docs_count == dp->xfd_docs_max) {
-	uint32_t newmax = dp->xfd_docs_max ? dp->xfd_docs_max * 2 : 4;
-	pin_filter_doc_t *newp = realloc(dp->xfd_docs,
-					 newmax * sizeof(*newp));
-	if (newp == NULL)
-	    return NULL;
-
-	dp->xfd_docs = newp;
-	dp->xfd_docs_max = newmax;
-    }
-
-    pin_filter_doc_t *pfdp = &dp->xfd_docs[dp->xfd_docs_count];
-    pfdp->pfd_doc = docp;
-    pfdp->pfd_root = 0;
-    pfdp->pfd_owner = NULL;
-    dp->xfd_docs_count += 1;
-
-    return pfdp;
-}
-
-static pin_filter_doc_t *
-pin_filter_doc_find (xo_filter_data_t *dp, xmlDocPtr docp)
-{
-    for (uint32_t i = 0; docp != NULL && i < dp->xfd_docs_count; i++)
-	if (dp->xfd_docs[i].pfd_doc == docp)
-	    return &dp->xfd_docs[i];
-
-    return NULL;
-}
-
-void
-pin_dyn_free_doc (xo_filter_data_t *dp, xmlDocPtr docp)
-{
-    /* Walk down, so the swapped-in last entry was already seen */
-    for (uint32_t i = dp->xfd_docs_count; i > 0; i--) {
-	pin_filter_doc_t *ownedp = &dp->xfd_docs[i - 1];
-
-	if (ownedp->pfd_owner != docp)
-	    continue;
-
-	xmlFreeDoc(ownedp->pfd_doc);
-	dp->xfd_docs_count -= 1;
-	*ownedp = dp->xfd_docs[dp->xfd_docs_count];
-    }
-
-    pin_filter_doc_t *pfdp = pin_filter_doc_find(dp, docp);
-
-    if (pfdp != NULL) {
-	dp->xfd_docs_count -= 1;
-	*pfdp = dp->xfd_docs[dp->xfd_docs_count];
-    }
-
-    xmlFreeDoc(docp);
-}
-
-/*
- * The doc that stands for 'root' in a call whose first doc is 'docp':
- * the first doc if it has no root yet, else a new doc owned by it.
- */
-static xmlDocPtr
-pin_filter_root_doc (xo_filter_data_t *dp, xmlDocPtr docp,
-		     xo_eval_node_t root)
-{
-    pin_filter_doc_t *pfdp = pin_filter_doc_find(dp, docp);
-
-    if (pfdp == NULL)
-	return NULL;
-
-    if (pfdp->pfd_root == 0 || pfdp->pfd_root == root) {
-	pfdp->pfd_root = root;
-	return docp;
-    }
-
-    xmlDocPtr newp = xmlNewDoc((const xmlChar *) "1.0");
-    if (newp == NULL)
-	return NULL;
-
-    pfdp = pin_filter_doc_add(dp, newp);
-    if (pfdp == NULL) {
-	xmlFreeDoc(newp);
-	return NULL;
-    }
-
-    pfdp->pfd_root = root;
-    pfdp->pfd_owner = docp;
-    return newp;
-}
-
-static int
-pin_filter_node_cmp (const void *one, const void *two)
-{
-    xo_eval_node_t node1 = *(const xo_eval_node_t *) one;
-    xo_eval_node_t node2 = *(const xo_eval_node_t *) two;
-
-    return (node1 < node2) ? -1 : (node1 > node2);
-}
-
-static int
-pin_filter_map_cmp (const void *one, const void *two)
-{
-    return pin_filter_node_cmp(&((const pin_filter_map_t *) one)->pfm_node,
-			       &((const pin_filter_map_t *) two)->pfm_node);
-}
-
-/* Is a proper ancestor of 'id' in the sorted list 'nodes'? */
-static int
-pin_filter_has_ancestor (pin_workspace_t *pwp, pin_node_id_t id,
-			 const xo_eval_node_t *nodes, uint32_t count)
-{
-    for (id = pin_filter_node_parent(pwp, id); !pin_node_id_is_null(id);
-	     id = pin_filter_node_parent(pwp, id)) {
-	xo_eval_node_t node = pin_filter_node_handle(id);
-	if (bsearch(&node, nodes, count, sizeof(node), pin_filter_node_cmp))
-	    return TRUE;
-    }
-
-    return FALSE;
-}
-
-/*
- * Sort nodes into document order: a merge sort, since qsort() can't
- * pass the filter data along to the compare function.
- */
-static void
-pin_filter_doc_sort (xo_filter_data_t *dp, xo_eval_node_t *nodes,
-		     xo_eval_node_t *tmp, uint32_t count)
-{
-    if (count < 2)
-	return;
-
-    uint32_t half = count / 2;
-    pin_filter_doc_sort(dp, nodes, tmp, half);
-    pin_filter_doc_sort(dp, nodes + half, tmp, count - half);
-
-    uint32_t i = 0, j = half, k = 0;
-    while (i < half && j < count) {
-	if (pin_filter_doc_compare(dp, nodes[i], nodes[j]) <= 0)
-	    tmp[k++] = nodes[i++];
-	else
-	    tmp[k++] = nodes[j++];
-    }
-    while (i < half)
-	tmp[k++] = nodes[i++];
-    while (j < count)
-	tmp[k++] = nodes[j++];
-
-    memcpy(nodes, tmp, count * sizeof(*nodes));
-}
-
-/*
- * The nodes to copy: every argument's nodes, sorted by handle with
- * duplicates dropped.  Returns the count, or -1 if memory runs out.
- */
-static ssize_t
-pin_filter_arg_nodes (xo_filter_data_t *dp, int argc,
-		      const xo_eval_ext_value_t *argv, xo_eval_node_t **nodesp)
-{
-    uint32_t total = 0;
-
-    for (int i = 0; i < argc; i++)
-	if (argv[i].xee_type == XO_EVAL_EXT_NODESET)
-	    total += pin_filter_ns_count(dp, argv[i].xee_ns);
-
-    xo_eval_node_t *nodes = malloc((total + 1) * sizeof(*nodes));
-    if (nodes == NULL)
-	return -1;
-
-    uint32_t count = 0;
-    for (int i = 0; i < argc; i++) {
-	if (argv[i].xee_type != XO_EVAL_EXT_NODESET)
-	    continue;
-
-	uint32_t nsc = pin_filter_ns_count(dp, argv[i].xee_ns);
-	for (uint32_t j = 0; j < nsc; j++)
-	    nodes[count++] = pin_filter_ns_get(dp, argv[i].xee_ns, j);
-    }
-
-    qsort(nodes, count, sizeof(*nodes), pin_filter_node_cmp);
-
-    uint32_t keep = 0;
-    for (uint32_t i = 0; i < count; i++)
-	if (nodes[i] != 0 && (keep == 0 || nodes[keep - 1] != nodes[i]))
-	    nodes[keep++] = nodes[i];
-
-    *nodesp = nodes;
-    return keep;
-}
-
-/*
- * Copy the outermost nodes, those with no ancestor among 'nodes', in
- * document order; their subtrees carry the rest.
- */
-static int
-pin_filter_copy_tops (xo_filter_data_t *dp, pin_filter_copy_t *pfcp,
-		      pin_filter_doc_t *pfdp, xo_eval_node_t *nodes,
-		      uint32_t count)
-{
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    xmlDocPtr docp = pfdp->pfd_doc;
-    xo_eval_node_t *tops = malloc(2 * (count + 1) * sizeof(*tops));
-    uint32_t ntops = 0;
-
-    if (tops == NULL)
-	return -1;
-
-    for (uint32_t i = 0; i < count; i++)
-	if (!pin_filter_has_ancestor(pwp, pin_node_id(nodes[i]),
-				     nodes, count))
-	    tops[ntops++] = nodes[i];
-
-    pin_filter_doc_sort(dp, tops, tops + count + 1, ntops);
-
-    for (uint32_t i = 0; i < ntops; i++) {
-	pin_node_id_t id = pin_node_id(tops[i]);
-	pin_node_t *np = pin_node_addr(pwp, id);
-
-	if (np == NULL)
-	    continue;
-
-	switch (np->pn_type) {
-	case PIN_TYPE_ROOT:;
-	    xmlDocPtr rootp = pin_filter_root_doc(dp, docp, tops[i]);
-	    if (rootp == NULL)
-		break;
-
-	    pin_filter_xml_copy_children(pfcp, np, xmlDocAsNode(rootp));
-	    pin_filter_copy_record(pfcp, id, xmlDocAsNode(rootp));
-
-	    /*
-	     * libxslt names an RTF's doc with a leading space
-	     * (XSLT_IS_RES_TREE_FRAG), and functions given one look
-	     * at its contents rather than at the doc.
-	     */
-	    if ((np->pn_flags & PNF_FRAGMENT) && rootp->name == NULL)
-		rootp->name = (char *) xmlStrdup((const xmlChar *)
-						 " fake node libxslt");
-	    break;
-
-	case PIN_TYPE_ATTRIB:;
-	    xmlNodePtr holder = xmlNewDocNode(docp, NULL,
-					      (const xmlChar *) "attribute",
-					      NULL);
-	    if (holder == NULL)
-		break;
-
-	    pin_filter_xml_link(xmlDocAsNode(docp), holder);
-	    pin_filter_xml_copy(pfcp, id, holder);
-	    break;
-
-	default:
-	    pin_filter_xml_copy(pfcp, id, xmlDocAsNode(docp));
-	    break;
-	}
-    }
-
-    free(tops);
-    return 0;
-}
-
-xmlDocPtr
-pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
-		    const xo_eval_ext_value_t *argv, xmlNodeSetPtr *sets)
-{
-    pin_filter_copy_t copy = { .pfc_workspace = dp->xfd_workspace };
-    xo_eval_node_t *nodes = NULL;
-    pin_filter_doc_t *pfdp = NULL;
-    xmlDocPtr docp = NULL;
-    int nodesets = 0;
-
-    for (int i = 0; i < argc; i++)
-	if (argv[i].xee_type == XO_EVAL_EXT_NODESET && sets[i] != NULL)
-	    nodesets += 1;
-
-    if (nodesets == 0)
-	return NULL;
-
-    ssize_t count = pin_filter_arg_nodes(dp, argc, argv, &nodes);
-    if (count < 0)
-	return NULL;
-
-    docp = xmlNewDoc((const xmlChar *) "1.0");
-    if (docp == NULL)
-	goto done;
-
-    pfdp = pin_filter_doc_add(dp, docp);
-    if (pfdp == NULL) {
-	xmlFreeDoc(docp);
-	docp = NULL;
-	goto done;
-    }
-
-    if (pin_filter_copy_tops(dp, &copy, pfdp, nodes, count) < 0)
-	goto done;
-
-    qsort(copy.pfc_map, copy.pfc_count, sizeof(*copy.pfc_map),
-	  pin_filter_map_cmp);
-
-    /* A node with no copy (a namespace) is left out of its set */
-    for (int i = 0; i < argc; i++) {
-	if (argv[i].xee_type != XO_EVAL_EXT_NODESET || sets[i] == NULL)
-	    continue;
-
-	uint32_t nsc = pin_filter_ns_count(dp, argv[i].xee_ns);
-	for (uint32_t j = 0; j < nsc; j++) {
-	    pin_filter_map_t key = {
-		.pfm_node = pin_filter_ns_get(dp, argv[i].xee_ns, j),
-	    };
-	    pin_filter_map_t *mp = bsearch(&key, copy.pfc_map, copy.pfc_count,
-					   sizeof(key), pin_filter_map_cmp);
-	    if (mp != NULL)
-		xmlXPathNodeSetAdd(sets[i], mp->pfm_copy);
-	}
-    }
-
- done:
-    free(copy.pfc_map);
-    free(nodes);
-    return docp;
-}
-
-/*
- * The store node a libxml2 node was copied from, or 0 if it wasn't
- * (it's new, or the holder of an attribute).  Only nodes in our own
- * docs are asked, since _private belongs to whoever made the doc.
- */
-static xo_eval_node_t
-pin_filter_xml_origin (xo_filter_data_t *dp, xmlNodePtr nodep)
-{
-    pin_filter_doc_t *pfdp = pin_filter_doc_find(dp, nodep->doc);
-    if (pfdp == NULL)
-	return 0;
-
-    if (nodep == xmlDocAsNode(nodep->doc))
-	return pfdp->pfd_root;
-
-    return (xo_eval_node_t) (uintptr_t) nodep->_private;
-}
-
-/* The qualified name of a libxml2 element or attribute; free with xmlFree */
-static xmlChar *
-pin_filter_xml_qname (xmlNodePtr nodep)
-{
-    const xmlChar *prefix = nodep->ns ? nodep->ns->prefix : NULL;
-
-    return xmlBuildQName(nodep->name, prefix, NULL, 0);
-}
-
-static int
-pin_filter_store_attrib (pin_output_t *sinkp, xmlAttrPtr attrp)
-{
-    xmlChar *qname = pin_filter_xml_qname(xmlAttrAsNode(attrp));
-    xmlChar *value = xmlNodeListGetString(attrp->doc, attrp->children, 1);
-    const char *prefix = attrp->ns ? (const char *) attrp->ns->prefix : NULL;
-    const char *uri = attrp->ns ? (const char *) attrp->ns->href : NULL;
-    int rc = -1;
-
-    if (qname != NULL)
-	rc = sinkp->po_funcs->pof_attrib(sinkp->po_opaque, prefix, uri,
-					 (const char *) qname,
-					 value ? (const char *) value : "");
-
-    if (qname != attrp->name)
-	xmlFree(qname);
-    xmlFree(value);
-    return rc;
-}
-
-/*
- * Copy a libxml2 node into the store through a store sink.  Namespace
- * declarations and DTD nodes have no store form and are left out.
- */
-static int
-pin_filter_store_copy (pin_output_t *sinkp, xmlNodePtr nodep)
-{
-    const pin_output_funcs_t *funcs = sinkp->po_funcs;
-    void *opaque = sinkp->po_opaque;
-    const char *content = (const char *) nodep->content;
-    int rc = 0;
-
-    switch (nodep->type) {
-    case XML_DOCUMENT_NODE:
-    case XML_HTML_DOCUMENT_NODE:
-    case XML_DOCUMENT_FRAG_NODE:
-	for (xmlNodePtr cp = nodep->children; cp && rc == 0; cp = cp->next)
-	    rc = pin_filter_store_copy(sinkp, cp);
-	break;
-
-    case XML_ELEMENT_NODE:;
-	xmlChar *qname = pin_filter_xml_qname(nodep);
-	if (qname == NULL)
-	    return -1;
-
-	const char *prefix = nodep->ns ? (const char *) nodep->ns->prefix
-	    : NULL;
-	const char *uri = nodep->ns ? (const char *) nodep->ns->href : NULL;
-	rc = funcs->pof_open(opaque, prefix, uri, (const char *) qname);
-	if (qname != nodep->name)
-	    xmlFree(qname);
-
-	for (xmlAttrPtr ap = nodep->properties; ap && rc == 0; ap = ap->next)
-	    rc = pin_filter_store_attrib(sinkp, ap);
-
-	for (xmlNodePtr cp = nodep->children; cp && rc == 0; cp = cp->next)
-	    rc = pin_filter_store_copy(sinkp, cp);
-
-	if (rc == 0)
-	    rc = funcs->pof_close(opaque, NULL, NULL, NULL);
-	break;
-
-    case XML_ATTRIBUTE_NODE:
-	rc = pin_filter_store_attrib(sinkp, xmlNodeAsAttr(nodep));
-	break;
-
-    case XML_TEXT_NODE:
-    case XML_CDATA_SECTION_NODE:
-	if (content != NULL)
-	    rc = funcs->pof_text(opaque, content, strlen(content),
-				 nodep->name == xmlStringTextNoenc
-				 ? PIN_OUTPUT_TEXT_UNESC : 0);
-	break;
-
-    case XML_COMMENT_NODE:
-	rc = funcs->pof_comment(opaque, content ?: "");
-	break;
-
-    case XML_PI_NODE:
-	rc = funcs->pof_pi(opaque, (const char *) nodep->name, content);
-	break;
-
-    default:
-	break;
-    }
-
-    return rc;
-}
-
-/* The last child of 'root', starting the walk from 'last' if set */
-static pin_node_id_t
-pin_filter_store_last (pin_workspace_t *pwp, pin_node_id_t root,
-		       pin_node_id_t last)
-{
-    pin_node_t *rootp = pin_node_addr(pwp, root);
-    pin_node_t *np = pin_node_id_is_null(last) ? rootp
-	: pin_node_addr(pwp, last);
-    if (rootp == NULL || np == NULL)
-	return last;
-
-    pin_node_id_t id = pin_node_id_is_null(last) ? pin_node_child(np)
-	: np->pn_next;
-
-    /* A last child's pn_next leads back up, to a shallower node */
-    while (!pin_node_id_is_null(id)) {
-	np = pin_node_addr(pwp, id);
-	if (np == NULL || np->pn_depth <= rootp->pn_depth)
-	    break;
-
-	last = id;
-	id = np->pn_next;
-    }
-
-    return last;
-}
-
-/*
- * Make a store fragment for a function's result and start a store
- * sink on it.  The exec state owns the fragment, freeing it when the
- * scope that made it ends.
- */
-static pin_node_id_t
-pin_filter_store_frag (xo_filter_data_t *dp, pin_output_t *sinkp)
-{
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_node_id_t root = pin_output_store_root(pwp);
-
-    if (pin_node_id_is_null(root))
-	return root;
-
-    pin_exec_frag_add(dp->xfd_esp, root);
-    if (pin_output_store_init(sinkp, pwp, root) < 0)
-	return pin_node_id_null_atom();
-
-    return root;
-}
-
-xo_eval_ext_value_t
-pin_dyn_store_nodes (xo_filter_data_t *dp, xmlNodeSetPtr setp)
-{
-    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_MISSING };
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_output_t sink = { .po_funcs = NULL };
-    pin_node_id_t root = pin_node_id_null_atom();
-    pin_node_id_t last = pin_node_id_null_atom();
-    int count = setp ? setp->nodeNr : 0;
-
-    /* With no exec state, nothing could free a fragment */
-    if (dp->xfd_esp == NULL)
-	return rv;
-
-    xo_eval_ns_t ns = pin_filter_ns_alloc(dp);
-    pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, ns);
-    if (nsp == NULL)
-	return rv;
-
-    for (int i = 0; i < count; i++) {
-	xmlNodePtr nodep = setp->nodeTab[i];
-	xo_eval_node_t node = pin_filter_xml_origin(dp, nodep);
-
-	if (node != 0) {
-	    pin_filter_ns_append_id(nsp, pin_node_id(node));
-	    continue;
-	}
-
-	if (nodep->type == XML_NAMESPACE_DECL)
-	    continue;
-
-	/* A doc (an RTF) becomes a fragment of its own */
-	if (nodep->type == XML_DOCUMENT_NODE
-		|| nodep->type == XML_HTML_DOCUMENT_NODE) {
-	    pin_output_t dsink = { .po_funcs = NULL };
-	    pin_node_id_t droot = pin_filter_store_frag(dp, &dsink);
-	    if (pin_node_id_is_null(droot))
-		continue;
-
-	    pin_filter_store_copy(&dsink, nodep);
-	    pin_output_free(&dsink);
-	    pin_filter_ns_append_id(nsp, droot);
-	    continue;
-	}
-
-	/* Other new nodes share one fragment, each a child of its root */
-	if (pin_node_id_is_null(root)) {
-	    root = pin_filter_store_frag(dp, &sink);
-	    if (pin_node_id_is_null(root))
-		continue;
-	}
-
-	/* A failed copy can leave part of a node; it's still a node */
-	pin_filter_store_copy(&sink, nodep);
-	pin_node_id_t newlast = pin_filter_store_last(pwp, root, last);
-	if (!pin_node_id_equal(newlast, last))
-	    pin_filter_ns_append_id(nsp, newlast);
-	last = newlast;
-    }
-
-    if (!pin_node_id_is_null(root))
-	pin_output_free(&sink);
-
-    rv.xee_type = XO_EVAL_EXT_NODESET;
-    rv.xee_ns = ns;
-    return rv;
 }
 
 /*
@@ -2220,11 +1108,11 @@ pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
 
     if (dp != NULL && dp->xfd_compile_ns != NULL) {
 	for (size_t i = dp->xfd_compile_ns_count; i > 0; i--) {
-	    const pin_ns_map_t *nsp = &dp->xfd_compile_ns[i - 1];
-	    const char *pfx = pin_namepool_string(dp->xfd_workspace,
-						   nsp->pnm_prefix);
+	    const nus_ns_map_t *nsp = &dp->xfd_compile_ns[i - 1];
+	    const char *pfx = nus_namepool_string(dp->xfd_workspace,
+						   nsp->nnm_prefix);
 	    if (pfx != NULL && strcmp(pfx, prefix) == 0) {
-		found = pin_namepool_string(dp->xfd_workspace, nsp->pnm_uri);
+		found = nus_namepool_string(dp->xfd_workspace, nsp->nnm_uri);
 		break;
 	    }
 	}
@@ -2297,7 +1185,7 @@ pin_filter_value_pin (xo_filter_data_t *dp, pin_exec_state_t *esp,
 
 	for (uint32_t i = 0; nsp && i < nsp->pfn_count; i++)
 	    pin_exec_nodeset_append(esp, idx, pa_fixed_atom_of(
-		    pin_node_id_atom_of(nsp->pfn_nodes[i])));
+		    nus_node_id_atom_of(nsp->pfn_nodes[i])));
 	return pin_value_nodeset(idx);
 
     default:
@@ -2322,17 +1210,17 @@ pin_filter_function_call (xo_filter_data_t *dp, int argc,
     pin_function_t *pfp = dp->xfd_func;
     pin_parse_t *parsep = dp->xfd_parse;
 
-    if (pfp == NULL || parsep == NULL || pin_op_id_is_null(pfp->pf_ops))
+    if (pfp == NULL || parsep == NULL || nus_op_id_is_null(pfp->pf_ops))
 	return rv;
 
     pin_exec_state_t *esp = &parsep->pp_exec;
     pin_exec_state_t *saved_esp = dp->xfd_esp;
-    const pin_ns_map_t *saved_ns = dp->xfd_compile_ns;
+    const nus_ns_map_t *saved_ns = dp->xfd_compile_ns;
     size_t saved_ns_count = dp->xfd_compile_ns_count;
 
     const xo_eval_ctx_t *ctxp = xo_filter_eval_context(dp->xfd_filter);
-    pin_node_id_t ctx = (ctxp && ctxp->xec_node)
-	? pin_node_id(ctxp->xec_node) : pin_exec_context(esp);
+    nus_node_id_t ctx = (ctxp && ctxp->xec_node)
+	? nus_node_id(ctxp->xec_node) : pin_exec_context(esp);
 
     pin_exec_marks_t marks;
     pin_exec_marks_save(esp, &marks);
@@ -2341,7 +1229,7 @@ pin_filter_function_call (xo_filter_data_t *dp, int argc,
     for (int i = 0; i < argc && (uint32_t) i < pfp->pf_param_count; i++) {
 	pin_value_t v = pin_filter_value_pin(dp, esp, &argv[i]);
 	pin_exec_stage_pending_param(esp,
-		pin_name_id_atom_of(pfp->pf_params[i]), v);
+		nus_name_id_atom_of(pfp->pf_params[i]), v);
 	nparams += 1;
     }
 
@@ -2379,10 +1267,10 @@ pin_filter_find_stylesheet_function (xo_filter_data_t *dp, const char *local,
     if (dp == NULL || dp->xfd_rulebook == NULL)
 	return NULL;
 
-    pin_workspace_t *pwp = dp->xfd_workspace;
-    pin_name_id_t uri_id = pin_namepool_atom(pwp, uri, FALSE);
-    pin_name_id_t local_id = pin_namepool_atom(pwp, local, FALSE);
-    if (pin_name_id_is_null(uri_id) || pin_name_id_is_null(local_id))
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    nus_name_id_t uri_id = nus_namepool_atom(pwp, uri, FALSE);
+    nus_name_id_t local_id = nus_namepool_atom(pwp, local, FALSE);
+    if (nus_name_id_is_null(uri_id) || nus_name_id_is_null(local_id))
 	return NULL;
 
     pin_function_t *pfp = pin_rulebook_function_find(dp->xfd_rulebook,
@@ -2402,7 +1290,8 @@ pin_filter_find_stylesheet_function (xo_filter_data_t *dp, const char *local,
 
 /*
  * Namespaces whose node-set() turns a result tree fragment into a
- * node-set: libxslt's own and EXSLT's common.
+ * node-set: libxslt's own and EXSLT's common.  The first is also
+ * slax-ext's, which holds no-rtf().
  */
 static const char *const pin_filter_node_set_uris[] = {
     "http://xmlsoft.org/XSLT/namespace",
@@ -2431,27 +1320,40 @@ pin_filter_node_set_call (xo_filter_data_t *dp, int argc,
     return rv;
 }
 
-/* Return the node-set() function if local and uri name it */
+/*
+ * Return the node-set() function if local and uri name it.
+ * slax-ext:no-rtf() gets the same identity function: it only retypes
+ * a fragment, and ours are already node-sets.
+ */
 static xo_eval_ext_fn2_t
 pin_filter_find_node_set (const char *local, const char *uri, int *nargsp,
 			  int *min_argsp)
 {
-    if (strcmp(local, "node-set") != 0)
+    if (strcmp(local, "no-rtf") == 0) {
+	if (strcmp(uri, pin_filter_node_set_uris[0]) != 0)
+	    return NULL;
+
+    } else if (strcmp(local, "node-set") == 0) {
+	int i;
+
+	for (i = 0; pin_filter_node_set_uris[i]; i++) {
+	    if (strcmp(uri, pin_filter_node_set_uris[i]) == 0)
+		break;
+	}
+
+	if (pin_filter_node_set_uris[i] == NULL)
+	    return NULL;
+
+    } else
 	return NULL;
 
-    for (int i = 0; pin_filter_node_set_uris[i]; i++) {
-	if (strcmp(uri, pin_filter_node_set_uris[i]) == 0) {
-	    *nargsp = 1;
-	    *min_argsp = 1;
-	    return pin_filter_node_set_call;
-	}
-    }
-
-    return NULL;
+    *nargsp = 1;
+    *min_argsp = 1;
+    return pin_filter_node_set_call;
 }
 
 int
-pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
+pin_filter_is_node_set (xo_filter_t *xfp, const nus_ns_map_t *bindings,
 			size_t count, const char *name)
 {
     char local[64], uri[256];
@@ -2478,10 +1380,10 @@ pin_filter_function_lookup (xo_filter_t *xfp, pin_rulebook_t *rb,
 				 uri, sizeof(uri)))
 	return NULL;
 
-    pin_workspace_t *pwp = rb->prb_workspace;
-    pin_name_id_t uri_id = pin_namepool_atom(pwp, uri, FALSE);
-    pin_name_id_t local_id = pin_namepool_atom(pwp, local, FALSE);
-    if (pin_name_id_is_null(uri_id) || pin_name_id_is_null(local_id))
+    nus_workspace_t *pwp = rb->prb_workspace;
+    nus_name_id_t uri_id = nus_namepool_atom(pwp, uri, FALSE);
+    nus_name_id_t local_id = nus_namepool_atom(pwp, local, FALSE);
+    if (nus_name_id_is_null(uri_id) || nus_name_id_is_null(local_id))
 	return NULL;
 
     return pin_rulebook_function_find(rb, uri_id, local_id);
@@ -2635,16 +1537,16 @@ static xo_filter_data_ops_t pin_filter_eval_ops = {
 
 int
 pin_filter_add_parsed (xo_filter_t *xfp, struct xo_xparse_data_s *src_xdp,
-		       ssize_t alt, pin_rule_id_t rid, double priority,
+		       ssize_t alt, nus_rule_id_t rid, double priority,
 		       int16_t import_prec)
 {
-    uint32_t action = pa_fixed_atom_of(pin_rule_id_atom_of(rid));
+    uint32_t action = pa_fixed_atom_of(nus_rule_id_atom_of(rid));
     return xo_filter_add_parsed(NULL, xfp, src_xdp, alt, action, priority,
 				import_prec);
 }
 
 static xo_filter_t *
-pin_filter_create_ops (xo_handle_t *xop, pin_workspace_t *pwp,
+pin_filter_create_ops (xo_handle_t *xop, nus_workspace_t *pwp,
 		       xo_filter_data_ops_t *ops)
 {
     xo_filter_data_t *dp = calloc(1, sizeof(*dp));
@@ -2684,7 +1586,7 @@ static const int pin_filter_allowed_features[] = {
 };
 
 xo_filter_t *
-pin_filter_create (xo_handle_t *xop, pin_workspace_t *pwp)
+pin_filter_create (xo_handle_t *xop, nus_workspace_t *pwp)
 {
     xo_filter_t *xfp = pin_filter_create_ops(xop, pwp, &pin_filter_data_ops);
     if (xfp == NULL)
@@ -2699,7 +1601,7 @@ pin_filter_create (xo_handle_t *xop, pin_workspace_t *pwp)
 }
 
 xo_filter_t *
-pin_filter_create_eval (xo_handle_t *xop, pin_workspace_t *pwp)
+pin_filter_create_eval (xo_handle_t *xop, nus_workspace_t *pwp)
 {
     return pin_filter_create_ops(xop, pwp, &pin_filter_eval_ops);
 }
@@ -2714,7 +1616,7 @@ pin_filter_destroy (xo_filter_t *xfp)
  * The node id libxo's evaluator uses for a retained-tree node
  */
 uint32_t
-pin_filter_eval_node (pin_node_id_t id)
+pin_filter_eval_node (nus_node_id_t id)
 {
     return pin_filter_node_handle(id);
 }
@@ -2745,7 +1647,7 @@ pin_filter_set_attribs (xo_filter_t *xfp, const char *attribs)
  * this is called).
  */
 void
-pin_filter_set_cur_node (xo_filter_t *xfp, pin_node_id_t node)
+pin_filter_set_cur_node (xo_filter_t *xfp, nus_node_id_t node)
 {
     xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
     if (dp == NULL || dp->xfd_node_depth < 0)
@@ -2794,7 +1696,7 @@ pin_filter_set_esp (xo_filter_t *xfp, pin_exec_state_t *esp)
  * pin_filter_find_function for how it's used).
  */
 void
-pin_filter_set_compile_ns (xo_filter_t *xfp, const pin_ns_map_t *bindings,
+pin_filter_set_compile_ns (xo_filter_t *xfp, const nus_ns_map_t *bindings,
 			    size_t count)
 {
     xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);

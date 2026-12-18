@@ -30,13 +30,15 @@
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
+#include <libnus/nus_tree.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
+#include <libnus/nus_output_stream.h>
+#include <libpin/pin_output_select.h>
 
 #include <err.h>
 #include <time.h>
@@ -67,6 +69,7 @@ static char *opt_version;	/* Desired SLAX version */
 static char *opt_xpath;		/* XPath expresion to match on */
 
 static slaxDebugFlags_t opt_debugger;	/* Invoke the debugger */
+static int opt_profile_fixed;	/* Fixed profile timings (testing) */
 
 static int opt_check_namespaces; /* Check for valid namespace */
 static int opt_dump_tree;	/* Dump parsed element tree */
@@ -112,6 +115,7 @@ static struct opts {
     int o_no_readline;
     int o_no_tty;
     int o_profile;
+    int o_profile_fixed;
     int o_profile_mode;
     int o_rtfs;
     int o_version_only;
@@ -165,6 +169,7 @@ static const char slaxproc_help[] =
 "\t--param <name> <value> OR -a <name> <value>: pass parameters\n"
 "\t--partial OR -p: allow partial SLAX input to --slax-to-xslt\n"
 "\t--profile <file>: run profiler and save output to given file\n"
+"\t--profile-fixed: report profile timings as 42 (for testing)\n"
 "\t--profile-mode <mode>: enable profiler mode "
     "('brief', 'wall', 'callgraph', or 'flamegraph')\n"
 "\t--rtfs: keep result tree fragments distinct from node-sets, and\n"
@@ -229,6 +234,7 @@ static struct option long_opts[] = {
     { "param", required_argument, NULL, 'a' },
     { "partial", no_argument, NULL, 'p' },
     { "profile", required_argument, &opts.o_profile, 1 },
+    { "profile-fixed", no_argument, &opts.o_profile_fixed, 1 },
     { "profile-mode", required_argument, &opts.o_profile_mode, 1 },
     { "rtfs", no_argument, &opts.o_rtfs, 1 },
     { "slax-output", no_argument, NULL, 'S' },
@@ -279,7 +285,10 @@ write_doc (FILE *outfile, xmlDocPtr docp, slaxWriterFlags_t flags)
 	if (opt_width)
 	    slaxWriteSetWidth(swp, opt_width);
 
-	return slaxWriteDocument(swp, docp);
+	int rc = slaxWriteDocument(swp, docp);
+
+	slaxFreeWriter(swp);
+	return rc;
     }
 
     return 0;
@@ -730,7 +739,10 @@ output_method_is_indent (xmlNodePtr output_method)
 	return FALSE;
 
     char *val = slaxGetAttrib(output_method, ATT_INDENT);
-    return (val && strcasecmp(val, "yes") == 0);
+    int rc = (val && strcasecmp(val, "yes") == 0);
+
+    xmlFreeAndEasy(val);
+    return rc;
 }
 
 static int
@@ -787,12 +799,15 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     if (pmp == NULL)
         errx(1, "%s: pa_mmap_open failed", db ?: "(anonymous)");
 
-    pin_workspace_t *workp = pin_workspace_open(pmp, "slaxproc");
+    nus_workspace_t *workp = nus_workspace_open(pmp, "slaxproc");
     if (workp == NULL)
-        errx(1, "pin_workspace_open failed");
+        errx(1, "nus_workspace_open failed");
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "slaxproc");
+
+    /* "--rtfs" restores the refusal to step into a fragment */
+    pin_rulebook_set_rtfs(rb, opt_rtfs);
 
     int count = pin_compile(docp, xfp, rb, PIA_DISCARD, 0);
 
@@ -837,9 +852,18 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
             err(1, "could not open file: '%s'", output);
     }
 
-    /* Output is written as it is made */
-    if (pin_parse_add_output_xml(parsep, outfile) < 0)
-        errx(1, "pin_parse_add_output_xml failed");
+    /*
+     * Output is written as it is made.  "--json" picks the method;
+     * otherwise the stylesheet does.
+     */
+    nus_output_stream_t stream;
+    if (nus_output_stream_file_init(&stream, outfile) < 0)
+        errx(1, "nus_output_stream_file_init failed");
+
+    if (pin_parse_add_output_method(parsep, opt_json ? "json" : NULL,
+                                    &stream, opt_indent
+                                    ? PIN_OUTPUT_SELECT_F_INDENT : 0) < 0)
+        errx(1, "cannot set up output");
 
     pin_parse(parsep);
 
@@ -849,7 +873,7 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     pin_parse_destroy(parsep);
     pin_filter_destroy(xfp);
     pin_rulebook_close(rb);
-    pin_workspace_close(workp);
+    nus_workspace_close(workp);
     pa_mmap_close(pmp);
     slaxDynSetPinScript(NULL);
 
@@ -1465,6 +1489,9 @@ main (int argc UNUSED, char **argv)
 		opt_debugger |= SDBF_PROFILE_ONLY;
 		opt_profile = check_arg("profile output filename");
 
+	    } else if (opts.o_profile_fixed) {
+		opt_profile_fixed = TRUE;
+
 	    } else if (opts.o_profile_mode) {
 		opt_debugger |= SDBF_PROFILE_ONLY;
 
@@ -1575,6 +1602,10 @@ main (int argc UNUSED, char **argv)
 
     if (opt_json_tagging)
 	slaxJsonTagging(TRUE);
+
+    /* Only meaningful when the debugger or profiler is already on */
+    if (opt_profile_fixed && opt_debugger)
+	opt_debugger |= SDBF_PROFILE_FIXED;
 
     if (opt_profile == NULL && (opt_debugger & SDBF_PROFILE_ONLY))
 	opt_profile = strdup("profile.output");

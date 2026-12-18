@@ -709,13 +709,17 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
 
     if (var_on_stack) {
 	nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
-	if (nodep == NULL)
+	if (nodep == NULL) {
+	    xmlFree(varname);
 	    return NULL;
+	}
 
     } else {
 	nodep = xmlParserPopNode(sdp->sd_ctxt);
-	if (nodep == NULL)
+	if (nodep == NULL) {
+	    xmlFree(varname);
 	    return NULL;
+	}
 
 	xmlUnlinkNode(nodep);
 	xmlAddChild(varp, nodep);
@@ -754,6 +758,8 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
 	snprintf(str, sizeof(str), new_value_format, EXSL_PREFIX, varname);
     else
 	snprintf(str, sizeof(str), "$%s", varname);
+    xmlFree(varname);
+
     ssp = slaxStringLiteral(str, T_BARE);
 
     return ssp;

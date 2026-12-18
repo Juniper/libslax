@@ -20,6 +20,7 @@ AM_CFLAGS = \
     -I${top_srcdir} \
     -I${top_builddir} \
     -I${top_builddir}/parrotdb \
+    -I${top_builddir}/libnus \
     -I${top_builddir}/libpin \
     ${LIBXML_CFLAGS} \
     ${LIBXO_CFLAGS} \
@@ -47,7 +48,19 @@ pin_07_test_SOURCES = pin_07.c
 pin_08_test_SOURCES = pin_08.c
 pin_09_test_SOURCES = pin_09.c
 
-# pin04 needs parrotdb; pin01 only needs libpin
+# pin_09 sets libslax's "rtfs" mode, which is in libslax's internals.
+# These paths go first, ahead of any installed libxslt headers.
+pin_09_test_CFLAGS = \
+    -I${top_srcdir}/libslax \
+    ${LIBXSLT_CFLAGS} \
+    ${AM_CFLAGS}
+
+# pin01 uses only the source tokenizer, so it links only libnus, as a
+# check that libnus stands alone
+pin_01_test_LDADD = \
+    ${top_builddir}/libnus/libnus.la
+
+# pin04 needs parrotdb
 pin_04_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
     ${top_builddir}/parrotdb/libparrotdb.la
@@ -55,12 +68,14 @@ pin_04_test_LDADD = \
 # pin05 uses pin_filter_create which pulls in xo_filter symbols at runtime
 pin_05_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS}
 
 # pin06 also calls xmlReadFile directly, so it needs libxml2
 pin_06_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
@@ -68,6 +83,7 @@ pin_06_test_LDADD = \
 # pin07 likewise calls xmlReadFile directly
 pin_07_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
@@ -75,6 +91,7 @@ pin_07_test_LDADD = \
 # pin08 likewise calls xmlReadFile directly
 pin_08_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${LIBXO_LIBS} \
     ${LIBXML_LIBS}
@@ -85,6 +102,7 @@ pin_08_test_LDADD = \
 # libslax's own libbxslt/libexslt dependencies
 pin_09_test_LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${top_builddir}/libslax/libslax.la \
     ${LIBXO_LIBS} \
@@ -99,6 +117,7 @@ noinst_PROGRAMS = ${TEST_FILES}
 
 LDADD = \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la
 
 EXTRA_DIST = \
@@ -120,195 +139,195 @@ EXTRA_DIST = \
     pin_06.02.xml \
     pin_07.01.in \
     pin_07.01.xml \
-    pin_08.01.in \
-    pin_08.01.xml \
-    pin_08.02.in \
-    pin_08.02.xml \
-    pin_08.03.in \
-    pin_08.03.xml \
-    pin_08.04.in \
-    pin_08.04.xml \
-    pin_08.05.in \
-    pin_08.05.xml \
-    pin_08.06.in \
-    pin_08.06.xml \
-    pin_08.07.in \
-    pin_08.07.xml \
-    pin_08.08.in \
-    pin_08.08.xml \
-    pin_08.09.in \
-    pin_08.09.xml \
-    pin_08.10.in \
-    pin_08.10.xml \
-    pin_08.11.in \
-    pin_08.11.xml \
-    pin_08.12.in \
-    pin_08.12.xml \
-    pin_08.13.in \
-    pin_08.13.xml \
-    pin_08.14.in \
-    pin_08.14.xml \
-    pin_08.15.in \
-    pin_08.15.xml \
-    pin_08.16.in \
-    pin_08.16.xml \
-    pin_08.17.in \
-    pin_08.17.xml \
-    pin_08.18.in \
-    pin_08.18.xml \
-    pin_08.19.in \
-    pin_08.19.xml \
-    pin_08.20.in \
-    pin_08.20.xml \
-    pin_08.21.in \
-    pin_08.21.xml \
-    pin_08.22.in \
-    pin_08.22.xml \
-    pin_08.23.in \
-    pin_08.23.xml \
-    pin_08.24.in \
-    pin_08.24.xml \
-    pin_08.25.in \
-    pin_08.25.xml \
-    pin_08.26.in \
-    pin_08.26.xml \
-    pin_08.27.in \
-    pin_08.27.xml \
-    pin_08.28.in \
-    pin_08.28.xml \
-    pin_08.29.in \
-    pin_08.29.xml \
-    pin_08.30.in \
-    pin_08.30.xml \
-    pin_08.31.in \
-    pin_08.31.xml \
-    pin_08.32.in \
-    pin_08.32.xml \
-    pin_08.33.in \
-    pin_08.33.xml \
-    pin_08.34.in \
-    pin_08.34.xml \
-    pin_08.35.in \
-    pin_08.35.xml \
-    pin_08.36.in \
-    pin_08.36.xml \
-    pin_08.37.in \
-    pin_08.37.xml \
-    pin_08.38.in \
-    pin_08.38.xml \
-    pin_08.39.in \
-    pin_08.39.xml \
-    pin_08.40.in \
-    pin_08.40.xml \
-    pin_08.41.in \
-    pin_08.41.xml \
-    pin_08.42.in \
-    pin_08.42.xml \
-    pin_08.43.in \
-    pin_08.43.xml \
-    pin_08.44.in \
-    pin_08.44.xml \
-    pin_08.45.in \
-    pin_08.45.xml \
-    pin_08.46.in \
-    pin_08.46.xml \
-    pin_08.47.in \
-    pin_08.47.xml \
+    pin_08.001.in \
+    pin_08.001.xml \
+    pin_08.002.in \
+    pin_08.002.xml \
+    pin_08.003.in \
+    pin_08.003.xml \
+    pin_08.004.in \
+    pin_08.004.xml \
+    pin_08.005.in \
+    pin_08.005.xml \
+    pin_08.006.in \
+    pin_08.006.xml \
+    pin_08.007.in \
+    pin_08.007.xml \
+    pin_08.008.in \
+    pin_08.008.xml \
+    pin_08.009.in \
+    pin_08.009.xml \
+    pin_08.010.in \
+    pin_08.010.xml \
+    pin_08.011.in \
+    pin_08.011.xml \
+    pin_08.012.in \
+    pin_08.012.xml \
+    pin_08.013.in \
+    pin_08.013.xml \
+    pin_08.014.in \
+    pin_08.014.xml \
+    pin_08.015.in \
+    pin_08.015.xml \
+    pin_08.016.in \
+    pin_08.016.xml \
+    pin_08.017.in \
+    pin_08.017.xml \
+    pin_08.018.in \
+    pin_08.018.xml \
+    pin_08.019.in \
+    pin_08.019.xml \
+    pin_08.020.in \
+    pin_08.020.xml \
+    pin_08.021.in \
+    pin_08.021.xml \
+    pin_08.022.in \
+    pin_08.022.xml \
+    pin_08.023.in \
+    pin_08.023.xml \
+    pin_08.024.in \
+    pin_08.024.xml \
+    pin_08.025.in \
+    pin_08.025.xml \
+    pin_08.026.in \
+    pin_08.026.xml \
+    pin_08.027.in \
+    pin_08.027.xml \
+    pin_08.028.in \
+    pin_08.028.xml \
+    pin_08.029.in \
+    pin_08.029.xml \
+    pin_08.030.in \
+    pin_08.030.xml \
+    pin_08.031.in \
+    pin_08.031.xml \
+    pin_08.032.in \
+    pin_08.032.xml \
+    pin_08.033.in \
+    pin_08.033.xml \
+    pin_08.034.in \
+    pin_08.034.xml \
+    pin_08.035.in \
+    pin_08.035.xml \
+    pin_08.036.in \
+    pin_08.036.xml \
+    pin_08.037.in \
+    pin_08.037.xml \
+    pin_08.038.in \
+    pin_08.038.xml \
+    pin_08.039.in \
+    pin_08.039.xml \
+    pin_08.040.in \
+    pin_08.040.xml \
+    pin_08.041.in \
+    pin_08.041.xml \
+    pin_08.042.in \
+    pin_08.042.xml \
+    pin_08.043.in \
+    pin_08.043.xml \
+    pin_08.044.in \
+    pin_08.044.xml \
+    pin_08.045.in \
+    pin_08.045.xml \
+    pin_08.046.in \
+    pin_08.046.xml \
+    pin_08.047.in \
+    pin_08.047.xml \
     pin_08.47_inc.xsl \
-    pin_08.48.in \
-    pin_08.48.xml \
+    pin_08.048.in \
+    pin_08.048.xml \
     pin_08.48_imp.xsl \
-    pin_08.49.in \
-    pin_08.49.xml \
-    pin_08.50.in \
-    pin_08.50.xml \
-    pin_08.51.in \
-    pin_08.51.xml \
-    pin_08.52.in \
-    pin_08.53.in \
-    pin_08.53.xml \
-    pin_08.54.in \
-    pin_08.54.xml \
-    pin_08.55.in \
-    pin_08.55.xml \
-    pin_08.56.in \
-    pin_08.56.xml \
+    pin_08.049.in \
+    pin_08.049.xml \
+    pin_08.050.in \
+    pin_08.050.xml \
+    pin_08.051.in \
+    pin_08.051.xml \
+    pin_08.052.in \
+    pin_08.053.in \
+    pin_08.053.xml \
+    pin_08.054.in \
+    pin_08.054.xml \
+    pin_08.055.in \
+    pin_08.055.xml \
+    pin_08.056.in \
+    pin_08.056.xml \
     pin_08.56b.xml \
-    pin_08.57.in \
-    pin_08.57.xml \
-    pin_08.58.in \
-    pin_08.58.xml \
-    pin_08.59.in \
-    pin_08.59.xml \
-    pin_08.60.in \
-    pin_08.60.xml \
-    pin_08.61.in \
-    pin_08.61.xml \
-    pin_08.62.in \
-    pin_08.62.xml \
-    pin_08.63.in \
-    pin_08.63.xml \
-    pin_08.64.in \
-    pin_08.64.xml \
-    pin_08.65.in \
-    pin_08.65.xml \
-    pin_08.66.in \
-    pin_08.66.xml \
-    pin_08.67.in \
-    pin_08.67.xml \
-    pin_08.68.in \
-    pin_08.68.xml \
-    pin_08.71.in \
-    pin_08.71.xml \
-    pin_08.72.in \
-    pin_08.73.in \
-    pin_08.73.xml \
+    pin_08.057.in \
+    pin_08.057.xml \
+    pin_08.058.in \
+    pin_08.058.xml \
+    pin_08.059.in \
+    pin_08.059.xml \
+    pin_08.060.in \
+    pin_08.060.xml \
+    pin_08.061.in \
+    pin_08.061.xml \
+    pin_08.062.in \
+    pin_08.062.xml \
+    pin_08.063.in \
+    pin_08.063.xml \
+    pin_08.064.in \
+    pin_08.064.xml \
+    pin_08.065.in \
+    pin_08.065.xml \
+    pin_08.066.in \
+    pin_08.066.xml \
+    pin_08.067.in \
+    pin_08.067.xml \
+    pin_08.068.in \
+    pin_08.068.xml \
+    pin_08.071.in \
+    pin_08.071.xml \
+    pin_08.072.in \
+    pin_08.073.in \
+    pin_08.073.xml \
     pin_08.74.pending \
     pin_08.74.xml \
     pin_08.75.pending \
     pin_08.76.pending \
     pin_08.77.pending \
     pin_08.78.pending \
-    pin_08.79.in \
-    pin_08.79.xml \
-    pin_08.80.in \
-    pin_08.80.xml \
-    pin_08.81.in \
-    pin_08.81.xml \
-    pin_08.82.in \
-    pin_08.83.in \
-    pin_08.83.xml \
-    pin_08.84.in \
-    pin_08.85.in \
-    pin_08.85.xml \
-    pin_08.86.in \
-    pin_08.86.xml \
-    pin_08.87.in \
-    pin_08.87.xml \
-    pin_08.88.in \
-    pin_08.88.xml \
-    pin_08.89.in \
-    pin_08.89.xml \
-    pin_08.90.in \
-    pin_08.90.xml \
-    pin_08.91.in \
-    pin_08.91.xml \
-    pin_08.92.in \
-    pin_08.92.xml \
-    pin_08.93.in \
-    pin_08.93.xml \
-    pin_08.94.in \
-    pin_08.94.xml \
-    pin_08.95.in \
-    pin_08.95.xml \
-    pin_08.96.in \
-    pin_08.96.xml \
-    pin_08.97.in \
-    pin_08.97.xml \
-    pin_08.98.in \
-    pin_08.98.xml \
-    pin_08.99.in \
-    pin_08.99.xml \
+    pin_08.079.in \
+    pin_08.079.xml \
+    pin_08.080.in \
+    pin_08.080.xml \
+    pin_08.081.in \
+    pin_08.081.xml \
+    pin_08.082.in \
+    pin_08.083.in \
+    pin_08.083.xml \
+    pin_08.084.in \
+    pin_08.085.in \
+    pin_08.085.xml \
+    pin_08.086.in \
+    pin_08.086.xml \
+    pin_08.087.in \
+    pin_08.087.xml \
+    pin_08.088.in \
+    pin_08.088.xml \
+    pin_08.089.in \
+    pin_08.089.xml \
+    pin_08.090.in \
+    pin_08.090.xml \
+    pin_08.091.in \
+    pin_08.091.xml \
+    pin_08.092.in \
+    pin_08.092.xml \
+    pin_08.093.in \
+    pin_08.093.xml \
+    pin_08.094.in \
+    pin_08.094.xml \
+    pin_08.095.in \
+    pin_08.095.xml \
+    pin_08.096.in \
+    pin_08.096.xml \
+    pin_08.097.in \
+    pin_08.097.xml \
+    pin_08.098.in \
+    pin_08.098.xml \
+    pin_08.099.in \
+    pin_08.099.xml \
     pin_08.100.in \
     pin_08.100.xml \
     pin_08.101.in \
@@ -508,6 +527,50 @@ EXTRA_DIST = \
     pin_08.199.xml \
     pin_08.200.in \
     pin_08.200.xml \
+    pin_08.201.in \
+    pin_08.202.in \
+    pin_08.204.in \
+    pin_08.205.in \
+    pin_08.206.in \
+    pin_08.207.in \
+    pin_08.208.in \
+    pin_08.208.xml \
+    pin_08.209.in \
+    pin_08.210.in \
+    pin_08.210.xml \
+    pin_08.211.in \
+    pin_08.211.xml \
+    pin_08.212.in \
+    pin_08.212.xml \
+    pin_08.213.in \
+    pin_08.213.xml \
+    pin_08.214.in \
+    pin_08.214.xml \
+    pin_08.215.in \
+    pin_08.215.xml \
+    pin_08.216.in \
+    pin_08.216.xml \
+    pin_08.217.in \
+    pin_08.217.xml \
+    pin_08.218.in \
+    pin_08.218.xml \
+    pin_08.219.in \
+    pin_08.219.xml \
+    pin_08.219_imp1.xsl \
+    pin_08.219_imp2.xsl \
+    pin_08.219_imp3.xsl \
+    pin_08.220.in \
+    pin_08.220.xml \
+    pin_08.220_imp.xsl \
+    pin_08.221.in \
+    pin_08.221.xml \
+    pin_08.221_imp.xsl \
+    pin_08.222.in \
+    pin_08.222.xml \
+    pin_08.222_imp.xsl \
+    pin_08.223.in \
+    pin_08.223.xml \
+    pin_08.223_imp.xsl \
     pin_09.01.in \
     pin_09.01.xml \
     pin_09.02.in \
@@ -544,6 +607,7 @@ EXTRA_DIST = \
     pin_09.17.xml \
     pin_09.18.in \
     pin_09.18.xml \
+    pin_09.19.in \
     ${SAVEDDATA}
 
 S2O = | ${SED} '1,/@@/d'
@@ -560,9 +624,15 @@ scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
 
+# Run the tests with each program also run under the MacOS leaks(1)
+# tool; see leak_check in run-tests.sh.  Same as "make test TEST_LEAKS=1".
+.PHONY: leaks
+leaks:
+	${MAKE} test TEST_LEAKS=1
+
 #TEST_TRACE = set -x ; 
 
-RUN_TESTS = ${srcdir}/../run-tests.sh -d ${srcdir}
+RUN_TESTS = ${srcdir}/../run-tests.sh $(if ${TEST_LEAKS},-L) -d ${srcdir}
 
 tests-run: ${bin_PROGRAMS}
 	@${MKDIR} -p out

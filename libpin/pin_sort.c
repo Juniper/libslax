@@ -26,7 +26,7 @@
 #include <parrotdb/paarb.h>
 #include <parrotdb/papat.h>
 
-#include <libpin/pin_node.h>
+#include <libnus/nus_node.h>
 #include <libpin/pin_sort.h>
 
 /*
@@ -116,7 +116,7 @@ pin_stree_free (pin_stree_t *pst)
 
 int
 pin_stree_insert (pin_stree_t *pst, const char *key, uint16_t klen,
-                  pin_node_id_t node_id)
+                  nus_node_id_t node_id)
 {
     if (pst == NULL || key == NULL || klen == 0)
         return -1;

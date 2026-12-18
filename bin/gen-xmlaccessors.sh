@@ -111,6 +111,9 @@ line:unsigned short
 column:short
 extra:unsigned short
 data_type:unsigned char:xmlNodeGetDataType:xmlNodeSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNs/xmlDoc _private row below).
+back_type:unsigned short:xmlNodeGetBackType:xmlNodeSetBackType:back_type:cap_first alone would yield Get/SetBack_type, so the camelCase names are given explicitly.
+back_reference:void *:xmlNodeGetBackReference:xmlNodeSetBackReference:back_reference:cap_first alone would yield Get/SetBack_reference, so the camelCase names are given explicitly.
+back_handle:void *:xmlNodeGetBackHandle:xmlNodeSetBackHandle:back_handle:cap_first alone would yield Get/SetBack_handle, so the camelCase names are given explicitly.
 '
 
 ns_tag=Ns ; ns_ptr=xmlNsPtr ; ns_var=ns
@@ -138,6 +141,9 @@ psvi:void *
 line:unsigned short
 column:short
 data_type:unsigned char:xmlAttrGetDataType:xmlAttrSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNode data_type row above).
+back_type:unsigned short:xmlAttrGetBackType:xmlAttrSetBackType:back_type:cap_first alone would yield Get/SetBack_type, so the camelCase names are given explicitly.
+back_reference:void *:xmlAttrGetBackReference:xmlAttrSetBackReference:back_reference:cap_first alone would yield Get/SetBack_reference, so the camelCase names are given explicitly.
+back_handle:void *:xmlAttrGetBackHandle:xmlAttrSetBackHandle:back_handle:cap_first alone would yield Get/SetBack_handle, so the camelCase names are given explicitly.
 '
 
 doc_tag=Doc ; doc_ptr=xmlDocPtr ; doc_var=doc
@@ -167,6 +173,9 @@ parseFlags:int
 properties:int
 mvarRefcount:int::::the reference count for a doc owned by an mvar container; see libslax mvars-redo plan.
 data_type:unsigned char:xmlDocGetDataType:xmlDocSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNode data_type row above).
+back_type:unsigned short:xmlDocGetBackType:xmlDocSetBackType:back_type:cap_first alone would yield Get/SetBack_type, so the camelCase names are given explicitly.
+back_reference:void *:xmlDocGetBackReference:xmlDocSetBackReference:back_reference:cap_first alone would yield Get/SetBack_reference, so the camelCase names are given explicitly.
+back_handle:void *:xmlDocGetBackHandle:xmlDocSetBackHandle:back_handle:cap_first alone would yield Get/SetBack_handle, so the camelCase names are given explicitly.
 '
 
 dtd_tag=Dtd ; dtd_ptr=xmlDtdPtr ; dtd_var=dtd
@@ -180,6 +189,9 @@ next:xmlNodePtr::none
 prev:xmlNodePtr::none
 doc:xmlDocPtr::none
 data_type:unsigned char:xmlDtdGetDataType:xmlDtdSetDataType:data_type:cap_first alone would yield Get/SetData_type for this underscored field name, so the camelCase accessor names are given explicitly (same reason as the xmlNode data_type row above).
+back_type:unsigned short:xmlDtdGetBackType:xmlDtdSetBackType:back_type:cap_first alone would yield Get/SetBack_type, so the camelCase names are given explicitly.
+back_reference:void *:xmlDtdGetBackReference:xmlDtdSetBackReference:back_reference:cap_first alone would yield Get/SetBack_reference, so the camelCase names are given explicitly.
+back_handle:void *:xmlDtdGetBackHandle:xmlDtdSetBackHandle:back_handle:cap_first alone would yield Get/SetBack_handle, so the camelCase names are given explicitly.
 '
 
 structs="node ns attr doc dtd"

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.223.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A template with both match= and name= is a match rule and a named
+    template.  "both" runs for "z" as a rule and for "y" by
+    xsl:call-template; its apply-imports takes this module's
+    precedence, so each reaches the imported rule for its context
+    node.  "x" calls "sib", a "w" rule that reads a sibling, so its
+    body is compiled for the call on its own.  xsltproc gives:
+      <r><sib n="0" z="3"/><m-x><sib n="1" z="3"/></m-x>
+      <m-y><both n="2"><i-y/></both></m-y><both n="3"><i-z/></both></r>
+  -->
+
+  <xsl:import href="pin_08.223_imp.xsl"/>
+
+  <xsl:template match="/">
+    <r>
+      <xsl:apply-templates select="top/*"/>
+    </r>
+  </xsl:template>
+
+  <xsl:template match="z" name="both">
+    <both n="{@n}"><xsl:apply-imports/></both>
+  </xsl:template>
+
+  <xsl:template match="w" name="sib">
+    <sib n="{@n}" z="{following-sibling::z/@n}"/>
+  </xsl:template>
+
+  <xsl:template match="x"><m-x><xsl:call-template name="sib"/></m-x></xsl:template>
+  <xsl:template match="y"><m-y><xsl:call-template name="both"/></m-y></xsl:template>
+</xsl:stylesheet>

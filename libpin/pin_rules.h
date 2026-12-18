@@ -26,16 +26,16 @@
 
 #include <parrotdb/pafixed.h>
 #include <parrotdb/pabitmap.h>
-#include <libpin/pin_node.h>
+#include <libnus/nus_node.h>
+#include <libnus/nus_code.h>
+#include <libpin/pin_engine.h>
 #include <libpin/pin_body.h>
 #include <libpin/pin_exec.h>
 
 typedef struct xo_filter_s xo_filter_t;
 typedef struct xo_eval_prog_s xo_eval_prog_t;
 
-typedef uint8_t pin_action_type_t;
-
-/* Values for pin_action_type_t */
+/* Values for nus_action_type_t */
 #define PIA_NONE	0
 #define PIA_DISCARD	1	/* Discard with all due haste */
 #define PIA_SAVE	2	/* Save node (at insertion point) */
@@ -48,63 +48,20 @@ typedef uint8_t pin_action_type_t;
 #define PIA_SAVE_ALL	9	/* Save node and entire subtree unconditionally */
 #define PIA_BUILTIN	10	/* XSLT built-in template: pass the content through */
 
-/* Generated typed atoms for rule, state, and apply-entry ids */
-#include "gen/pin_rule_id_gen.h"
-#include "gen/pin_rstate_id_gen.h"
-#include "gen/pin_apply_id_gen.h"
-
-/*
- * A rule defines a behavior for an incoming token.  A token can be
- * copied, saved, or discarded.  Or a function callback can triggered.
- */
-typedef struct pin_rule_s {
-    pin_rule_id_t pr_next;	/* Next rule for this state */
-    uint32_t pr_flags;		/* Flags for this rule */
-    pa_bitmap_id_t pr_bitmap;	/* Elements affected by this rule */
-    pin_action_type_t pr_action;	/* What to do when the rule matches */
-    pin_name_id_t pr_mode;	/* Mode (namepool atom; null = default mode) */
-
-    pin_rstate_id_t pr_child_state; /* Rulebook state for children */
-    pin_op_id_t pr_close_ops;	/* Op sequence to run on CLOSE; null = use pr_action */
-    pin_op_id_t pr_tree_ops;	/* The whole body as ops, run when an
-				   apply-templates in a retained subtree
-				   reaches the element; null if the body
-				   needs more than the op engine has */
-    pin_name_id_t pr_src_file;	/* Namepool atom: source XSLT filename (for debugging) */
-    uint32_t pr_src_line;	/* Source line number (for debugging) */
-
-    /* Fields for the literal, wrap and body actions */
-    pin_name_id_t pr_use_tag;	/* For PIA_LITERAL: namepool atom of literal element name */
-    pin_rstate_id_t pr_new_state;/* New state to enter on OPEN (for-each containers) */
-    pin_name_id_t pr_literal_text; /* For PIA_LITERAL/PIA_WRAP: text of pre-emit literal content */
-    pin_name_id_t pr_pre_tag;	/* For PIA_WRAP: pre-emit element name (before the wrap) */
-    pin_body_instr_id_t pr_body; /* First body instruction; null = use pr_action */
-    uint8_t pr_reach;		/* XO_REACH_* mask of the op sequence's XPath */
-} pin_rule_t;
-
-/* Flags for pr_flags */
+/* Flags for nr_flags */
 #define PRF_MATCH_ALL	(1<<0)	/* Wildcard match */
 #define PRF_TREE_PAT_FAIL (1<<1) /* An alternative of the match pattern
 				    isn't in the retained-tree dispatch */
-#define PRF_STREAM_APPLY (1<<2)	/* pr_body streams its apply-templates
+#define PRF_STREAM_APPLY (1<<2)	/* nr_body streams its apply-templates
 				    (BIA_APPLY); used instead of
-				    pr_close_ops when prb_apply_stream */
+				    nr_close_ops when prb_apply_stream */
 
-/*
- * A state represents a set of associated rules
- */
-typedef struct pin_rstate_s {
-    pin_rule_id_t prbs_first_rule; /* Number of first rule (in xb_rules) */
-    pin_rule_id_t prbs_default_rule; /* Number of default rule (in xb_rules) */
-    uint16_t prbs_flags;	/* Flags for this state */
-} pin_rstate_t;
-
-/* Flags for prbs_flags */
+/* Flags for nrs_flags */
 #define PRBSF_INUSE	(1<<0)	/* State is used/defined */
 
 typedef struct pin_rulebook_info_s {
-    pin_rstate_id_t prsi_initial_state; /* First state in the rule book */
-    pin_rstate_id_t prsi_max_state;     /* Maximum allocated (seen) state */
+    nus_rstate_id_t prsi_initial_state; /* First state in the rule book */
+    nus_rstate_id_t prsi_max_state;     /* Maximum allocated (seen) state */
 } pin_rulebook_info_t;
 
 /*
@@ -115,7 +72,7 @@ typedef struct pin_rulebook_info_s {
  * is never a node; as a child or sibling link it means none.
  */
 typedef struct pin_keep_s {
-    pin_name_id_t pk_name;	/* Element name */
+    nus_name_id_t pk_name;	/* Element name */
     uint32_t pk_child;		/* First listed child */
     uint32_t pk_next;		/* Next sibling */
     uint8_t pk_all;		/* Keep the whole subtree */
@@ -126,8 +83,8 @@ typedef struct pin_keep_s {
  * Registered by pin_rulebook_named_add; looked up at runtime by PIN_OP_CALL.
  */
 typedef struct pin_named_template_s {
-    pin_name_id_t pnt_name;   /* template name atom */
-    pin_op_id_t   pnt_ops;    /* first op in the body sequence */
+    nus_name_id_t pnt_name;   /* template name atom */
+    nus_op_id_t   pnt_ops;    /* first op in the body sequence */
 } pin_named_template_t;
 
 /*
@@ -136,10 +93,10 @@ typedef struct pin_named_template_s {
  * missing ones are left to the params' defaults.
  */
 typedef struct pin_function_s {
-    pin_name_id_t pf_uri;	/* Namespace URI */
-    pin_name_id_t pf_local;	/* Local name */
-    pin_op_id_t pf_ops;		/* First op of the body; null when empty */
-    pin_name_id_t *pf_params;	/* Param names, in order */
+    nus_name_id_t pf_uri;	/* Namespace URI */
+    nus_name_id_t pf_local;	/* Local name */
+    nus_op_id_t pf_ops;		/* First op of the body; null when empty */
+    nus_name_id_t *pf_params;	/* Param names, in order */
     uint32_t pf_param_count;	/* Entries in pf_params */
     uint8_t pf_reach;		/* XO_REACH_* of the body, once PFS_DONE */
     uint8_t pf_state;		/* PFS_*: how far the body has compiled */
@@ -165,8 +122,8 @@ typedef struct pin_function_s {
  * file, is never mistaken for a missing one.
  */
 typedef struct pin_pending_call_s {
-    pin_name_id_t pc_name;      /* called template's name atom */
-    pin_name_id_t pc_src_file;  /* source filename atom of the call site */
+    nus_name_id_t pc_name;      /* called template's name atom */
+    nus_name_id_t pc_src_file;  /* source filename atom of the call site */
     uint32_t      pc_src_line;  /* source line number of the call site */
 } pin_pending_call_t;
 
@@ -177,9 +134,9 @@ typedef struct pin_pending_call_s {
  * (pgv_override).  Any other value is built by prb_global_ops.
  */
 typedef struct pin_global_var_s {
-    pin_name_id_t pgv_name;	/* variable name atom */
-    pin_name_id_t pgv_value;	/* string value atom */
-    pin_boolean_t pgv_override;	/* pgv_value came from pin_parse_set_param */
+    nus_name_id_t pgv_name;	/* variable name atom */
+    nus_name_id_t pgv_value;	/* string value atom */
+    nus_boolean_t pgv_override;	/* pgv_value came from pin_parse_set_param */
 } pin_global_var_t;
 
 /*
@@ -187,11 +144,12 @@ typedef struct pin_global_var_s {
  * emit functions to control XML declaration and indentation.
  */
 typedef struct pin_output_settings_s {
-    pin_name_id_t pos_method;           /* "xml", "html", "text" (null=xml) */
-    pin_name_id_t pos_encoding;         /* e.g. "UTF-8" (null=UTF-8) */
-    pin_name_id_t pos_doctype_public;
-    pin_name_id_t pos_doctype_system;
-    pin_name_id_t pos_media_type;
+    nus_name_id_t pos_method;           /* "xml", "html", "text" (null=xml) */
+    nus_name_id_t pos_make;             /* slax:make ("json"), or null */
+    nus_name_id_t pos_encoding;         /* e.g. "UTF-8" (null=UTF-8) */
+    nus_name_id_t pos_doctype_public;
+    nus_name_id_t pos_doctype_system;
+    nus_name_id_t pos_media_type;
     unsigned      pos_omit_xml_decl : 1;     /* omit-xml-declaration="yes" */
     unsigned      pos_omit_xml_decl_set : 1; /* was omit-xml-declaration given? */
     unsigned      pos_indent : 1;            /* indent="yes" */
@@ -199,37 +157,12 @@ typedef struct pin_output_settings_s {
 } pin_output_settings_t;
 
 /*
- * Patricia-tree key for pin_apply_entry_t: (mode, name), mode leading.
- * Every entry is indexed by this key, not just default-mode ones; the
- * mode-scoped apply-templates dispatch in pin_parse.c looks entries up
- * directly by (apply_mode, name) instead of scanning the linked list.
- */
-typedef struct pin_apply_key2_s {
-    uint32_t pak_mode_be;   /* Mode atom (0 = default mode) */
-    uint32_t pak_name_be;   /* Element name atom */
-} pin_apply_key2_t;
-
-/*
  * Builds the (mode, name) Patricia key used both by pin_rulebook_apply_add
  * (when inserting) and by pin_parse.c's apply-templates dispatch (when
  * looking a candidate up via pa_pat_get); the two must agree byte-for-byte.
  */
-void pin_apply_key2_build (pin_apply_key2_t *key, pin_name_id_t mode_id,
-			   pin_name_id_t name_id);
-
-/*
- * One entry in the apply-templates dispatch patricia tree.
- * Keyed by pae_key2 (mode, name); see pin_apply_key2_t.
- */
-typedef struct pin_apply_entry_s {
-    pin_name_id_t  pae_name;         /* Element name atom */
-    pin_name_id_t  pae_mode;         /* Mode atom (null = default mode) */
-    pin_apply_key2_t pae_key2;       /* Patricia tree key: (pae_mode, pae_name) */
-    pin_rule_id_t  pae_rule;         /* Rule to dispatch to via apply-templates */
-    pin_apply_id_t pae_next;         /* Next entry in all-entries linked list */
-    float          pae_priority;     /* Explicit or default priority (XSLT section 5.5) */
-    int16_t        pae_import_prec;  /* 0 = main; -1,-2,... = imported depth */
-} pin_apply_entry_t;
+void pin_apply_key2_build (nus_apply_key2_t *key, nus_name_id_t mode_id,
+			   nus_name_id_t name_id);
 
 /*
  * A match pattern that isn't a bare name, for op dispatch's
@@ -238,12 +171,26 @@ typedef struct pin_apply_entry_s {
  * element as its context.
  */
 typedef struct pin_match_pat_s {
-    pin_name_id_t pmp_mode;	/* Mode atom (null = default mode) */
-    pin_rule_id_t pmp_rule;	/* Rule it dispatches to */
+    nus_name_id_t pmp_mode;	/* Mode atom (null = default mode) */
+    nus_rule_id_t pmp_rule;	/* Rule it dispatches to */
     float pmp_priority;		/* Explicit or default priority */
-    int16_t pmp_import_prec;	/* As pae_import_prec */
+    int16_t pmp_import_prec;	/* As nae_import_prec */
     uint32_t pmp_prog;		/* Index into prb_eval_progs */
 } pin_match_pat_t;
+
+/*
+ * A rule apply-templates can't reach, kept for xsl:apply-imports: a
+ * name rule that lost its (mode, name) slot in the apply table to one
+ * of higher import precedence or priority, or a match="/" rule that
+ * lost prb_root_rule.  psr_name is null for a "/" rule.
+ */
+typedef struct pin_shadow_rule_s {
+    nus_name_id_t psr_mode;	/* Mode atom (null = default mode) */
+    nus_name_id_t psr_name;	/* Element name, or null for "/" */
+    nus_rule_id_t psr_rule;	/* The rule */
+    float psr_priority;		/* Explicit or default priority */
+    int16_t psr_import_prec;	/* As nae_import_prec */
+} pin_shadow_rule_t;
 
 /*
  * A parsed XPath expression.  pin_xexpr_get() parses each distinct
@@ -295,28 +242,9 @@ typedef struct pin_xexpr_s {
 
 #define PIN_XEXPR_HASH	256	/* Buckets in the record cache */
 
-/* Fixed-point scale/clamp for folding a float priority into pmk_priority_inv_be */
+/* Fixed-point scale/clamp for folding a float priority into nmk_priority_inv_be */
 #define PIN_PRI_SCALE	100.0	/* two decimal digits of precision */
 #define PIN_PRI_MAX	300.0	/* clamp range: [-PIN_PRI_MAX, PIN_PRI_MAX] */
-
-/*
- * Patricia-tree key for pin_mode_entry_t (prb_mode_pat).  Partitions
- * xsl:template match patterns by mode (the leading field, so ascending
- * pa_pat_find_next traversal visits all of one mode's entries together,
- * with the default mode's atom 0 sorting first) and, within a mode, orders
- * them by decreasing priority, then decreasing import precedence, then
- * insertion order -- the same order pin_compile_build_mode_filters replays
- * them into pin_filter_add_parsed, so its own last-wins tie-break
- * reproduces "later definition wins" on an exact priority/import_prec tie.
- * All fields are stored big-endian so ascending traversal order matches
- * the numeric order described above.
- */
-typedef struct pin_mode_key_s {
-    uint32_t pmk_mode_be;             /* Mode atom (0 = default mode) */
-    uint16_t pmk_priority_inv_be;     /* UINT16_MAX - scaled/biased priority */
-    uint16_t pmk_import_prec_inv_be;  /* UINT16_MAX - biased import_prec */
-    uint32_t pmk_uniq_be;             /* Insertion-order uniquifier: final tiebreak */
-} pin_mode_key_t;
 
 /*
  * One alternative of an xsl:template match pattern, registered by
@@ -327,13 +255,13 @@ typedef struct pin_mode_key_s {
  * messages.
  */
 typedef struct pin_mode_entry_s {
-    pin_mode_key_t pme_key;        /* Patricia tree key (see pin_mode_key_t) */
-    pin_name_id_t  pme_mode;       /* Mode atom (0 = default mode) */
+    nus_mode_key_t pme_key;        /* Patricia tree key (see nus_mode_key_t) */
+    nus_name_id_t  pme_mode;       /* Mode atom (0 = default mode) */
     pin_xexpr_t   *pme_xexpr;      /* The whole match pattern */
     ssize_t        pme_alt;        /* The alternative's node (eval filter) */
-    pin_rule_id_t  pme_rule;       /* Rule to fire when this pattern matches */
+    nus_rule_id_t  pme_rule;       /* Rule to fire when this pattern matches */
     float          pme_priority;   /* Explicit or default priority (XSLT section 5.5) */
-    int16_t        pme_import_prec; /* 0 = main; -1,-2,... = imported depth */
+    int16_t        pme_import_prec; /* As nae_import_prec */
 } pin_mode_entry_t;
 
 /*
@@ -343,7 +271,7 @@ typedef struct pin_mode_entry_s {
  * pin_parse_current_filter).
  */
 typedef struct pin_mode_filter_s {
-    pin_name_id_t pmf_mode;    /* Mode atom this filter serves (never 0) */
+    nus_name_id_t pmf_mode;    /* Mode atom this filter serves (never 0) */
     xo_filter_t  *pmf_xfp;     /* Compiled filter for this mode */
 } pin_mode_filter_t;
 
@@ -354,7 +282,7 @@ typedef struct pin_mode_filter_s {
  * prb_eval_ns's comment.
  */
 typedef struct pin_eval_ns_s {
-    pin_ns_map_t *pen_bindings; /* Owned copy; NULL if pen_count is 0 */
+    nus_ns_map_t *pen_bindings; /* Owned copy; NULL if pen_count is 0 */
     uint32_t      pen_count;
 } pin_eval_ns_t;
 
@@ -362,18 +290,18 @@ typedef struct pin_eval_ns_s {
  * A rule set is an optimized set of rules
  */
 typedef struct pin_rulebook_s {
-    pin_workspace_t *prb_workspace; /* Our workspace */
+    nus_workspace_t *prb_workspace; /* Our workspace */
     pin_parse_t *prb_script;	  /* Script we're loading/building */
     pin_rulebook_info_t *prb_infop; /* Our information the the pa_mmap_t */
-    pa_fixed_t *prb_rules;	  /* List of rules (pin_rule_t) */
+    pa_fixed_t *prb_rules;	  /* List of rules (nus_rule_t) */
     pa_fixed_t *prb_states;	  /* List of states (pin_rule_state_t) */
-    pa_fixed_t *prb_ops;	  /* Pool of op sequence nodes (pin_op_t) */
+    pa_fixed_t *prb_ops;	  /* Pool of op sequence nodes (nus_op_t) */
     pa_bitmap_t *prb_bitmaps;	  /* Pool of bitmaps */
-    pa_fixed_t *prb_body_instrs;  /* Pool of body instructions (pin_body_instr_t) */
+    pa_fixed_t *prb_body_instrs;  /* Pool of body instructions (nus_body_instr_t) */
     pa_fixed_t *prb_apply_entries; /* Pool of apply-dispatch entries */
     pa_pat_t *prb_apply_pat;	  /* Patricia tree: (mode,name) key -> apply entry */
     pa_fixed_t *prb_mode_entries; /* Pool of mode-partition entries (pin_mode_entry_t) */
-    pa_pat_t *prb_mode_pat;	  /* Patricia tree: pin_mode_key_t -> mode entry */
+    pa_pat_t *prb_mode_pat;	  /* Patricia tree: nus_mode_key_t -> mode entry */
     uint32_t prb_mode_uniq;	  /* Next uniquifier for prb_mode_pat keys */
     pin_mode_filter_t *prb_mode_filters; /* Array of per-(non-default)-mode filters */
     uint32_t prb_mode_filters_len;
@@ -399,26 +327,43 @@ typedef struct pin_rulebook_s {
 				     matches gets XSLT's built-in template */
     bool prb_sort_lang_warned;	  /* Compile-time only: the "xsl:sort lang
 				     is ignored" warning has been given */
-    pin_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
+    bool prb_rtfs;		  /* Compile-time only: a variable with a
+				     body is a result tree fragment, so a
+				     path can't step into it ("--rtfs") */
+    nus_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
 				     single-step path like match="/foo" (null
 				     if none) */
-    pin_name_id_t prb_root_name;  /* Expected root element name for
+    nus_name_id_t prb_root_name;  /* Expected root element name for
 				     prb_root_rule; null means "any name"
 				     (plain match="/") */
-    pin_apply_id_t prb_apply_list; /* Head of all apply-entry linked list */
+    float prb_root_pri;		  /* prb_root_rule's priority */
+    int16_t prb_root_prec;	  /* prb_root_rule's import precedence */
+    nus_apply_id_t prb_apply_list; /* Head of all apply-entry linked list */
+    pin_shadow_rule_t *prb_shadows; /* Rules only apply-imports reaches */
+    uint32_t prb_shadow_count;
+    uint32_t prb_shadow_max;
+    int16_t prb_prec_low;	  /* Compile-time only: the lowest import
+				     precedence handed out (see
+				     pin_compile_import()) */
+    bool prb_ai_ok;		  /* Compile-time only: the body being
+				     compiled is a match template's, so
+				     xsl:apply-imports has a current rule */
+    int16_t prb_ai_prec;	  /* Compile-time only: that template's
+				     import precedence */
+    nus_name_id_t prb_ai_mode;	  /* Compile-time only: and its mode */
     void *prb_stream_fe;	  /* Compile-time only: the xsl:for-each (an
 				     xmlNodePtr) chosen to stream in the match
 				     template being compiled, or NULL */
-    pin_op_id_t prb_stream_ops;	  /* Compile-time only: its per-item body, as
+    nus_op_id_t prb_stream_ops;	  /* Compile-time only: its per-item body, as
 				     ops (see PBMODE_FOR_EACH_STREAM) */
     void *prb_stream_apply;	  /* Compile-time only: the
 				     xsl:apply-templates (an xmlNodePtr)
 				     chosen to stream in the match
 				     template being compiled, or NULL */
-    pin_op_id_t prb_apply_builtin; /* The built-in template for an element:
+    nus_op_id_t prb_apply_builtin; /* The built-in template for an element:
 				     apply templates to its children, in
 				     the mode of the loop that reached it */
-    pin_op_id_t prb_apply_self;	  /* Apply templates to the context node
+    nus_op_id_t prb_apply_self;	  /* Apply templates to the context node
 				     itself; run at the close of an element
 				     whose match waits for its content */
     pin_match_pat_t *prb_match_pats; /* Non-name match patterns, in
@@ -439,14 +384,14 @@ typedef struct pin_rulebook_s {
     pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
 					     expressions, by text hash
 					     (PIN_XEXPR_HASH buckets) */
-    pin_ns_map_t         *prb_pattern_ns; /* Bindings for match patterns' function calls */
+    nus_ns_map_t         *prb_pattern_ns; /* Bindings for match patterns' function calls */
     uint32_t              prb_pattern_ns_count;
     uint32_t              prb_pattern_ns_size;
     pin_pending_call_t   *prb_pending_calls; /* call-template sites, pending validation */
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
     pin_global_var_t     *prb_globals;    /* Array of global variables/params */
-    pin_op_id_t           prb_global_ops; /* Builds body-valued globals; run
+    nus_op_id_t           prb_global_ops; /* Builds body-valued globals; run
 					     once, before the input, or at
 					     its end (prb_globals_late) */
     bool                  prb_globals_late; /* A global reads the input, so
@@ -471,10 +416,10 @@ typedef struct pin_rulebook_s {
     pin_output_settings_t prb_output;    /* Settings from xsl:output */
     unsigned              prb_strip_all : 1;    /* xsl:strip-space elements="*" (deep) */
     unsigned              prb_shallow_all : 1;  /* xsl:strip-space elements="*" shallow="yes" */
-    pin_name_id_t        *prb_strip_names;       /* deep strip per-element list */
+    nus_name_id_t        *prb_strip_names;       /* deep strip per-element list */
     uint32_t              prb_strip_name_count;
     uint32_t              prb_strip_name_size;
-    pin_name_id_t        *prb_shallow_names;     /* shallow/exterior strip per-element list */
+    nus_name_id_t        *prb_shallow_names;     /* shallow/exterior strip per-element list */
     uint32_t              prb_shallow_name_count;
     uint32_t              prb_shallow_name_size;
 
@@ -483,11 +428,12 @@ typedef struct pin_rulebook_s {
      * such a name, and every later child of its parent, is buffered
      * and dispatched when the parent closes.
      */
-    pin_name_id_t        *prb_sib_names;
+    nus_name_id_t        *prb_sib_names;
     uint32_t              prb_sib_name_count;
     uint32_t              prb_sib_name_max;
 
     int                   prb_quiet; /* Trial compile: no errors or warnings */
+    int                   prb_errors; /* Compile errors; non-zero aborts */
 } pin_rulebook_t;
 
 /* Values for the per-depth strip-mode stack (pin_parse_t::pp_strip_stack) */
@@ -499,14 +445,14 @@ pin_rulebook_t *
 pin_rulebook_open (const char *name);
 
 pin_rulebook_t *
-pin_rulebook_setup (pin_workspace_t *pwp, pin_parse_t *script, const char *name);
+pin_rulebook_setup (nus_workspace_t *pwp, pin_parse_t *script, const char *name);
 
 void
 pin_rulebook_close (pin_rulebook_t *rules);
 
-pin_rule_t *
-pin_rulebook_find (pin_parse_t *parsep, pin_rulebook_t *prbp, pin_rstate_t *statep,
-		  pin_name_id_t name_id, const char *pref, const char *name,
+nus_rule_t *
+pin_rulebook_find (pin_parse_t *parsep, pin_rulebook_t *prbp, nus_rstate_t *statep,
+		  nus_name_id_t name_id, const char *pref, const char *name,
 		  const char *attribs);
 
 pin_rulebook_t *
@@ -514,7 +460,7 @@ pin_rulebook_prep (pin_parse_t *input, const char *name);
 
 /*
  * Add one (name, mode, rule) entry to the apply-templates patricia tree,
- * keyed by (mode, name); see pin_apply_key2_t.
+ * keyed by (mode, name); see nus_apply_key2_t.
  * name_id must already be interned in the workspace namepool.
  * Returns 0 on success, -1 on failure (e.g. tree not open, duplicate name).
  *
@@ -525,48 +471,58 @@ pin_rulebook_prep (pin_parse_t *input, const char *name);
  */
 int
 pin_rulebook_apply_add (pin_rulebook_t *prbp,
-			pin_name_id_t name_id, pin_name_id_t mode_id,
-			pin_rule_id_t rid,
+			nus_name_id_t name_id, nus_name_id_t mode_id,
+			nus_rule_id_t rid,
 			float priority, int16_t import_prec);
 
 /*
  * Look up the rule registered for (mode_id, name_id) in the apply-templates
- * Patricia tree (see pin_apply_key2_t).  Used by PIN_OP_APPLY (pin_exec.c)
+ * Patricia tree (see nus_apply_key2_t).  Used by PIN_OP_APPLY (pin_exec.c)
  * to resolve each retained child against the apply-templates rule index.
  * Returns NULL if nothing is registered for that pair.
  */
-pin_rule_t *
-pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			 pin_name_id_t name_id);
+nus_rule_t *
+pin_rulebook_apply_find (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			 nus_name_id_t name_id);
 
 /*
  * The apply-templates entry for (mode_id, name_id), for callers that
  * need its priority and import precedence, or NULL.
  */
-pin_apply_entry_t *
-pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			       pin_name_id_t name_id);
+nus_apply_entry_t *
+pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			       nus_name_id_t name_id);
+
+/*
+ * Add a rule apply-templates can't reach to prb_shadows, for
+ * xsl:apply-imports (see pin_shadow_rule_t).  Returns 0, or -1 if
+ * memory runs out.
+ */
+int
+pin_rulebook_shadow_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			 nus_name_id_t name_id, nus_rule_id_t rid,
+			 float priority, int16_t import_prec);
 
 /*
  * Add a name to the sibling name set (prb_sib_names).  Returns 0, or
  * -1 if memory runs out.
  */
 int
-pin_rulebook_sib_add (pin_rulebook_t *prbp, pin_name_id_t name_id);
+pin_rulebook_sib_add (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 /*
  * True if a template reads elements named "name_id" as siblings
  */
-pin_boolean_t
-pin_rulebook_sib_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
+nus_boolean_t
+pin_rulebook_sib_find (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 /*
  * Add a match pattern (see pin_match_pat_t).  Returns 0, or -1 if
  * memory runs out.
  */
 int
-pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			    pin_rule_id_t rid, float priority,
+pin_rulebook_match_pat_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			    nus_rule_id_t rid, float priority,
 			    int16_t import_prec, uint32_t prog);
 
 /*
@@ -576,14 +532,14 @@ pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
  * pin_compile.c).  Returns 0 on success, -1 on allocation failure.
  */
 int
-pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+pin_rulebook_mode_register (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 			    pin_xexpr_t *xexp, ssize_t alt,
-			    pin_rule_id_t rid, float priority,
+			    nus_rule_id_t rid, float priority,
 			    int16_t import_prec);
 
 /*
  * Iterate all registered mode-partition entries in key order (grouped by
- * mode, since mode is the leading key field; see pin_mode_key_t).  Pass
+ * mode, since mode is the leading key field; see nus_mode_key_t).  Pass
  * prev = NULL to get the first entry; pass a previously returned entry to
  * get the next one.  Returns NULL once iteration is exhausted.
  */
@@ -595,7 +551,7 @@ pin_rulebook_mode_next (pin_rulebook_t *prbp, pin_mode_entry_t *prev);
  * if pin_rulebook_set_mode_filter has not been called for mode_id yet.
  */
 xo_filter_t *
-pin_rulebook_get_mode_filter (pin_rulebook_t *prbp, pin_name_id_t mode_id);
+pin_rulebook_get_mode_filter (pin_rulebook_t *prbp, nus_name_id_t mode_id);
 
 /*
  * Record the compiled filter for a non-default mode.  Called once per
@@ -603,7 +559,7 @@ pin_rulebook_get_mode_filter (pin_rulebook_t *prbp, pin_name_id_t mode_id);
  * Returns 0 on success, -1 on allocation failure.
  */
 int
-pin_rulebook_set_mode_filter (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+pin_rulebook_set_mode_filter (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 			      xo_filter_t *xfp);
 
 void
@@ -611,7 +567,7 @@ pin_rulebook_dump (pin_rulebook_t *prbp);
 
 /*
  * Append a compiled per-BIA_IF condition filter to the rulebook's
- * prb_if_filters array.  Returns the index (for storage in bi_filter_idx),
+ * prb_if_filters array.  Returns the index (for storage in nbi_filter_idx),
  * or UINT32_MAX on allocation failure.
  */
 uint32_t
@@ -628,6 +584,25 @@ pin_rulebook_if_filter_add (pin_rulebook_t *prbp, xo_filter_t *xfp);
 xo_filter_t *
 pin_rulebook_get_eval_filter (pin_rulebook_t *prbp);
 
+/*
+ * Set or get the "rtfs" mode.  By default a variable with a body is
+ * a node-set, so a path may step into it.  With "rtfs" set, the
+ * compiler refuses that, as libxslt does for a result tree fragment.
+ * Set it before pin_compile().
+ */
+void
+pin_rulebook_set_rtfs (pin_rulebook_t *prbp, bool rtfs);
+
+bool
+pin_rulebook_get_rtfs (pin_rulebook_t *prbp);
+
+/*
+ * The output method the stylesheet names: slax:make, else xsl:output's
+ * method, else NULL.  The string is the workspace's.
+ */
+const char *
+pin_rulebook_output_method_name (pin_rulebook_t *prbp);
+
 /* Free the rulebook's parsed-expression records (see pin_xexpr_t) */
 void
 pin_rulebook_xexpr_free (pin_rulebook_t *prbp);
@@ -640,12 +615,12 @@ pin_rulebook_xexpr_free (pin_rulebook_t *prbp);
  * snapshot via pin_filter_set_compile_ns before each run, since
  * xfdo_find_function is re-consulted at runtime (see xo_eval_func_external
  * in xo_filter.c) and the compiler's own namespace stack no longer exists
- * by then.  Returns the index (for storage in the owning pin_op_t), or
+ * by then.  Returns the index (for storage in the owning nus_op_t), or
  * UINT32_MAX on allocation failure.
  */
 uint32_t
 pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
-			      const pin_ns_map_t *ns_bindings,
+			      const nus_ns_map_t *ns_bindings,
 			      uint32_t ns_count);
 
 /*
@@ -653,7 +628,7 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
  * PIN_OP_EVAL program at 'idx' (as returned by pin_rulebook_eval_prog_add),
  * or NULL with *countp set to 0 if 'idx' is out of range.
  */
-const pin_ns_map_t *
+const nus_ns_map_t *
 pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx,
 			     uint32_t *countp);
 
@@ -663,15 +638,15 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx,
  * op of its compiled body.  Returns 0 on success, -1 on allocation failure.
  */
 int
-pin_rulebook_named_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
-                        pin_op_id_t ops_id);
+pin_rulebook_named_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
+                        nus_op_id_t ops_id);
 
 /*
  * Look up a named template by name atom.
  * Returns the first op id of the template body, or the null id if not found.
  */
-pin_op_id_t
-pin_rulebook_named_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
+nus_op_id_t
+pin_rulebook_named_find (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 /*
  * Report whether a named template is registered, regardless of whether its
@@ -682,7 +657,7 @@ pin_rulebook_named_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
  * xsl:call-template targets) use this instead.
  */
 int
-pin_rulebook_named_exists (pin_rulebook_t *prbp, pin_name_id_t name_id);
+pin_rulebook_named_exists (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 /*
  * Add the function local@uri, or return the one already there, so a
@@ -690,13 +665,13 @@ pin_rulebook_named_exists (pin_rulebook_t *prbp, pin_name_id_t name_id);
  * allocation failure.  The pointer is good until the next add.
  */
 pin_function_t *
-pin_rulebook_function_add (pin_rulebook_t *prbp, pin_name_id_t uri,
-			   pin_name_id_t local);
+pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
+			   nus_name_id_t local);
 
 /* The function local@uri, or NULL */
 pin_function_t *
-pin_rulebook_function_find (pin_rulebook_t *prbp, pin_name_id_t uri,
-			    pin_name_id_t local);
+pin_rulebook_function_find (pin_rulebook_t *prbp, nus_name_id_t uri,
+			    nus_name_id_t local);
 
 /*
  * Add a binding that a match pattern's function calls may use.  The
@@ -705,8 +680,8 @@ pin_rulebook_function_find (pin_rulebook_t *prbp, pin_name_id_t uri,
  * allocation failure.
  */
 int
-pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, pin_name_id_t prefix,
-			     pin_name_id_t uri);
+pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, nus_name_id_t prefix,
+			     nus_name_id_t uri);
 
 /*
  * Record one xsl:call-template site for later validation, once the whole
@@ -714,8 +689,8 @@ pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, pin_name_id_t prefix,
  * Returns 0 on success, -1 on allocation failure.
  */
 int
-pin_rulebook_pending_call_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
-			       pin_name_id_t src_file, uint32_t src_line);
+pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
+			       nus_name_id_t src_file, uint32_t src_line);
 
 /*
  * Register a global variable or parameter.
@@ -724,8 +699,8 @@ pin_rulebook_pending_call_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
  * Returns 0 on success, -1 on allocation failure.
  */
 int
-pin_rulebook_global_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
-                         pin_name_id_t value_id, pin_boolean_t override);
+pin_rulebook_global_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
+                         nus_name_id_t value_id, nus_boolean_t override);
 
 /*
  * Look up a global variable by name atom.
@@ -733,23 +708,23 @@ pin_rulebook_global_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
  * Note: the null atom is also a valid value (empty string), so use
  * pin_rulebook_global_defined() when you need to distinguish the two.
  */
-pin_name_id_t
-pin_rulebook_global_find (pin_rulebook_t *prbp, pin_name_id_t name_id);
+nus_name_id_t
+pin_rulebook_global_find (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 /*
  * Return the run-time value given for parameter name_id, or the null
  * atom if none was given.
  */
-pin_name_id_t
+nus_name_id_t
 pin_rulebook_global_override_find (pin_rulebook_t *prbp,
-                                   pin_name_id_t name_id);
+                                   nus_name_id_t name_id);
 
 /*
  * Return non-zero if a global variable or parameter with name_id is
  * registered in prbp, regardless of its value.
  */
 int
-pin_rulebook_global_defined (pin_rulebook_t *prbp, pin_name_id_t name_id);
+pin_rulebook_global_defined (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 /*
  * Add name_id to the deep (shallow=0) or shallow/exterior (shallow=1)
@@ -758,7 +733,7 @@ pin_rulebook_global_defined (pin_rulebook_t *prbp, pin_name_id_t name_id);
  */
 int
 pin_rulebook_strip_name_add (pin_rulebook_t *prbp,
-                              pin_name_id_t name_id, int shallow);
+                              nus_name_id_t name_id, int shallow);
 
 /*
  * Return the strip mode (PIN_STRIP_*) for name_id given the rulebook's
@@ -766,7 +741,7 @@ pin_rulebook_strip_name_add (pin_rulebook_t *prbp,
  * elements="*" wildcards; deep takes precedence over shallow.
  */
 uint8_t
-pin_rulebook_strip_mode (pin_rulebook_t *prbp, pin_name_id_t name_id);
+pin_rulebook_strip_mode (pin_rulebook_t *prbp, nus_name_id_t name_id);
 
 #include "gen/pin_rule_id_funcs_gen.h"
 #include "gen/pin_rstate_id_funcs_gen.h"

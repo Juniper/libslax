@@ -18,6 +18,7 @@ AM_CFLAGS = \
     -I${top_srcdir} \
     -I${top_srcdir}/libslax \
     -I${top_builddir}/parrotdb \
+    -I${top_builddir}/libnus \
     -I${top_builddir}/libpin \
     ${LIBXSLT_CFLAGS} \
     ${LIBXML_CFLAGS} \
@@ -55,6 +56,7 @@ slaxproc_LDFLAGS = $(LTO_LDFLAGS) $(LTO_STATIC_LDFLAGS)
 LDADD = \
     ${top_builddir}/libslax/libslax.la \
     ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
     ${top_builddir}/libpin/libpin.la \
     ${top_builddir}/parrotdb/libparrotdb.la \
     ${LIBXO_LIBS}

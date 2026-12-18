@@ -65,6 +65,55 @@ run_binary () {
         prog=`find_binary $prog`
     fi
     run "${CHECKER:+$CHECKER }$prog $@"
+
+    if [ -n "${TEST_LEAKS}" -a "$DOC" != doc ]; then
+        leak_check "$prog" "$*"
+    fi
+}
+
+#
+# Run a program a second time under the MacOS leaks(1) tool, after
+# its normal run.  "args" is the argument string given to run_binary,
+# including redirections; those are stripped, since the leaks report
+# and the program's output share stdout.  The report goes next to the
+# program's stdout file: "out/foo.out" gives "out/foo.leaks" and
+# "out/foo.out3" gives "out/foo.leaks3".  With no stdout redirection,
+# the last argument (the output file) is used.  leaks needs the real
+# binary (not the libtool wrapper) and the installed libraries.
+#
+leak_check () {
+    local prog=`find_binary $1`
+    local args="$2"
+    local target log rc sum
+
+    target=`${ECHO} "$args" | sed -n 's/.*[^0-9]> *\([^ ]*\).*/\1/p'`
+    args=`${ECHO} "$args" | sed -E 's/ *[0-9]*[<>].*$//'`
+    if [ -z "$target" ]; then
+        target=`${ECHO} "$args" | awk '{ print $NF }'`
+    fi
+
+    case "$target" in
+        *.out*)
+            log="${target%.out*}.leaks${target##*.out}"
+            ;;
+
+        *)
+            log="$target.leaks"
+            ;;
+    esac
+
+    eval "${LEAKS} ${LEAKS_OPTS} -atExit -- $prog $args" \
+        < /dev/null > "$log" 2>&1
+    rc=$?
+
+    if [ $rc -eq 1 ]; then
+        sum=`grep 'total leaked bytes' "$log" | head -1`
+        ${ECHO} "*** $log: LEAK: $sum"
+        record "$log" "leaked: $sum"
+    elif [ $rc -ne 0 ]; then
+        ${ECHO} "*** $log: leaks exited $rc"
+        record "$log" "leaks exited $rc"
+    fi
 }
 
 Exists () {
@@ -501,9 +550,9 @@ reuse_find_input () {
 }
 
 reuse_test_two () {
-    run "${F13} out/$dir/$base.slax out/$dir/$base.slax3"
-    run "${F12} out/$dir/$base.slax3 out/$dir/$base.slax4"
-    run "${F13} out/$dir/$base.slax4 out/$dir/$base.slax5"
+    run_binary "${SLAXPROC}" "${F13} out/$dir/$base.slax out/$dir/$base.slax3"
+    run_binary "${SLAXPROC}" "${F12} out/$dir/$base.slax3 out/$dir/$base.slax4"
+    run_binary "${SLAXPROC}" "${F13} out/$dir/$base.slax4 out/$dir/$base.slax5"
 
     output=`diff -Nu out/$dir/$base.slax3 out/$dir/$base.slax5`
     rc=$?
@@ -519,8 +568,8 @@ run_reuse_test () {
     ${ECHO} "... $test ... (reuse) ..."
     mkdir -p out/$dir
 
-    run "${X2S} ${TESTDIR}/$test out/$dir/$base.slax"
-    run "${S2X} out/$dir/$base.slax out/$dir/$base.xsl2"
+    run_binary "${SLAXPROC}" "${X2S} ${TESTDIR}/$test out/$dir/$base.slax"
+    run_binary "${SLAXPROC}" "${S2X} out/$dir/$base.slax out/$dir/$base.xsl2"
     check_diff "${SRCDIR}/saved/$dir/$base.slax" "out/$dir/$base.slax"
     check_diff "${SRCDIR}/saved/$dir/$base.xsl2" "out/$dir/$base.xsl2"
 
@@ -528,7 +577,7 @@ run_reuse_test () {
 
     reuse_find_input
     if [ -n "$input" ]; then
-        run "${SRUN} out/$dir/$base.slax $input > out/$dir/$base.out 2> out/$dir/$base.err"
+        run_binary "${SLAXPROC}" "${SRUN} out/$dir/$base.slax $input > out/$dir/$base.out 2> out/$dir/$base.err"
 
         if [ -f ${SRCDIR}/saved/$dir/$base.out ]; then
             baseline=${SRCDIR}/saved/$dir/$base
@@ -584,6 +633,7 @@ do
     -D) DOC=doc;;
     -o) OUTDIR=$2; shift;;
     -C) CHECKER=$2; shift;;
+    -L) TEST_LEAKS=1;;
     -s) SLAXPROC=$2; shift;;
     -S) SLAXOPTS=$2; shift;;
     -v) S2O=cat;;
@@ -597,14 +647,23 @@ done
 verb=$1
 shift
 
-# Used by the "run-reuse" verb, driven from tests/reuse/Makefile.am
+# TEST_LEAKS (or -L) runs each program again under leaks(1); see leak_check
+LEAKS=${LEAKS:-leaks}
+LEAKS_OPTS=${LEAKS_OPTS:--quiet}
+if [ -n "${TEST_LEAKS}" ] && ! command -v ${LEAKS} > /dev/null 2>&1; then
+    ${ECHO} "TEST_LEAKS: '${LEAKS}' not found; leak checks disabled" 1>&2
+    TEST_LEAKS=
+fi
+
+# Options for the "run-reuse" verb, driven from tests/reuse/Makefile.am;
+# run_binary supplies ${CHECKER} and ${SLAXPROC}
 WIDTH=${WIDTH:-80}
 TEST_VERSION=${TEST_VERSION:-1.3}
-F13="${CHECKER} ${SLAXPROC} ${SPDEBUG} --format --write-version ${TEST_VERSION} --width ${WIDTH}"
-F12="${CHECKER} ${SLAXPROC} ${SPDEBUG} --format --write-version 1.2"
-S2X="${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt"
-X2S="${CHECKER} ${SLAXPROC} ${SPDEBUG} --xslt-to-slax --write-version 1.2"
-SRUN="${CHECKER} ${SLAXPROC} ${SPDEBUG} --run"
+F13="${SPDEBUG} --format --write-version ${TEST_VERSION} --width ${WIDTH}"
+F12="${SPDEBUG} --format --write-version 1.2"
+S2X="${SPDEBUG} --slax-to-xslt"
+X2S="${SPDEBUG} --xslt-to-slax --write-version 1.2"
+SRUN="${SPDEBUG} --run"
 
 case $verb in
     run)

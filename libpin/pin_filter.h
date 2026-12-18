@@ -21,7 +21,7 @@
 
 #include <stddef.h>
 #include <libxo/xo.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
 
 struct xo_filter_s;
@@ -40,7 +40,7 @@ struct xo_xparse_data_s;
  * close_container, key, get_status, etc.) exactly as for any other filter.
  */
 xo_filter_t *
-pin_filter_create (xo_handle_t *xop, pin_workspace_t *pwp);
+pin_filter_create (xo_handle_t *xop, nus_workspace_t *pwp);
 
 /*
  * Free a filter from pin_filter_create or pin_filter_create_eval.
@@ -57,10 +57,10 @@ pin_filter_destroy (xo_filter_t *xfp);
  * where paths start.
  */
 xo_filter_t *
-pin_filter_create_eval (xo_handle_t *xop, pin_workspace_t *pwp);
+pin_filter_create_eval (xo_handle_t *xop, nus_workspace_t *pwp);
 
 uint32_t
-pin_filter_eval_node (pin_node_id_t id);
+pin_filter_eval_node (nus_node_id_t id);
 
 /*
  * Add one alternative of a parsed match pattern to a filter returned
@@ -80,7 +80,7 @@ pin_filter_eval_node (pin_node_id_t id);
  */
 int
 pin_filter_add_parsed (xo_filter_t *xfp, struct xo_xparse_data_s *src_xdp,
-		       ssize_t alt, pin_rule_id_t rid, double priority,
+		       ssize_t alt, nus_rule_id_t rid, double priority,
 		       int16_t import_prec);
 
 /*
@@ -100,7 +100,7 @@ pin_filter_set_attribs (xo_filter_t *xfp, const char *attribs);
  * recently passed to pin_filter_walk_open/xo_filter_walk_open.
  */
 void
-pin_filter_set_cur_node (xo_filter_t *xfp, pin_node_id_t node);
+pin_filter_set_cur_node (xo_filter_t *xfp, nus_node_id_t node);
 
 /*
  * Set the parser whose exec state runs func:function bodies called
@@ -148,16 +148,16 @@ pin_filter_set_rulebook (xo_filter_t *xfp, struct pin_rulebook_s *prbp);
  * through to pdo_resolve_prefix, the pre-step-5 behavior).
  */
 void
-pin_filter_set_compile_ns (xo_filter_t *xfp, const pin_ns_map_t *bindings,
+pin_filter_set_compile_ns (xo_filter_t *xfp, const nus_ns_map_t *bindings,
 			    size_t count);
 
 /*
  * Return TRUE if name, a function name as written, is a node-set()
- * that turns a result tree fragment into a node-set, resolving its
- * prefix with the bindings in scope.
+ * or slax-ext:no-rtf() that turns a result tree fragment into a
+ * node-set, resolving its prefix with the bindings in scope.
  */
 int
-pin_filter_is_node_set (xo_filter_t *xfp, const pin_ns_map_t *bindings,
+pin_filter_is_node_set (xo_filter_t *xfp, const nus_ns_map_t *bindings,
 			size_t count, const char *name);
 
 /*

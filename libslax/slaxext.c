@@ -1885,6 +1885,7 @@ slaxExtEndsWith (xmlXPathParserContext *ctxt, int nargs)
 
     char *str = (char *) xmlXPathPopString(ctxt);
     if (str == NULL) {
+	xmlFree(pat);
 	xmlXPathSetArityError(ctxt);
 	return;
     }
@@ -1894,6 +1895,9 @@ slaxExtEndsWith (xmlXPathParserContext *ctxt, int nargs)
     int delta = slen - plen;
 
     int result = (delta >= 0 && strcmp(str + delta, pat) == 0);
+
+    xmlFree(pat);
+    xmlFree(str);
     xmlXPathReturnBoolean(ctxt, result);
 }
 
@@ -3241,12 +3245,15 @@ slaxExtDocument (xmlXPathParserContext *ctxt, int nargs)
 	xop = valuePop(ctxt);
 	filename = xmlXPathPopString(ctxt);
 	slaxExtDocumentOptions(&sdo, xop);
+	xmlXPathFreeObject(xop);	/* Options are copied into sdo */
 
 	if (sdo.sdo_rpath) {
 	    /* Find the complete URL for our document */
 	    xmlChar *file_uri = xmlBuildURI(filename, sdo.sdo_rpath);
-	    if (file_uri == NULL)
+	    if (file_uri == NULL) {
+		xmlFree(filename);
 		goto fail;
+	    }
 	    xmlFree(filename);
 	    filename = file_uri;
 	}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.217.xml method nope
+# quiet dump clean xml pin_08.217.xml method html
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Choosing a method that isn't there.  Run 1: "nope" is an error
+    ("unknown output method 'nope'") when the output is attached, so
+    nothing is parsed.  Run 2: "html" warns ("output method 'html' is
+    not supported; using 'xml'") and writes XML.
+  -->
+
+  <xsl:template match="/">
+    <html>
+      <p>x</p>
+    </html>
+  </xsl:template>
+</xsl:stylesheet>

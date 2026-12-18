@@ -1,0 +1,12 @@
+compiled 4 patterns
+{
+    "a \"q\" & b": 1,
+    "single": [
+        true,
+        "again"
+    ],
+    "spaced": null,
+    "plain": "text",
+    "list": [
+    ]
+}

@@ -28,20 +28,22 @@
 
 #include <libxml/parser.h>
 #include <libxml/tree.h>
+#include <libxml/xpathInternals.h>
 
 #include <libpsu/psulog.h>
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
+#include <libnus/nus_tree.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
 
 #include <libslax/slax.h>
+#include "slaxinternals.h"
 
 #define PIN09_DB_FILE	"/tmp/pin09.sxb"
 
@@ -59,12 +61,14 @@ main (int argc, char **argv)
     const char *opt_xslt = NULL;
     const char *opt_xml = NULL;
     const char *opt_db = PIN09_DB_FILE;
-    pin_action_type_t opt_action = PIA_DISCARD;
+    nus_action_type_t opt_action = PIA_DISCARD;
     int opt_quiet = 0;
     int opt_dump = 0;
     int opt_clean = 0;
     int opt_debug = 0;
     int opt_passthru = 1;
+    int opt_slax = 0;
+    int opt_rtfs = 0;
 
     argc = xo_parse_args(argc, argv);
     if (argc < 0)
@@ -88,6 +92,10 @@ main (int argc, char **argv)
 	    opt_clean = 1;
 	} else if (strcmp(cp, "debug") == 0) {
 	    opt_debug = 1;
+	} else if (strcmp(cp, "slax") == 0) {
+	    opt_slax = 1;
+	} else if (strcmp(cp, "rtfs") == 0) {
+	    opt_rtfs = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -106,9 +114,27 @@ main (int argc, char **argv)
     if (opt_clean)
 	unlink(opt_db);
 
-    xmlDocPtr docp = xmlReadFile(opt_xslt, NULL, 0);
+    slaxEnable(1);
+
+    /* "rtfs" restores the RTF type and the ":=" node-set() wrap */
+    if (opt_rtfs) {
+	xmlXPathSetRtfType(XPATH_XSLT_TREE);
+	slaxSetUseRtfs(TRUE);
+    }
+
+    xmlDocPtr docp;
+    if (opt_slax) {
+	FILE *fp = fopen(opt_xslt, "r");
+	if (fp == NULL)
+	    err(1, "file open failed for '%s'", opt_xslt);
+
+	docp = slaxLoadFile(opt_xslt, fp, NULL, 0);
+	fclose(fp);
+    } else
+	docp = xmlReadFile(opt_xslt, NULL, 0);
+
     if (docp == NULL)
-	errx(1, "xmlReadFile failed for '%s'", opt_xslt);
+	errx(1, "load failed for '%s'", opt_xslt);
 
     if (opt_xml == NULL)
 	errx(1, "missing required 'xml' argument");
@@ -128,18 +154,19 @@ main (int argc, char **argv)
 	}
     }
 
-    slaxEnable(1);
-
     pa_mmap_t *pmp = pa_mmap_open(opt_db, "pin09", 0, 0644);
     if (pmp == NULL)
 	errx(1, "%s: pa_mmap_open failed", opt_db);
 
-    pin_workspace_t *workp = pin_workspace_open(pmp, "pin09");
+    nus_workspace_t *workp = nus_workspace_open(pmp, "pin09");
     if (workp == NULL)
-	errx(1, "%s: pin_workspace_open failed", opt_db);
+	errx(1, "%s: nus_workspace_open failed", opt_db);
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "pin09");
+
+    /* "rtfs" also restores the refusal to step into a fragment */
+    pin_rulebook_set_rtfs(rb, opt_rtfs);
 
     int count = pin_compile(docp, xfp, rb, opt_action, 0);
 
@@ -171,7 +198,7 @@ main (int argc, char **argv)
     pin_parse_destroy(parsep);
     pin_filter_destroy(xfp);
     pin_rulebook_close(rb);
-    pin_workspace_close(workp);
+    nus_workspace_close(workp);
     pa_mmap_close(pmp);
 
     slaxEnable(SLAX_CLEANUP);

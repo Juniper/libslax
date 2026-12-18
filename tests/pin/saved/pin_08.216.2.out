@@ -1,0 +1,10 @@
+compiled 1 pattern
+--- buf ---
+<r xmlns:p="urn:p">
+   <p:a x="1">hi</p:a>
+
+<!--c-->
+<?pi d?>
+   <b>2</b>
+   <in k="v">copied</in>
+</r>

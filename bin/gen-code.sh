@@ -87,7 +87,7 @@ $addr_fn ($base_type *basep, pa_atom_t _atom)
 '
 
 # Like atom_generic but wraps pa_fixed_atom_t (for PA_FIXED_ATOM_TYPE style).
-# Used for libpin typed atoms that index into pa_fixed_t arrays.
+# Used for the libnus typed atoms that index into pa_fixed_t arrays.
 FIXED_ATOM_CODE='
 typedef struct $atom_struct {
     pa_fixed_atom_t $field;		/* Fixed atom number */
@@ -143,244 +143,249 @@ field_mmap=pma_atom
 field_pat=ppa_atom
 field_pat_data=ppa_data_atom
 
-# libpin fixed-atom typed wrappers: file, type, struct, field, is_null, build, atom_of, null_atom
-atom_pin_name_id="
-pin_name_id_gen.h \
-pin_name_id_t \
-pin_name_id_s \
-pnid_atom \
-pin_name_id_is_null \
-pin_name_id \
-pin_name_id_atom_of \
-pin_name_id_null_atom \
+# libnus fixed-atom typed wrappers: file, type, struct, field, is_null, build, atom_of, null_atom
+atom_nus_name_id="
+nus_name_id_gen.h \
+nus_name_id_t \
+nus_name_id_s \
+nnid_atom \
+nus_name_id_is_null \
+nus_name_id \
+nus_name_id_atom_of \
+nus_name_id_null_atom \
 "
 
-atom_pin_rule_id="
-pin_rule_id_gen.h \
-pin_rule_id_t \
-pin_rule_id_s \
-prid_atom \
-pin_rule_id_is_null \
-pin_rule_id \
-pin_rule_id_atom_of \
-pin_rule_id_null_atom \
+atom_nus_rule_id="
+nus_rule_id_gen.h \
+nus_rule_id_t \
+nus_rule_id_s \
+nrid_atom \
+nus_rule_id_is_null \
+nus_rule_id \
+nus_rule_id_atom_of \
+nus_rule_id_null_atom \
 "
 
-atom_pin_rstate_id="
-pin_rstate_id_gen.h \
-pin_rstate_id_t \
-pin_rstate_id_s \
-prsid_atom \
-pin_rstate_id_is_null \
-pin_rstate_id \
-pin_rstate_id_atom_of \
-pin_rstate_id_null_atom \
+atom_nus_rstate_id="
+nus_rstate_id_gen.h \
+nus_rstate_id_t \
+nus_rstate_id_s \
+nrsid_atom \
+nus_rstate_id_is_null \
+nus_rstate_id \
+nus_rstate_id_atom_of \
+nus_rstate_id_null_atom \
 "
 
-atom_pin_node_id="
-pin_node_id_gen.h \
-pin_node_id_t \
-pin_node_id_s \
-pnid_atom \
-pin_node_id_is_null \
-pin_node_id \
-pin_node_id_atom_of \
-pin_node_id_null_atom \
+atom_nus_node_id="
+nus_node_id_gen.h \
+nus_node_id_t \
+nus_node_id_s \
+nnid_atom \
+nus_node_id_is_null \
+nus_node_id \
+nus_node_id_atom_of \
+nus_node_id_null_atom \
 "
 
-atom_pin_ns_map_id="
-pin_ns_map_id_gen.h \
-pin_ns_map_id_t \
-pin_ns_map_id_s \
-pnsid_atom \
-pin_ns_map_id_is_null \
-pin_ns_map_id \
-pin_ns_map_id_atom_of \
-pin_ns_map_id_null_atom \
+atom_nus_ns_map_id="
+nus_ns_map_id_gen.h \
+nus_ns_map_id_t \
+nus_ns_map_id_s \
+nnsid_atom \
+nus_ns_map_id_is_null \
+nus_ns_map_id \
+nus_ns_map_id_atom_of \
+nus_ns_map_id_null_atom \
 "
 
-atom_pin_body_instr_id="
-pin_body_instr_id_gen.h \
-pin_body_instr_id_t \
-pin_body_instr_id_s \
-pbid_atom \
-pin_body_instr_id_is_null \
-pin_body_instr_id \
-pin_body_instr_id_atom_of \
-pin_body_instr_id_null_atom \
+atom_nus_body_instr_id="
+nus_body_instr_id_gen.h \
+nus_body_instr_id_t \
+nus_body_instr_id_s \
+nbid_atom \
+nus_body_instr_id_is_null \
+nus_body_instr_id \
+nus_body_instr_id_atom_of \
+nus_body_instr_id_null_atom \
 "
 
-atom_pin_apply_id="
-pin_apply_id_gen.h \
-pin_apply_id_t \
-pin_apply_id_s \
-paid_atom \
-pin_apply_id_is_null \
-pin_apply_id \
-pin_apply_id_atom_of \
-pin_apply_id_null_atom \
+atom_nus_apply_id="
+nus_apply_id_gen.h \
+nus_apply_id_t \
+nus_apply_id_s \
+naid_atom \
+nus_apply_id_is_null \
+nus_apply_id \
+nus_apply_id_atom_of \
+nus_apply_id_null_atom \
 "
 
-atom_pin_op_id="
-pin_op_id_gen.h \
-pin_op_id_t \
-pin_op_id_s \
-poid_atom \
-pin_op_id_is_null \
-pin_op_id \
-pin_op_id_atom_of \
-pin_op_id_null_atom \
+atom_nus_op_id="
+nus_op_id_gen.h \
+nus_op_id_t \
+nus_op_id_s \
+noid_atom \
+nus_op_id_is_null \
+nus_op_id \
+nus_op_id_atom_of \
+nus_op_id_null_atom \
 "
 
-pin_fixed_atoms="\
-pin_rule_id \
-pin_rstate_id \
-pin_node_id \
-pin_ns_map_id \
-pin_body_instr_id \
-pin_apply_id \
-pin_op_id \
+nus_fixed_atoms="\
+nus_rule_id \
+nus_rstate_id \
+nus_node_id \
+nus_ns_map_id \
+nus_body_instr_id \
+nus_apply_id \
+nus_op_id \
 "
 
-# libpin plain (pa_atom_t) typed wrappers
-pin_plain_typed_atoms="\
-pin_name_id \
+# libnus plain (pa_atom_t) typed wrappers
+nus_plain_typed_atoms="\
+nus_name_id \
 "
 
-# libpin typed-atom function sets: file, atom_type, elem_type, base_type, field,
+# Typed-atom function sets: file, atom_type, elem_type, base_type, field,
 #   alloc_fn, free_fn, addr_fn, build_fn, atom_of_fn, is_null_fn
 fixed_funcs_pin_rule="
 pin_rule_id_funcs_gen.h \
-pin_rule_id_t \
-pin_rule_t \
+nus_rule_id_t \
+nus_rule_t \
 pin_rulebook_t \
 prb_rules \
 pin_rule_alloc \
 pin_rule_free \
 pin_rule_addr \
-pin_rule_id \
-pin_rule_id_atom_of \
-pin_rule_id_is_null \
+nus_rule_id \
+nus_rule_id_atom_of \
+nus_rule_id_is_null \
 "
 
 fixed_funcs_pin_rstate="
 pin_rstate_id_funcs_gen.h \
-pin_rstate_id_t \
-pin_rstate_t \
+nus_rstate_id_t \
+nus_rstate_t \
 pin_rulebook_t \
 prb_states \
 pin_rstate_alloc \
 pin_rstate_free \
 pin_rstate_addr \
-pin_rstate_id \
-pin_rstate_id_atom_of \
-pin_rstate_id_is_null \
+nus_rstate_id \
+nus_rstate_id_atom_of \
+nus_rstate_id_is_null \
 "
 
-fixed_funcs_pin_node="
-pin_node_gen.h \
-pin_node_id_t \
-pin_node_t \
-pin_workspace_t \
-pw_nodes \
-pin_node_alloc \
-pin_node_free \
-pin_node_addr \
-pin_node_id \
-pin_node_id_atom_of \
-pin_node_id_is_null \
+fixed_funcs_nus_node="
+nus_node_gen.h \
+nus_node_id_t \
+nus_node_t \
+nus_workspace_t \
+nw_nodes \
+nus_node_alloc \
+nus_node_free \
+nus_node_addr \
+nus_node_id \
+nus_node_id_atom_of \
+nus_node_id_is_null \
 "
 
-fixed_funcs_pin_ns_map="
-pin_ns_map_gen.h \
-pin_ns_map_id_t \
-pin_ns_map_t \
-pin_workspace_t \
-pw_ns_map \
-pin_ns_map_alloc \
-pin_ns_map_free \
-pin_ns_map_addr \
-pin_ns_map_id \
-pin_ns_map_id_atom_of \
-pin_ns_map_id_is_null \
+fixed_funcs_nus_ns_map="
+nus_ns_map_gen.h \
+nus_ns_map_id_t \
+nus_ns_map_t \
+nus_workspace_t \
+nw_ns_map \
+nus_ns_map_alloc \
+nus_ns_map_free \
+nus_ns_map_addr \
+nus_ns_map_id \
+nus_ns_map_id_atom_of \
+nus_ns_map_id_is_null \
 "
 
 fixed_funcs_pin_body_instr="
 pin_body_instr_id_funcs_gen.h \
-pin_body_instr_id_t \
-pin_body_instr_t \
+nus_body_instr_id_t \
+nus_body_instr_t \
 pin_rulebook_t \
 prb_body_instrs \
 pin_body_instr_alloc \
 pin_body_instr_free \
 pin_body_instr_addr \
-pin_body_instr_id \
-pin_body_instr_id_atom_of \
-pin_body_instr_id_is_null \
+nus_body_instr_id \
+nus_body_instr_id_atom_of \
+nus_body_instr_id_is_null \
 "
 
 fixed_funcs_pin_apply="
 pin_apply_id_funcs_gen.h \
-pin_apply_id_t \
-pin_apply_entry_t \
+nus_apply_id_t \
+nus_apply_entry_t \
 pin_rulebook_t \
 prb_apply_entries \
 pin_apply_alloc \
 pin_apply_free \
 pin_apply_addr \
-pin_apply_id \
-pin_apply_id_atom_of \
-pin_apply_id_is_null \
+nus_apply_id \
+nus_apply_id_atom_of \
+nus_apply_id_is_null \
 "
 
 fixed_funcs_pin_op="
 pin_op_id_funcs_gen.h \
-pin_op_id_t \
-pin_op_t \
+nus_op_id_t \
+nus_op_t \
 pin_rulebook_t \
 prb_ops \
 pin_op_alloc \
 pin_op_free \
 pin_op_addr \
-pin_op_id \
-pin_op_id_atom_of \
-pin_op_id_is_null \
+nus_op_id \
+nus_op_id_atom_of \
+nus_op_id_is_null \
 "
 
+# Function sets over the workspace (libnus)
+nus_fixed_func_atoms="\
+nus_node \
+nus_ns_map \
+"
+
+# Function sets over the rulebook (libpin)
 pin_fixed_func_atoms="\
 pin_rule \
 pin_rstate \
-pin_node \
-pin_ns_map \
 pin_body_instr \
 pin_apply \
 pin_op \
 "
 
-# libpin plain-atom function sets: file, elem_type, base_type, field, alloc_fn, free_fn, addr_fn
-plain_pin_nodeset_chunk="
-pin_nodeset_chunk_gen.h \
-pin_nodeset_chunk_t \
-pin_nodeset_t \
-pns_workspace->pw_nodeset_chunks \
-pin_nodeset_chunk_alloc \
-pin_nodeset_chunk_free \
-pin_nodeset_chunk_addr \
+# libnus plain-atom function sets: file, elem_type, base_type, field, alloc_fn, free_fn, addr_fn
+plain_nus_nodeset_chunk="
+nus_nodeset_chunk_gen.h \
+nus_nodeset_chunk_t \
+nus_nodeset_t \
+nns_workspace->nw_nodeset_chunks \
+nus_nodeset_chunk_alloc \
+nus_nodeset_chunk_free \
+nus_nodeset_chunk_addr \
 "
 
-plain_pin_nodeset_info="
-pin_nodeset_info_gen.h \
-pin_nodeset_info_t \
-pin_workspace_t \
-pw_nodeset_info \
-pin_nodeset_info_alloc \
-pin_nodeset_info_free \
-pin_nodeset_info_addr \
+plain_nus_nodeset_info="
+nus_nodeset_info_gen.h \
+nus_nodeset_info_t \
+nus_workspace_t \
+nw_nodeset_info \
+nus_nodeset_info_alloc \
+nus_nodeset_info_free \
+nus_nodeset_info_addr \
 "
 
-pin_plain_atoms="\
-pin_nodeset_chunk \
-pin_nodeset_info \
+nus_plain_atoms="\
+nus_nodeset_chunk \
+nus_nodeset_info \
 "
 
 ATOM_CODE='
@@ -627,19 +632,30 @@ do_one() {
     make_one_named_atom $1
 }
 
-do_pin() {
+# libnus: the id types, and the functions over the workspace
+do_nus() {
     local name
-    for name in $pin_fixed_atoms; do
+    for name in $nus_fixed_atoms; do
 	make_one_fixed_named_atom $name
     done
-    for name in $pin_fixed_func_atoms; do
+    for name in $nus_fixed_func_atoms; do
 	make_one_fixed_funcs_named_atom $name
     done
-    for name in $pin_plain_atoms; do
+    for name in $nus_plain_atoms; do
 	make_one_plain_named_atom $name
     done
-    for name in $pin_plain_typed_atoms; do
+    for name in $nus_plain_typed_atoms; do
 	make_one_named_atom $name
+    done
+
+    write_trailers
+}
+
+# libpin: the functions over the rulebook
+do_pin() {
+    local name
+    for name in $pin_fixed_func_atoms; do
+	make_one_fixed_funcs_named_atom $name
     done
 
     write_trailers

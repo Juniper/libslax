@@ -40,21 +40,12 @@ EXTRA_DIST = \
 
 SLAXPROC = ${top_builddir}/slaxproc/slaxproc
 S2O = | ${SED} '1,/@@/d'
-SDB = ${SLAXPROC} --debug --no-readline --no-tty --no-randomize --echo-input --allow-hidden
+SDB = ${SLAXPROC} --debug --no-readline --no-tty --no-randomize --echo-input --allow-hidden \
+    --profile-fixed
 
 # Each .cmd file issues its own explicit "run" command (after any "break"
 # setup lines), the same way a .cmd file would type it at the "(sdb)"
 # prompt; SDB above deliberately omits --run.
-
-# The "profile report" table's Hits column (and the Total row's Hits
-# total) are deterministic repeat counts, but the %, User, U/Hit, System,
-# and S/Hit columns are real wall-clock timings that differ on every run
-# and cannot be golden-file-diffed as-is; replace them with a fixed
-# placeholder before diffing, leaving line numbers, hit counts, and
-# source text intact.
-CLEANPROFILE = sed -i.bak -E \
-    -e 's/^([[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]*\([0-9]+\))[[:space:]]+[0-9]+[[:space:]]*\([0-9]+\)[[:space:]]+[0-9]+\.[0-9]+[[:space:]]+[0-9]+[[:space:]]+[0-9]+\.[0-9]+/\1 TIME TIME TIME TIME/' \
-    -e 's/^(Total[[:space:]]+[0-9]+)[[:space:]]+[0-9]+[[:space:]]+[0-9]+([[:space:]]+Total)$$/\1 TIME TIME\2/'
 
 # "dump" and "verbose" print raw libxml2/libxslt object pointers, which
 # differ on every run (and between machines); normalize them to a fixed
@@ -109,13 +100,11 @@ TEST_ONE = \
      ${CHECK_DIFF} ${srcdir}/saved/$$base.prof out/$$base.prof ; \
    fi ; \
  else \
-   ${SLAXPROC} --profile out/$$base.prof --run ${srcdir}/$$test $$data \
+   ${SLAXPROC} --profile out/$$base.prof --profile-fixed --run ${srcdir}/$$test $$data \
      > out/$$base.out 2> out/$$base.err ; \
    rc=$$? ; \
-   ${CLEANPROFILE} out/$$base.prof ; \
    ${CHECK_DIFF} ${srcdir}/saved/$$base.prof out/$$base.prof ; \
  fi ; \
- ${CLEANPROFILE} out/$$base.err ; \
  ${CLEANADDR} out/$$base.err ; \
  ${CHECK_DIFFS} ${srcdir}/saved/$$base out/$$base $$rc
 

@@ -39,10 +39,10 @@
 #include <parrotdb/paistr.h>
 #include <parrotdb/papat.h>
 #include <parrotdb/pabitmap.h>
-#include <libpin/pin_common.h>
+#include <libnus/nus_common.h>
 #include <libpin/pin_rules.h>
-#include <libpin/pin_tree.h>
-#include <libpin/pin_workspace.h>
+#include <libnus/nus_tree.h>
+#include <libnus/nus_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libxo/xo.h>
@@ -92,7 +92,7 @@ pin_priority_inv_be (float priority)
 }
 
 /*
- * Fold an import_prec (0 = main; -1,-2,... = imported depth) into a 16-bit
+ * Fold an import_prec (0 = main; imports are negative) into a 16-bit
  * descending sort key, the same way pin_priority_inv_be does for priority.
  * Biasing into the full unsigned range before inverting avoids overflow for
  * any negative import_prec, since -INT16_MIN alone would already overflow
@@ -106,61 +106,61 @@ pin_import_prec_inv_be (int16_t import_prec)
 }
 
 static void
-pin_mode_key_build (pin_mode_key_t *key, pin_name_id_t mode_id,
+pin_mode_key_build (nus_mode_key_t *key, nus_name_id_t mode_id,
 		    float priority, int16_t import_prec, uint32_t uniq)
 {
-    key->pmk_mode_be = pin_hton32(pin_name_id_atom_of(mode_id));
-    key->pmk_priority_inv_be = pin_hton16(pin_priority_inv_be(priority));
-    key->pmk_import_prec_inv_be = pin_hton16(pin_import_prec_inv_be(import_prec));
-    key->pmk_uniq_be = pin_hton32(uniq);
+    key->nmk_mode_be = pin_hton32(nus_name_id_atom_of(mode_id));
+    key->nmk_priority_inv_be = pin_hton16(pin_priority_inv_be(priority));
+    key->nmk_import_prec_inv_be = pin_hton16(pin_import_prec_inv_be(import_prec));
+    key->nmk_uniq_be = pin_hton32(uniq);
 }
 
 void
-pin_apply_key2_build (pin_apply_key2_t *key, pin_name_id_t mode_id,
-		      pin_name_id_t name_id)
+pin_apply_key2_build (nus_apply_key2_t *key, nus_name_id_t mode_id,
+		      nus_name_id_t name_id)
 {
-    key->pak_mode_be = pin_hton32(pin_name_id_atom_of(mode_id));
-    key->pak_name_be = pin_hton32(pin_name_id_atom_of(name_id));
+    key->nak_mode_be = pin_hton32(nus_name_id_atom_of(mode_id));
+    key->nak_name_be = pin_hton32(nus_name_id_atom_of(name_id));
 }
 
 
 pin_rulebook_t *
-pin_rulebook_setup (pin_workspace_t *pwp,
+pin_rulebook_setup (nus_workspace_t *pwp,
 		   pin_parse_t *script, const char *name)
 {
     char namebuf[PA_MMAP_HEADER_NAME_LEN];
-    pa_mmap_t *pmp = pwp->pw_mmap;
+    pa_mmap_t *pmp = pwp->nw_mmap;
     pin_rulebook_info_t *infop;
     pa_fixed_t *rules;
     pa_fixed_t *states;
     pa_bitmap_t *bitmaps;
 
-    infop = pa_mmap_header(pmp, pin_mk_name(namebuf, name, "rulebook.info"),
+    infop = pa_mmap_header(pmp, nus_mk_name(namebuf, name, "rulebook.info"),
 			  PA_TYPE_OPAQUE, 0, sizeof(*infop));
 
-    rules = pa_fixed_open(pmp, pin_mk_name(namebuf, name, "rules.set"),
-			  PIN_SHIFT, sizeof(pin_rule_t), PIN_MAX_ATOMS);
+    rules = pa_fixed_open(pmp, nus_mk_name(namebuf, name, "rules.set"),
+			  NUS_SHIFT, sizeof(nus_rule_t), NUS_MAX_ATOMS);
 
-    states = pa_fixed_open(pmp, pin_mk_name(namebuf, name, "rulebook.states"),
-			   PIN_SHIFT, sizeof(pin_rstate_t), PIN_MAX_ATOMS);
+    states = pa_fixed_open(pmp, nus_mk_name(namebuf, name, "rulebook.states"),
+			   NUS_SHIFT, sizeof(nus_rstate_t), NUS_MAX_ATOMS);
 
-    bitmaps = pa_bitmap_open(pmp, pin_mk_name(namebuf, name, "rulebook.bitmaps"));
+    bitmaps = pa_bitmap_open(pmp, nus_mk_name(namebuf, name, "rulebook.bitmaps"));
 
     pa_fixed_t *body_instrs =
-	pa_fixed_open(pmp, pin_mk_name(namebuf, name, "rulebook.body"),
-		      PIN_SHIFT, sizeof(pin_body_instr_t), PIN_MAX_ATOMS);
+	pa_fixed_open(pmp, nus_mk_name(namebuf, name, "rulebook.body"),
+		      NUS_SHIFT, sizeof(nus_body_instr_t), NUS_MAX_ATOMS);
 
     pa_fixed_t *apply_entries =
-	pa_fixed_open(pmp, pin_mk_name(namebuf, name, "apply.entries"),
-		      PIN_SHIFT, sizeof(pin_apply_entry_t), PIN_MAX_ATOMS);
+	pa_fixed_open(pmp, nus_mk_name(namebuf, name, "apply.entries"),
+		      NUS_SHIFT, sizeof(nus_apply_entry_t), NUS_MAX_ATOMS);
 
     pa_fixed_t *mode_entries =
-	pa_fixed_open(pmp, pin_mk_name(namebuf, name, "mode.entries"),
-		      PIN_SHIFT, sizeof(pin_mode_entry_t), PIN_MAX_ATOMS);
+	pa_fixed_open(pmp, nus_mk_name(namebuf, name, "mode.entries"),
+		      NUS_SHIFT, sizeof(pin_mode_entry_t), NUS_MAX_ATOMS);
 
     pa_fixed_t *ops =
-	pa_fixed_open(pmp, pin_mk_name(namebuf, name, "rulebook.ops"),
-		      PIN_SHIFT, sizeof(pin_op_t), PIN_MAX_ATOMS);
+	pa_fixed_open(pmp, nus_mk_name(namebuf, name, "rulebook.ops"),
+		      NUS_SHIFT, sizeof(nus_op_t), NUS_MAX_ATOMS);
 
     if (infop == NULL || rules == NULL || states == NULL
 	    || bitmaps == NULL || body_instrs == NULL || apply_entries == NULL
@@ -168,18 +168,18 @@ pin_rulebook_setup (pin_workspace_t *pwp,
 	return NULL;
 
     pa_pat_t *apply_pat = pa_pat_open(pmp,
-				      pin_mk_name(namebuf, name, "apply.index"),
+				      nus_mk_name(namebuf, name, "apply.index"),
 				      apply_entries, pin_apply_key_func,
-				      sizeof(pin_apply_key2_t),
-				      PIN_SHIFT, PIN_MAX_ATOMS);
+				      sizeof(nus_apply_key2_t),
+				      NUS_SHIFT, NUS_MAX_ATOMS);
     if (apply_pat == NULL)
 	return NULL;
 
     pa_pat_t *mode_pat = pa_pat_open(pmp,
-				     pin_mk_name(namebuf, name, "mode.index"),
+				     nus_mk_name(namebuf, name, "mode.index"),
 				     mode_entries, pin_mode_key_func,
-				     sizeof(pin_mode_key_t),
-				     PIN_SHIFT, PIN_MAX_ATOMS);
+				     sizeof(nus_mode_key_t),
+				     NUS_SHIFT, NUS_MAX_ATOMS);
     if (mode_pat == NULL)
 	return NULL;
 
@@ -206,9 +206,9 @@ pin_rulebook_setup (pin_workspace_t *pwp,
 	 * parser state; pre-allocating here prevents later callers from
 	 * claiming atom 1 for their own state.  On reopen, prsi_initial_state is non-null so we skip.
 	 */
-	if (pin_rstate_id_is_null(infop->prsi_initial_state)) {
-	    pin_rstate_id_t init_sid;
-	    pin_rstate_t *init_statep = pin_rstate_alloc(prbp, &init_sid);
+	if (nus_rstate_id_is_null(infop->prsi_initial_state)) {
+	    nus_rstate_id_t init_sid;
+	    nus_rstate_t *init_statep = pin_rstate_alloc(prbp, &init_sid);
 	    if (init_statep) {
 		bzero(init_statep, sizeof(*init_statep));
 		infop->prsi_initial_state = init_sid;
@@ -232,10 +232,10 @@ static const char *pin_action_names[] = {
     NULL
 };
 
-static pin_action_type_t
+static nus_action_type_t
 pin_rule_action_value (const char *name)
 {
-    pin_action_type_t type;
+    nus_action_type_t type;
     for (type = 0; pin_action_names[type]; type++) {
 	if (strcmp(name, pin_action_names[type]) == 0)
 	    return type;
@@ -246,7 +246,7 @@ pin_rule_action_value (const char *name)
 }
 
 static const char *
-pin_rule_action_name (pin_action_type_t action)
+pin_rule_action_name (nus_action_type_t action)
 {
     if (action < PSU_NUM_ELTS(pin_action_names))
 	return pin_action_names[action];
@@ -254,42 +254,42 @@ pin_rule_action_name (pin_action_type_t action)
 }
 
 static void
-pin_rule_bitmap_add (pin_rulebook_t *prbp, pin_rule_t *prp, const char *tag)
+pin_rule_bitmap_add (pin_rulebook_t *prbp, nus_rule_t *prp, const char *tag)
 {
     psu_log("pin_rule_bitmap_add: %p/%p/%s", prbp, prp, tag);
 
     /* Find the atom representing the tag */
-    pin_name_id_t atom = pin_parse_namepool_atom(prbp->prb_script, tag);
-    if (pin_name_id_is_null(atom))
+    nus_name_id_t atom = pin_parse_namepool_atom(prbp->prb_script, tag);
+    if (nus_name_id_is_null(atom))
 	return;
 
     /* We need to allocate a bitmap for this rule, if we haven't already */
-    if (pa_bitmap_is_null(prp->pr_bitmap)) {
-	prp->pr_bitmap = pa_bitmap_alloc(prbp->prb_bitmaps);
-	if (pa_bitmap_is_null(prp->pr_bitmap))
+    if (pa_bitmap_is_null(prp->nr_bitmap)) {
+	prp->nr_bitmap = pa_bitmap_alloc(prbp->prb_bitmaps);
+	if (pa_bitmap_is_null(prp->nr_bitmap))
 	    return;
     }
 
     /* Finally, we can set the atom's bit in the map */
-    pa_bitmap_set(prbp->prb_bitmaps, prp->pr_bitmap, pin_name_id_atom_of(atom));
+    pa_bitmap_set(prbp->prb_bitmaps, prp->nr_bitmap, nus_name_id_atom_of(atom));
 }
 
 /*
  * Key function for the apply-templates patricia tree.
- * The key is pae_key2, a (mode, name) pair; see pin_apply_key2_t.
+ * The key is nae_key2, a (mode, name) pair; see nus_apply_key2_t.
  */
 static const psu_byte_t *
 pin_apply_key_func (pa_pat_t *pp, pa_pat_data_atom_t datom)
 {
-    pin_apply_entry_t *ep = pa_fixed_atom_addr(
+    nus_apply_entry_t *ep = pa_fixed_atom_addr(
 	(pa_fixed_t *) pp->pp_data,
 	pa_fixed_atom(pa_pat_data_atom_of(datom)));
-    return ep ? (const psu_byte_t *) &ep->pae_key2 : NULL;
+    return ep ? (const psu_byte_t *) &ep->nae_key2 : NULL;
 }
 
 /*
  * Key function for the mode-partition patricia tree.
- * The key is pme_key; see pin_mode_key_t.
+ * The key is pme_key; see nus_mode_key_t.
  */
 static const psu_byte_t *
 pin_mode_key_func (pa_pat_t *pp, pa_pat_data_atom_t datom)
@@ -302,13 +302,13 @@ pin_mode_key_func (pa_pat_t *pp, pa_pat_data_atom_t datom)
 
 int
 pin_rulebook_apply_add (pin_rulebook_t *prbp,
-			pin_name_id_t name_id, pin_name_id_t mode_id,
-			pin_rule_id_t rid,
+			nus_name_id_t name_id, nus_name_id_t mode_id,
+			nus_rule_id_t rid,
 			float priority, int16_t import_prec)
 {
     if (prbp->prb_apply_pat == NULL || prbp->prb_apply_entries == NULL)
 	return -1;
-    if (pin_name_id_is_null(name_id) || pin_rule_id_is_null(rid))
+    if (nus_name_id_is_null(name_id) || nus_rule_id_is_null(rid))
 	return -1;
 
     /*
@@ -322,51 +322,58 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
      *   2. Same import_prec: higher priority wins.
      *   3. Tie: emit a warning; treat new entry as winner.
      */
-    for (pin_apply_id_t cur = prbp->prb_apply_list;
-	 !pin_apply_id_is_null(cur); ) {
-	pin_apply_entry_t *ep = pin_apply_addr(prbp, cur);
-	cur = ep->pae_next;
-	if (!pin_name_id_equal(ep->pae_name, name_id))
+    for (nus_apply_id_t cur = prbp->prb_apply_list;
+	 !nus_apply_id_is_null(cur); ) {
+	nus_apply_entry_t *ep = pin_apply_addr(prbp, cur);
+	cur = ep->nae_next;
+	if (!nus_name_id_equal(ep->nae_name, name_id))
 	    continue;
-	if (!pin_name_id_equal(ep->pae_mode, mode_id))
+	if (!nus_name_id_equal(ep->nae_mode, mode_id))
 	    continue;
 
 	/* Found a conflict */
 	bool new_wins;
-	if (import_prec != ep->pae_import_prec)
-	    new_wins = (import_prec > ep->pae_import_prec);
-	else if (priority != ep->pae_priority)
-	    new_wins = (priority > ep->pae_priority);
+	if (import_prec != ep->nae_import_prec)
+	    new_wins = (import_prec > ep->nae_import_prec);
+	else if (priority != ep->nae_priority)
+	    new_wins = (priority > ep->nae_priority);
 	else {
 	    psu_log("template conflict for '%s': same priority %.2f and "
 		    "import precedence %d; later definition wins",
-		    pin_namepool_string(prbp->prb_workspace, name_id),
+		    nus_namepool_string(prbp->prb_workspace, name_id),
 		    (double) priority, (int) import_prec);
 	    new_wins = true;
 	}
 
+	/* The loser is still reachable by xsl:apply-imports */
 	if (!new_wins)
-	    return 0;	/* Discard new; keep existing (pa_fixed slot wasted) */
+	    return pin_rulebook_shadow_add(prbp, mode_id, name_id, rid,
+					   priority, import_prec);
 
-	ep->pae_rule = rid;
-	ep->pae_priority = priority;
-	ep->pae_import_prec = import_prec;
+	if (pin_rulebook_shadow_add(prbp, mode_id, name_id, ep->nae_rule,
+				    ep->nae_priority,
+				    ep->nae_import_prec) < 0)
+	    return -1;
+
+	ep->nae_rule = rid;
+	ep->nae_priority = priority;
+	ep->nae_import_prec = import_prec;
 	return 0;
     }
 
     /* No existing entry: allocate and prepend */
-    pin_apply_id_t aid;
-    pin_apply_entry_t *ep = pin_apply_alloc(prbp, &aid);
+    nus_apply_id_t aid;
+    nus_apply_entry_t *ep = pin_apply_alloc(prbp, &aid);
     if (ep == NULL)
 	return -1;
 
-    ep->pae_name = name_id;
-    ep->pae_mode = mode_id;
-    pin_apply_key2_build(&ep->pae_key2, mode_id, name_id);
-    ep->pae_rule = rid;
-    ep->pae_priority = priority;
-    ep->pae_import_prec = import_prec;
-    ep->pae_next = prbp->prb_apply_list;
+    ep->nae_name = name_id;
+    ep->nae_mode = mode_id;
+    pin_apply_key2_build(&ep->nae_key2, mode_id, name_id);
+    ep->nae_rule = rid;
+    ep->nae_priority = priority;
+    ep->nae_import_prec = import_prec;
+    ep->nae_next = prbp->prb_apply_list;
     prbp->prb_apply_list = aid;
 
     /*
@@ -375,12 +382,12 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
      */
     {
 	pa_pat_data_atom_t datom = pa_pat_data_atom(
-	    pa_fixed_atom_of(pin_apply_id_atom_of(aid)));
+	    pa_fixed_atom_of(nus_apply_id_atom_of(aid)));
 
-	if (!pa_pat_add(prbp->prb_apply_pat, datom, sizeof(pin_apply_key2_t))) {
+	if (!pa_pat_add(prbp->prb_apply_pat, datom, sizeof(nus_apply_key2_t))) {
 	    pa_pat_node_t *existing = pa_pat_get(prbp->prb_apply_pat,
-						 sizeof(pin_apply_key2_t),
-						 &ep->pae_key2);
+						 sizeof(nus_apply_key2_t),
+						 &ep->nae_key2);
 	    if (existing)
 		existing->ppn_data = datom;
 	}
@@ -393,14 +400,14 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
  * Look up the rule registered for (mode_id, name_id) in the apply-templates
  * Patricia tree.  Used by PIN_OP_APPLY (pin_exec.c).
  */
-pin_apply_entry_t *
-pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			       pin_name_id_t name_id)
+nus_apply_entry_t *
+pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			       nus_name_id_t name_id)
 {
     if (prbp == NULL || prbp->prb_apply_pat == NULL)
 	return NULL;
 
-    pin_apply_key2_t apply_key;
+    nus_apply_key2_t apply_key;
     pin_apply_key2_build(&apply_key, mode_id, name_id);
 
     pa_pat_node_t *pat_node = pa_pat_get(prbp->prb_apply_pat,
@@ -412,11 +419,38 @@ pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, pin_name_id_t mode_id,
     if (pa_pat_data_is_null(datom))
 	return NULL;
 
-    return pin_apply_addr(prbp, pin_apply_id(pa_pat_data_atom_of(datom)));
+    return pin_apply_addr(prbp, nus_apply_id(pa_pat_data_atom_of(datom)));
 }
 
 int
-pin_rulebook_sib_add (pin_rulebook_t *prbp, pin_name_id_t name_id)
+pin_rulebook_shadow_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			 nus_name_id_t name_id, nus_rule_id_t rid,
+			 float priority, int16_t import_prec)
+{
+    if (prbp->prb_shadow_count >= prbp->prb_shadow_max) {
+        uint32_t max = prbp->prb_shadow_max
+            ? prbp->prb_shadow_max * 2 : 8;
+        pin_shadow_rule_t *shadows = realloc(prbp->prb_shadows,
+                                             max * sizeof(*shadows));
+        if (shadows == NULL)
+            return -1;
+        prbp->prb_shadows = shadows;
+        prbp->prb_shadow_max = max;
+    }
+
+    pin_shadow_rule_t *psrp = &prbp->prb_shadows[prbp->prb_shadow_count];
+    prbp->prb_shadow_count += 1;
+
+    psrp->psr_mode = mode_id;
+    psrp->psr_name = name_id;
+    psrp->psr_rule = rid;
+    psrp->psr_priority = priority;
+    psrp->psr_import_prec = import_prec;
+    return 0;
+}
+
+int
+pin_rulebook_sib_add (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     if (pin_rulebook_sib_find(prbp, name_id))
         return 0;
@@ -424,7 +458,7 @@ pin_rulebook_sib_add (pin_rulebook_t *prbp, pin_name_id_t name_id)
     if (prbp->prb_sib_name_count >= prbp->prb_sib_name_max) {
         uint32_t max = prbp->prb_sib_name_max
             ? prbp->prb_sib_name_max * 2 : 8;
-        pin_name_id_t *names = realloc(prbp->prb_sib_names,
+        nus_name_id_t *names = realloc(prbp->prb_sib_names,
                                        max * sizeof(*names));
         if (names == NULL)
             return -1;
@@ -437,31 +471,31 @@ pin_rulebook_sib_add (pin_rulebook_t *prbp, pin_name_id_t name_id)
     return 0;
 }
 
-pin_boolean_t
-pin_rulebook_sib_find (pin_rulebook_t *prbp, pin_name_id_t name_id)
+nus_boolean_t
+pin_rulebook_sib_find (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     for (uint32_t i = 0; i < prbp->prb_sib_name_count; i++)
-        if (pin_name_id_equal(prbp->prb_sib_names[i], name_id))
+        if (nus_name_id_equal(prbp->prb_sib_names[i], name_id))
             return TRUE;
 
     return FALSE;
 }
 
-pin_rule_t *
-pin_rulebook_apply_find (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			 pin_name_id_t name_id)
+nus_rule_t *
+pin_rulebook_apply_find (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			 nus_name_id_t name_id)
 {
-    pin_apply_entry_t *ep = pin_rulebook_apply_find_entry(prbp, mode_id,
+    nus_apply_entry_t *ep = pin_rulebook_apply_find_entry(prbp, mode_id,
 							  name_id);
     if (ep == NULL)
 	return NULL;
 
-    return pin_rulebook_rule(prbp, ep->pae_rule);
+    return pin_rulebook_rule(prbp, ep->nae_rule);
 }
 
 int
-pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
-			    pin_rule_id_t rid, float priority,
+pin_rulebook_match_pat_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			    nus_rule_id_t rid, float priority,
 			    int16_t import_prec, uint32_t prog)
 {
     if (prbp->prb_match_pat_count >= prbp->prb_match_pat_size) {
@@ -487,14 +521,14 @@ pin_rulebook_match_pat_add (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 }
 
 int
-pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+pin_rulebook_mode_register (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 			    pin_xexpr_t *xexp, ssize_t alt,
-			    pin_rule_id_t rid, float priority,
+			    nus_rule_id_t rid, float priority,
 			    int16_t import_prec)
 {
     if (prbp->prb_mode_pat == NULL || prbp->prb_mode_entries == NULL)
 	return -1;
-    if (xexp == NULL || alt <= 0 || pin_rule_id_is_null(rid))
+    if (xexp == NULL || alt <= 0 || nus_rule_id_is_null(rid))
 	return -1;
 
     pa_fixed_atom_t atom = pa_fixed_alloc_atom(prbp->prb_mode_entries);
@@ -515,7 +549,7 @@ pin_rulebook_mode_register (pin_rulebook_t *prbp, pin_name_id_t mode_id,
 		       prbp->prb_mode_uniq++);
 
     pa_pat_data_atom_t datom = pa_pat_data_atom(pa_fixed_atom_of(atom));
-    if (!pa_pat_add(prbp->prb_mode_pat, datom, sizeof(pin_mode_key_t))) {
+    if (!pa_pat_add(prbp->prb_mode_pat, datom, sizeof(nus_mode_key_t))) {
 	/* prb_mode_uniq makes every key unique; a collision is real corruption */
 	psu_log("pin_rulebook_mode_register: patricia insert failed for '%s'",
 		xexp->px_text);
@@ -536,7 +570,7 @@ pin_rulebook_mode_next (pin_rulebook_t *prbp, pin_mode_entry_t *prev)
 	node = pa_pat_find_next(prbp->prb_mode_pat, NULL);
     } else {
 	pa_pat_node_t *cur = pa_pat_get(prbp->prb_mode_pat,
-					sizeof(pin_mode_key_t), &prev->pme_key);
+					sizeof(nus_mode_key_t), &prev->pme_key);
 	if (cur == NULL)
 	    return NULL;
 	node = pa_pat_find_next(prbp->prb_mode_pat, cur);
@@ -554,16 +588,16 @@ pin_rulebook_mode_next (pin_rulebook_t *prbp, pin_mode_entry_t *prev)
 }
 
 xo_filter_t *
-pin_rulebook_get_mode_filter (pin_rulebook_t *prbp, pin_name_id_t mode_id)
+pin_rulebook_get_mode_filter (pin_rulebook_t *prbp, nus_name_id_t mode_id)
 {
     for (uint32_t i = 0; i < prbp->prb_mode_filters_len; i++)
-	if (pin_name_id_equal(prbp->prb_mode_filters[i].pmf_mode, mode_id))
+	if (nus_name_id_equal(prbp->prb_mode_filters[i].pmf_mode, mode_id))
 	    return prbp->prb_mode_filters[i].pmf_xfp;
     return NULL;
 }
 
 int
-pin_rulebook_set_mode_filter (pin_rulebook_t *prbp, pin_name_id_t mode_id,
+pin_rulebook_set_mode_filter (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 			      xo_filter_t *xfp)
 {
     if (prbp->prb_mode_filters_len >= prbp->prb_mode_filters_cap) {
@@ -635,6 +669,10 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_match_pat_count = 0;
 	rules->prb_match_pat_size = 0;
     }
+    free(rules->prb_shadows);
+    rules->prb_shadows = NULL;
+    rules->prb_shadow_count = 0;
+    rules->prb_shadow_max = 0;
     free(rules->prb_sib_names);
     rules->prb_sib_names = NULL;
     rules->prb_sib_name_count = 0;
@@ -708,9 +746,9 @@ pin_rulebook_close (pin_rulebook_t *rules)
 
 int
 pin_rulebook_strip_name_add (pin_rulebook_t *prbp,
-                              pin_name_id_t name_id, int shallow)
+                              nus_name_id_t name_id, int shallow)
 {
-    pin_name_id_t **listp;
+    nus_name_id_t **listp;
     uint32_t *countp, *sizep;
 
     if (shallow) {
@@ -724,12 +762,12 @@ pin_rulebook_strip_name_add (pin_rulebook_t *prbp,
     }
 
     for (uint32_t i = 0; i < *countp; i++)
-	if (pin_name_id_equal((*listp)[i], name_id))
+	if (nus_name_id_equal((*listp)[i], name_id))
 	    return 0;
 
     if (*countp >= *sizep) {
 	uint32_t newsize = *sizep ? *sizep * 2 : 8;
-	pin_name_id_t *np = realloc(*listp, newsize * sizeof(*np));
+	nus_name_id_t *np = realloc(*listp, newsize * sizeof(*np));
 	if (np == NULL)
 	    return -1;
 	*listp = np;
@@ -741,13 +779,13 @@ pin_rulebook_strip_name_add (pin_rulebook_t *prbp,
 }
 
 uint8_t
-pin_rulebook_strip_mode (pin_rulebook_t *prbp, pin_name_id_t name_id)
+pin_rulebook_strip_mode (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     for (uint32_t i = 0; i < prbp->prb_strip_name_count; i++)
-	if (pin_name_id_equal(prbp->prb_strip_names[i], name_id))
+	if (nus_name_id_equal(prbp->prb_strip_names[i], name_id))
 	    return PIN_STRIP_DEEP;
     for (uint32_t i = 0; i < prbp->prb_shallow_name_count; i++)
-	if (pin_name_id_equal(prbp->prb_shallow_names[i], name_id))
+	if (nus_name_id_equal(prbp->prb_shallow_names[i], name_id))
 	    return PIN_STRIP_SHALLOW;
     if (prbp->prb_strip_all)
 	return PIN_STRIP_DEEP;
@@ -757,8 +795,8 @@ pin_rulebook_strip_mode (pin_rulebook_t *prbp, pin_name_id_t name_id)
 }
 
 int
-pin_rulebook_named_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
-                        pin_op_id_t ops_id)
+pin_rulebook_named_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
+                        nus_op_id_t ops_id)
 {
     if (prbp->prb_named_count >= prbp->prb_named_size) {
 	uint32_t newsize = prbp->prb_named_size ? prbp->prb_named_size * 2 : 8;
@@ -775,34 +813,34 @@ pin_rulebook_named_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
     return 0;
 }
 
-pin_op_id_t
-pin_rulebook_named_find (pin_rulebook_t *prbp, pin_name_id_t name_id)
+nus_op_id_t
+pin_rulebook_named_find (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     for (uint32_t i = 0; i < prbp->prb_named_count; i++) {
-	if (pin_name_id_equal(prbp->prb_named[i].pnt_name, name_id))
+	if (nus_name_id_equal(prbp->prb_named[i].pnt_name, name_id))
 	    return prbp->prb_named[i].pnt_ops;
     }
-    return pin_op_id_null_atom();
+    return nus_op_id_null_atom();
 }
 
 int
-pin_rulebook_named_exists (pin_rulebook_t *prbp, pin_name_id_t name_id)
+pin_rulebook_named_exists (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     for (uint32_t i = 0; i < prbp->prb_named_count; i++) {
-	if (pin_name_id_equal(prbp->prb_named[i].pnt_name, name_id))
+	if (nus_name_id_equal(prbp->prb_named[i].pnt_name, name_id))
 	    return 1;
     }
     return 0;
 }
 
 pin_function_t *
-pin_rulebook_function_find (pin_rulebook_t *prbp, pin_name_id_t uri,
-			    pin_name_id_t local)
+pin_rulebook_function_find (pin_rulebook_t *prbp, nus_name_id_t uri,
+			    nus_name_id_t local)
 {
     for (uint32_t i = 0; i < prbp->prb_func_count; i++) {
 	pin_function_t *pfp = &prbp->prb_funcs[i];
-	if (pin_name_id_equal(pfp->pf_uri, uri)
-		&& pin_name_id_equal(pfp->pf_local, local))
+	if (nus_name_id_equal(pfp->pf_uri, uri)
+		&& nus_name_id_equal(pfp->pf_local, local))
 	    return pfp;
     }
 
@@ -810,8 +848,8 @@ pin_rulebook_function_find (pin_rulebook_t *prbp, pin_name_id_t uri,
 }
 
 pin_function_t *
-pin_rulebook_function_add (pin_rulebook_t *prbp, pin_name_id_t uri,
-			   pin_name_id_t local)
+pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
+			   nus_name_id_t local)
 {
     pin_function_t *pfp = pin_rulebook_function_find(prbp, uri, local);
     if (pfp != NULL)
@@ -830,26 +868,26 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, pin_name_id_t uri,
     bzero(pfp, sizeof(*pfp));
     pfp->pf_uri = uri;
     pfp->pf_local = local;
-    pfp->pf_ops = pin_op_id_null_atom();
+    pfp->pf_ops = nus_op_id_null_atom();
     prbp->prb_func_count += 1;
     return pfp;
 }
 
 int
-pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, pin_name_id_t prefix,
-			     pin_name_id_t uri)
+pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, nus_name_id_t prefix,
+			     nus_name_id_t uri)
 {
     for (uint32_t i = 0; i < prbp->prb_pattern_ns_count; i++) {
-	pin_ns_map_t *nsp = &prbp->prb_pattern_ns[i];
-	if (pin_name_id_equal(nsp->pnm_prefix, prefix)
-		&& pin_name_id_equal(nsp->pnm_uri, uri))
+	nus_ns_map_t *nsp = &prbp->prb_pattern_ns[i];
+	if (nus_name_id_equal(nsp->nnm_prefix, prefix)
+		&& nus_name_id_equal(nsp->nnm_uri, uri))
 	    return 0;
     }
 
     if (prbp->prb_pattern_ns_count >= prbp->prb_pattern_ns_size) {
 	uint32_t newsize = prbp->prb_pattern_ns_size
 	    ? prbp->prb_pattern_ns_size * 2 : 8;
-	pin_ns_map_t *np = realloc(prbp->prb_pattern_ns,
+	nus_ns_map_t *np = realloc(prbp->prb_pattern_ns,
 				   newsize * sizeof(*np));
 	if (np == NULL)
 	    return -1;
@@ -857,16 +895,16 @@ pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, pin_name_id_t prefix,
 	prbp->prb_pattern_ns_size = newsize;
     }
 
-    pin_ns_map_t *nsp = &prbp->prb_pattern_ns[prbp->prb_pattern_ns_count];
-    nsp->pnm_prefix = prefix;
-    nsp->pnm_uri = uri;
+    nus_ns_map_t *nsp = &prbp->prb_pattern_ns[prbp->prb_pattern_ns_count];
+    nsp->nnm_prefix = prefix;
+    nsp->nnm_uri = uri;
     prbp->prb_pattern_ns_count += 1;
     return 0;
 }
 
 int
-pin_rulebook_pending_call_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
-			       pin_name_id_t src_file, uint32_t src_line)
+pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
+			       nus_name_id_t src_file, uint32_t src_line)
 {
     if (prbp->prb_pending_call_count >= prbp->prb_pending_call_size) {
 	uint32_t newsize = prbp->prb_pending_call_size
@@ -888,13 +926,13 @@ pin_rulebook_pending_call_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
 }
 
 int
-pin_rulebook_global_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
-                         pin_name_id_t value_id, pin_boolean_t override)
+pin_rulebook_global_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
+                         nus_name_id_t value_id, nus_boolean_t override)
 {
     pin_global_var_t *gvp = NULL;
 
     for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
-	if (pin_name_id_equal(prbp->prb_globals[i].pgv_name, name_id)) {
+	if (nus_name_id_equal(prbp->prb_globals[i].pgv_name, name_id)) {
 	    gvp = &prbp->prb_globals[i];
 	    break;
 	}
@@ -921,39 +959,39 @@ pin_rulebook_global_add (pin_rulebook_t *prbp, pin_name_id_t name_id,
     return 0;
 }
 
-pin_name_id_t
+nus_name_id_t
 pin_rulebook_global_override_find (pin_rulebook_t *prbp,
-                                   pin_name_id_t name_id)
+                                   nus_name_id_t name_id)
 {
     if (prbp == NULL)
-	return pin_name_id_null_atom();
+	return nus_name_id_null_atom();
     for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
 	pin_global_var_t *gvp = &prbp->prb_globals[i];
-	if (pin_name_id_equal(gvp->pgv_name, name_id))
-	    return gvp->pgv_override ? gvp->pgv_value : pin_name_id_null_atom();
+	if (nus_name_id_equal(gvp->pgv_name, name_id))
+	    return gvp->pgv_override ? gvp->pgv_value : nus_name_id_null_atom();
     }
-    return pin_name_id_null_atom();
+    return nus_name_id_null_atom();
 }
 
-pin_name_id_t
-pin_rulebook_global_find (pin_rulebook_t *prbp, pin_name_id_t name_id)
+nus_name_id_t
+pin_rulebook_global_find (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     if (prbp == NULL)
-	return pin_name_id_null_atom();
+	return nus_name_id_null_atom();
     for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
-	if (pin_name_id_equal(prbp->prb_globals[i].pgv_name, name_id))
+	if (nus_name_id_equal(prbp->prb_globals[i].pgv_name, name_id))
 	    return prbp->prb_globals[i].pgv_value;
     }
-    return pin_name_id_null_atom();
+    return nus_name_id_null_atom();
 }
 
 int
-pin_rulebook_global_defined (pin_rulebook_t *prbp, pin_name_id_t name_id)
+pin_rulebook_global_defined (pin_rulebook_t *prbp, nus_name_id_t name_id)
 {
     if (prbp == NULL)
 	return 0;
     for (uint32_t i = 0; i < prbp->prb_global_count; i++) {
-	if (pin_name_id_equal(prbp->prb_globals[i].pgv_name, name_id))
+	if (nus_name_id_equal(prbp->prb_globals[i].pgv_name, name_id))
 	    return 1;
     }
     return 0;
@@ -1026,9 +1064,35 @@ pin_rulebook_get_eval_filter (pin_rulebook_t *prbp)
     return prbp->prb_eval_xfp;
 }
 
+void
+pin_rulebook_set_rtfs (pin_rulebook_t *prbp, bool rtfs)
+{
+    prbp->prb_rtfs = rtfs;
+}
+
+bool
+pin_rulebook_get_rtfs (pin_rulebook_t *prbp)
+{
+    return prbp->prb_rtfs;
+}
+
+const char *
+pin_rulebook_output_method_name (pin_rulebook_t *prbp)
+{
+    pin_output_settings_t *op = &prbp->prb_output;
+    nus_name_id_t nid = op->pos_make;
+
+    if (nus_name_id_is_null(nid))
+        nid = op->pos_method;
+    if (nus_name_id_is_null(nid))
+        return NULL;
+
+    return nus_namepool_string(prbp->prb_workspace, nid);
+}
+
 uint32_t
 pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
-			      const pin_ns_map_t *ns_bindings,
+			      const nus_ns_map_t *ns_bindings,
 			      uint32_t ns_count)
 {
     if (prbp->prb_eval_prog_count >= prbp->prb_eval_prog_size) {
@@ -1049,7 +1113,7 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
 	prbp->prb_eval_prog_size = newsize;
     }
 
-    pin_ns_map_t *snapshot = NULL;
+    nus_ns_map_t *snapshot = NULL;
     if (ns_count > 0) {
 	snapshot = malloc(ns_count * sizeof(*snapshot));
 	if (snapshot == NULL)
@@ -1064,7 +1128,7 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     return idx;
 }
 
-const pin_ns_map_t *
+const nus_ns_map_t *
 pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx, uint32_t *countp)
 {
     if (idx >= prbp->prb_eval_prog_count) {
@@ -1082,23 +1146,23 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx, uint32_t *countp)
  * tags.
  */
 struct prp_stack_s {
-    pa_atom_t prps_state;	/* State atom (pin_rstate_t) */
-    pin_rstate_t *prps_statep;	/* State array element */
-    pin_rule_id_t prps_rule;	/* Current rule atom (pin_rule_t) */
-    pin_rule_id_t *prps_nextp;	/* Location to store next atom */
+    pa_atom_t prps_state;	/* State atom (nus_rstate_t) */
+    nus_rstate_t *prps_statep;	/* State array element */
+    nus_rule_id_t prps_rule;	/* Current rule atom (nus_rule_t) */
+    nus_rule_id_t *prps_nextp;	/* Location to store next atom */
 };
 
 typedef struct pin_rulebook_prep_s {
     pin_rulebook_t *prp_rulebook; /* Rules we are building */
     pin_parse_t *prp_script;	 /* Parsed script "workspace" */
-    pin_name_id_t prp_atom_action;	/* Cached atom numbers */
-    pin_name_id_t prp_atom_id;
-    pin_name_id_t prp_atom_new_state;
-    pin_name_id_t prp_atom_rule;
-    pin_name_id_t prp_atom_script;
-    pin_name_id_t prp_atom_state;
-    pin_name_id_t prp_atom_tag;
-    pin_name_id_t prp_atom_use_tag;
+    nus_name_id_t prp_atom_action;	/* Cached atom numbers */
+    nus_name_id_t prp_atom_id;
+    nus_name_id_t prp_atom_new_state;
+    nus_name_id_t prp_atom_rule;
+    nus_name_id_t prp_atom_script;
+    nus_name_id_t prp_atom_state;
+    nus_name_id_t prp_atom_tag;
+    nus_name_id_t prp_atom_use_tag;
 
     int prp_depth;		/* Current depth of stack */
     int prp_size;		/* Allocated entries in prp_stack */
@@ -1106,12 +1170,12 @@ typedef struct pin_rulebook_prep_s {
 } pin_rulebook_prep_t;
 
 static int
-pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
-		     pin_node_id_t node_atom UNUSED, pin_node_t *nodep,
+pin_rulebook_prep_cb (pin_parse_t *parsep, nus_node_type_t type,
+		     nus_node_id_t node_atom UNUSED, nus_node_t *nodep,
 		     const char *data, void *opaque)
 {
-    pin_tree_t *treep = parsep->pp_insert->pin_tree;
-    pin_workspace_t *pwp = treep->pt_workspace;
+    nus_tree_t *treep = parsep->pp_insert->pin_tree;
+    nus_workspace_t *pwp = treep->nt_workspace;
     pin_rulebook_prep_t *prep = opaque;
     pin_rulebook_t *prbp = prep->prp_rulebook;
     const char *id, *action, *tag, *use_tag, *new_state;
@@ -1130,7 +1194,7 @@ pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
 
     struct prp_stack_s *stackp = &prep->prp_stack[prep->prp_depth];
 
-#define GET_ATTRIB(_x) pin_get_attrib_string(pwp, nodep, prep->_x)
+#define GET_ATTRIB(_x) nus_get_attrib_string(pwp, nodep, prep->_x)
 #define XX(_x) ((_x) ?: "")
 
 #if 0
@@ -1148,10 +1212,10 @@ pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
 #endif /* 0 */
 
     switch (type) {
-    case PIN_TYPE_OPEN:
-	if (pin_name_id_equal(nodep->pn_name, prep->prp_atom_script)) {
+    case NUS_TYPE_OPEN:
+	if (nus_name_id_equal(nodep->nn_name, prep->prp_atom_script)) {
 	    psu_log("prep: open: script: %s", data);
-	} else if (pin_name_id_equal(nodep->pn_name, prep->prp_atom_state)) {
+	} else if (nus_name_id_equal(nodep->nn_name, prep->prp_atom_state)) {
 	    psu_log("prep: open: state: %s", data);
 	    id = GET_ATTRIB(prp_atom_id);
 	    action = GET_ATTRIB(prp_atom_action);
@@ -1159,43 +1223,43 @@ pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
 		    XX(id), XX(action));
 
 	    /* Valid input requires a good state id number */
-	    pin_rstate_id_t sid = pin_rstate_id(strtol(id, NULL, 0));
-	    pa_atom_t sid_n = pa_fixed_atom_of(pin_rstate_id_atom_of(sid));
+	    nus_rstate_id_t sid = nus_rstate_id(strtol(id, NULL, 0));
+	    pa_atom_t sid_n = pa_fixed_atom_of(nus_rstate_id_atom_of(sid));
 	    if (sid_n > pa_fixed_max_atoms(prbp->prb_states)) {
 		psu_log("state id > max: %u .vs. %u",
 			sid_n, pa_fixed_max_atoms(prbp->prb_states));
 		break;
 	    }
 
-	    pin_rstate_t *statep = pin_rstate_element(prbp, sid);
+	    nus_rstate_t *statep = pin_rstate_element(prbp, sid);
 	    if (statep) {
 		bzero(statep, sizeof(*statep));
 
 		/* Set the stack "next" point to the first rule of the state */
-		stackp->prps_nextp = &statep->prbs_first_rule;
+		stackp->prps_nextp = &statep->nrs_first_rule;
 
 		/* If an action was defined, build a default rule */
 		if (action) {
-		    pin_rule_id_t rid;
-		    pin_rule_t *prp = pin_rule_alloc(prbp, &rid);
+		    nus_rule_id_t rid;
+		    nus_rule_t *prp = pin_rule_alloc(prbp, &rid);
 		    if (prp == NULL)
 			break;
 
 		    bzero(prp, sizeof(*prp));
-		    prp->pr_flags = PRF_MATCH_ALL;
-		    prp->pr_action = pin_rule_action_value(action);
+		    prp->nr_flags = PRF_MATCH_ALL;
+		    prp->nr_action = pin_rule_action_value(action);
 
 		    /* Record the rule as the default for this state */
-		    statep->prbs_default_rule = rid;
+		    statep->nrs_default_rule = rid;
 		}
 	    }
 
 	    /* Update prsi_max_state */
-	    if (sid_n > pa_fixed_atom_of(pin_rstate_id_atom_of(
+	    if (sid_n > pa_fixed_atom_of(nus_rstate_id_atom_of(
 					 prbp->prb_infop->prsi_max_state)))
 		prbp->prb_infop->prsi_max_state = sid;
 
-	} else if (pin_name_id_equal(nodep->pn_name, prep->prp_atom_rule)) {
+	} else if (nus_name_id_equal(nodep->nn_name, prep->prp_atom_rule)) {
 	    psu_log("prep: open: rule: %s", data);
 	    tag = GET_ATTRIB(prp_atom_tag);
 	    action = GET_ATTRIB(prp_atom_action);
@@ -1204,8 +1268,8 @@ pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
 	    psu_log("prep: open: rule: [%s/%s/%s/%s]",
 		    XX(tag), XX(action), XX(new_state), XX(use_tag));
 
-	    pin_rule_id_t rid;
-	    pin_rule_t *prp = pin_rule_alloc(prbp, &rid);
+	    nus_rule_id_t rid;
+	    nus_rule_t *prp = pin_rule_alloc(prbp, &rid);
 	    if (prp == NULL)
 		break;
 
@@ -1214,15 +1278,15 @@ pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
 		pin_rule_bitmap_add(prbp, prp, tag);
 
 	    if (action)
-		prp->pr_action = pin_rule_action_value(action);
+		prp->nr_action = pin_rule_action_value(action);
 	    if (use_tag)
-		prp->pr_use_tag = pin_parse_namepool_atom(prbp->prb_script, use_tag);
+		prp->nr_use_tag = pin_parse_namepool_atom(prbp->prb_script, use_tag);
 	    if (new_state)
-		prp->pr_new_state = pin_rstate_id(strtol(new_state, NULL, 0));
+		prp->nr_new_state = nus_rstate_id(strtol(new_state, NULL, 0));
 
 	    /* Add rule to linked list of rules */
 	    *stackp->prps_nextp = stackp->prps_rule = rid;
-	    stackp->prps_nextp = &prp->pr_next;
+	    stackp->prps_nextp = &prp->nr_next;
 
 	} else {
 	    psu_log("prep: open: unknown: %s", data);
@@ -1236,7 +1300,7 @@ pin_rulebook_prep_cb (pin_parse_t *parsep, pin_node_type_t type,
 pin_rulebook_t *
 pin_rulebook_prep (pin_parse_t *input, const char *name)
 {
-    pin_workspace_t *pwp = input->pp_insert->pin_tree->pt_workspace;
+    nus_workspace_t *pwp = input->pp_insert->pin_tree->nt_workspace;
     pin_rulebook_t *prbp = pin_rulebook_setup(pwp, input, name);
     pin_rulebook_prep_t prep;
 
@@ -1268,10 +1332,10 @@ pin_rulebook_prep (pin_parse_t *input, const char *name)
 /*
  * Find the appropriate rule to process incoming data
  */
-pin_rule_t *
+nus_rule_t *
 pin_rulebook_find (pin_parse_t *parsep UNUSED, pin_rulebook_t *prbp,
-		  pin_rstate_t *statep,
-		  pin_name_id_t name_id,
+		  nus_rstate_t *statep,
+		  nus_name_id_t name_id,
 		  const char *pref UNUSED, const char *name,
 		  const char *attribs UNUSED)
 {
@@ -1281,33 +1345,33 @@ pin_rulebook_find (pin_parse_t *parsep UNUSED, pin_rulebook_t *prbp,
     if (statep == NULL)
 	return NULL;
 
-    pin_rule_id_t rid;
-    pin_rule_t *prp;
-    for (rid = statep->prbs_first_rule; !pin_rule_id_is_null(rid);
-	 rid = prp->pr_next) {
+    nus_rule_id_t rid;
+    nus_rule_t *prp;
+    for (rid = statep->nrs_first_rule; !nus_rule_id_is_null(rid);
+	 rid = prp->nr_next) {
 	prp = pin_rulebook_rule(prbp, rid);
 	if (prp == NULL)
 	    continue;
 
 	/* See if our tag is in the bitmap for this rule */
-	if (!pa_bitmap_test(prbp->prb_bitmaps, prp->pr_bitmap,
-			    pin_name_id_atom_of(name_id)))
+	if (!pa_bitmap_test(prbp->prb_bitmaps, prp->nr_bitmap,
+			    nus_name_id_atom_of(name_id)))
 	    continue;
 
 	psu_log("rule match: %u/'%s' rule %u: action %u/%s, flags %#x, "
 		"use-tag %u, new_state %u",
-		pin_name_id_atom_of(name_id), name ?: "",
-		pa_fixed_atom_of(pin_rule_id_atom_of(rid)),
-		prp->pr_action, pin_rule_action_name(prp->pr_action),
-		prp->pr_flags, pin_name_id_atom_of(prp->pr_use_tag),
-		pa_fixed_atom_of(pin_rstate_id_atom_of(prp->pr_new_state)));
+		nus_name_id_atom_of(name_id), name ?: "",
+		pa_fixed_atom_of(nus_rule_id_atom_of(rid)),
+		prp->nr_action, pin_rule_action_name(prp->nr_action),
+		prp->nr_flags, nus_name_id_atom_of(prp->nr_use_tag),
+		pa_fixed_atom_of(nus_rstate_id_atom_of(prp->nr_new_state)));
 
 	return prp;		/* Success! */
     }
 
     /* No explicit rule matched; fall back to the state's default rule */
-    if (!pin_rule_id_is_null(statep->prbs_default_rule))
-	return pin_rulebook_rule(prbp, statep->prbs_default_rule);
+    if (!nus_rule_id_is_null(statep->nrs_default_rule))
+	return pin_rulebook_rule(prbp, statep->nrs_default_rule);
 
     return NULL;
 }
@@ -1316,11 +1380,11 @@ pin_rulebook_find (pin_parse_t *parsep UNUSED, pin_rulebook_t *prbp,
  * Turn a bitmap in a rule into a string, expanding names
  */
 static const char *
-pin_rule_bitmap_string (pin_rulebook_t *prbp, pin_rule_t *prp,
+pin_rule_bitmap_string (pin_rulebook_t *prbp, nus_rule_t *prp,
 			char *buf, size_t bufsiz)
 {
     pa_bitmap_t *pbp = prbp->prb_bitmaps;
-    pa_bitmap_id_t bitmap = prp->pr_bitmap;
+    pa_bitmap_id_t bitmap = prp->nr_bitmap;
     pa_bitnumber_t num = PA_BITMAP_FIND_START;
     char *cp = buf;
     char *ep = buf + bufsiz;
@@ -1334,7 +1398,7 @@ pin_rule_bitmap_string (pin_rulebook_t *prbp, pin_rule_t *prp,
 	    break;
 
 	/* Turn the bit into a string */
-	str = pin_parse_namepool_string(prbp->prb_script, pin_name_id(num));
+	str = pin_parse_namepool_string(prbp->prb_script, nus_name_id(num));
 
 	/* Make some pretty pretty output */
 	rc = snprintf(cp, ep - cp, "%s%d%s%s%s",
@@ -1352,28 +1416,28 @@ pin_rule_bitmap_string (pin_rulebook_t *prbp, pin_rule_t *prp,
     return buf;
 }
 
-static pin_rule_id_t
-pin_rulebook_dump_rule (pin_rulebook_t *prbp, pin_rule_id_t rid, const char *tag)
+static nus_rule_id_t
+pin_rulebook_dump_rule (pin_rulebook_t *prbp, nus_rule_id_t rid, const char *tag)
 {
-    pin_rule_t *rulep = pin_rulebook_rule(prbp, rid);
+    nus_rule_t *rulep = pin_rulebook_rule(prbp, rid);
     if (rulep == NULL)
-	return pin_rule_id_null_atom();
+	return nus_rule_id_null_atom();
 
-    const char *rname = pin_rule_action_name(rulep->pr_action);
+    const char *rname = pin_rule_action_name(rulep->nr_action);
     char buf[1024];
 
     psu_log("    %srule %u:", tag,
-	    pa_fixed_atom_of(pin_rule_id_atom_of(rid)));
+	    pa_fixed_atom_of(nus_rule_id_atom_of(rid)));
     psu_log("        bitmap: %s",
 	    pin_rule_bitmap_string(prbp, rulep, buf, sizeof(buf)));
     psu_log("        flags %#x, action %u/%s, use-tag %u, "
 	    "new_state %u, next %u",
-	    rulep->pr_flags, rulep->pr_action, rname,
-	    pin_name_id_atom_of(rulep->pr_use_tag),
-	    pa_fixed_atom_of(pin_rstate_id_atom_of(rulep->pr_new_state)),
-	    pa_fixed_atom_of(pin_rule_id_atom_of(rulep->pr_next)));
+	    rulep->nr_flags, rulep->nr_action, rname,
+	    nus_name_id_atom_of(rulep->nr_use_tag),
+	    pa_fixed_atom_of(nus_rstate_id_atom_of(rulep->nr_new_state)),
+	    pa_fixed_atom_of(nus_rule_id_atom_of(rulep->nr_next)));
 
-    return rulep->pr_next;
+    return rulep->nr_next;
 }
 
 /*
@@ -1384,27 +1448,27 @@ pin_rulebook_dump (pin_rulebook_t *prbp)
 {
     pa_atom_t sid;
     pa_atom_t max_sid = pa_fixed_atom_of(
-		pin_rstate_id_atom_of(prbp->prb_infop->prsi_max_state));
-    pin_rule_id_t rid;
-    pin_rstate_t *statep;
+		nus_rstate_id_atom_of(prbp->prb_infop->prsi_max_state));
+    nus_rule_id_t rid;
+    nus_rstate_t *statep;
 
     psu_log("dumping rulebook");
 
     for (sid = 1; sid <= max_sid; sid++) {
-	statep = (pin_rstate_t *) pa_fixed_element(prbp->prb_states, sid);
+	statep = (nus_rstate_t *) pa_fixed_element(prbp->prb_states, sid);
 	if (statep == NULL)
 	    continue;
 
 	psu_log("state %u: flags %#x, default rule %u",
-		sid, statep->prbs_flags,
-		pa_fixed_atom_of(pin_rule_id_atom_of(statep->prbs_default_rule)));
+		sid, statep->nrs_flags,
+		pa_fixed_atom_of(nus_rule_id_atom_of(statep->nrs_default_rule)));
 
 	/* Dump the full set of rules */
-	for (rid = statep->prbs_first_rule; !pin_rule_id_is_null(rid); )
+	for (rid = statep->nrs_first_rule; !nus_rule_id_is_null(rid); )
 	    rid = pin_rulebook_dump_rule(prbp, rid, "");
 
 	/* Dump the default rule */
-	if (!pin_rule_id_is_null(statep->prbs_default_rule))
-	    pin_rulebook_dump_rule(prbp, statep->prbs_default_rule, "default ");
+	if (!nus_rule_id_is_null(statep->nrs_default_rule))
+	    pin_rulebook_dump_rule(prbp, statep->nrs_default_rule, "default ");
     }
 }

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace"
+    extension-element-prefixes="slax-ext" version="1.0">
+
+  <!--
+    slax-ext:no-rtf() returns its argument: a fragment stays a
+    node-set (the same nodes, so the union counts 1), and a string or
+    number keeps its type ("" is still false).
+    Expected: frag "vb", count 1, same 1, str "str", num 4, empty
+    true, copy of the a element.
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a>
+        <b>vb</b>
+      </a>
+    </xsl:variable>
+    <xsl:variable name="s" select="'str'"/>
+    <out>
+      <frag>
+        <xsl:value-of select="slax-ext:no-rtf($v)/a/b"/>
+      </frag>
+      <count>
+        <xsl:value-of select="count(slax-ext:no-rtf($v)/a)"/>
+      </count>
+      <same>
+        <xsl:value-of select="count(slax-ext:no-rtf($v)/a | $v/a)"/>
+      </same>
+      <str>
+        <xsl:value-of select="slax-ext:no-rtf($s)"/>
+      </str>
+      <num>
+        <xsl:value-of select="slax-ext:no-rtf(3) + 1"/>
+      </num>
+      <empty>
+        <xsl:value-of select="not(slax-ext:no-rtf(''))"/>
+      </empty>
+      <copy>
+        <xsl:copy-of select="slax-ext:no-rtf($v)"/>
+      </copy>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

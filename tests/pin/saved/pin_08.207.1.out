@@ -1,0 +1,14 @@
+compiled 1 pattern
+<out>
+   <frag>vb</frag>
+   <count>1</count>
+   <same>1</same>
+   <str>str</str>
+   <num>4</num>
+   <empty>true</empty>
+   <copy>
+      <a>
+         <b>vb</b>
+      </a>
+   </copy>
+</out>

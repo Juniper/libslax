@@ -24,8 +24,8 @@
 #include <libpsu/psucommon.h>
 #include <libpsu/psulog.h>
 #include <parrotdb/pacommon.h>
-#include <libpin/pin_common.h>
-#include <libpin/pin_source.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_source.h>
 
 int
 main (int argc, char **argv)
@@ -35,7 +35,7 @@ main (int argc, char **argv)
     int opt_log = FALSE;
     int opt_unescape = FALSE;
     int fd = 0;
-    pin_source_flags_t flags = 0;
+    nus_source_flags_t flags = 0;
 
     for (argc = 1; argv[argc]; argc++) {
 	if (strcmp(argv[argc], "file") == 0
@@ -47,17 +47,17 @@ main (int argc, char **argv)
 	} else if (strcmp(argv[argc], "unescape") == 0) {
 	    opt_unescape = TRUE;
 	} else if (strcmp(argv[argc], "line") == 0) {
-	    flags |= PPSF_LINE_NO;
+	    flags |= NPSF_LINE_NO;
 	} else if (strcmp(argv[argc], "trim") == 0) {
-	    flags |= PPSF_TRIM_WS;
+	    flags |= NPSF_TRIM_WS;
 	} else if (strcmp(argv[argc], "log") == 0) {
 	    opt_log = TRUE;
 	} else if (strcmp(argv[argc], "ignore") == 0) {
-	    flags |= PPSF_IGNORE_WS;
+	    flags |= NPSF_IGNORE_WS;
 	} else if (strcmp(argv[argc], "ignore-comments") == 0) {
-	    flags |= PPSF_IGNORE_COMMENTS;
+	    flags |= NPSF_IGNORE_COMMENTS;
 	} else if (strcmp(argv[argc], "ignore-dtd") == 0) {
-	    flags |= PPSF_IGNORE_DTD;
+	    flags |= NPSF_IGNORE_DTD;
 	}
     }
 
@@ -70,75 +70,75 @@ main (int argc, char **argv)
 	    err(1, "could not open file: %s", opt_filename);
     }
 
-    pin_source_t *srcp = pin_source_create(fd, flags);
+    nus_source_t *srcp = nus_source_create(fd, flags);
     if (srcp == NULL)
 	errx(1, "failed to create source");
 
     char *data, *rest;
-    pin_node_type_t type;
+    nus_node_type_t type;
     for (;;) {
-	type = pin_source_next_token(srcp, &data, &rest);
+	type = nus_source_next_token(srcp, &data, &rest);
 	if (0)
 	    psu_log("new token: %u [%s] [%s]", type, data ?: "", rest ?: "");
 
 	switch (type) {
-	case PIN_TYPE_NONE:	/* Unknown type */
+	case NUS_TYPE_NONE:	/* Unknown type */
 	    return 1;
 
-	case PIN_TYPE_EOF:	/* End of file */
+	case NUS_TYPE_EOF:	/* End of file */
 	    return 0;
 
-	case PIN_TYPE_FAIL:	/* Failure mode */
+	case NUS_TYPE_FAIL:	/* Failure mode */
 	    return -1;
 
-	case PIN_TYPE_TEXT:	/* Text content */
+	case NUS_TYPE_TEXT:	/* Text content */
 	    if (!opt_quiet) {
 		int len;
 		if (opt_unescape && data && rest)
-		    len = pin_source_unescape(srcp, data, rest - data);
+		    len = nus_source_unescape(srcp, data, rest - data);
 		else len = rest - data;
 		printf("data [%.*s]\n", len, data);
 	    }
 	    break;
 
-	case PIN_TYPE_OPEN:	/* Open tag */
+	case NUS_TYPE_OPEN:	/* Open tag */
 	    if (!opt_quiet)
 		printf("open tag [%s] [%s]\n", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_EMPTY:	/* Empty tag */
+	case NUS_TYPE_EMPTY:	/* Empty tag */
 	    if (!opt_quiet)
 		printf("empty tag [%s] [%s]\n", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_CLOSE:	/* Close tag */
+	case NUS_TYPE_CLOSE:	/* Close tag */
 	    if (!opt_quiet)
 		printf("close tag [%s] [%s]\n", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_PI:	/* Processing instruction */
+	case NUS_TYPE_PI:	/* Processing instruction */
 	    if (!opt_quiet)
 		printf("pi [%s] [%s]\n", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_DTD:	/* DTD nonsense */
+	case NUS_TYPE_DTD:	/* DTD nonsense */
 	    if (!opt_quiet)
 		printf("dtd [%s] [%s]\n", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_COMMENT:	/* Comment */
+	case NUS_TYPE_COMMENT:	/* Comment */
 	    if (!opt_quiet)
 		printf("comment [%s] [%s]\n", data ?: "", rest ?: "");
 	    break;
 
-	case PIN_TYPE_CDATA:	/* cdata */
+	case NUS_TYPE_CDATA:	/* cdata */
 	    if (!opt_quiet)
 		printf("cdata [%.*s]\n", (int)(rest - data), data);
 	    break;
 	}
     }
 
-    pin_source_destroy(srcp);
+    nus_source_destroy(srcp);
 
     return 0;
 }

@@ -55,9 +55,15 @@ scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
 
+# Run the tests with each program also run under the MacOS leaks(1)
+# tool; see leak_check in run-tests.sh.  Same as "make test TEST_LEAKS=1".
+.PHONY: leaks
+leaks:
+	${MAKE} test TEST_LEAKS=1
+
 #TEST_TRACE = set -x ; 
 
-RUN_TESTS = ${srcdir}/../run-tests.sh -d ${srcdir}
+RUN_TESTS = ${srcdir}/../run-tests.sh $(if ${TEST_LEAKS},-L) -d ${srcdir}
 
 tests-run: ${bin_PROGRAMS}
 	@${MKDIR} -p out
