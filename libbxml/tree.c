@@ -60,7 +60,7 @@
 /*
  * Every cast site that treats an xmlDoc/xmlAttr/xmlDtd/xmlEntity/
  * xmlNs/xmlAttribute/xmlElement as an xmlNode (or back) is trusting
- * that XML_NODE_COMMON_FIELDS put the ten common fields at the same
+ * that XML_NODE_COMMON_FIELDS put the thirteen common fields at the same
  * offset in all eight structs.  Check that directly, field by
  * field, against xmlNode, instead of trusting the macro expansion by
  * eye.
@@ -80,6 +80,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDoc, back_handle);
 
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, _private);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, type);
@@ -91,6 +94,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttr, back_handle);
 
 XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, _private);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, type);
@@ -102,6 +108,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlDtd, back_handle);
 
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, _private);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, type);
@@ -113,6 +122,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlEntity, back_handle);
 
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, _private);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, type);
@@ -124,6 +136,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlNs, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlNs, back_handle);
 
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, _private);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, type);
@@ -135,6 +150,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, back_handle);
 
 XML_ASSERT_COMMON_OFFSET(struct _xmlElement, _private);
 XML_ASSERT_COMMON_OFFSET(struct _xmlElement, type);
@@ -146,6 +164,9 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlElement, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlElement, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlElement, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlElement, data_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, back_type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, back_reference);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, back_handle);
 
 #undef XML_ASSERT_COMMON_OFFSET
 
