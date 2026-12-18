@@ -47,10 +47,12 @@
 
 #include <libxml/xpathInternals.h>
 #include <libxml/parserInternals.h>
+#include <libback/back.h>
 
 /*
  * A libxml2 doc that pin_dyn_copy_nodes made.  Each node copied from
- * the store keeps its store node's handle in _private, so a function
+ * the store keeps its store node's handle as its back reference
+ * (BACK_TYPE_NUS) and the workspace as its back handle, so a function
  * that returns an argument's node gives back the store node itself;
  * the doc node stands for the root it was copied from, if any.  A
  * call whose arguments hold several roots gets a doc for each, since
@@ -109,8 +111,8 @@ typedef struct pin_xml_copy_s {
 } pin_xml_copy_t;
 
 /*
- * Record a copy: the map entry, plus the store node's handle in
- * _private, for pin_xml_origin().
+ * Record a copy: the map entry, plus the store node's handle as the
+ * copy's back reference, for pin_xml_origin().
  */
 static void
 pin_xml_copy_record (pin_xml_copy_t *pxcp, nus_node_id_t id,
@@ -118,8 +120,11 @@ pin_xml_copy_record (pin_xml_copy_t *pxcp, nus_node_id_t id,
 {
     xo_eval_node_t node = pin_filter_node_handle(id);
 
-    if (nodep != xmlDocAsNode(nodep->doc))
-	nodep->_private = (void *) (uintptr_t) node;
+    if (nodep != xmlDocAsNode(nodep->doc)) {
+	xmlNodeSetBackType(nodep, BACK_TYPE_NUS);
+	xmlNodeSetBackReference(nodep, (void *) (uintptr_t) node);
+	xmlNodeSetBackHandle(nodep, pxcp->pxc_workspace);
+    }
 
     if (pxcp->pxc_count == pxcp->pxc_max) {
 	uint32_t newmax = pxcp->pxc_max ? pxcp->pxc_max * 2 : 32;
@@ -202,6 +207,8 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
 	if (nodep == NULL)
 	    return NULL;
 
+	/* BACK_DATA_TYPE_* values are XML_DATA_TYPE_* values */
+	xmlNodeSetDataType(nodep, nus_node_data_type(np));
 	pin_xml_copy_record(pxcp, id, nodep);
 	pin_xml_link(parent, nodep);
 	pin_xml_copy_children(pxcp, np, nodep);
@@ -464,6 +471,50 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
     return 0;
 }
 
+/*
+ * The BACK_TYPE_NUS update operation: a function changed a copy, so
+ * make the same change to the store node it was copied from.  The
+ * store keeps a data type on elements only (a text node's type is
+ * its parent's), so that's all this updates.
+ */
+static void
+pin_xml_update_node (BACK_OP_UPDATE_NODE_ARGS)
+{
+    nus_workspace_t *pwp = xmlNodeGetBackHandle(nodep);
+    xo_eval_node_t node
+	= (xo_eval_node_t) (uintptr_t) xmlNodeGetBackReference(nodep);
+
+    if (pwp == NULL || node == 0)
+	return;
+
+    nus_node_t *np = nus_node_addr(pwp, nus_node_id(node));
+    if (np == NULL || np->nn_type != NUS_TYPE_ELT)
+	return;
+
+    if (what & BACK_UPDATE_DATA_TYPE)
+	nus_node_set_data_type(np, xmlNodeGetDataType(nodep));
+}
+
+/*
+ * Install pin_xml_update_node for BACK_TYPE_NUS.  Copies are the
+ * only BACK_TYPE_NUS nodes, so this is done before the first one is
+ * made.
+ */
+static void
+pin_xml_back_register (void)
+{
+    static int registered;
+    static const back_info_t info = {
+	.bi_update_node = pin_xml_update_node,
+    };
+
+    if (registered)
+	return;
+
+    back_info_register(BACK_TYPE_NUS, &info);
+    registered = TRUE;
+}
+
 xmlDocPtr
 pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
 		    const xo_eval_ext_value_t *argv, xmlNodeSetPtr *sets)
@@ -480,6 +531,8 @@ pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
 
     if (nodesets == 0)
 	return NULL;
+
+    pin_xml_back_register();
 
     ssize_t count = pin_xml_arg_nodes(dp, argc, argv, &nodes);
     if (count < 0)
@@ -527,20 +580,21 @@ pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
 
 /*
  * The store node a libxml2 node was copied from, or 0 if it wasn't
- * (it's new, or the holder of an attribute).  Only nodes in our own
- * docs are asked, since _private belongs to whoever made the doc.
+ * (it's new, or the holder of an attribute).  A doc node stands for
+ * the root its doc was made for.
  */
 static xo_eval_node_t
 pin_xml_origin (xo_filter_data_t *dp, xmlNodePtr nodep)
 {
-    pin_xml_doc_t *pxdp = pin_xml_doc_find(dp, nodep->doc);
-    if (pxdp == NULL)
+    if (nodep == xmlDocAsNode(nodep->doc)) {
+	pin_xml_doc_t *pxdp = pin_xml_doc_find(dp, nodep->doc);
+	return pxdp ? pxdp->pxd_root : 0;
+    }
+
+    if (xmlNodeGetBackType(nodep) != BACK_TYPE_NUS)
 	return 0;
 
-    if (nodep == xmlDocAsNode(nodep->doc))
-	return pxdp->pxd_root;
-
-    return (xo_eval_node_t) (uintptr_t) nodep->_private;
+    return (xo_eval_node_t) (uintptr_t) xmlNodeGetBackReference(nodep);
 }
 
 /* The qualified name of a libxml2 element or attribute; free with xmlFree */
@@ -619,11 +673,18 @@ pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
 	break;
 
     case XML_TEXT_NODE:
-    case XML_CDATA_SECTION_NODE:
+    case XML_CDATA_SECTION_NODE:;
+	/* An element's type rides on its first child's text */
+	xmlNodePtr parent = nodep->parent;
+	unsigned flags = (nodep->name == xmlStringTextNoenc)
+	    ? NUS_OUTPUT_TEXT_UNESC : 0;
+
+	if (parent && parent->type == XML_ELEMENT_NODE
+		&& parent->children == nodep)
+	    flags |= NUS_OUTPUT_TEXT_TYPE(xmlNodeGetDataType(parent));
+
 	if (content != NULL)
-	    rc = funcs->nof_text(opaque, content, strlen(content),
-				 nodep->name == xmlStringTextNoenc
-				 ? NUS_OUTPUT_TEXT_UNESC : 0);
+	    rc = funcs->nof_text(opaque, content, strlen(content), flags);
 	break;
 
     case XML_COMMENT_NODE:

@@ -28,6 +28,7 @@
 #include <libnus/nus_common.h>
 #include <libnus/nus_node.h>
 #include <libnus/nus_workspace.h>
+#include <libnus/nus_tree.h>
 #include <libnus/nus_output.h>
 #include <libnus/nus_nav.h>
 
@@ -788,13 +789,15 @@ nus_nav_emit_node_r (nus_workspace_t *pwp, nus_node_id_t nid,
             || nodep->nn_type == NUS_TYPE_UNESC) {
         const char *text = nus_nav_own_text(pwp, nodep);
         if (text)
-            sinkp->nnvs_text(opaque, text, strlen(text), nodep->nn_type);
+            sinkp->nnvs_text(opaque, text, strlen(text), nodep->nn_type,
+                             nus_tree_text_data_type(pwp, nid));
 
     } else if (nodep->nn_type == NUS_TYPE_COMMENT
             || nodep->nn_type == NUS_TYPE_PI) {
         const char *text = nus_textpool_string(pwp, nodep->nn_contents);
         if (text)
-            sinkp->nnvs_text(opaque, text, strlen(text), nodep->nn_type);
+            sinkp->nnvs_text(opaque, text, strlen(text), nodep->nn_type,
+                             BACK_DATA_TYPE_NONE);
 
     } else if (nodep->nn_type == NUS_TYPE_ROOT) {
         /*

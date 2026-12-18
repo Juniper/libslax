@@ -73,4 +73,13 @@ nus_tree_append_child (nus_workspace_t *pwp,
 uint32_t
 nus_tree_free_subtree (nus_workspace_t *pwp, nus_node_id_t top_atom);
 
+/*
+ * Return the data type a copy of the text node "text_atom" carries:
+ * its parent's type if it's the parent's first content (not an
+ * attribute or namespace), otherwise BACK_DATA_TYPE_NONE.  See
+ * NUS_OUTPUT_TEXT_TYPE.
+ */
+back_data_type_t
+nus_tree_text_data_type (nus_workspace_t *pwp, nus_node_id_t text_atom);
+
 #endif /* LIBSLAX_NUS_TREE_H */

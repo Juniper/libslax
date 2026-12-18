@@ -52,8 +52,24 @@
  * Flags for the text callback.  Text is always decoded; writers
  * escape it.  UNESC marks text from the input document, which the
  * XML writer drops when it is whitespace-only.
+ *
+ * The text's data type (BACK_DATA_TYPE_*) rides in the flags, for
+ * sinks that keep it (the store, and so JSON).  Text written by
+ * value-of carries its value's type; a copy carries its element's
+ * type on the element's first content text.  The store gives the
+ * type to the open element if this is its first content, and
+ * otherwise marks it BACK_DATA_TYPE_STRING, as xsltValueOf() does.
  */
 #define NUS_OUTPUT_TEXT_UNESC	(1<<0) /* Text is input document text */
+#define NUS_OUTPUT_TEXT_TYPE_SHIFT 1	/* Data type bits */
+#define NUS_OUTPUT_TEXT_TYPE_MASK (7<<NUS_OUTPUT_TEXT_TYPE_SHIFT)
+
+/* Make text flags carrying "_type", or get the type from "_flags" */
+#define NUS_OUTPUT_TEXT_TYPE(_type) \
+    (((unsigned) (_type) << NUS_OUTPUT_TEXT_TYPE_SHIFT) \
+     & NUS_OUTPUT_TEXT_TYPE_MASK)
+#define NUS_OUTPUT_TEXT_TYPE_OF(_flags) \
+    (((_flags) & NUS_OUTPUT_TEXT_TYPE_MASK) >> NUS_OUTPUT_TEXT_TYPE_SHIFT)
 
 /* Severity for the error callback */
 typedef enum nus_output_severity_e {

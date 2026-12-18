@@ -14,6 +14,8 @@
 #ifndef LIBSLAX_NUS_COMMON_H
 #define LIBSLAX_NUS_COMMON_H
 
+#include <libback/back_data.h>
+
 typedef uint32_t nus_source_flags_t; /* Flags for parser */
 typedef uint8_t nus_depth_t;	/* Depth in the hierarchy */
 
@@ -26,6 +28,8 @@ typedef uint16_t nus_node_flags_t; /* Flags for a node (PNF_*) */
 #define NNF_ATTRIBS_PRESENT	(1<<0) /* Attributes available */
 #define NNF_ATTRIBS_EXTRACTED	(1<<1) /* Attributes aleady extracted */
 #define NNF_FRAGMENT		(1<<2) /* A fragment's root, not the input's */
+#define NNF_DATA_TYPE_SHIFT	3      /* Data type (BACK_DATA_TYPE_*) bits */
+#define NNF_DATA_TYPE_MASK	(7<<NNF_DATA_TYPE_SHIFT)
 
 typedef uint8_t nus_node_type_t;	/* Type of node (NUS_TYPE_*) */
 /* Type of XML nodes (for nus_node_type_t) */

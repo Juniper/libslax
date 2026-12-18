@@ -37,6 +37,7 @@
 typedef struct nus_output_store_frame_s {
     nus_node_id_t nsf_atom;	/* The element (or the root) */
     nus_node_id_t nsf_last;	/* Its last child, or null */
+    unsigned nsf_content;	/* Has a child other than attribs and ns */
 } nus_output_store_frame_t;
 
 typedef struct nus_output_store_s {
@@ -74,7 +75,7 @@ nus_output_store_free_root (nus_workspace_t *pwp, nus_node_id_t root)
 
 static int
 nus_output_store_push (nus_output_store_t *pstp, nus_node_id_t atom,
-		       nus_node_id_t last)
+		       nus_node_id_t last, unsigned content)
 {
     if (pstp->nst_depth + 1 > pstp->nst_size) {
 	unsigned newsize = pstp->nst_size ? pstp->nst_size * 2 : 16;
@@ -90,6 +91,7 @@ nus_output_store_push (nus_output_store_t *pstp, nus_node_id_t atom,
     nus_output_store_frame_t *frp = &pstp->nst_stack[pstp->nst_depth];
     frp->nsf_atom = atom;
     frp->nsf_last = last;
+    frp->nsf_content = content;
     pstp->nst_depth += 1;
 
     return 0;
@@ -123,6 +125,10 @@ nus_output_store_add (nus_output_store_t *pstp, nus_node_type_t type,
 
     nus_tree_append_child(pwp, frp->nsf_atom, frp->nsf_last, *atomp);
     frp->nsf_last = *atomp;
+
+    if (type != NUS_TYPE_ATTRIB && type != NUS_TYPE_ATSTR
+	    && type != NUS_TYPE_NS)
+	frp->nsf_content = TRUE;
 
     return nodep;
 }
@@ -160,7 +166,7 @@ nus_output_store_open (NUS_OUTPUT_OPEN_ARGS)
     if (uri)
 	nus_node_set_ns_map(nodep, nus_ns_find(pwp, prefix, uri, TRUE));
 
-    return nus_output_store_push(pstp, atom, nus_node_id_null_atom());
+    return nus_output_store_push(pstp, atom, nus_node_id_null_atom(), FALSE);
 }
 
 /*
@@ -232,19 +238,33 @@ nus_output_store_attrib_raw (NUS_OUTPUT_ATTRIB_RAW_ARGS)
     return 0;
 }
 
+/*
+ * Typed text gives its type to the open element when it's the
+ * element's first content; later typed text makes it a string.
+ */
 static int
 nus_output_store_text (NUS_OUTPUT_TEXT_ARGS)
 {
     nus_output_store_t *pstp = opaque;
+    nus_workspace_t *pwp = pstp->nst_workspace;
     nus_node_type_t type = (flags & NUS_OUTPUT_TEXT_UNESC)
 	? NUS_TYPE_UNESC : NUS_TYPE_TEXT;
-    pa_atom_t text = nus_output_store_text_atom(pstp->nst_workspace,
-						data, len);
+    back_data_type_t data_type = NUS_OUTPUT_TEXT_TYPE_OF(flags);
+    nus_output_store_frame_t *frp = &pstp->nst_stack[pstp->nst_depth - 1];
+    unsigned had_content = frp->nsf_content;
+    pa_atom_t text = nus_output_store_text_atom(pwp, data, len);
     nus_node_id_t atom;
 
     if (nus_output_store_add(pstp, type, nus_name_id_null_atom(),
 			     text, &atom) == NULL)
 	return -1;
+
+    if (data_type != BACK_DATA_TYPE_NONE) {
+	nus_node_t *eltp = nus_node_addr(pwp, frp->nsf_atom);
+	if (eltp)
+	    nus_node_set_data_type(eltp, had_content
+				   ? BACK_DATA_TYPE_STRING : data_type);
+    }
 
     return 0;
 }
@@ -365,7 +385,8 @@ nus_output_store_init (nus_output_t *sinkp, nus_workspace_t *pwp,
 	cid = childp->nn_next;
     }
 
-    if (nus_output_store_push(pstp, root, last) < 0) {
+    if (nus_output_store_push(pstp, root, last,
+			      !nus_node_id_is_null(last)) < 0) {
 	free(pstp);
 	return -1;
     }

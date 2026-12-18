@@ -60,7 +60,8 @@ static void pin_insert_emit_open(pin_parse_t *parsep,
 				 struct nus_output_writer_s *wrp,
 				 nus_node_t *nodep);
 static void pin_insert_emit_text(pin_parse_t *parsep, const char *data,
-				 size_t len, nus_node_type_t type);
+				 size_t len, nus_node_type_t type,
+				 back_data_type_t data_type);
 static void pin_insert_emit_close(pin_parse_t *parsep);
 static void pin_insert_emit_attrib(pin_parse_t *parsep, const char *prefix,
 				   const char *uri, const char *name,
@@ -1159,7 +1160,7 @@ static void pin_insert_open_discard(pin_parse_t *parsep,
 				    nus_rstate_t *statep);
 static void pin_insert_text_flags(pin_parse_t *parsep, const char *data,
 				  size_t len, nus_node_type_t type,
-				  unsigned flags);
+				  unsigned flags, back_data_type_t data_type);
 
 /*
  * Find the namespace for an element's or attribute's prefix: in the
@@ -1964,12 +1965,24 @@ void
 pin_insert_text (pin_parse_t *parsep, const char *data, size_t len,
 		nus_node_type_t type)
 {
-    pin_insert_text_flags(parsep, data, len, type, 0);
+    pin_insert_text_flags(parsep, data, len, type, 0, BACK_DATA_TYPE_NONE);
 }
 
+void
+pin_insert_text_typed (pin_parse_t *parsep, const char *data, size_t len,
+		       nus_node_type_t type, back_data_type_t data_type)
+{
+    pin_insert_text_flags(parsep, data, len, type, 0, data_type);
+}
+
+/*
+ * The data type goes only to the output: input text has none, and
+ * the store of retained input doesn't record one.
+ */
 static void
 pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
-		       nus_node_type_t type, unsigned flags)
+		       nus_node_type_t type, unsigned flags,
+		       back_data_type_t data_type)
 {
     if (parsep->pp_capture > 0) {
 	/* Redirect text to capture buffer (for comment/PI/message bodies) */
@@ -2004,7 +2017,7 @@ pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
     nus_boolean_t sent = (pin_parse_emit_writer(parsep,
 						pin_insert_top_frame(pip))
 			  != NULL);
-    pin_insert_emit_text(parsep, cp, len, type);
+    pin_insert_emit_text(parsep, cp, len, type, data_type);
 
     /*
      * Output text, and content of an output element, isn't kept.
@@ -2894,13 +2907,15 @@ pin_parse (pin_parse_t *parsep)
 		    if (parsep->pp_ws_pending) {
 			pin_insert_text_flags(parsep, parsep->pp_ws_pending,
 					      (size_t) parsep->pp_ws_pending_len,
-					      NUS_TYPE_TEXT, PIN_IOF_INPUT);
+					      NUS_TYPE_TEXT, PIN_IOF_INPUT,
+					      BACK_DATA_TYPE_NONE);
 			free(parsep->pp_ws_pending);
 			parsep->pp_ws_pending = NULL;
 			parsep->pp_ws_pending_len = 0;
 		    }
 		}
-		pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT);
+		pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT,
+				      BACK_DATA_TYPE_NONE);
 	    }
 	    break;
 
@@ -3210,7 +3225,8 @@ pin_parse (pin_parse_t *parsep)
 		if (parsep->pp_ws_pending) {
 		    pin_insert_text_flags(parsep, parsep->pp_ws_pending,
 					  (size_t) parsep->pp_ws_pending_len,
-					  NUS_TYPE_TEXT, PIN_IOF_INPUT);
+					  NUS_TYPE_TEXT, PIN_IOF_INPUT,
+					  BACK_DATA_TYPE_NONE);
 		    free(parsep->pp_ws_pending);
 		    parsep->pp_ws_pending = NULL;
 		    parsep->pp_ws_pending_len = 0;
@@ -3454,9 +3470,19 @@ pin_parse_emit_ns_names (nus_workspace_t *pwp, nus_node_t *nodep,
     *urip = nus_namepool_string(pwp, ns_map->nnm_uri);
 }
 
+/* The data type a stored text node carries when it's written */
+static back_data_type_t
+pin_parse_emit_data_type (nus_workspace_t *pwp, nus_node_id_t node_atom)
+{
+    if (nus_node_id_is_null(node_atom))
+	return BACK_DATA_TYPE_NONE;
+
+    return nus_tree_text_data_type(pwp, node_atom);
+}
+
 static int
 pin_parse_emit_sink_cb (pin_parse_t *parsep UNUSED, nus_node_type_t type,
-			nus_node_id_t node_atom UNUSED, nus_node_t *nodep,
+			nus_node_id_t node_atom, nus_node_t *nodep,
 			const char *data, void *opaque)
 {
     pin_parse_emit_sink_t *pesp = opaque;
@@ -3501,11 +3527,15 @@ pin_parse_emit_sink_cb (pin_parse_t *parsep UNUSED, nus_node_type_t type,
     }
 
     case NUS_TYPE_TEXT:
-	return nus_output_text(wrp, data, data ? strlen(data) : 0, 0);
+	return nus_output_text(wrp, data, data ? strlen(data) : 0,
+			       NUS_OUTPUT_TEXT_TYPE(
+				   pin_parse_emit_data_type(pwp, node_atom)));
 
     case NUS_TYPE_UNESC:
 	return nus_output_text(wrp, data, data ? strlen(data) : 0,
-			       NUS_OUTPUT_TEXT_UNESC);
+			       NUS_OUTPUT_TEXT_UNESC
+			       | NUS_OUTPUT_TEXT_TYPE(
+				   pin_parse_emit_data_type(pwp, node_atom)));
 
     case NUS_TYPE_ATSTR:
 	return nus_output_attrib_raw(wrp, data);
@@ -3781,7 +3811,7 @@ pin_insert_emit_open (pin_parse_t *parsep, nus_output_writer_t *wrp,
  */
 static void
 pin_insert_emit_text (pin_parse_t *parsep, const char *data, size_t len,
-		      nus_node_type_t type)
+		      nus_node_type_t type, back_data_type_t data_type)
 {
     nus_output_writer_t *wrp = pin_parse_emit_writer(parsep,
 				    pin_insert_top_frame(parsep->pp_insert));
@@ -3790,11 +3820,12 @@ pin_insert_emit_text (pin_parse_t *parsep, const char *data, size_t len,
 
     switch (type) {
     case NUS_TYPE_TEXT:
-	nus_output_text(wrp, data, len, 0);
+	nus_output_text(wrp, data, len, NUS_OUTPUT_TEXT_TYPE(data_type));
 	break;
 
     case NUS_TYPE_UNESC:
-	nus_output_text(wrp, data, len, NUS_OUTPUT_TEXT_UNESC);
+	nus_output_text(wrp, data, len, NUS_OUTPUT_TEXT_UNESC
+			| NUS_OUTPUT_TEXT_TYPE(data_type));
 	break;
 
     case NUS_TYPE_COMMENT:

@@ -20,7 +20,9 @@
  *   becomes an array, even when its members are not adjacent;
  * - "type" is "number", "true", "false", "null" (written bare),
  *   "array" or "member";
- * - an element with no element, comment or PI children is a string.
+ * - an element with no element, comment or PI children is a string,
+ *   unless it has no "type" and its data type is a number or boolean,
+ *   which is written bare.
  *
  * A member can't be written until its parent closes, since a later
  * sibling with the same name makes it an array, and the top element
@@ -433,6 +435,15 @@ nus_output_json_write_node (nus_output_json_t *jsp, nus_node_t *eltp,
 	nus_output_json_puts(jsp, "}");
 	nus_output_json_puts(jsp, comma);
 	nus_output_json_break(jsp, NOJ_NEWL_OUTDENT);
+
+    } else if (type == NULL
+	       && back_data_type_is_bare(nus_node_data_type(eltp))) {
+	/* No "type", but its data type says it's a number or boolean */
+	nus_output_json_member(jsp, name, flags);
+	nus_output_json_puts(jsp, nus_output_json_value(jsp, eltp, &valbuf)
+			     ?: "");
+	nus_output_json_puts(jsp, comma);
+	nus_output_json_break(jsp, 0);
 
     } else {
 	nus_output_json_member(jsp, name, flags);

@@ -673,6 +673,33 @@ pin_op_number (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * Return the data type of a value written as text, as
+ * xsltGetXPathDataType() classifies an XPath result: a number by
+ * what it holds, a boolean as such, and anything else a string.
+ */
+static back_data_type_t
+pin_exec_value_data_type (pin_exec_state_t *esp, nus_workspace_t *pwp,
+			  pin_value_t v)
+{
+    if (v.pv_type == PVT_BOOLEAN)
+	return BACK_DATA_TYPE_BOOLEAN;
+
+    if (v.pv_type != PVT_NUMBER)
+	return BACK_DATA_TYPE_STRING;
+
+    double fval = strtod(pin_exec_value_str(esp, pwp, v), NULL);
+
+    if (!isfinite(fval) || fval != trunc(fval))
+	return BACK_DATA_TYPE_DOUBLE;
+    if (fval >= (double) INT64_MIN && fval <= (double) INT64_MAX)
+	return BACK_DATA_TYPE_INT64;
+    if (fval >= 0 && fval <= (double) UINT64_MAX)
+	return BACK_DATA_TYPE_UINT64;
+
+    return BACK_DATA_TYPE_DOUBLE;
+}
+
 static pin_value_t
 pin_op_emit (PIN_OP_FUNC_ARGS)
 {
@@ -689,17 +716,26 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
                 xo_buf_init(&buf);
                 const char *str = nus_nav_node_text(pwp, nid, &buf);
                 if (str)
-                    pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
+                    pin_insert_text_typed(parsep, str, strlen(str),
+                                          NUS_TYPE_TEXT, *str
+                                          ? BACK_DATA_TYPE_STRING
+                                          : BACK_DATA_TYPE_NONE);
                 xo_buf_cleanup(&buf);
             }
         }
     } else if (v.pv_type == PVT_STRING || v.pv_type == PVT_NUMBER) {
         const char *str = pin_exec_value_str(esp, pwp, v);
+        back_data_type_t data_type = (opp->nop_count & PIN_EMIT_LITERAL)
+            ? (opp->nop_count & PIN_EMIT_DATA_TYPE_MASK)
+            : pin_exec_value_data_type(esp, pwp, v);
+
         if (*str)
-            pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
+            pin_insert_text_typed(parsep, str, strlen(str), NUS_TYPE_TEXT,
+                                  data_type);
     } else if (v.pv_type == PVT_BOOLEAN) {
         const char *str = (v.pv_flags & PVF_TRUE) ? "true" : "false";
-        pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
+        pin_insert_text_typed(parsep, str, strlen(str), NUS_TYPE_TEXT,
+                              BACK_DATA_TYPE_BOOLEAN);
     } else if (v.pv_type == PVT_NODE) {
         /* A node's string value is the text of its whole subtree */
         nus_node_t *nodep = nus_node_addr(pwp, nus_node_id(v.pv_atom));
@@ -708,8 +744,9 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
             xo_buf_init(&buf);
             nus_nav_text_collect(pwp, nodep, &buf);
             if (xo_buf_offset(&buf) > 0)
-                pin_insert_text(parsep, xo_buf_data(&buf, 0),
-                                xo_buf_offset(&buf), NUS_TYPE_TEXT);
+                pin_insert_text_typed(parsep, xo_buf_data(&buf, 0),
+                                      xo_buf_offset(&buf), NUS_TYPE_TEXT,
+                                      BACK_DATA_TYPE_STRING);
             xo_buf_cleanup(&buf);
         }
     }
@@ -2178,9 +2215,9 @@ pin_exec_sink_attrib (void *opaque, const char *prefix, const char *uri,
 
 static void
 pin_exec_sink_text (void *opaque, const char *data, size_t len,
-                    nus_node_type_t type)
+                    nus_node_type_t type, back_data_type_t data_type)
 {
-    pin_insert_text(opaque, data, len, type);
+    pin_insert_text_typed(opaque, data, len, type, data_type);
 }
 
 static const nus_nav_sink_t pin_exec_sink = {
@@ -2250,7 +2287,8 @@ pin_exec_copy_value (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     }
 
     if (str && *str)
-        pin_insert_text(parsep, str, strlen(str), NUS_TYPE_TEXT);
+        pin_insert_text_typed(parsep, str, strlen(str), NUS_TYPE_TEXT,
+                              pin_exec_value_data_type(esp, pwp, v));
 }
 
 static pin_value_t

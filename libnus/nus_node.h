@@ -133,6 +133,20 @@ nus_node_set_ns_map (nus_node_t *nodep, nus_ns_map_id_t id)
     nodep->nn_ns_map = pa_fixed_atom_of(nus_ns_map_id_atom_of(id));
 }
 
+/* The data type recorded for a node (BACK_DATA_TYPE_*) */
+static inline back_data_type_t
+nus_node_data_type (const nus_node_t *nodep)
+{
+    return (nodep->nn_flags & NNF_DATA_TYPE_MASK) >> NNF_DATA_TYPE_SHIFT;
+}
+
+static inline void
+nus_node_set_data_type (nus_node_t *nodep, back_data_type_t data_type)
+{
+    nodep->nn_flags = (nodep->nn_flags & ~NNF_DATA_TYPE_MASK)
+	| ((data_type << NNF_DATA_TYPE_SHIFT) & NNF_DATA_TYPE_MASK);
+}
+
 /* Equality comparison for nus_node_id_t */
 static inline psu_boolean_t
 nus_node_id_equal (nus_node_id_t a, nus_node_id_t b)

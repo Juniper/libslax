@@ -301,4 +301,9 @@ void
 pin_insert_text (pin_parse_t *parsep, const char *data, size_t len,
 		 nus_node_type_t type);
 
+/* pin_insert_text for a value of a known type (BACK_DATA_TYPE_*) */
+void
+pin_insert_text_typed (pin_parse_t *parsep, const char *data, size_t len,
+		       nus_node_type_t type, back_data_type_t data_type);
+
 #endif /* LIBSLAX_PIN_PARSE_H */

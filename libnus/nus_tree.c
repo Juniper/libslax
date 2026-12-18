@@ -150,3 +150,32 @@ nus_tree_free_subtree (nus_workspace_t *pwp, nus_node_id_t top_atom)
 	}
     }
 }
+
+back_data_type_t
+nus_tree_text_data_type (nus_workspace_t *pwp, nus_node_id_t text_atom)
+{
+    nus_node_t *nodep = nus_node_addr(pwp, text_atom);
+    if (nodep == NULL || nus_node_id_is_null(nodep->nn_parent))
+	return BACK_DATA_TYPE_NONE;
+
+    nus_node_t *parentp = nus_node_addr(pwp, nodep->nn_parent);
+    if (parentp == NULL || nus_node_data_type(parentp) == BACK_DATA_TYPE_NONE)
+	return BACK_DATA_TYPE_NONE;
+
+    for (nus_node_id_t cid = nus_node_child(parentp);
+	    !nus_node_id_is_null(cid); ) {
+	nus_node_t *childp = nus_node_addr(pwp, cid);
+	if (childp == NULL || childp->nn_depth <= parentp->nn_depth)
+	    break;
+
+	if (childp->nn_type != NUS_TYPE_ATTRIB
+		&& childp->nn_type != NUS_TYPE_ATSTR
+		&& childp->nn_type != NUS_TYPE_NS)
+	    return nus_node_id_equal(cid, text_atom)
+		? nus_node_data_type(parentp) : BACK_DATA_TYPE_NONE;
+
+	cid = childp->nn_next;
+    }
+
+    return BACK_DATA_TYPE_NONE;
+}

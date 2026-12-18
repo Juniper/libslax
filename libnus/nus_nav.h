@@ -220,7 +220,8 @@ nus_nav_format_attrib (char *buf, size_t size, size_t pos,
  * declarations as one string (see nus_nav_format_attrib), or NULL
  * for none, and "prefix" only when the element is in a namespace.
  * "attrib" gets an attribute node copied by itself, and "text" gets
- * text, comment and processing instruction contents, by node type.
+ * text, comment and processing instruction contents, by node type,
+ * with the data type the text carries (see NUS_OUTPUT_TEXT_TYPE).
  */
 typedef void (*nus_nav_open_func_t)(void *opaque, nus_name_id_t name_id,
                                     const char *prefix, const char *name,
@@ -230,7 +231,8 @@ typedef void (*nus_nav_attrib_func_t)(void *opaque, const char *prefix,
                                       const char *uri, const char *name,
                                       const char *value);
 typedef void (*nus_nav_text_func_t)(void *opaque, const char *data,
-                                    size_t len, nus_node_type_t type);
+                                    size_t len, nus_node_type_t type,
+                                    back_data_type_t data_type);
 
 typedef struct nus_nav_sink_s {
     nus_nav_open_func_t nnvs_open;	/* Open an element */
