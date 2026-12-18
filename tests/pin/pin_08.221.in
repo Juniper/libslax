@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.221.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:apply-imports with no imported match runs the built-in rule:
+    for "/", "top" and "z", templates are applied to the children
+    (at full precedence, so main's "z/c" runs).  xsltproc gives,
+    leaving out the input's whitespace:
+      <m-root>cx<i-y/><m-z><m-c>cz</m-c></m-z></m-root>
+  -->
+
+  <xsl:import href="pin_08.221_imp.xsl"/>
+
+  <xsl:template match="/"><m-root><xsl:apply-imports/></m-root></xsl:template>
+  <xsl:template match="top"><xsl:apply-imports/></xsl:template>
+  <xsl:template match="z"><m-z><xsl:apply-imports/></m-z></xsl:template>
+  <xsl:template match="z/c"><m-c><xsl:value-of select="."/></m-c></xsl:template>
+</xsl:stylesheet>

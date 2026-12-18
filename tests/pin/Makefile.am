@@ -554,6 +554,20 @@ EXTRA_DIST = \
     pin_08.217.xml \
     pin_08.218.in \
     pin_08.218.xml \
+    pin_08.219.in \
+    pin_08.219.xml \
+    pin_08.219_imp1.xsl \
+    pin_08.219_imp2.xsl \
+    pin_08.219_imp3.xsl \
+    pin_08.220.in \
+    pin_08.220.xml \
+    pin_08.220_imp.xsl \
+    pin_08.221.in \
+    pin_08.221.xml \
+    pin_08.221_imp.xsl \
+    pin_08.222.in \
+    pin_08.222.xml \
+    pin_08.222_imp.xsl \
     pin_09.01.in \
     pin_09.01.xml \
     pin_09.02.in \

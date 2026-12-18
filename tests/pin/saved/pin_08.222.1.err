@@ -1,0 +1,4 @@
+../../../tests/pin/pin_08.222.in:27: error: xsl:apply-imports: there's no current template rule here
+../../../tests/pin/pin_08.222.in:30: error: xsl:apply-imports: element with-param isn't allowed here
+../../../tests/pin/pin_08.222.in:35: error: xsl:apply-imports: there's no current template rule here
+pin_08.test: pin_compile failed

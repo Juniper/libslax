@@ -1,0 +1,17 @@
+compiled 12 patterns
+<r>
+   <m-x>
+      <a2-x>
+         <a2n-x/>
+      </a2-x>
+   </m-x>
+   <m-y>
+      <a2n-y/>
+   </m-y>
+   <a2-z p="3">
+      <a1-z/>
+   </a2-z>
+   <m-mx>
+      <a1-mx/>
+   </m-mx>
+</r>
