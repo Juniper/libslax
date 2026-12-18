@@ -3504,6 +3504,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    if (emit == NULL)
 		return;
 	    emit->nop_type = PIN_OP_EMIT;
+	    emit->nop_count = PIN_EMIT_LITERAL;
+
+	    /* A literal element's type rides on its first text child */
+	    if (body_node->children == child)
+		emit->nop_count |= xmlNodeGetDataType(body_node)
+		    & PIN_EMIT_DATA_TYPE_MASK;
 	    continue;
 	}
 
@@ -4576,6 +4582,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    return;
 		}
 		emit->nop_type = PIN_OP_EMIT;
+		emit->nop_count = PIN_EMIT_LITERAL;
 	    }
 	    xo_buf_cleanup(&tbuf);
 	    continue;
