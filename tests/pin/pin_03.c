@@ -180,6 +180,10 @@ main (int argc, char **argv)
     }
 
     pin_parse_destroy(parsep);
+    pin_parse_destroy(script);
+    pin_rulebook_close(rb);
+    nus_workspace_close(workp);
+    pa_mmap_close(pmp);
 
     return 0;
 }

@@ -32,7 +32,7 @@ F13 = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --format ${VERSION_ARG} ${WIDTH_ARG}
 F12 = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --format ${VERSION_ARG12}
 
 SLAXPROC=${top_builddir}/slaxproc/slaxproc
-RUN_TESTS = ${BASH} ${srcdir}/../run-tests.sh -d ${srcdir} -s ${SLAXPROC}
+RUN_TESTS = ${BASH} ${srcdir}/../run-tests.sh $(if ${TEST_LEAKS},-L) -d ${srcdir} -s ${SLAXPROC}
 S2O = | ${SED} '1,/@@/d'
 SPDEBUG=
 S2X = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt
@@ -78,6 +78,12 @@ valgrind:
 scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
+
+# Run the tests with each program also run under the MacOS leaks(1)
+# tool; see leak_check in run-tests.sh.  Same as "make test TEST_LEAKS=1".
+.PHONY: leaks
+leaks:
+	${MAKE} test TEST_LEAKS=1
 
 #TEST_TRACE = set -x ; 
 

@@ -270,7 +270,7 @@ main (int argc, char **argv)
     int opt_buf = 0;
 
     /* Collected param name=value overrides */
-    const char *opt_param_names[64];
+    char *opt_param_names[64];
     const char *opt_param_values[64];
     int opt_param_count = 0;
 
@@ -462,6 +462,9 @@ main (int argc, char **argv)
     pin_rulebook_close(rb);
     nus_workspace_close(workp);
     pa_mmap_close(pmp);
+
+    for (int i = 0; i < opt_param_count; i++)
+	free(opt_param_names[i]);
 
     return 0;
 }
