@@ -374,6 +374,7 @@ extXutilXmlToJson (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
     valuePush(ctxt, xmlXPathWrapCString(buf));
 
  bail:
+    slaxDataListClean(&list);
     xmlXPathFreeObject(xop);
 }
 
@@ -499,13 +500,32 @@ extXutilSlaxToXml (xmlXPathParserContext *ctxt, int nargs)
 	return;
     }
     
+    /* slaxLoadBuffer owns and frees "str" */
     xmlDocPtr docp = slaxLoadBuffer("slax-to-xml", str, NULL, TRUE);
-    if (docp) {
-	xmlNodePtr nodep;
 
-	nodep = xmlDocGetChildren(docp);
-	valuePush(ctxt, xmlXPathNewNodeSet(nodep));
+    xmlXPathObjectPtr ret = xmlXPathNewNodeSet(NULL);
+    if (ret == NULL) {
+	xmlFreeDoc(docp);
+	return;
     }
+
+    /*
+     * The parsed document belongs to no one, so copy its top node
+     * into an RTF the transform context will free, then drop it.
+     */
+    xmlNodePtr nodep = docp ? xmlDocGetChildren(docp) : NULL;
+    xmlDocPtr container = nodep ? slaxMakeRtf(ctxt) : NULL;
+    if (container) {
+	xmlNodePtr newp = xmlDocCopyNode(nodep, container, 1);
+	if (newp) {
+	    newp = slaxAddChild((xmlNodePtr) container, newp);
+	    if (newp)
+		xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), newp);
+	}
+    }
+
+    xmlFreeDoc(docp);
+    valuePush(ctxt, ret);
 }
 
 /*
@@ -558,6 +578,7 @@ extXutilXmlToSlax (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 	}
     }
 
+    xmlXPathFreeObject(xop);
     xmlFreeAndEasy(version);
     xmlXPathReturnString(ctxt, (xmlChar *) pb.pb_buf);
 }
@@ -906,6 +927,11 @@ extXutilCheck (xmlXPathParserContext *ctxt, int nargs, int common)
     default:
 	break;
     }
+
+    /* The result nodes live in their documents, not in these objects */
+    xmlXPathFreeObject(base);
+    for (ndx = 0; ndx < nargs - 1; ndx++)
+	xmlXPathFreeObject(objstack[ndx]);
 
     /* Wrap up our nodeset and return it */
     valuePush(ctxt, xmlXPathWrapNodeSet(results));

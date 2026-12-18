@@ -3330,14 +3330,16 @@ xmlXPathNewNodeSetList (xmlNodeSet *val)
     else if (val->nodeTab == NULL)
         ret = xmlXPathNewNodeSet(NULL);
     else {
-        ret = xmlXPathNewNodeSet(val->nodeTab[0]);
-        if (ret) {
-            ret->nodesetval = xmlXPathNodeSetMerge(NULL, val);
-            if (ret->nodesetval == NULL) {
-                xmlFree(ret);
-                return NULL;
-            }
-        }
+        /*
+         * Merge into a fresh set, then wrap it.  Building the object
+         * with xmlXPathNewNodeSet() would allocate a set that the
+         * merge result then overwrites and leaks.
+         */
+        xmlNodeSetPtr set = xmlXPathNodeSetMerge(NULL, val);
+        if (set == NULL)
+            return NULL;
+
+        ret = xmlXPathWrapNodeSet(set);
     }
 
     return ret;

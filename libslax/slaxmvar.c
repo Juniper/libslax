@@ -772,6 +772,8 @@ slaxMvarElement (xsltTransformContextPtr ctxt,
 	xsltGenericError(xsltGenericErrorContext,
 			 "mvar variable not found: %s\n", comp->mp_name);
 	xmlXPathFreeObject(value);
+	if (tree)
+	    xsltReleaseRVT(ctxt, tree);
 	return;
     }
 
@@ -780,6 +782,14 @@ slaxMvarElement (xsltTransformContextPtr ctxt,
 	slaxMvarAppend(ctxt, comp->mp_localname, var, value);
     else
 	slaxMvarSet(comp->mp_localname, var, value);
+
+    /*
+     * A block's RTF belongs to us alone.  Freeing "value" never frees
+     * it, so if the mvar didn't adopt it (an append into a node-set
+     * copies its content instead), release it here.
+     */
+    if (tree && xmlDocGetMvarRefcount(tree) == 0)
+	xsltReleaseRVT(ctxt, tree);
 
     slaxDebugCheckWatchpoints((const char *) comp->mp_localname);
 }

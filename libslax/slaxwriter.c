@@ -932,6 +932,8 @@ slaxRewriteEltArg (slax_writer_t *swp, xmlNodePtr nodep,
 	slaxStringFree(trash);
     }
 
+    xmlFreeAndEasy(sw.sw_buf);
+
     return results;
 }
 
@@ -2112,7 +2114,7 @@ slaxWriteTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 		    /* We have the case where 'main' can take an element */
 		    slaxWrite(swp, " ");
 		    slaxWriteElementFull(swp, docp, childp, TRUE, TRUE);
-		    return;
+		    goto done;
 		}
 	    }
 
@@ -2161,6 +2163,7 @@ slaxWriteTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	slaxWriteNewline(swp, 0);
     }
 
+ done:
     xmlFreeAndEasy(mode);
     xmlFreeAndEasy(priority);
     xmlFreeAndEasy(match);
@@ -4904,8 +4907,10 @@ slaxWriteRedoTernary (slax_data_t *sdp, slax_string_t *func)
     for (cur = xmlNodeGetPrev(nodep); cur; cur = xmlNodeGetPrev(cur)) {
 	if (xmlNodeGetType(cur) == XML_ELEMENT_NODE) {
 	    char *cp = slaxGetAttrib(cur, ATT_NAME);
-	    if (cp && streq(cp, vname)) {
-		xmlFree(cp);
+	    int match = (cp && streq(cp, vname));
+
+	    xmlFreeAndEasy(cp);
+	    if (match) {
 		newp = slaxWriteTernaryAsString(sdp, cur);
 		if (newp) {
 		    slaxStringFree(func);

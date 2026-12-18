@@ -2025,7 +2025,7 @@ for_spec :
 		}
 	    xpath_expr_dotdotdot L_CPAREN
 		{
-		    $$ = $3;
+		    $$ = STACK_CLEAR2($1, $3);
 		    STACK_UNUSED($2);
 		}
 
@@ -2036,7 +2036,7 @@ for_spec :
 		}
 	    xpath_expr_dotdotdot
 		{
-		    $$ = $3;
+		    $$ = STACK_CLEAR2($1, $3);
 		    STACK_UNUSED($2);
 		}
 	;
@@ -2946,7 +2946,10 @@ data_type :
 	    { $$ = $1; }
 
         | K_NUMBER
-   	    { $$ = slaxStringLiteral("number", T_QUOTED); }
+	    {
+		STACK_CLEAR($1);
+		$$ = slaxStringLiteral("number", T_QUOTED);
+	    }
 	;
 
 fallback_stmt :
@@ -3046,7 +3049,7 @@ xpath_expr_dotdotdot :
 		}
 
 	| L_OPAREN xpath_expr_dotdotdot_content L_CPAREN
-		{ $$ = $2; }
+		{ $$ = STACK_CLEAR2($1, $2); }
 
 	| xpath_expr_dotdotdot_content
 		{ $$ = $1; }
@@ -3687,7 +3690,7 @@ json_array :
             json_element_list_or_empty L_CBRACK
 		{
 		    slaxJsonClearMember(slax_data);
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($2);
 		}
 	;
@@ -3714,7 +3717,7 @@ json_element_item :
 		    slaxElementClose(slax_data);
 		    slaxElementOpen(slax_data, ELT_MEMBER);
 		    slaxJsonAddTypeInfo(slax_data, VAL_MEMBER);
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		}
 
 	| json_value L_COMMA
@@ -3722,7 +3725,7 @@ json_element_item :
 		    slaxElementClose(slax_data);
 		    slaxElementOpen(slax_data, ELT_MEMBER);
 		    slaxJsonAddTypeInfo(slax_data, VAL_MEMBER);
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		}
 	;
 
@@ -3785,7 +3788,7 @@ jsonst_name_and_colon :
 		    slaxJsonElementOpenName(slax_data, $1->ss_token);
 		    slaxJsonTag(slax_data);
 		    slax_data->sd_flags |= SDF_JSON_KEYWORDS;
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		}
 	;
 
@@ -3885,7 +3888,7 @@ jsonst_array :
             jsonst_element_list_or_empty L_CBRACK
 		{
 		    slaxJsonClearMember(slax_data);
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($2);
 		}
 	;
@@ -3902,7 +3905,7 @@ jsonst_array_top :
             jsonst_element_list L_CBRACK
 		{
 		    slaxJsonClearMember(slax_data);
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($2);
 		}
 	;
@@ -3920,7 +3923,7 @@ jsonst_element_list :
 		{ $$ = NULL; }
 
         | jsonst_element_list L_COMMA jsonst_element_item
-		{ $$ = NULL; }
+		{ $$ = STACK_CLEAR($1); }
 	;
 
 jsonst_element_item :
@@ -3930,6 +3933,6 @@ jsonst_element_item :
 		    slaxElementOpen(slax_data, ELT_MEMBER);
 		    slaxJsonTag(slax_data);
 		    slaxJsonAddTypeInfo(slax_data, VAL_MEMBER);
-		    $$ = NULL;
+		    $$ = STACK_CLEAR($1);
 		}
 	;

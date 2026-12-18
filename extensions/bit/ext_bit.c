@@ -291,6 +291,8 @@ extBitToInt (xmlXPathParserContextPtr ctxt, int nargs)
 	    val += 1;
     }
 
+    xmlFree(res);
+
     if (i > 64)
 	xmlXPathReturnNumber(ctxt, (double) -1);
     else
@@ -363,9 +365,10 @@ extBitToHex (xmlXPathParserContextPtr ctxt, int nargs)
 	    val += 1;
     }
 
-    if (i > 64)
+    if (i > 64) {
+	xmlFree(res);
 	xmlXPathReturnNumber(ctxt, (double) -1);
-    else {
+    } else {
 	len1 = xmlStrlen(res);
 	len2 = snprintf((char *) res, len1 + 1, "0x%qx", val);
 	if (len2 > len1) {

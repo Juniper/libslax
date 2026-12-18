@@ -281,7 +281,10 @@ write_doc (FILE *outfile, xmlDocPtr docp, slaxWriterFlags_t flags)
 	if (opt_width)
 	    slaxWriteSetWidth(swp, opt_width);
 
-	return slaxWriteDocument(swp, docp);
+	int rc = slaxWriteDocument(swp, docp);
+
+	slaxFreeWriter(swp);
+	return rc;
     }
 
     return 0;
@@ -732,7 +735,10 @@ output_method_is_indent (xmlNodePtr output_method)
 	return FALSE;
 
     char *val = slaxGetAttrib(output_method, ATT_INDENT);
-    return (val && strcasecmp(val, "yes") == 0);
+    int rc = (val && strcasecmp(val, "yes") == 0);
+
+    xmlFreeAndEasy(val);
+    return rc;
 }
 
 static int
