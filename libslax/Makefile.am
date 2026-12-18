@@ -45,6 +45,7 @@ libslax_la_LDFLAGS = $(LTO_LDFLAGS)
 libslax_la_LIBADD = $(top_builddir)/libpsu/libpsu.la
 libslax_la_LIBADD += $(top_builddir)/parrotdb/libparrotdb.la
 libslax_la_LIBADD += $(top_builddir)/libnus/libnus.la
+libslax_la_LIBADD += $(top_builddir)/libback/libback.la
 libslax_la_LIBADD += $(top_builddir)/libpin/libpin.la
 libslax_la_LIBADD += ${LIBXO_LIBS}
 libslax_la_LIBADD += ${LIBXSLT_LIBS} ${LIBXML_LIBS}
