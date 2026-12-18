@@ -2251,6 +2251,7 @@ AC_CONFIG_FILES([
   libpsu/Makefile
   parrotdb/Makefile
   libnus/Makefile
+  libback/Makefile
   libpin/Makefile
   libslax/Makefile
   extensions/Makefile
