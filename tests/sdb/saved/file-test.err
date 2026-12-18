@@ -52,9 +52,9 @@ File: ../../../tests/sdb/include/three.slax
     4        -            -            -        -        -     <three> .;
     5        -            -            -        -        - }
     6        -            -            -        -        - 
-    7        6(50) TIME TIME TIME TIME match foo {
+    7        6(50)        0 (-)     0.00        2     0.33 match foo {
     8        -            -            -        -        -     mode "three";
-    9        6(50) TIME TIME TIME TIME     <three-mode> .;
+    9        6(50)        0 (-)     0.00        1     0.17     <three-mode> .;
    10        -            -            -        -        - }
 Total       12 TIME TIME  Total
 (sdb) info files
