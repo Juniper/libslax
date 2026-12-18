@@ -121,6 +121,15 @@ typedef struct pin_exec_state_s pin_exec_state_t;
  */
 #define PIN_NS_PUSHED	1
 
+/*
+ * EMIT's nop_count: PIN_EMIT_LITERAL marks literal text from the
+ * stylesheet, which libxslt copies without classifying it.  Its
+ * data type is the one the stylesheet node's parent carries (set by
+ * SLAX's JSON literal grammar), held in the PIN_EMIT_DATA_TYPE bits.
+ */
+#define PIN_EMIT_DATA_TYPE_MASK 0x7 /* BACK_DATA_TYPE_* of literal text */
+#define PIN_EMIT_LITERAL (1<<3)	/* Literal text, not a computed value */
+
 /* Values for PIN_OP_APPLY's nop_count: where the nodes come from */
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */
 #define PIN_APPLY_POP       1   /* A node-set popped from the value stack */
