@@ -5591,6 +5591,41 @@ pin_compile_root_rule (pin_rulebook_t *rb, nus_rule_id_t rid,
 }
 
 /*
+ * Register the xsl:template "child" under its name= for
+ * xsl:call-template.  "ops" is its body compiled as a called template
+ * would run it, when the caller has that already; otherwise
+ * (have_ops false) it's compiled here.  An empty body has null ops,
+ * and is still a template.  A missing or empty name is reported.
+ * Returns 0 on success, -1 on a fatal error.
+ */
+static int
+pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
+		   nus_name_id_t src_file_id, nus_op_id_t ops, bool have_ops)
+{
+    xmlChar *tname = xmlGetProp(child, (const xmlChar *) "name");
+    if (tname == NULL || tname[0] == '\0') {
+	pin_error(rb, child, "xsl:template: missing or empty name attribute");
+	if (tname)
+	    xmlFree(tname);
+	return 0;
+    }
+
+    if (!have_ops)
+	ops = pin_compile_ops(child, rb, src_file_id, NULL, NULL, 1, -1, NULL);
+
+    nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace,
+					  (const char *) tname, TRUE);
+    xmlFree(tname);
+
+    if (pin_rulebook_named_add(rb, nid, ops) < 0) {
+	pin_error(rb, child, "out of memory");
+	return -1;
+    }
+
+    return 0;
+}
+
+/*
  * Compile one xsl:template node (either named or match-based).
  * Returns 1 if a rule or named template was registered, 0 if the template
  * was skipped or rejected without error, or -1 on a fatal error.
@@ -5606,22 +5641,9 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     xmlChar *match = xmlGetProp(child, (const xmlChar *) "match");
     if (match == NULL) {
 	/* Named template (name= but no match=): compile body as op sequence */
-	xmlChar *tname = xmlGetProp(child, (const xmlChar *) "name");
-	if (tname == NULL || tname[0] == '\0') {
-	    pin_error(rb, child,
-		      "xsl:template: missing or empty name attribute");
-	    if (tname)
-		xmlFree(tname);
-	    return 0;
-	}
-	nus_op_id_t ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					  NULL, 1, -1, NULL);
-
-	/* An empty body has null ops, and is still a template */
-	nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace,
-		(const char *) tname, TRUE);
-	pin_rulebook_named_add(rb, nid, ops);
-	xmlFree(tname);
+	if (pin_compile_named(child, rb, src_file_id, nus_op_id_null_atom(),
+			      false) < 0)
+	    return -1;
 	return 1;
     }
 
@@ -5696,6 +5718,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
      * since nr_reach decides what the live dispatch buffers.
      */
     bool stream = false;
+    bool call_ops = true;	/* nr_tree_ops suits xsl:call-template */
 
     xmlNodePtr stream_fe = pin_template_stream_foreach(rb, child);
     if (stream_fe != NULL) {
@@ -5750,6 +5773,8 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	prp->nr_tree_ops = prp->nr_close_ops;
 	if (nus_op_id_is_null(prp->nr_close_ops))
 	    prp->nr_action = action;
+	if (root_depth >= 0 || depth != 0)
+	    call_ops = false;
 
 	/*
 	 * A template whose one reader is a plain apply-templates also
@@ -5765,6 +5790,21 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	    rb->prb_stream_apply = NULL;
 	    if (!nus_body_instr_id_is_null(prp->nr_body))
 		prp->nr_flags |= PRF_STREAM_APPLY;
+	}
+    }
+
+    /*
+     * A template with both match= and name= is also a named template.
+     * Its body is usually compiled already as a call would run it;
+     * a root or sibling-reading rule's isn't, so it's compiled again.
+     * An xsl:apply-imports in it uses this template's precedence and
+     * mode, even when it's called from another rule.
+     */
+    if (xmlHasProp(child, (const xmlChar *) "name")) {
+	if (pin_compile_named(child, rb, src_file_id, prp->nr_tree_ops,
+			      call_ops) < 0) {
+	    xmlFree(match);
+	    return -1;
 	}
     }
 
