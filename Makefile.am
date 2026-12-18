@@ -15,6 +15,7 @@ SUBDIRS = \
     parrotdb \
     libnus \
     libbxml \
+    libback \
     libbxslt \
     libpin \
     libslax \
