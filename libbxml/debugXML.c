@@ -544,7 +544,7 @@ xmlCtxtDumpAttrDecl (xmlDebugCtxtPtr ctxt, xmlAttributePtr attr)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) attr);
+    xmlCtxtGenericNodeCheck(ctxt, xmlAttributeAsNode(attr));
 }
 
 static void
@@ -602,7 +602,7 @@ xmlCtxtDumpElemDecl (xmlDebugCtxtPtr ctxt, xmlElementPtr elem)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) elem);
+    xmlCtxtGenericNodeCheck(ctxt, xmlElementAsNode(elem));
 }
 
 static void
@@ -938,10 +938,10 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
         xmlCtxtDumpDtdNode(ctxt, xmlNodeAsDtd(node));
         return;
     case XML_ELEMENT_DECL:
-        xmlCtxtDumpElemDecl(ctxt, (xmlElementPtr) node);
+        xmlCtxtDumpElemDecl(ctxt, xmlNodeAsElement(node));
         return;
     case XML_ATTRIBUTE_DECL:
-        xmlCtxtDumpAttrDecl(ctxt, (xmlAttributePtr) node);
+        xmlCtxtDumpAttrDecl(ctxt, xmlNodeAsAttribute(node));
         return;
     case XML_ENTITY_DECL:
         xmlCtxtDumpEntityDecl(ctxt, xmlNodeAsEntity(node));

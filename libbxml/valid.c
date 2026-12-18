@@ -240,7 +240,7 @@ vstateVPush (xmlValidCtxtPtr ctxt, xmlElementPtr elemDecl, xmlNodePtr node)
             }
         } else {
             ctxt->vstateTab[ctxt->vstateNr].exec = NULL;
-            xmlErrValidNode(ctxt, (xmlNodePtr) elemDecl, XML_ERR_INTERNAL_ERROR,
+            xmlErrValidNode(ctxt, xmlElementAsNode(elemDecl), XML_ERR_INTERNAL_ERROR,
                             "Failed to build content model regexp for %s\n",
                             node->name, NULL, NULL);
         }
@@ -625,7 +625,7 @@ xmlValidBuildContentModel (xmlValidCtxt *ctxt, xmlElement *elem)
         char expr[5000];
         expr[0] = 0;
         xmlSnprintfElementContent(expr, 5000, elem->content, 1);
-        xmlErrValidNode(ctxt, (xmlNodePtr) elem,
+        xmlErrValidNode(ctxt, xmlElementAsNode(elem),
                         XML_DTD_CONTENT_NOT_DETERMINIST,
                         "Content model of %s is not deterministic: %s\n",
                         elem->name, xmlCharConstFromChar(expr), NULL);
@@ -1088,7 +1088,7 @@ xmlFreeElement (xmlElementPtr elem)
 {
     if (elem == NULL)
         return;
-    xmlUnlinkNode((xmlNodePtr) elem);
+    xmlUnlinkNode(xmlElementAsNode(elem));
     xmlFreeDocElementContent(elem->doc, elem->content);
     if (elem->name != NULL)
         xmlFree(const_drop(elem->name));
@@ -1378,7 +1378,7 @@ xmlDumpElementDecl (xmlBuffer *buf, xmlElement *elem)
         return;
 
     save = xmlSaveToBuffer(buf, NULL, 0);
-    xmlSaveTree(save, (xmlNodePtr) elem);
+    xmlSaveTree(save, xmlElementAsNode(elem));
     if (xmlSaveFinish(save) != XML_ERR_OK)
         xmlFree(xmlBufferDetach(buf));
 }
@@ -1529,7 +1529,7 @@ xmlScanIDAttributeDecl (xmlValidCtxtPtr ctxt, xmlElementPtr elem, int err)
             ret++;
             if (ret > 1 && err)
                 xmlErrValidNode(
-                    ctxt, (xmlNodePtr) elem, XML_DTD_MULTIPLE_ID,
+                    ctxt, xmlElementAsNode(elem), XML_DTD_MULTIPLE_ID,
                     "Element %s has too many ID attributes defined : %s\n",
                     elem->name, cur->name, NULL);
         }
@@ -1555,7 +1555,7 @@ xmlFreeAttribute (xmlAttributePtr attr)
         dict = attr->doc->dict;
     else
         dict = NULL;
-    xmlUnlinkNode((xmlNodePtr) attr);
+    xmlUnlinkNode(xmlAttributeAsNode(attr));
     if (attr->tree != NULL)
         xmlFreeEnumeration(attr->tree);
     if (dict) {
@@ -1878,7 +1878,7 @@ xmlDumpAttributeDecl (xmlBuffer *buf, xmlAttribute *attr)
         return;
 
     save = xmlSaveToBuffer(buf, NULL, 0);
-    xmlSaveTree(save, (xmlNodePtr) attr);
+    xmlSaveTree(save, xmlAttributeAsNode(attr));
     if (xmlSaveFinish(save) != XML_ERR_OK)
         xmlFree(xmlBufferDetach(buf));
 }
@@ -3758,7 +3758,7 @@ xmlValidateAttributeDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlAttribute *attr)
                                                 attr->defaultValue);
         if (val == 0) {
             xmlErrValidNode(
-                ctxt, (xmlNodePtr) attr, XML_DTD_ATTRIBUTE_DEFAULT,
+                ctxt, xmlAttributeAsNode(attr), XML_DTD_ATTRIBUTE_DEFAULT,
                 "Syntax of default value for attribute %s of %s is not valid\n",
                 attr->name, attr->elem, NULL);
         }
@@ -3769,7 +3769,7 @@ xmlValidateAttributeDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlAttribute *attr)
     if (attr->atype == XML_ATTRIBUTE_ID
         && attr->def != XML_ATTRIBUTE_IMPLIED
         && attr->def != XML_ATTRIBUTE_REQUIRED) {
-        xmlErrValidNode(ctxt, (xmlNodePtr) attr, XML_DTD_ID_FIXED,
+        xmlErrValidNode(ctxt, xmlAttributeAsNode(attr), XML_DTD_ID_FIXED,
                         "ID attribute %s of %s is not valid must be #IMPLIED "
                         "or #REQUIRED\n",
                         attr->name, attr->elem, NULL);
@@ -3810,7 +3810,7 @@ xmlValidateAttributeDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlAttribute *attr)
             }
         }
         if (nbId > 1) {
-            xmlErrValidNodeNr(ctxt, (xmlNodePtr) attr, XML_DTD_ID_SUBSET,
+            xmlErrValidNodeNr(ctxt, xmlAttributeAsNode(attr), XML_DTD_ID_SUBSET,
                               "Element %s has %d ID attribute defined in the "
                               "internal subset : %s\n",
                               attr->elem, nbId, attr->name);
@@ -3823,13 +3823,13 @@ xmlValidateAttributeDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlAttribute *attr)
                 extId = xmlScanIDAttributeDecl(ctxt, elem, 0);
             }
             if (extId > 1) {
-                xmlErrValidNodeNr(ctxt, (xmlNodePtr) attr, XML_DTD_ID_SUBSET,
+                xmlErrValidNodeNr(ctxt, xmlAttributeAsNode(attr), XML_DTD_ID_SUBSET,
                                   "Element %s has %d ID attribute defined in "
                                   "the external subset : %s\n",
                                   attr->elem, extId, attr->name);
                 ret = 0;
             } else if (extId + nbId > 1) {
-                xmlErrValidNode(ctxt, (xmlNodePtr) attr, XML_DTD_ID_SUBSET,
+                xmlErrValidNode(ctxt, xmlAttributeAsNode(attr), XML_DTD_ID_SUBSET,
                                 "Element %s has ID attributes defined in the "
                                 "internal and external subset : %s\n",
                                 attr->elem, attr->name, NULL);
@@ -3849,7 +3849,7 @@ xmlValidateAttributeDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlAttribute *attr)
             tree = tree->next;
         }
         if (tree == NULL) {
-            xmlErrValidNode(ctxt, (xmlNodePtr) attr, XML_DTD_ATTRIBUTE_VALUE,
+            xmlErrValidNode(ctxt, xmlAttributeAsNode(attr), XML_DTD_ATTRIBUTE_VALUE,
                             "Default value \"%s\" for attribute %s of %s is "
                             "not among the enumerated set\n",
                             attr->defaultValue, attr->name, attr->elem);
@@ -3909,14 +3909,14 @@ xmlValidateElementDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlElement *elem)
                         if (xmlStrEqual(next->name, name)
                             && xmlStrEqual(next->prefix, cur->c1->prefix)) {
                             if (cur->c1->prefix == NULL) {
-                                xmlErrValidNode(ctxt, (xmlNodePtr) elem,
+                                xmlErrValidNode(ctxt, xmlElementAsNode(elem),
                                                 XML_DTD_CONTENT_ERROR,
                                                 "Definition of %s has "
                                                 "duplicate references of %s\n",
                                                 elem->name, name, NULL);
                             } else {
                                 xmlErrValidNode(
-                                    ctxt, (xmlNodePtr) elem,
+                                    ctxt, xmlElementAsNode(elem),
                                     XML_DTD_CONTENT_ERROR,
                                     "Definition of %s has duplicate references "
                                     "of %s:%s\n",
@@ -3933,13 +3933,13 @@ xmlValidateElementDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlElement *elem)
                     if (xmlStrEqual(next->c1->name, name)
                         && xmlStrEqual(next->c1->prefix, cur->c1->prefix)) {
                         if (cur->c1->prefix == NULL) {
-                            xmlErrValidNode(ctxt, (xmlNodePtr) elem,
+                            xmlErrValidNode(ctxt, xmlElementAsNode(elem),
                                             XML_DTD_CONTENT_ERROR,
                                             "Definition of %s has duplicate "
                                             "references to %s\n",
                                             elem->name, name, NULL);
                         } else {
-                            xmlErrValidNode(ctxt, (xmlNodePtr) elem,
+                            xmlErrValidNode(ctxt, xmlElementAsNode(elem),
                                             XML_DTD_CONTENT_ERROR,
                                             "Definition of %s has duplicate "
                                             "references to %s:%s\n",
@@ -3968,7 +3968,7 @@ xmlValidateElementDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlElement *elem)
             && ((tst->prefix == elem->prefix)
                 || (xmlStrEqual(tst->prefix, elem->prefix)))
             && tst->etype != XML_ELEMENT_TYPE_UNDEFINED) {
-            xmlErrValidNode(ctxt, (xmlNodePtr) elem, XML_DTD_ELEM_REDEFINED,
+            xmlErrValidNode(ctxt, xmlElementAsNode(elem), XML_DTD_ELEM_REDEFINED,
                             "Redefinition of element %s\n", elem->name, NULL,
                             NULL);
             ret = 0;
@@ -3981,7 +3981,7 @@ xmlValidateElementDecl (xmlValidCtxt *ctxt, xmlDoc *doc, xmlElement *elem)
             && ((tst->prefix == elem->prefix)
                 || (xmlStrEqual(tst->prefix, elem->prefix)))
             && tst->etype != XML_ELEMENT_TYPE_UNDEFINED) {
-            xmlErrValidNode(ctxt, (xmlNodePtr) elem, XML_DTD_ELEM_REDEFINED,
+            xmlErrValidNode(ctxt, xmlElementAsNode(elem), XML_DTD_ELEM_REDEFINED,
                             "Redefinition of element %s\n", elem->name, NULL,
                             NULL);
             ret = 0;
@@ -4992,7 +4992,7 @@ xmlValidateElementContent (xmlValidCtxtPtr ctxt, xmlNodePtr child,
         char expr[5000];
         expr[0] = 0;
         xmlSnprintfElementContent(expr, 5000, elemDecl->content, 1);
-        xmlErrValidNode(ctxt, (xmlNodePtr) elemDecl,
+        xmlErrValidNode(ctxt, xmlElementAsNode(elemDecl),
                         XML_DTD_CONTENT_NOT_DETERMINIST,
                         "Content model of %s is not deterministic: %s\n", name,
                         xmlCharConstFromChar(expr), NULL);

@@ -346,6 +346,43 @@ struct _xmlEnumeration {
     const xmlChar *name XML_DEPRECATED_MEMBER;
 };
 
+/*
+ * The ten fields below sit at identical byte offsets in xmlNode,
+ * xmlDoc, xmlAttr, xmlDtd, xmlEntity, xmlNs, xmlAttribute, and
+ * xmlElement (enforced by the _Static_assert block after their
+ * definitions), so code can cast any of the eight to xmlNodePtr and
+ * read/write the common part.  Three of the ten still differ in
+ * pointee *type* from one struct to the next -- xmlAttr's siblings
+ * are other xmlAttr nodes, xmlDtd's/xmlEntity's/xmlAttribute's/
+ * xmlElement's parent is always their owning xmlDoc/xmlDtd, and
+ * xmlDoc's name is a plain (and unused) char* -- so those three are
+ * macro parameters rather than fixed types.  This keeps every
+ * existing field access (e.g. an xmlAttr sibling walk, or
+ * `dtd->parent = doc`) compiling exactly as before, with no cast
+ * added or removed anywhere.
+ */
+#define XML_NODE_COMMON_FIELDS(_name_type, _parent_type, _sib_type)   \
+    /** Application data. Often used by language bindings. */        \
+    void *_private;                                                  \
+    /** Type enum, an xmlElementType value */                         \
+    xmlElementType type;                                              \
+    /** Name of the node; see the containing struct for details */    \
+    _name_type name;                                                  \
+    /** First child. Entity declaration of entity references. */      \
+    struct _xmlNode *children;                                        \
+    /** Last child */                                                 \
+    struct _xmlNode *last;                                             \
+    /** Parent node. NULL for documents or unlinked root nodes. */    \
+    _parent_type parent;                                               \
+    /** Next sibling */                                               \
+    _sib_type next;                                                   \
+    /** Previous sibling */                                           \
+    _sib_type prev;                                                   \
+    /** Associated document */                                        \
+    struct _xmlDoc *doc;                                               \
+    /** Classification of this struct's content, an xmlDataType value */ \
+    unsigned char data_type
+
 /** Attribute declaration */
 typedef struct _xmlAttribute xmlAttribute;
 typedef xmlAttribute *xmlAttributePtr;
@@ -356,24 +393,21 @@ typedef xmlAttribute *xmlAttributePtr;
  * is deprecated.
  */
 struct _xmlAttribute {
-    /** application data */
-    void *_private;
-    /** XML_ATTRIBUTE_DECL */
-    xmlElementType type;
-    /** attribute name */
-    const xmlChar *name;
-    /** NULL */
-    struct _xmlNode *children;
-    /** NULL */
-    struct _xmlNode *last;
-    /** DTD */
-    struct _xmlDtd *parent;
-    /** next sibling */
-    struct _xmlNode *next;
-    /** previous sibling */
-    struct _xmlNode *prev;
-    /** containing document */
-    struct _xmlDoc *doc;
+    /*
+     * name is the attribute's local name; parent is always the
+     * owning xmlDtd; next/prev walk the DTD's other top-level
+     * declaration nodes, the same as xmlDtd's own siblings.
+     * children, last, and data_type are unused filler, kept only so
+     * this struct shares XML_NODE_COMMON_FIELDS's layout (and its
+     * _Static_assert offset checks in tree.c) with the other seven
+     * structs.
+     */
+    struct {
+        XML_NODE_COMMON_FIELDS(const xmlChar *, struct _xmlDtd *,
+                                struct _xmlNode *);
+    };
+
+    /* End of common part */
 
     /** next in hash table */
     struct _xmlAttribute *nexth;
@@ -459,24 +493,21 @@ typedef xmlElement *xmlElementPtr;
  * is deprecated.
  */
 struct _xmlElement {
-    /** application data */
-    void *_private;
-    /** XML_ELEMENT_DECL */
-    xmlElementType type;
-    /** element name */
-    const xmlChar *name;
-    /** NULL */
-    struct _xmlNode *children;
-    /** NULL */
-    struct _xmlNode *last;
-    /** -> DTD */
-    struct _xmlDtd *parent;
-    /** next sibling */
-    struct _xmlNode *next;
-    /** previous sibling */
-    struct _xmlNode *prev;
-    /** containing document */
-    struct _xmlDoc *doc;
+    /*
+     * name is the element's local name; parent is always the
+     * owning xmlDtd; next/prev walk the DTD's other top-level
+     * declaration nodes, the same as xmlDtd's own siblings.
+     * children, last, and data_type are unused filler, kept only so
+     * this struct shares XML_NODE_COMMON_FIELDS's layout (and its
+     * _Static_assert offset checks in tree.c) with the other seven
+     * structs.
+     */
+    struct {
+        XML_NODE_COMMON_FIELDS(const xmlChar *, struct _xmlDtd *,
+                                struct _xmlNode *);
+    };
+
+    /* End of common part */
 
     /** element type */
     xmlElementTypeVal etype;
@@ -499,42 +530,6 @@ struct _xmlElement {
  */
 #define XML_LOCAL_NAMESPACE XML_NAMESPACE_DECL
 typedef xmlElementType xmlNsType;
-
-/*
- * The ten fields below sit at identical byte offsets in xmlNode,
- * xmlDoc, xmlAttr, xmlDtd, xmlEntity, and xmlNs (enforced by the
- * _Static_assert block after their definitions), so code can cast
- * any of the six to xmlNodePtr and read/write the common part.
- * Three of the ten still differ in pointee *type* from one struct to
- * the next -- xmlAttr's siblings are other xmlAttr nodes, xmlDtd's
- * and xmlEntity's parent is always their owning xmlDoc/xmlDtd, and
- * xmlDoc's name is a plain (and unused) char* -- so those three are
- * macro parameters rather than fixed types.  This keeps every
- * existing field access (e.g. an xmlAttr sibling walk, or
- * `dtd->parent = doc`) compiling exactly as before, with no cast
- * added or removed anywhere.
- */
-#define XML_NODE_COMMON_FIELDS(_name_type, _parent_type, _sib_type)   \
-    /** Application data. Often used by language bindings. */        \
-    void *_private;                                                  \
-    /** Type enum, an xmlElementType value */                         \
-    xmlElementType type;                                              \
-    /** Name of the node; see the containing struct for details */    \
-    _name_type name;                                                  \
-    /** First child. Entity declaration of entity references. */      \
-    struct _xmlNode *children;                                        \
-    /** Last child */                                                 \
-    struct _xmlNode *last;                                             \
-    /** Parent node. NULL for documents or unlinked root nodes. */    \
-    _parent_type parent;                                               \
-    /** Next sibling */                                               \
-    _sib_type next;                                                   \
-    /** Previous sibling */                                           \
-    _sib_type prev;                                                   \
-    /** Associated document */                                        \
-    struct _xmlDoc *doc;                                               \
-    /** Classification of this struct's content, an xmlDataType value */ \
-    unsigned char data_type
 
 /** Namespace declaration */
 typedef struct _xmlNs xmlNs;
@@ -910,10 +905,11 @@ struct _xmlDoc {
 
 /*
  * Named casts for the xmlNode <-> xmlDoc/xmlAttr/xmlDtd/xmlEntity/
- * xmlNs idiom, backed by the XML_ASSERT_COMMON_OFFSET checks in
- * tree.c: each pair is just the raw cast, but grep-able and in one
- * place instead of ~189 anonymous "(xmlNodePtr) x" / "(xmlDocPtr) x"
- * spellings scattered across the tree.
+ * xmlNs/xmlAttribute/xmlElement idiom, backed by the
+ * XML_ASSERT_COMMON_OFFSET checks in tree.c: each pair is just the
+ * raw cast, but grep-able and in one place instead of ~189 anonymous
+ * "(xmlNodePtr) x" / "(xmlDocPtr) x" spellings scattered across the
+ * tree.
  */
 
 static inline xmlNodePtr
@@ -972,6 +968,34 @@ xmlNodeAsNs (xmlNodePtr node)
 {
     PSU_ASSERT(node == NULL || node->type == XML_NAMESPACE_DECL);
     return (xmlNsPtr) node;
+}
+
+static inline xmlNodePtr
+xmlElementAsNode (xmlElementPtr elem)
+{
+    PSU_ASSERT(elem == NULL || elem->type == XML_ELEMENT_DECL);
+    return (xmlNodePtr) elem;
+}
+
+static inline xmlElementPtr
+xmlNodeAsElement (xmlNodePtr node)
+{
+    PSU_ASSERT(node == NULL || node->type == XML_ELEMENT_DECL);
+    return (xmlElementPtr) node;
+}
+
+static inline xmlNodePtr
+xmlAttributeAsNode (xmlAttributePtr attr)
+{
+    PSU_ASSERT(attr == NULL || attr->type == XML_ATTRIBUTE_DECL);
+    return (xmlNodePtr) attr;
+}
+
+static inline xmlAttributePtr
+xmlNodeAsAttribute (xmlNodePtr node)
+{
+    PSU_ASSERT(node == NULL || node->type == XML_ATTRIBUTE_DECL);
+    return (xmlAttributePtr) node;
 }
 
 /*

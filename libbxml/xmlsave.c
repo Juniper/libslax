@@ -1061,11 +1061,11 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ELEMENT_DECL:
-            xmlBufDumpElementDecl(buf, (xmlElementPtr) cur);
+            xmlBufDumpElementDecl(buf, xmlNodeAsElement(cur));
             break;
 
         case XML_ATTRIBUTE_DECL:
-            xmlSaveWriteAttributeDecl(ctxt, (xmlAttributePtr) cur);
+            xmlSaveWriteAttributeDecl(ctxt, xmlNodeAsAttribute(cur));
             break;
 
         case XML_ENTITY_DECL:
@@ -1601,11 +1601,11 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ELEMENT_DECL:
-            xmlBufDumpElementDecl(buf, (xmlElementPtr) cur);
+            xmlBufDumpElementDecl(buf, xmlNodeAsElement(cur));
             break;
 
         case XML_ATTRIBUTE_DECL:
-            xmlSaveWriteAttributeDecl(ctxt, (xmlAttributePtr) cur);
+            xmlSaveWriteAttributeDecl(ctxt, xmlNodeAsAttribute(cur));
             break;
 
         case XML_ENTITY_DECL:

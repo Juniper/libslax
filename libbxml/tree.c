@@ -58,11 +58,12 @@
  */
 
 /*
- * Every cast site that treats an xmlDoc/xmlAttr/xmlDtd/xmlEntity/xmlNs
- * as an xmlNode (or back) is trusting that XML_NODE_COMMON_FIELDS put
- * the ten common fields at the same offset in all six structs.
- * Check that directly, field by field, against xmlNode, instead of
- * trusting the macro expansion by eye.
+ * Every cast site that treats an xmlDoc/xmlAttr/xmlDtd/xmlEntity/
+ * xmlNs/xmlAttribute/xmlElement as an xmlNode (or back) is trusting
+ * that XML_NODE_COMMON_FIELDS put the ten common fields at the same
+ * offset in all eight structs.  Check that directly, field by
+ * field, against xmlNode, instead of trusting the macro expansion by
+ * eye.
  */
 #define XML_ASSERT_COMMON_OFFSET(_type, _field)                       \
     _Static_assert(offsetof(struct _xmlNode, _field)                 \
@@ -123,6 +124,28 @@ XML_ASSERT_COMMON_OFFSET(struct _xmlNs, next);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, prev);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, doc);
 XML_ASSERT_COMMON_OFFSET(struct _xmlNs, data_type);
+
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, _private);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, name);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, children);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, last);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, parent);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, next);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, prev);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, doc);
+XML_ASSERT_COMMON_OFFSET(struct _xmlAttribute, data_type);
+
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, _private);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, type);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, name);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, children);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, last);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, parent);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, next);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, prev);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, doc);
+XML_ASSERT_COMMON_OFFSET(struct _xmlElement, data_type);
 
 #undef XML_ASSERT_COMMON_OFFSET
 
@@ -4645,12 +4668,13 @@ xmlCopyDtd (xmlDtd *dtd)
                 break;
             }
         } else if (cur->type == XML_ELEMENT_DECL) {
-            xmlElementPtr tmp = (xmlElementPtr) cur;
-            q = (xmlNodePtr) xmlGetDtdQElementDesc(ret, tmp->name, tmp->prefix);
+            xmlElementPtr tmp = xmlNodeAsElement(cur);
+            q = xmlElementAsNode(xmlGetDtdQElementDesc(ret, tmp->name,
+                                                       tmp->prefix));
         } else if (cur->type == XML_ATTRIBUTE_DECL) {
-            xmlAttributePtr tmp = (xmlAttributePtr) cur;
-            q = (xmlNodePtr) xmlGetDtdQAttrDesc(ret, tmp->elem, tmp->name,
-                                                tmp->prefix);
+            xmlAttributePtr tmp = xmlNodeAsAttribute(cur);
+            q = xmlAttributeAsNode(xmlGetDtdQAttrDesc(ret, tmp->elem, tmp->name,
+                                                      tmp->prefix));
         } else if (cur->type == XML_COMMENT_NODE) {
             q = xmlCopyNode(cur, 0);
             if (q == NULL)

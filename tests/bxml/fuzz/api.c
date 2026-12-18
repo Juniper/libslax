@@ -2507,7 +2507,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                  */
             if (elem != NULL && elem->parent == NULL)
                 elem = NULL;
-            setNode(0, (xmlNodePtr) elem);
+            setNode(0, xmlElementAsNode(elem));
             break;
         }
 
@@ -2520,7 +2520,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             oomReport = 0;
             if (elem != NULL && elem->parent == NULL)
                 elem = NULL;
-            setNode(0, (xmlNodePtr) elem);
+            setNode(0, xmlElementAsNode(elem));
             break;
         }
 
@@ -2812,11 +2812,11 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 break;
             case XML_ELEMENT_DECL:
                 res = xmlValidateElementDecl(vctxt, node->doc,
-                                             (xmlElementPtr) node);
+                                             xmlNodeAsElement(node));
                 break;
             case XML_ATTRIBUTE_DECL:
                 res = xmlValidateAttributeDecl(vctxt, node->doc,
-                                               (xmlAttributePtr) node);
+                                               xmlNodeAsAttribute(node));
                 break;
             case XML_ELEMENT_NODE:
                 res = xmlValidateElement(vctxt, node->doc, node);
@@ -3000,12 +3000,12 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             case OP_XML_DUMP_ELEMENT_DECL:
                 if (node != NULL && node->type != XML_ELEMENT_DECL)
                     node = NULL;
-                xmlDumpElementDecl(buffer, (xmlElementPtr) node);
+                xmlDumpElementDecl(buffer, xmlNodeAsElement(node));
                 break;
             case OP_XML_DUMP_ATTRIBUTE_DECL:
                 if (node != NULL && node->type != XML_ATTRIBUTE_DECL)
                     node = NULL;
-                xmlDumpAttributeDecl(buffer, (xmlAttributePtr) node);
+                xmlDumpAttributeDecl(buffer, xmlNodeAsAttribute(node));
                 break;
             case OP_XML_DUMP_NOTATION_DECL:
                 /* TODO */
