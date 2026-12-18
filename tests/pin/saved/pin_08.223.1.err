@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.223.in:31: warning: XPath expression reaches outside the context node's subtree and ancestors (the following-sibling axis); the whole input will be buffered: concat(string(following-sibling::z/@n), '')

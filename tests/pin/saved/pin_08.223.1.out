@@ -1,0 +1,15 @@
+compiled 7 patterns
+<r>
+   <sib n="0" z="3"/>
+   <m-x>
+      <sib n="1" z="3"/>
+   </m-x>
+   <m-y>
+      <both n="2">
+         <i-y/>
+      </both>
+   </m-y>
+   <both n="3">
+      <i-z/>
+   </both>
+</r>
