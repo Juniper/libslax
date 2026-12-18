@@ -427,26 +427,34 @@ slaxProfReportOne (slax_prof_t *spp, int brief, int wall, const char *buffer)
 	    }
 
 	    if (num <= spp->sp_lines && spp->sp_data[num].spe_count) {
+		psu_time_usecs_t user = spp->sp_data[num].spe_user;
+		psu_time_usecs_t syst = spp->sp_data[num].spe_system;
+		double user_hit = doublediv(user, count);
+		double syst_hit = doublediv(syst, count);
+
+		/*
+		 * Timings differ on every run; tests ask for a fixed
+		 * value so the report can be diffed as-is.
+		 */
+		if (slaxDebugFlags & SDBF_PROFILE_FIXED) {
+		    user = syst = 42;
+		    user_hit = syst_hit = 42;
+		    snprintf(user_buf, sizeof(user_buf), "(42)");
+		    snprintf(wall_buf, sizeof(wall_buf), "(42)");
+		    snprintf(wall_val, sizeof(wall_val), "42");
+		    start = wall_val;
+		}
+
 		if (wall)
-		    slaxOutput("%5u %8u%4s %8lu%4s %8.2f %8lu %8.2f "
+		    slaxOutput("%5u %8u%4s %8llu%4s %8.2f %8llu %8.2f "
 			       "%12s%4s %.*s",
-			       num, count, count_buf,
-			       spp->sp_data[num].spe_user,
-			       user_buf,
-			       doublediv(spp->sp_data[num].spe_user, count),
-			       spp->sp_data[num].spe_system,
-			       doublediv(spp->sp_data[num].spe_system, count),
-			       start ?: wall_val, wall_buf,
+			       num, count, count_buf, user, user_buf, user_hit,
+			       syst, syst_hit, start ?: wall_val, wall_buf,
 			       line_len, line);
 		else
-		    slaxOutput("%5u %8u%4s %8lu%4s %8.2f %8lu %8.2f %.*s",
-			       num, count, count_buf,
-			       spp->sp_data[num].spe_user,
-			       user_buf,
-			       doublediv(spp->sp_data[num].spe_user, count),
-			       spp->sp_data[num].spe_system,
-			       doublediv(spp->sp_data[num].spe_system, count),
-			       line_len, line);
+		    slaxOutput("%5u %8u%4s %8llu%4s %8.2f %8llu %8.2f %.*s",
+			       num, count, count_buf, user, user_buf, user_hit,
+			       syst, syst_hit, line_len, line);
 
 	    } else if (!brief) {
 		if (wall)
@@ -467,6 +475,9 @@ slaxProfReportOne (slax_prof_t *spp, int brief, int wall, const char *buffer)
 			   "-", "-", "-", "-", "-", "-", line_len, line);
 	}
     }
+
+    if (slaxDebugFlags & SDBF_PROFILE_FIXED)
+	tot_user = tot_system = tot_wall = 42;
 
     if (wall)
 	slaxOutput("%5s %8lu %12llu %12s %8llu %8s %12s%4s  %s",

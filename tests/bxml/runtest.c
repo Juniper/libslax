@@ -737,7 +737,7 @@ internalSubsetDebug (void *ctx UNUSED, const xmlChar *name,
     if (quiet)
         return;
     if (name == NULL)
-        name = BAD_CAST "(null)";
+        name = xmlCharConstFromChar("(null)");
     fprintf(SAXdebug, "SAX.internalSubset(%s,", name);
     if (ExternalID == NULL)
         fprintf(SAXdebug, " ,");
@@ -867,7 +867,7 @@ entityDeclDebug (void *ctx, const xmlChar *name, int type,
 {
     debugContext *ctxt = ctx;
     xmlEntityPtr ent;
-    const xmlChar *nullstr = BAD_CAST "(null)";
+    const xmlChar *nullstr = xmlCharConstFromChar("(null)");
 
     ent = xmlNewEntity(NULL, name, type, publicId, systemId, content);
     if (systemId != NULL)
@@ -968,7 +968,7 @@ unparsedEntityDeclDebug (void *ctx UNUSED, const xmlChar *name,
                          const xmlChar *publicId, const xmlChar *systemId,
                          const xmlChar *notationName)
 {
-    const xmlChar *nullstr = BAD_CAST "(null)";
+    const xmlChar *nullstr = xmlCharConstFromChar("(null)");
 
     if (publicId == NULL)
         publicId = nullstr;
@@ -1662,9 +1662,9 @@ internalSubsetTokenizer (void *ctx, const xmlChar *name,
 
     pendingTokenizer(config);
 
-    fprintf(SAXdebug, "DOCTYPE\n%s\n%s\n%s\n", name ? name : BAD_CAST "<none>",
-            publicId ? publicId : BAD_CAST "<none>",
-            systemId ? systemId : BAD_CAST "<none>");
+    fprintf(SAXdebug, "DOCTYPE\n%s\n%s\n%s\n", name ? name : xmlCharConstFromChar("<none>"),
+            publicId ? publicId : xmlCharConstFromChar("<none>"),
+            systemId ? systemId : xmlCharConstFromChar("<none>"));
 }
 
 static void
@@ -1821,7 +1821,7 @@ htmlTokenizerTest (const char *filename, const char *result,
         ctxt = htmlCreatePushParserCtxt(&tokenizeHtmlSAXHandler, NULL, NULL, 0,
                                         NULL, XML_CHAR_ENCODING_UTF8);
         config.dataState = dataState;
-        config.startTag = BAD_CAST startTag;
+        config.startTag = xmlCharConstFromChar(startTag);
         config.inCharacters = 0;
         ctxt->_private = &config;
         /* Skip charset auto-detection */
@@ -2393,7 +2393,7 @@ testParseContent (xmlParserCtxtPtr ctxt, xmlDocPtr doc, const char *filename)
         if (doc == NULL || doc->children == NULL)
             return 0;
         for (cur = doc->children->children; cur != NULL; cur = cur->next) {
-            if (xmlStrEqual(cur->name, BAD_CAST "body")) {
+            if (xmlStrEqual(cur->name, xmlCharConstFromChar("body"))) {
                 root = cur;
                 break;
             }
@@ -2418,7 +2418,7 @@ testParseContent (xmlParserCtxtPtr ctxt, xmlDocPtr doc, const char *filename)
 
     /* xmlParseInNodeContext uses the document's encoding. */
     xmlFree(doc->encoding);
-    doc->encoding = xmlStrdup(BAD_CAST "UTF-8");
+    doc->encoding = xmlStrdup(xmlCharConstFromChar("UTF-8"));
     xmlParseInNodeContext(root, content, strlen(content),
                           ctxt->options | XML_PARSE_NOERROR, &list);
     roundTrip = dumpNodeList(list);
@@ -2579,7 +2579,7 @@ errParseTest (const char *filename, const char *result, const char *err,
             xinc = xmlXIncludeNewContext(doc);
             xmlXIncludeSetErrorHandler(xinc, testStructuredErrorHandler, NULL);
             xmlXIncludeSetFlags(xinc, options);
-            if (xmlXIncludeProcessNode(xinc, (xmlNodePtr) doc) < 0) {
+            if (xmlXIncludeProcessNode(xinc, xmlDocAsNode(doc)) < 0) {
                 testErrorHandler(NULL, "%s : failed to parse\n", filename);
                 xmlFreeDoc(doc);
                 doc = NULL;
@@ -2592,7 +2592,7 @@ errParseTest (const char *filename, const char *result, const char *err,
         xmlChar *base = NULL;
 
         if (doc == NULL) {
-            base = xmlStrdup(BAD_CAST "");
+            base = xmlStrdup(xmlCharConstFromChar(""));
             size = 0;
         } else {
 #ifdef LIBXML_HTML_ENABLED
@@ -2721,7 +2721,7 @@ processNode (FILE *out, xmlTextReaderPtr reader)
 
     name = xmlTextReaderConstName(reader);
     if (name == NULL)
-        name = BAD_CAST "--";
+        name = xmlCharConstFromChar("--");
 
     value = xmlTextReaderConstValue(reader);
 
@@ -3062,19 +3062,19 @@ testXPath (const char *str, int xptr, int expr)
     if (xptr) {
         ctxt = xmlXPathNewContext(xpathDocument);
         xmlXPathSetErrorHandler(ctxt, testStructuredErrorHandler, NULL);
-        res = xmlXPtrEval(BAD_CAST str, ctxt);
+        res = xmlXPtrEval(xmlCharConstFromChar(str), ctxt);
     } else {
 #endif
         ctxt = xmlXPathNewContext(xpathDocument);
         xmlXPathSetErrorHandler(ctxt, testStructuredErrorHandler, NULL);
         ctxt->node = xmlDocGetRootElement(xpathDocument);
         if (expr)
-            res = xmlXPathEvalExpression(BAD_CAST str, ctxt);
+            res = xmlXPathEvalExpression(xmlCharConstFromChar(str), ctxt);
         else {
-            /* res = xmlXPathEval(BAD_CAST str, ctxt); */
+            /* res = xmlXPathEval(xmlCharConstFromChar(str), ctxt); */
             xmlXPathCompExprPtr comp;
 
-            comp = xmlXPathCompile(BAD_CAST str);
+            comp = xmlXPathCompile(xmlCharConstFromChar(str));
             if (comp != NULL) {
                 res = xmlXPathCompiledEval(comp, ctxt);
                 xmlXPathFreeCompExpr(comp);
@@ -5209,7 +5209,7 @@ automataTest (const char *filename, const char *result, const char *err UNUSED,
                     states[to] = xmlAutomataNewState(am);
                 ptr++;
                 xmlAutomataNewTransition(am, states[from], states[to],
-                                         BAD_CAST ptr, NULL);
+                                         xmlCharConstFromChar(ptr), NULL);
             } else if ((am != NULL) && (expr[0] == 'e') && (expr[1] == ' ')) {
                 char *ptr = &expr[2];
                 int from, to;
@@ -5270,7 +5270,7 @@ automataTest (const char *filename, const char *result, const char *err UNUSED,
                 }
                 ptr++;
                 xmlAutomataNewCountTrans(am, states[from], states[to],
-                                         BAD_CAST ptr, min, max, NULL);
+                                         xmlCharConstFromChar(ptr), min, max, NULL);
             } else if ((am != NULL) && (expr[0] == '-') && (expr[1] == '-')) {
                 /* end of the automata */
                 regexp = xmlAutomataCompile(am);
@@ -5302,7 +5302,7 @@ automataTest (const char *filename, const char *result, const char *err UNUSED,
             } else if (regexp != NULL) {
                 if (exec == NULL)
                     exec = xmlRegNewExecCtxt(regexp, NULL, NULL);
-                ret = xmlRegExecPushString(exec, BAD_CAST expr, NULL);
+                ret = xmlRegExecPushString(exec, xmlCharConstFromChar(expr), NULL);
             } else {
                 fprintf(stderr, "Unexpected line %s\n", expr);
             }
@@ -5362,8 +5362,8 @@ xmlCopyEntityTest (const char *filename UNUSED, const char *result UNUSED,
         goto done;
     }
 
-    before = xmlGetProp(xmlDocGetRootElement(doc), BAD_CAST "ID");
-    after = xmlGetProp(xmlDocGetRootElement(copy), BAD_CAST "ID");
+    before = xmlGetProp(xmlDocGetRootElement(doc), xmlCharConstFromChar("ID"));
+    after = xmlGetProp(xmlDocGetRootElement(copy), xmlCharConstFromChar("ID"));
 
     if (xmlStrcmp(before, after) != 0) {
         fprintf(stderr, "RESET Attribute value changed after copy!\n");

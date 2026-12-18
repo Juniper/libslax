@@ -636,7 +636,7 @@ xsltTest (const char *filename, int options)
     int ret = 0;
 
     if (strcmp(filename, "./test-10-3.xsl") == 0) {
-        void *locale = xsltNewLocale(BAD_CAST "de", 0);
+        void *locale = xsltNewLocale(xmlCharConstFromChar("de"), 0);
         xmlChar *str1, *str2;
 
         /* Skip test requiring "de" locale */
@@ -647,8 +647,8 @@ xsltTest (const char *filename, int options)
          * Some C libraries like musl or older macOS don't support
          * collation with locales.
          */
-        str1 = xsltStrxfrm(locale, BAD_CAST "\xC3\xA4");
-        str2 = xsltStrxfrm(locale, BAD_CAST "b");
+        str1 = xsltStrxfrm(locale, xmlCharConstFromChar("\xC3\xA4"));
+        str2 = xsltStrxfrm(locale, xmlCharConstFromChar("b"));
         res = xmlStrcmp(str1, str2);
         xmlFree(str1);
         xmlFree(str2);

@@ -41,7 +41,7 @@ main (int argc, char **argv)
     LIBXML_TEST_VERSION
 
     /* Do the main job */
-    if (example4(argv[1], BAD_CAST argv[2], BAD_CAST argv[3])) {
+    if (example4(argv[1], xmlCharConstFromChar(argv[2]), xmlCharConstFromChar(argv[3]))) {
         usage(argv[0]);
         return -1;
     }

@@ -325,7 +325,7 @@ xsltCheckWrite (xsltSecurityPrefsPtr sec, xsltTransformContextPtr ctxt,
         uri->path = (char *) xmlStrdup(URL);
     }
     if (uri->scheme == NULL
-        || xmlStrEqual(BAD_CAST uri->scheme, BAD_CAST "file")) {
+        || xmlStrEqual(xmlCharConstFromChar(uri->scheme), xmlCharConstFromChar("file"))) {
 #if defined(_WIN32)
         if ((uri->path) && (uri->path[0] == '/') && (uri->path[1] != '\0')
             && (uri->path[2] == ':'))
@@ -380,7 +380,7 @@ xsltCheckRead (xsltSecurityPrefsPtr sec, xsltTransformContextPtr ctxt,
     xmlURIPtr uri;
     xsltSecurityCheck check;
 
-    if (xmlStrstr(URL, BAD_CAST "://") == NULL) {
+    if (xmlStrstr(URL, xmlCharConstFromChar("://")) == NULL) {
         check = xsltGetSecurityPrefs(sec, XSLT_SECPREF_READ_FILE);
         if (check != NULL) {
             ret = check(sec, ctxt, (const char *) URL);
@@ -400,7 +400,7 @@ xsltCheckRead (xsltSecurityPrefsPtr sec, xsltTransformContextPtr ctxt,
         return -1;
     }
     if (uri->scheme == NULL
-        || xmlStrEqual(BAD_CAST uri->scheme, BAD_CAST "file")) {
+        || xmlStrEqual(xmlCharConstFromChar(uri->scheme), xmlCharConstFromChar("file"))) {
         /*
 	 * Check if we are allowed to read this file
 	 */

@@ -81,6 +81,7 @@ check syntax.
         --param <name> <value> OR -a <name> <value>: pass parameters
         --partial OR -p: allow partial SLAX input to --slax-to-xslt
         --profile <file>: run profiler and save output to given file
+        --profile-fixed: report profile timings as 42 (for testing)
         --profile-mode <mode>: enable profiler mode ('brief', 'wall', 'callgraph', or 'flamegraph')
         --slax-output OR -S: Write the result using SLAX-style XML (braces, etc)
         --trace <file> OR -t <file>: write trace data to a file
@@ -568,6 +569,12 @@ Behavioral Options
   Enable profiling while the script is executing, writing the profile
   data to the given file.  This accesses the same functionality as the
   :ref:`profile <profiler>` command in the :ref:`debugger <sdb>`.
+
+.. option:: --profile-fixed
+
+  Report every timing value in the profiler output as 42, leaving hit
+  counts intact.  The output is then identical from run to run, which
+  is only useful for testing.  Used with `--debug` or `--profile`.
 
 .. _profile-mode:
 

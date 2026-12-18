@@ -426,7 +426,7 @@ xmlXIncludeAddNode (xmlXIncludeCtxtPtr ctxt, xmlNodePtr cur)
             goto error;
         }
 
-        href = xmlStrdup(BAD_CAST ""); /* @@@@ href is now optional */
+        href = xmlStrdup(xmlCharConstFromChar("")); /* @@@@ href is now optional */
         if (href == NULL) {
             xmlXIncludeErrMemory(ctxt);
             goto error;
@@ -549,7 +549,7 @@ xmlXIncludeAddNode (xmlXIncludeCtxtPtr ctxt, xmlNodePtr cur)
             ref->base = base;
             base = NULL;
         } else {
-            ref->base = xmlStrdup(BAD_CAST "");
+            ref->base = xmlStrdup(xmlCharConstFromChar(""));
             if (ref->base == NULL) {
                 xmlXIncludeErrMemory(ctxt);
                 goto error;
@@ -685,7 +685,7 @@ xmlXIncludeBaseFixup (xmlXIncludeCtxtPtr ctxt, xmlNodePtr cur, xmlNodePtr copy,
      */
     memset(&ns, 0, sizeof(ns));
     ns.href = XML_XML_NAMESPACE;
-    xmlUnsetNsProp(copy, &ns, BAD_CAST "base");
+    xmlUnsetNsProp(copy, &ns, xmlCharConstFromChar("base"));
 
 done:
     xmlFree(base);
@@ -844,7 +844,7 @@ xmlXIncludeCopyXPointer (xmlXIncludeCtxtPtr ctxt, xmlXPathObjectPtr obj,
             switch (set->nodeTab[i]->type) {
             case XML_DOCUMENT_NODE:
             case XML_HTML_DOCUMENT_NODE:
-                node = xmlDocGetRootElement((xmlDocPtr) set->nodeTab[i]);
+                node = xmlDocGetRootElement(xmlNodeAsDoc(set->nodeTab[i]));
                 if (node == NULL) {
                     xmlXIncludeErr(ctxt, set->nodeTab[i],
                                    XML_ERR_INTERNAL_ERROR,
@@ -981,7 +981,7 @@ error:
     case XML_EXTERNAL_GENERAL_UNPARSED_ENTITY:
         break;
     }
-    xmlXIncludeErr(ctxt, (xmlNodePtr) ent, XML_XINCLUDE_ENTITY_DEF_MISMATCH,
+    xmlXIncludeErr(ctxt, xmlEntityAsNode(ent), XML_XINCLUDE_ENTITY_DEF_MISMATCH,
                    "mismatch in redefinition of entity %s\n", ent->name);
 }
 
@@ -1073,7 +1073,7 @@ xmlXIncludeLoadDoc (xmlXIncludeCtxtPtr ctxt, xmlXIncludeRefPtr ref)
      * directly through ctxt->doc.
      */
     if (url[0] == 0 || url[0] == '#'
-        || ctxt->doc != NULL && xmlStrEqual(url, ctxt->doc->URL)) {
+        || (ctxt->doc != NULL && xmlStrEqual(url, ctxt->doc->URL))) {
         doc = ctxt->doc;
         goto loaded;
     }
@@ -1767,7 +1767,7 @@ xmlXIncludeIncludeNode (xmlXIncludeCtxtPtr ctxt, xmlXIncludeRefPtr ref)
 	 * XInclude end one
 	 */
         if (ref->fallback)
-            xmlUnsetProp(cur, BAD_CAST "href");
+            xmlUnsetProp(cur, xmlCharConstFromChar("href"));
         cur->type = XML_XINCLUDE_START;
         /* Remove fallback children */
         for (child = cur->children; child != NULL; child = next) {
@@ -1862,8 +1862,8 @@ xmlXIncludeTestNode (xmlXIncludeCtxtPtr ctxt, xmlNodePtr node)
             if (node->parent == NULL
                 || node->parent->type != XML_ELEMENT_NODE
                 || node->parent->ns == NULL
-                || !xmlStrEqual(node->parent->ns->href, XINCLUDE_NS)
-                    && !xmlStrEqual(node->parent->ns->href, XINCLUDE_OLD_NS)
+                || (!xmlStrEqual(node->parent->ns->href, XINCLUDE_NS)
+                    && !xmlStrEqual(node->parent->ns->href, XINCLUDE_OLD_NS))
                 || !xmlStrEqual(node->parent->name, XINCLUDE_NODE)) {
                 xmlXIncludeErr(ctxt, node, XML_XINCLUDE_FALLBACK_NOT_IN_INCLUDE,
                                "%s is not the child of an 'include'\n",

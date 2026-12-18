@@ -352,7 +352,7 @@ xsltAddKey (xsltStylesheetPtr style, const xmlChar *name,
             goto error;
         }
         if (match[start] != '/') {
-            pattern = xmlStrcat(pattern, (xmlChar *) "//");
+            pattern = xmlStrcat(pattern, xmlCharConstFromChar("//"));
             if (pattern == NULL) {
                 if (style != NULL)
                     style->errors++;
@@ -367,7 +367,7 @@ xsltAddKey (xsltStylesheetPtr style, const xmlChar *name,
         }
 
         if (match[end] == '|') {
-            pattern = xmlStrcat(pattern, (xmlChar *) "|");
+            pattern = xmlStrcat(pattern, xmlCharConstFromChar("|"));
             end++;
         }
         current = end;
@@ -693,11 +693,11 @@ xsltInitCtxtKey (xsltTransformContextPtr ctxt, xsltDocumentPtr idoc,
     * Set up contexts.
     */
     ctxt->document = idoc;
-    ctxt->node = (xmlNodePtr) idoc->doc;
+    ctxt->node = xmlDocAsNode(idoc->doc);
     ctxt->inst = keyDef->inst;
 
     xpctxt->doc = idoc->doc;
-    xpctxt->node = (xmlNodePtr) idoc->doc;
+    xpctxt->node = xmlDocAsNode(idoc->doc);
     /* TODO : clarify the use of namespaces in keys evaluation */
     xpctxt->namespaces = keyDef->nsList;
     xpctxt->nsNr = keyDef->nsNr;

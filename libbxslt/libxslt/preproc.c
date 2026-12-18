@@ -83,11 +83,11 @@ xsltCheckTopLevelElement (xsltStylesheetPtr style, xmlNodePtr inst, int err)
     }
     if (xmlNodeGetNs(parent) == NULL
         || xmlNodeGetType(parent) != XML_ELEMENT_NODE
-        || xmlNodeGetNs(parent) != xmlNodeGetNs(inst)
+        || (xmlNodeGetNs(parent) != xmlNodeGetNs(inst)
             && !xmlStrEqual(xmlNsGetHref(xmlNodeGetNs(parent)),
-                             xmlNsGetHref(xmlNodeGetNs(inst)))
-        || !xmlStrEqual(xmlNodeGetName(parent), BAD_CAST "stylesheet")
-            && !xmlStrEqual(xmlNodeGetName(parent), BAD_CAST "transform")) {
+                             xmlNsGetHref(xmlNodeGetNs(inst))))
+        || (!xmlStrEqual(xmlNodeGetName(parent), xmlCharConstFromChar("stylesheet"))
+            && !xmlStrEqual(xmlNodeGetName(parent), xmlCharConstFromChar("transform")))) {
         if (err) {
             xsltTransformError(
                 NULL, style, inst,
@@ -131,11 +131,11 @@ xsltCheckInstructionElement (xsltStylesheetPtr style, xmlNodePtr inst)
              || ((xmlNodeGetNs(parent) != NULL)
                  && (xmlStrEqual(xmlNsGetHref(xmlNodeGetNs(parent)),
                                  xmlNsGetHref(xmlNodeGetNs(inst))))))
-            && ((xmlStrEqual(xmlNodeGetName(parent), BAD_CAST "template"))
-                || (xmlStrEqual(xmlNodeGetName(parent), BAD_CAST "param"))
-                || (xmlStrEqual(xmlNodeGetName(parent), BAD_CAST "attribute"))
+            && ((xmlStrEqual(xmlNodeGetName(parent), xmlCharConstFromChar("template")))
+                || (xmlStrEqual(xmlNodeGetName(parent), xmlCharConstFromChar("param")))
+                || (xmlStrEqual(xmlNodeGetName(parent), xmlCharConstFromChar("attribute")))
                 || (xmlStrEqual(xmlNodeGetName(parent),
-                                BAD_CAST "variable")))) {
+                                xmlCharConstFromChar("variable"))))) {
             return;
         }
 
@@ -569,7 +569,7 @@ xsltSortComp (xsltStylesheetPtr style, xmlNodePtr inst)
 	 * cause the string-value of the current node to be used as
 	 * the sort key.
 	 */
-        comp->select = xmlDictLookup(style->dict, BAD_CAST ".", 1);
+        comp->select = xmlDictLookup(style->dict, xmlCharConstFromChar("."), 1);
     }
     comp->comp = xsltXPathCompile(style, comp->select, inst);
     if (comp->comp == NULL) {
@@ -749,7 +749,7 @@ xsltElementComp (xsltStylesheetPtr style, xmlNodePtr inst)
                 }
             }
             if (prefix != NULL
-                && !xmlStrncasecmp(prefix, (xmlChar *) "xml", 3)) {
+                && !xmlStrncasecmp(prefix, xmlCharConstFromChar("xml"), 3)) {
                 /*
 		* Mark is to be skipped.
 		*/
@@ -830,7 +830,7 @@ xsltAttributeComp (xsltStylesheetPtr style, xmlNodePtr inst)
                 "not a valid QName.\n",
                 comp->name);
             style->errors++;
-        } else if (xmlStrEqual(comp->name, BAD_CAST "xmlns")) {
+        } else if (xmlStrEqual(comp->name, xmlCharConstFromChar("xmlns"))) {
             xsltTransformError(
                 NULL, style, inst,
                 "xsl:attribute: The attribute name 'xmlns' is not allowed.\n");
@@ -1109,7 +1109,7 @@ xsltWithParamComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
     * Attribute "name".
     */
-    xsltGetQNameProperty(style, inst, BAD_CAST "name", 1, &(comp->has_name),
+    xsltGetQNameProperty(style, inst, xmlCharConstFromChar("name"), 1, &(comp->has_name),
                          &(comp->ns), &(comp->name));
     if (comp->ns)
         comp->has_ns = 1;
@@ -1165,7 +1165,7 @@ xsltNumberComp (xsltStylesheetPtr style, xmlNodePtr cur)
         style, cur, (const xmlChar *) "format", XSLT_NAMESPACE,
         &comp->numdata.has_format);
     if (comp->numdata.has_format == 0) {
-        comp->numdata.format = xmlDictLookup(style->dict, BAD_CAST "", 0);
+        comp->numdata.format = xmlDictLookup(style->dict, xmlCharConstFromChar(""), 0);
     } else {
         comp->numdata.format = prop;
     }
@@ -1191,9 +1191,9 @@ xsltNumberComp (xsltStylesheetPtr style, xmlNodePtr cur)
     prop
         = xsltGetCNsProp(style, cur, (const xmlChar *) "level", XSLT_NAMESPACE);
     if (prop != NULL) {
-        if (xmlStrEqual(prop, BAD_CAST("single"))
-            || xmlStrEqual(prop, BAD_CAST("multiple"))
-            || xmlStrEqual(prop, BAD_CAST("any"))) {
+        if (xmlStrEqual(prop, xmlCharConstFromChar("single"))
+            || xmlStrEqual(prop, xmlCharConstFromChar("multiple"))
+            || xmlStrEqual(prop, xmlCharConstFromChar("any"))) {
             comp->numdata.level = prop;
         } else {
             xsltTransformError(NULL, style, cur,
@@ -1217,9 +1217,9 @@ xsltNumberComp (xsltStylesheetPtr style, xmlNodePtr cur)
     prop = xsltGetCNsProp(style, cur, (const xmlChar *) "letter-value",
                           XSLT_NAMESPACE);
     if (prop != NULL) {
-        if (xmlStrEqual(prop, BAD_CAST("alphabetic"))) {
+        if (xmlStrEqual(prop, xmlCharConstFromChar("alphabetic"))) {
             comp->numdata.letterValue = XSLT_NUMBER_LV_ALPHABETIC;
-        } else if (xmlStrEqual(prop, BAD_CAST("traditional"))) {
+        } else if (xmlStrEqual(prop, xmlCharConstFromChar("traditional"))) {
             comp->numdata.letterValue = XSLT_NUMBER_LV_TRADITIONAL;
         } else {
             xsltTransformError(
@@ -1243,7 +1243,7 @@ xsltNumberComp (xsltStylesheetPtr style, xmlNodePtr cur)
     prop = xsltGetCNsProp(style, cur, (const xmlChar *) "grouping-size",
                           XSLT_NAMESPACE);
     if (prop != NULL) {
-        sscanf((char *) prop, "%d", &comp->numdata.digitsPerGroup);
+        sscanf(charFromXmlCharConst(prop), "%d", &comp->numdata.digitsPerGroup);
     } else {
         comp->numdata.groupingCharacter = 0;
     }
@@ -1252,7 +1252,7 @@ xsltNumberComp (xsltStylesheetPtr style, xmlNodePtr cur)
     if (comp->numdata.value == NULL) {
         if (comp->numdata.level == NULL) {
             comp->numdata.level
-                = xmlDictLookup(style->dict, BAD_CAST "single", 6);
+                = xmlDictLookup(style->dict, xmlCharConstFromChar("single"), 6);
         }
     }
 }
@@ -1307,7 +1307,7 @@ xsltCallTemplateComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
      * Attribute "name".
      */
-    xsltGetQNameProperty(style, inst, BAD_CAST "name", 1, &(comp->has_name),
+    xsltGetQNameProperty(style, inst, xmlCharConstFromChar("name"), 1, &(comp->has_name),
                          &(comp->ns), &(comp->name));
     if (comp->ns)
         comp->has_ns = 1;
@@ -1339,13 +1339,13 @@ xsltApplyTemplatesComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
      * Attribute "mode".
      */
-    xsltGetQNameProperty(style, inst, BAD_CAST "mode", 0, NULL,
+    xsltGetQNameProperty(style, inst, xmlCharConstFromChar("mode"), 0, NULL,
                          &(comp->modeURI), &(comp->mode));
     /*
     * Attribute "select".
     */
     comp->select
-        = xsltGetCNsProp(style, inst, BAD_CAST "select", XSLT_NAMESPACE);
+        = xsltGetCNsProp(style, inst, xmlCharConstFromChar("select"), XSLT_NAMESPACE);
     if (comp->select != NULL) {
         comp->comp = xsltXPathCompile(style, comp->select, inst);
         if (comp->comp == NULL) {
@@ -1526,7 +1526,7 @@ xsltVariableComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
     * Attribute "name".
     */
-    xsltGetQNameProperty(style, inst, BAD_CAST "name", 1, &(comp->has_name),
+    xsltGetQNameProperty(style, inst, xmlCharConstFromChar("name"), 1, &(comp->has_name),
                          &(comp->ns), &(comp->name));
     if (comp->ns)
         comp->has_ns = 1;
@@ -1582,7 +1582,7 @@ xsltParamComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
      * Attribute "name".
      */
-    xsltGetQNameProperty(style, inst, BAD_CAST "name", 1, &(comp->has_name),
+    xsltGetQNameProperty(style, inst, xmlCharConstFromChar("name"), 1, &(comp->has_name),
                          &(comp->ns), &(comp->name));
     if (comp->ns)
         comp->has_ns = 1;
@@ -1668,8 +1668,8 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
             xsltCheckInstructionElement(style, inst);
             xsltApplyTemplatesComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "with-param")) {
-            xsltCheckParentElement(style, inst, BAD_CAST "apply-templates",
-                                   BAD_CAST "call-template");
+            xsltCheckParentElement(style, inst, xmlCharConstFromChar("apply-templates"),
+                                   xmlCharConstFromChar("call-template"));
             xsltWithParamComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "value-of")) {
             xsltCheckInstructionElement(style, inst);
@@ -1684,7 +1684,7 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
             xsltCheckInstructionElement(style, inst);
             xsltIfComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "when")) {
-            xsltCheckParentElement(style, inst, BAD_CAST "choose", NULL);
+            xsltCheckParentElement(style, inst, xmlCharConstFromChar("choose"), NULL);
             xsltWhenComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "choose")) {
             xsltCheckInstructionElement(style, inst);
@@ -1700,11 +1700,11 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
 
             if (parent == NULL || xmlNodeGetType(parent) != XML_ELEMENT_NODE
                 || xmlNodeGetNs(parent) == NULL
-                || xmlNodeGetNs(parent) != xmlNodeGetNs(inst)
+                || (xmlNodeGetNs(parent) != xmlNodeGetNs(inst)
                     && !xmlStrEqual(xmlNsGetHref(xmlNodeGetNs(parent)),
-                                     xmlNsGetHref(xmlNodeGetNs(inst)))
+                                     xmlNsGetHref(xmlNodeGetNs(inst))))
                 || !xmlStrEqual(xmlNodeGetName(parent),
-                                 BAD_CAST "attribute-set")) {
+                                 xmlCharConstFromChar("attribute-set"))) {
                 xsltCheckInstructionElement(style, inst);
             }
             xsltAttributeComp(style, inst);
@@ -1715,8 +1715,8 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
             xsltCheckInstructionElement(style, inst);
             xsltTextComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "sort")) {
-            xsltCheckParentElement(style, inst, BAD_CAST "apply-templates",
-                                   BAD_CAST "for-each");
+            xsltCheckParentElement(style, inst, xmlCharConstFromChar("apply-templates"),
+                                   xmlCharConstFromChar("for-each"));
             xsltSortComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "comment")) {
             xsltCheckInstructionElement(style, inst);
@@ -1739,7 +1739,7 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
                 xsltCheckInstructionElement(style, inst);
             xsltVariableComp(style, inst);
         } else if (IS_XSLT_NAME(inst, "otherwise")) {
-            xsltCheckParentElement(style, inst, BAD_CAST "choose", NULL);
+            xsltCheckParentElement(style, inst, xmlCharConstFromChar("choose"), NULL);
             xsltCheckInstructionElement(style, inst);
             return;
         } else if (IS_XSLT_NAME(inst, "template")) {
@@ -1827,6 +1827,6 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
 	 * level. Mark it for later recognition.
 	 */
         if (xmlNodeGetPsvi(inst) == NULL)
-            xmlNodeSetPsvi(inst, (void *) xsltExtMarker);
+            xmlNodeSetPsvi(inst, const_drop(xsltExtMarker));
     }
 }

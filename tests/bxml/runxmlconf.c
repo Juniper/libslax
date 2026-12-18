@@ -311,7 +311,7 @@ xmlconfTestItem (xmlDocPtr doc, xmlNodePtr cur)
     testErrors[0] = 0;
     nbError = 0;
     nbFatal = 0;
-    id = xmlGetProp(cur, BAD_CAST "ID");
+    id = xmlGetProp(cur, xmlCharConstFromChar("ID"));
     if (id == NULL) {
         test_log("test missing ID, line %ld\n", xmlGetLineNo(cur));
         goto error;
@@ -324,12 +324,12 @@ xmlconfTestItem (xmlDocPtr doc, xmlNodePtr cur)
             goto error;
         }
     }
-    type = xmlGetProp(cur, BAD_CAST "TYPE");
+    type = xmlGetProp(cur, xmlCharConstFromChar("TYPE"));
     if (type == NULL) {
         test_log("test %s missing TYPE\n", (char *) id);
         goto error;
     }
-    uri = xmlGetProp(cur, BAD_CAST "URI");
+    uri = xmlGetProp(cur, xmlCharConstFromChar("URI"));
     if (uri == NULL) {
         test_log("test %s missing URI\n", (char *) id);
         goto error;
@@ -342,19 +342,19 @@ xmlconfTestItem (xmlDocPtr doc, xmlNodePtr cur)
         goto error;
     }
 
-    version = xmlGetProp(cur, BAD_CAST "VERSION");
+    version = xmlGetProp(cur, xmlCharConstFromChar("VERSION"));
 
-    entities = xmlGetProp(cur, BAD_CAST "ENTITIES");
-    if (!xmlStrEqual(entities, BAD_CAST "none")) {
+    entities = xmlGetProp(cur, xmlCharConstFromChar("ENTITIES"));
+    if (!xmlStrEqual(entities, xmlCharConstFromChar("none"))) {
         options |= XML_PARSE_DTDLOAD;
         options |= XML_PARSE_NOENT;
     }
-    rec = xmlGetProp(cur, BAD_CAST "RECOMMENDATION");
-    if ((rec == NULL) || (xmlStrEqual(rec, BAD_CAST "XML1.0"))
-        || (xmlStrEqual(rec, BAD_CAST "XML1.0-errata2e"))
-        || (xmlStrEqual(rec, BAD_CAST "XML1.0-errata3e"))
-        || (xmlStrEqual(rec, BAD_CAST "XML1.0-errata4e"))) {
-        if ((version != NULL) && (!xmlStrEqual(version, BAD_CAST "1.0"))) {
+    rec = xmlGetProp(cur, xmlCharConstFromChar("RECOMMENDATION"));
+    if ((rec == NULL) || (xmlStrEqual(rec, xmlCharConstFromChar("XML1.0")))
+        || (xmlStrEqual(rec, xmlCharConstFromChar("XML1.0-errata2e")))
+        || (xmlStrEqual(rec, xmlCharConstFromChar("XML1.0-errata3e")))
+        || (xmlStrEqual(rec, xmlCharConstFromChar("XML1.0-errata4e")))) {
+        if ((version != NULL) && (!xmlStrEqual(version, xmlCharConstFromChar("1.0")))) {
             test_log("Skipping test %s for %s\n", (char *) id,
                      (char *) version);
             ret = 0;
@@ -362,8 +362,8 @@ xmlconfTestItem (xmlDocPtr doc, xmlNodePtr cur)
             goto error;
         }
         ret = 1;
-    } else if ((xmlStrEqual(rec, BAD_CAST "NS1.0"))
-               || (xmlStrEqual(rec, BAD_CAST "NS1.0-errata1e"))) {
+    } else if ((xmlStrEqual(rec, xmlCharConstFromChar("NS1.0")))
+               || (xmlStrEqual(rec, xmlCharConstFromChar("NS1.0-errata1e")))) {
         ret = 1;
         nstest = 1;
     } else {
@@ -372,7 +372,7 @@ xmlconfTestItem (xmlDocPtr doc, xmlNodePtr cur)
         nb_skipped++;
         goto error;
     }
-    edition = xmlGetProp(cur, BAD_CAST "EDITION");
+    edition = xmlGetProp(cur, xmlCharConstFromChar("EDITION"));
     if ((edition != NULL) && (xmlStrchr(edition, '5') == NULL)) {
         /* test limited to all versions before 5th */
         options |= XML_PARSE_OLD10;
@@ -386,18 +386,18 @@ xmlconfTestItem (xmlDocPtr doc, xmlNodePtr cur)
     testErrors[0] = 0;
     mem = xmlMemUsed();
 
-    if (xmlStrEqual(type, BAD_CAST "not-wf")) {
+    if (xmlStrEqual(type, xmlCharConstFromChar("not-wf"))) {
         if (nstest == 0)
             xmlconfTestNotWF((char *) id, (char *) filename, options);
         else
             xmlconfTestNotNSWF((char *) id, (char *) filename, options);
-    } else if (xmlStrEqual(type, BAD_CAST "valid")) {
+    } else if (xmlStrEqual(type, xmlCharConstFromChar("valid"))) {
         options |= XML_PARSE_DTDVALID;
         xmlconfTestValid((char *) id, (char *) filename, options);
-    } else if (xmlStrEqual(type, BAD_CAST "invalid")) {
+    } else if (xmlStrEqual(type, xmlCharConstFromChar("invalid"))) {
         options |= XML_PARSE_DTDVALID;
         xmlconfTestInvalid((char *) id, (char *) filename, options);
-    } else if (xmlStrEqual(type, BAD_CAST "error")) {
+    } else if (xmlStrEqual(type, xmlCharConstFromChar("error"))) {
         test_log("Skipping error test %s \n", (char *) id);
         ret = 0;
         nb_skipped++;
@@ -450,7 +450,7 @@ xmlconfTestCases (xmlDocPtr doc, xmlNodePtr cur, int level)
     int output = 0;
 
     if (level == 1) {
-        profile = xmlGetProp(cur, BAD_CAST "PROFILE");
+        profile = xmlGetProp(cur, xmlCharConstFromChar("PROFILE"));
         if (profile != NULL) {
             output = 1;
             level++;
@@ -462,9 +462,9 @@ xmlconfTestCases (xmlDocPtr doc, xmlNodePtr cur, int level)
     while (cur != NULL) {
         /* look only at elements we ignore everything else */
         if (cur->type == XML_ELEMENT_NODE) {
-            if (xmlStrEqual(cur->name, BAD_CAST "TESTCASES")) {
+            if (xmlStrEqual(cur->name, xmlCharConstFromChar("TESTCASES"))) {
                 ret += xmlconfTestCases(doc, cur, level);
-            } else if (xmlStrEqual(cur->name, BAD_CAST "TEST")) {
+            } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("TEST"))) {
                 if (xmlconfTestItem(doc, cur) >= 0)
                     ret++;
                 tests++;
@@ -487,7 +487,7 @@ xmlconfTestSuite (xmlDocPtr doc, xmlNodePtr cur)
     xmlChar *profile;
     int ret = 0;
 
-    profile = xmlGetProp(cur, BAD_CAST "PROFILE");
+    profile = xmlGetProp(cur, xmlCharConstFromChar("PROFILE"));
     if (profile != NULL) {
         printf("Test suite: %s\n", (char *) profile);
         xmlFree(profile);
@@ -497,7 +497,7 @@ xmlconfTestSuite (xmlDocPtr doc, xmlNodePtr cur)
     while (cur != NULL) {
         /* look only at elements we ignore everything else */
         if (cur->type == XML_ELEMENT_NODE) {
-            if (xmlStrEqual(cur->name, BAD_CAST "TESTCASES")) {
+            if (xmlStrEqual(cur->name, xmlCharConstFromChar("TESTCASES"))) {
                 ret += xmlconfTestCases(doc, cur, 1);
             } else {
                 fprintf(stderr, "Unhandled element %s\n", (char *) cur->name);
@@ -540,7 +540,7 @@ xmlconfTest (const char *dir)
     }
 
     cur = xmlDocGetRootElement(doc);
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "TESTSUITE"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("TESTSUITE")))) {
         fprintf(stderr, "Unexpected format %s\n", confxml);
         xmlconfInfo();
         ret = -1;

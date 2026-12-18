@@ -247,10 +247,13 @@ slaxIoKeyLastArg (ic_keyaction_env_t *kenv)
  * CTRL-G: abort the current input -- clears whatever's typed, leaving
  * an empty prompt to keep typing at, without submitting anything (an
  * empty line submitted to slaxDebugShell() re-runs the previous
- * command, which an abort must not trigger).  Also dismisses
- * completions for the word being edited; the suppress-until-next-
- * word-boundary behavior itself lives in isocline's keybind/editline
- * code.
+ * command, which an abort must not trigger).  This is a full reset,
+ * not just a dismissal of the word being edited: ic_keyaction_replace()
+ * (via edit_keyaction_replace()) already drops whatever completions
+ * or hint were showing, and this must not also mark completions
+ * suppressed, since that would persist (isocline only lifts it on the
+ * next word boundary, i.e. the next separator typed) and leave a
+ * following "?" on the now-empty line with nothing to show.
  */
 static void
 slaxIoKeyAbort (ic_keyaction_env_t *kenv)
@@ -259,7 +262,6 @@ slaxIoKeyAbort (ic_keyaction_env_t *kenv)
     const char *input = ic_keyaction_input(kenv, &cursor);
     long len = (long) strlen(input);
 
-    ic_keyaction_dismiss_completions(kenv);
     ic_keyaction_replace(kenv, "", cursor, len - cursor);
 }
 
@@ -904,7 +906,7 @@ slaxDumpNodeIndent (xmlNodePtr node, const char *tag, int indent)
 
     for ( ; node; node = xmlNodeGetNext(node)) {
 	if (xmlNodeGetType(node) == XML_DOCUMENT_NODE) {
-	    xmlDocPtr docp = (xmlDocPtr) node;
+	    xmlDocPtr docp = xmlNodeAsDoc(node);
 
 	    slaxOutput("%*sdoc %p: type %s/%d, name '%s'/%p",
 		       indent, tag, docp, name, xmlDocGetType(docp),

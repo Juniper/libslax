@@ -796,7 +796,7 @@ convert (xmlCharEncodingHandlerPtr handler, const char *utf8, int size,
     char *ret;
 
     in = xmlBufferCreate();
-    xmlBufferAdd(in, BAD_CAST utf8, size);
+    xmlBufferAdd(in, xmlCharConstFromChar(utf8), size);
     out = xmlBufferCreate();
     xmlCharEncOutFunc(handler, out, in);
 
@@ -832,7 +832,7 @@ testUserEncodingPush (void)
 
     if ((doc != NULL) && (doc->children != NULL)
         && (doc->children->children != NULL)
-        && (xmlStrcmp(doc->children->children->content, BAD_CAST "text") == 0))
+        && (xmlStrcmp(doc->children->children->content, xmlCharConstFromChar("text")) == 0))
         ret = 0;
 
     xmlFreeDoc(doc);

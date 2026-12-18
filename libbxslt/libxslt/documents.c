@@ -144,7 +144,7 @@ xsltNewDocument (xsltTransformContextPtr ctxt, xmlDocPtr doc)
 
     cur = (xsltDocumentPtr) xmlMalloc(sizeof(xsltDocument));
     if (cur == NULL) {
-        xsltTransformError(ctxt, NULL, (xmlNodePtr) doc,
+        xsltTransformError(ctxt, NULL, xmlDocAsNode(doc),
                            "xsltNewDocument : malloc failed\n");
         return NULL;
     }
@@ -184,7 +184,7 @@ xsltNewStyleDocument (xsltStylesheetPtr style, xmlDocPtr doc)
 
     cur = (xsltDocumentPtr) xmlMalloc(sizeof(xsltDocument));
     if (cur == NULL) {
-        xsltTransformError(NULL, style, (xmlNodePtr) doc,
+        xsltTransformError(NULL, style, xmlDocAsNode(doc),
                            "xsltNewStyleDocument : malloc failed\n");
         return NULL;
     }

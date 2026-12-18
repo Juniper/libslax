@@ -1,5 +1,15 @@
 ## Process this file with automake to produce Makefile.in
 
+if SLAX_WARNINGS_HIGH
+SLAX_WARNINGS = HIGH
+endif
+if HAVE_GCC
+GCC_WARNINGS = yes
+endif
+include ${top_srcdir}/warnings.mk
+
+AM_CFLAGS = ${WARNINGS}
+
 ACLOCAL_AMFLAGS = -I m4
 
 include ${top_srcdir}/lto.mk
@@ -25,7 +35,9 @@ bin_SCRIPTS = bxml-config
 
 lib_LTLIBRARIES = libbxml.la
 libbxml_la_CFLAGS = $(AM_CFLAGS) $(XML_PRIVATE_CFLAGS) $(LTO_CFLAGS)
-libbxml_la_LIBADD = $(XML_PRIVATE_LIBS)
+libbxml_la_LIBADD = \
+    $(top_builddir)/libpsu/libpsu.la \
+    $(XML_PRIVATE_LIBS)
 
 libbxml_la_LDFLAGS = \
     $(AM_LDFLAGS) \

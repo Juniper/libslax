@@ -225,7 +225,7 @@ xmlInitXPathInternal (void)
 
     for (i = 0; i < NUM_STANDARD_FUNCTIONS; i++) {
         const char *name = xmlXPathStandardFunctions[i].name;
-        int bucketIndex = xmlXPathSFComputeHash(BAD_CAST name) % SF_HASH_SIZE;
+        int bucketIndex = xmlXPathSFComputeHash(xmlCharConstFromChar(name)) % SF_HASH_SIZE;
 
         while (xmlXPathSFHash[bucketIndex] != UCHAR_MAX) {
             bucketIndex += 1;
@@ -284,8 +284,15 @@ xmlXPathIsInf (double val)
  *       the test should just be name[0] = ' '
  */
 
-static const xmlNs xmlXPathXMLNamespaceStruct
-    = {NULL, XML_NAMESPACE_DECL, XML_XML_NAMESPACE, BAD_CAST "xml", NULL, NULL};
+/*
+ * Static storage: the initializer must be a constant expression, so
+ * a plain cast stays here instead of xmlCharConstFromChar().
+ */
+static const xmlNs xmlXPathXMLNamespaceStruct = {
+    .type = XML_NAMESPACE_DECL,
+    .href = XML_XML_NAMESPACE,
+    .prefix = (const xmlChar *) "xml",
+};
 static const xmlNs *const xmlXPathXMLNamespace = &xmlXPathXMLNamespaceStruct;
 
 static void xmlXPathNodeSetClear (xmlNodeSetPtr set, int hasNsNodes);
@@ -1056,13 +1063,13 @@ xmlXPathCompExprAdd (xmlXPathParserContextPtr ctxt, int ch1, int ch2,
             || (op == XPATH_OP_COLLECT))) {
         if (value4 != NULL) {
             comp->steps[comp->nbStep].value4
-                = (xmlChar *) (void *) xmlDictLookup(comp->dict, value4, -1);
+                = const_drop(xmlDictLookup(comp->dict, value4, -1));
             xmlFree(value4);
         } else
             comp->steps[comp->nbStep].value4 = NULL;
         if (value5 != NULL) {
             comp->steps[comp->nbStep].value5
-                = (xmlChar *) (void *) xmlDictLookup(comp->dict, value5, -1);
+                = const_drop(xmlDictLookup(comp->dict, value5, -1));
             xmlFree(value5);
         } else
             comp->steps[comp->nbStep].value5 = NULL;
@@ -1136,7 +1143,7 @@ xmlXPathDebugDumpNode (FILE *output, xmlNodePtr cur, int depth)
         fprintf(output, "%s", shift);
         fprintf(output, " /\n");
     } else if (cur->type == XML_ATTRIBUTE_NODE)
-        xmlDebugDumpAttr(output, (xmlAttrPtr) cur, depth);
+        xmlDebugDumpAttr(output, xmlNodeAsAttr(cur), depth);
     else
         xmlDebugDumpOneNode(output, cur, depth);
 }
@@ -1794,7 +1801,7 @@ xmlXPathCacheNewString (xmlXPathParserContextPtr pctxt, const xmlChar *val)
             xmlChar *copy;
 
             if (val == NULL)
-                val = BAD_CAST "";
+                val = xmlCharConstFromChar("");
             copy = xmlStrdup(val);
             if (copy == NULL) {
                 xmlXPathPErrMemory(pctxt);
@@ -1827,7 +1834,7 @@ xmlXPathCacheNewString (xmlXPathParserContextPtr pctxt, const xmlChar *val)
 static xmlXPathObjectPtr
 xmlXPathCacheNewCString (xmlXPathParserContextPtr pctxt, const char *val)
 {
-    return xmlXPathCacheNewString(pctxt, BAD_CAST val);
+    return xmlXPathCacheNewString(pctxt, xmlCharConstFromChar(val));
 }
 
 /**
@@ -2428,7 +2435,7 @@ xmlXPathOrderDocElems (xmlDoc *doc)
             cur = cur->parent;
             if (cur == NULL)
                 break;
-            if (cur == (xmlNodePtr) doc) {
+            if (cur == xmlDocAsNode(doc)) {
                 cur = NULL;
                 break;
             }
@@ -2649,7 +2656,7 @@ xmlXPathNodeSetDupNs (xmlNodePtr node, xmlNsPtr ns)
     if (ns == NULL || ns->type != XML_NAMESPACE_DECL)
         return NULL;
     if (node == NULL || node->type == XML_NAMESPACE_DECL)
-        return (xmlNodePtr) ns;
+        return xmlNsAsNode(ns);
 
     /*
      * Allocate a new Namespace and fill the fields.
@@ -2669,13 +2676,13 @@ xmlXPathNodeSetDupNs (xmlNodePtr node, xmlNsPtr ns)
     if (ns->prefix != NULL) {
         cur->prefix = xmlStrdup(ns->prefix);
         if (cur->prefix == NULL) {
-            xmlFree((xmlChar *) cur->href);
+            xmlFree(const_drop(cur->href));
             xmlFree(cur);
             return NULL;
         }
     }
     cur->next = (xmlNsPtr) node;
-    return (xmlNodePtr) cur;
+    return xmlNsAsNode(cur);
 }
 
 /**
@@ -2693,9 +2700,9 @@ xmlXPathNodeSetFreeNs (xmlNs *ns)
 
     if (ns->next != NULL && ns->next->type != XML_NAMESPACE_DECL) {
         if (ns->href != NULL)
-            xmlFree((xmlChar *) ns->href);
+            xmlFree(const_drop(ns->href));
         if (ns->prefix != NULL)
-            xmlFree((xmlChar *) ns->prefix);
+            xmlFree(const_drop(ns->prefix));
         xmlFree(ns);
     }
 }
@@ -2725,7 +2732,7 @@ xmlXPathNodeSetCreate (xmlNode *val)
         memset(ret->nodeTab, 0, XML_NODESET_DEFAULT * sizeof(xmlNodePtr));
         ret->nodeMax = XML_NODESET_DEFAULT;
         if (val->type == XML_NAMESPACE_DECL) {
-            xmlNsPtr ns = (xmlNsPtr) val;
+            xmlNsPtr ns = xmlNodeAsNs(val);
             xmlNodePtr nsNode = xmlXPathNodeSetDupNs((xmlNodePtr) ns->next, ns);
 
             if (nsNode == NULL) {
@@ -2758,8 +2765,8 @@ xmlXPathNodeSetContains (xmlNodeSet *cur, xmlNode *val)
             if (cur->nodeTab[i]->type == XML_NAMESPACE_DECL) {
                 xmlNsPtr ns1, ns2;
 
-                ns1 = (xmlNsPtr) val;
-                ns2 = (xmlNsPtr) cur->nodeTab[i];
+                ns1 = xmlNodeAsNs(val);
+                ns2 = xmlNodeAsNs(cur->nodeTab[i]);
                 if (ns1 == ns2)
                     return 1;
                 if (ns1->next != NULL && ns2->next == ns1->next
@@ -2820,8 +2827,8 @@ xmlXPathNodeSetAddNs (xmlNodeSet *cur, xmlNode *node, xmlNs *ns)
     for (i = 0; i < cur->nodeNr; i++) {
         if (cur->nodeTab[i] != NULL
             && cur->nodeTab[i]->type == XML_NAMESPACE_DECL
-            && ((xmlNsPtr) cur->nodeTab[i])->next == (xmlNsPtr) node
-            && xmlStrEqual(ns->prefix, ((xmlNsPtr) cur->nodeTab[i])->prefix))
+            && xmlNodeAsNs(cur->nodeTab[i])->next == (xmlNsPtr) node
+            && xmlStrEqual(ns->prefix, xmlNodeAsNs(cur->nodeTab[i])->prefix))
             return 0;
     }
 
@@ -2871,7 +2878,7 @@ xmlXPathNodeSetAdd (xmlNodeSet *cur, xmlNode *val)
     }
 
     if (val->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) val;
+        xmlNsPtr ns = xmlNodeAsNs(val);
         xmlNodePtr nsNode = xmlXPathNodeSetDupNs((xmlNodePtr) ns->next, ns);
 
         if (nsNode == NULL)
@@ -2906,7 +2913,7 @@ xmlXPathNodeSetAddUnique (xmlNodeSet *cur, xmlNode *val)
     }
 
     if (val->type == XML_NAMESPACE_DECL) {
-        xmlNsPtr ns = (xmlNsPtr) val;
+        xmlNsPtr ns = xmlNodeAsNs(val);
         xmlNodePtr nsNode = xmlXPathNodeSetDupNs((xmlNodePtr) ns->next, ns);
 
         if (nsNode == NULL)
@@ -2957,9 +2964,9 @@ xmlXPathNodeSetMerge (xmlNodeSet *val1, xmlNodeSet *val2)
                 break;
             } else if (n1->type == XML_NAMESPACE_DECL
                        && n2->type == XML_NAMESPACE_DECL) {
-                if (((xmlNsPtr) n1)->next == ((xmlNsPtr) n2)->next
-                    && xmlStrEqual(((xmlNsPtr) n1)->prefix,
-                                    ((xmlNsPtr) n2)->prefix)) {
+                if (xmlNodeAsNs(n1)->next == xmlNodeAsNs(n2)->next
+                    && xmlStrEqual(xmlNodeAsNs(n1)->prefix,
+                                    xmlNodeAsNs(n2)->prefix)) {
                     skip = 1;
                     break;
                 }
@@ -2976,7 +2983,7 @@ xmlXPathNodeSetMerge (xmlNodeSet *val1, xmlNodeSet *val2)
                 goto error;
         }
         if (n2->type == XML_NAMESPACE_DECL) {
-            xmlNsPtr ns = (xmlNsPtr) n2;
+            xmlNsPtr ns = xmlNodeAsNs(n2);
             xmlNodePtr nsNode = xmlXPathNodeSetDupNs((xmlNodePtr) ns->next, ns);
 
             if (nsNode == NULL)
@@ -3022,13 +3029,13 @@ xmlXPathNodeSetMergeAndClear (xmlNodeSetPtr set1, xmlNodeSetPtr set2)
                     goto skip_node;
                 } else if (n1->type == XML_NAMESPACE_DECL
                            && n2->type == XML_NAMESPACE_DECL) {
-                    if (((xmlNsPtr) n1)->next == ((xmlNsPtr) n2)->next
-                        && xmlStrEqual(((xmlNsPtr) n1)->prefix,
-                                        ((xmlNsPtr) n2)->prefix)) {
+                    if (xmlNodeAsNs(n1)->next == xmlNodeAsNs(n2)->next
+                        && xmlStrEqual(xmlNodeAsNs(n1)->prefix,
+                                        xmlNodeAsNs(n2)->prefix)) {
                         /*
 			* Free the namespace node.
 			*/
-                        xmlXPathNodeSetFreeNs((xmlNsPtr) n2);
+                        xmlXPathNodeSetFreeNs(xmlNodeAsNs(n2));
                         goto skip_node;
                     }
                 }
@@ -3118,7 +3125,7 @@ xmlXPathNodeSetDel (xmlNodeSet *cur, xmlNode *val)
     }
     if (cur->nodeTab[i] != NULL
         && cur->nodeTab[i]->type == XML_NAMESPACE_DECL)
-        xmlXPathNodeSetFreeNs((xmlNsPtr) cur->nodeTab[i]);
+        xmlXPathNodeSetFreeNs(xmlNodeAsNs(cur->nodeTab[i]));
     cur->nodeNr--;
     for (; i < cur->nodeNr; i++)
         cur->nodeTab[i] = cur->nodeTab[i + 1];
@@ -3140,7 +3147,7 @@ xmlXPathNodeSetRemove (xmlNodeSet *cur, int val)
         return;
     if (cur->nodeTab[val] != NULL
         && cur->nodeTab[val]->type == XML_NAMESPACE_DECL)
-        xmlXPathNodeSetFreeNs((xmlNsPtr) cur->nodeTab[val]);
+        xmlXPathNodeSetFreeNs(xmlNodeAsNs(cur->nodeTab[val]));
     cur->nodeNr--;
     for (; val < cur->nodeNr; val++)
         cur->nodeTab[val] = cur->nodeTab[val + 1];
@@ -3164,7 +3171,7 @@ xmlXPathFreeNodeSet (xmlNodeSet *obj)
         for (i = 0; i < obj->nodeNr; i++)
             if (obj->nodeTab[i] != NULL
                 && obj->nodeTab[i]->type == XML_NAMESPACE_DECL)
-                xmlXPathNodeSetFreeNs((xmlNsPtr) obj->nodeTab[i]);
+                xmlXPathNodeSetFreeNs(xmlNodeAsNs(obj->nodeTab[i]));
         xmlFree(obj->nodeTab);
     }
     xmlFree(obj);
@@ -3191,7 +3198,7 @@ xmlXPathNodeSetClearFromPos (xmlNodeSetPtr set, int pos, int hasNsNodes)
         for (i = pos; i < set->nodeNr; i++) {
             node = set->nodeTab[i];
             if (node != NULL && node->type == XML_NAMESPACE_DECL)
-                xmlXPathNodeSetFreeNs((xmlNsPtr) node);
+                xmlXPathNodeSetFreeNs(xmlNodeAsNs(node));
         }
     }
     set->nodeNr = pos;
@@ -3229,7 +3236,7 @@ xmlXPathNodeSetKeepLast (xmlNodeSetPtr set)
     for (i = 0; i < set->nodeNr - 1; i++) {
         node = set->nodeTab[i];
         if (node != NULL && node->type == XML_NAMESPACE_DECL)
-            xmlXPathNodeSetFreeNs((xmlNsPtr) node);
+            xmlXPathNodeSetFreeNs(xmlNodeAsNs(node));
     }
     set->nodeTab[0] = set->nodeTab[set->nodeNr - 1];
     set->nodeNr = 1;
@@ -3875,7 +3882,8 @@ xmlXPathFunctionLookupNS (xmlXPathContext *ctxt, const xmlChar *name,
         while (xmlXPathSFHash[bucketIndex] != UCHAR_MAX) {
             int funcIndex = xmlXPathSFHash[bucketIndex];
 
-            if (strcmp(xmlXPathStandardFunctions[funcIndex].name, (char *) name)
+            if (strcmp(xmlXPathStandardFunctions[funcIndex].name,
+                       charFromXmlCharConst(name))
                 == 0)
                 return xmlXPathStandardFunctions[funcIndex].func;
 
@@ -4219,7 +4227,7 @@ xmlXPathNewString (const xmlChar *val)
     memset(ret, 0, sizeof(xmlXPathObject));
     ret->type = XPATH_STRING;
     if (val == NULL)
-        val = BAD_CAST "";
+        val = xmlCharConstFromChar("");
     ret->stringval = xmlStrdup(val);
     if (ret->stringval == NULL) {
         xmlFree(ret);
@@ -4261,7 +4269,7 @@ xmlXPathWrapString (xmlChar *val)
 xmlXPathObject *
 xmlXPathNewCString (const char *val)
 {
-    return xmlXPathNewString(BAD_CAST val);
+    return xmlXPathNewString(xmlCharConstFromChar(val));
 }
 
 /**
@@ -4442,7 +4450,7 @@ xmlXPathReleaseObject (xmlXPathContextPtr ctxt, xmlXPathObjectPtr obj)
                 for (i = 0; i < tmpset->nodeNr; i++) {
                     node = tmpset->nodeTab[i];
                     if (node != NULL && node->type == XML_NAMESPACE_DECL) {
-                        xmlXPathNodeSetFreeNs((xmlNsPtr) node);
+                        xmlXPathNodeSetFreeNs(xmlNodeAsNs(node));
                     }
                 }
             }
@@ -5086,7 +5094,7 @@ xmlXPathNodeValHash (xmlNodePtr node)
         return 0;
 
     if (node->type == XML_DOCUMENT_NODE) {
-        tmp = xmlDocGetRootElement((xmlDocPtr) node);
+        tmp = xmlDocGetRootElement(xmlNodeAsDoc(node));
         if (tmp == NULL)
             node = node->children;
         else
@@ -5108,14 +5116,14 @@ xmlXPathNodeValHash (xmlNodePtr node)
             return 0;
         return string[0] + (string[1] << 8);
     case XML_NAMESPACE_DECL:
-        string = ((xmlNsPtr) node)->href;
+        string = xmlNodeAsNs(node)->href;
         if (string == NULL)
             return 0;
         if (string[0] == 0)
             return 0;
         return string[0] + (string[1] << 8);
     case XML_ATTRIBUTE_NODE:
-        tmp = ((xmlAttrPtr) node)->children;
+        tmp = xmlNodeAsAttr(node)->children;
         break;
     case XML_ELEMENT_NODE:
         tmp = node->children;
@@ -5224,7 +5232,7 @@ xmlXPathCompareNodeSetFloat (xmlXPathParserContextPtr ctxt, int inf, int strict,
     xmlChar *str2;
 
     if (f == NULL || arg == NULL
-        || arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE) {
+        || (arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE)) {
         xmlXPathReleaseObject(ctxt->context, arg);
         xmlXPathReleaseObject(ctxt->context, f);
         return 0;
@@ -5280,7 +5288,7 @@ xmlXPathCompareNodeSetString (xmlXPathParserContextPtr ctxt, int inf,
     xmlChar *str2;
 
     if (s == NULL || arg == NULL
-        || arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE) {
+        || (arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE)) {
         xmlXPathReleaseObject(ctxt->context, arg);
         xmlXPathReleaseObject(ctxt->context, s);
         return 0;
@@ -5346,12 +5354,12 @@ xmlXPathCompareNodeSets (xmlXPathParserContextPtr ctxt, int inf, int strict,
     xmlNodeSetPtr ns2;
 
     if (arg1 == NULL
-        || arg1->type != XPATH_NODESET && arg1->type != XPATH_XSLT_TREE) {
+        || (arg1->type != XPATH_NODESET && arg1->type != XPATH_XSLT_TREE)) {
         xmlXPathFreeObject(arg2);
         return 0;
     }
     if (arg2 == NULL
-        || arg2->type != XPATH_NODESET && arg2->type != XPATH_XSLT_TREE) {
+        || (arg2->type != XPATH_NODESET && arg2->type != XPATH_XSLT_TREE)) {
         xmlXPathFreeObject(arg1);
         xmlXPathFreeObject(arg2);
         return 0;
@@ -5434,7 +5442,7 @@ xmlXPathCompareNodeSetValue (xmlXPathParserContextPtr ctxt, int inf, int strict,
                              xmlXPathObjectPtr arg, xmlXPathObjectPtr val)
 {
     if (val == NULL || arg == NULL
-        || arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE)
+        || (arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE))
         return 0;
 
     switch (val->type) {
@@ -5481,7 +5489,7 @@ xmlXPathEqualNodeSetString (xmlXPathParserContextPtr ctxt,
     unsigned int hash;
 
     if (str == NULL || arg == NULL
-        || arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE)
+        || (arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE))
         return 0;
     ns = arg->nodesetval;
     /*
@@ -5539,7 +5547,7 @@ xmlXPathEqualNodeSetFloat (xmlXPathParserContextPtr ctxt, xmlXPathObjectPtr arg,
     double v;
 
     if (arg == NULL
-        || arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE)
+        || (arg->type != XPATH_NODESET && arg->type != XPATH_XSLT_TREE))
         return 0;
 
     ns = arg->nodesetval;
@@ -5605,10 +5613,10 @@ xmlXPathEqualNodeSets (xmlXPathParserContextPtr ctxt, xmlXPathObjectPtr arg1,
     xmlNodeSetPtr ns2;
 
     if (arg1 == NULL
-        || arg1->type != XPATH_NODESET && arg1->type != XPATH_XSLT_TREE)
+        || (arg1->type != XPATH_NODESET && arg1->type != XPATH_XSLT_TREE))
         return 0;
     if (arg2 == NULL
-        || arg2->type != XPATH_NODESET && arg2->type != XPATH_XSLT_TREE)
+        || (arg2->type != XPATH_NODESET && arg2->type != XPATH_XSLT_TREE))
         return 0;
 
     ns1 = arg1->nodesetval;
@@ -6109,7 +6117,7 @@ xmlXPathCompareValues (xmlXPathParserContext *ctxt, int inf, int strict)
         arg1i = xmlXPathIsInf(arg1->floatval);
         arg2i = xmlXPathIsInf(arg2->floatval);
         if (inf && strict) {
-            if (arg1i == -1 && arg2i != -1 || arg2i == 1 && arg1i != 1) {
+            if ((arg1i == -1 && arg2i != -1) || (arg2i == 1 && arg1i != 1)) {
                 ret = 1;
             } else if (arg1i == 0 && arg2i == 0) {
                 ret = (arg1->floatval < arg2->floatval);
@@ -6125,7 +6133,7 @@ xmlXPathCompareValues (xmlXPathParserContext *ctxt, int inf, int strict)
                 ret = 0;
             }
         } else if (!inf && strict) {
-            if (arg1i == 1 && arg2i != 1 || arg2i == -1 && arg1i != -1) {
+            if ((arg1i == 1 && arg2i != 1) || (arg2i == -1 && arg1i != -1)) {
                 ret = 1;
             } else if (arg1i == 0 && arg2i == 0) {
                 ret = (arg1->floatval > arg2->floatval);
@@ -6363,7 +6371,7 @@ xmlXPathNextChild (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_DOCUMENT_TYPE_NODE:
         case XML_DOCUMENT_FRAG_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            return ((xmlDocPtr) ctxt->context->node)->children;
+            return xmlNodeAsDoc(ctxt->context->node)->children;
         case XML_ELEMENT_DECL:
         case XML_ATTRIBUTE_DECL:
         case XML_ENTITY_DECL:
@@ -6418,7 +6426,7 @@ xmlXPathNextChildElement (xmlXPathParserContextPtr ctxt, xmlNodePtr cur)
             return NULL;
         case XML_DOCUMENT_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            return xmlDocGetRootElement((xmlDocPtr) cur);
+            return xmlDocGetRootElement(xmlNodeAsDoc(cur));
         default:
             return NULL;
         }
@@ -6474,7 +6482,7 @@ xmlXPathNextDescendant (xmlXPathParserContext *ctxt, xmlNode *cur)
             || ctxt->context->node->type == XML_NAMESPACE_DECL)
             return NULL;
 
-        if (ctxt->context->node == (xmlNodePtr) ctxt->context->doc)
+        if (ctxt->context->node == xmlDocAsNode(ctxt->context->doc))
             return ctxt->context->doc->children;
         return ctxt->context->node->children;
     }
@@ -6583,15 +6591,15 @@ xmlXPathNextParent (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_XINCLUDE_END:
         case XML_ENTITY_DECL:
             if (ctxt->context->node->parent == NULL)
-                return (xmlNodePtr) ctxt->context->doc;
+                return xmlDocAsNode(ctxt->context->doc);
             if (ctxt->context->node->parent->type == XML_ELEMENT_NODE
                 && ((ctxt->context->node->parent->name[0] == ' ')
                     || (xmlStrEqual(ctxt->context->node->parent->name,
-                                    BAD_CAST "fake node libxslt"))))
+                                    xmlCharConstFromChar("fake node libxslt")))))
                 return NULL;
             return ctxt->context->node->parent;
         case XML_ATTRIBUTE_NODE: {
-            xmlAttrPtr att = (xmlAttrPtr) ctxt->context->node;
+            xmlAttrPtr att = xmlNodeAsAttr(ctxt->context->node);
 
             return att->parent;
         }
@@ -6601,8 +6609,11 @@ xmlXPathNextParent (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_HTML_DOCUMENT_NODE:
             return NULL;
         case XML_NAMESPACE_DECL: {
-            xmlNsPtr ns = (xmlNsPtr) ctxt->context->node;
+            xmlNsPtr ns = xmlNodeAsNs(ctxt->context->node);
 
+            /* ns->next holds the owning element here, not a sibling
+             * xmlNs (see xmlXPathNodeSetDupNs()); the raw cast reads
+             * that disguised xmlNode back out. */
             if (ns->next != NULL && ns->next->type != XML_NAMESPACE_DECL)
                 return (xmlNodePtr) ns->next;
             return NULL;
@@ -6653,15 +6664,15 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_XINCLUDE_START:
         case XML_XINCLUDE_END:
             if (ctxt->context->node->parent == NULL)
-                return (xmlNodePtr) ctxt->context->doc;
+                return xmlDocAsNode(ctxt->context->doc);
             if (ctxt->context->node->parent->type == XML_ELEMENT_NODE
                 && ((ctxt->context->node->parent->name[0] == ' ')
                     || (xmlStrEqual(ctxt->context->node->parent->name,
-                                    BAD_CAST "fake node libxslt"))))
+                                    xmlCharConstFromChar("fake node libxslt")))))
                 return NULL;
             return ctxt->context->node->parent;
         case XML_ATTRIBUTE_NODE: {
-            xmlAttrPtr tmp = (xmlAttrPtr) ctxt->context->node;
+            xmlAttrPtr tmp = xmlNodeAsAttr(ctxt->context->node);
 
             return tmp->parent;
         }
@@ -6671,7 +6682,7 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
         case XML_HTML_DOCUMENT_NODE:
             return NULL;
         case XML_NAMESPACE_DECL: {
-            xmlNsPtr ns = (xmlNsPtr) ctxt->context->node;
+            xmlNsPtr ns = xmlNodeAsNs(ctxt->context->node);
 
             if (ns->next != NULL && ns->next->type != XML_NAMESPACE_DECL)
                 return (xmlNodePtr) ns->next;
@@ -6682,8 +6693,8 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
         return NULL;
     }
     if (cur == ctxt->context->doc->children)
-        return (xmlNodePtr) ctxt->context->doc;
-    if (cur == (xmlNodePtr) ctxt->context->doc)
+        return xmlDocAsNode(ctxt->context->doc);
+    if (cur == xmlDocAsNode(ctxt->context->doc))
         return NULL;
     switch (cur->type) {
     case XML_ELEMENT_NODE:
@@ -6705,16 +6716,16 @@ xmlXPathNextAncestor (xmlXPathParserContext *ctxt, xmlNode *cur)
         if (cur->parent->type == XML_ELEMENT_NODE
             && ((cur->parent->name[0] == ' ')
                 || (xmlStrEqual(cur->parent->name,
-                                BAD_CAST "fake node libxslt"))))
+                                xmlCharConstFromChar("fake node libxslt")))))
             return NULL;
         return cur->parent;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr att = (xmlAttrPtr) cur;
+        xmlAttrPtr att = xmlNodeAsAttr(cur);
 
         return att->parent;
     }
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) cur;
+        xmlNsPtr ns = xmlNodeAsNs(cur);
 
         if (ns->next != NULL && ns->next->type != XML_NAMESPACE_DECL)
             return (xmlNodePtr) ns->next;
@@ -6769,7 +6780,7 @@ xmlXPathNextFollowingSibling (xmlXPathParserContext *ctxt, xmlNode *cur)
         || ctxt->context->node->type == XML_NAMESPACE_DECL)
         return NULL;
 
-    if (cur == (xmlNodePtr) ctxt->context->doc)
+    if (cur == xmlDocAsNode(ctxt->context->doc))
         return NULL;
 
     if (cur == NULL)
@@ -6800,7 +6811,7 @@ xmlXPathNextPrecedingSibling (xmlXPathParserContext *ctxt, xmlNode *cur)
         || ctxt->context->node->type == XML_NAMESPACE_DECL)
         return NULL;
 
-    if (cur == (xmlNodePtr) ctxt->context->doc)
+    if (cur == xmlDocAsNode(ctxt->context->doc))
         return NULL;
 
     if (cur == NULL) {
@@ -6842,7 +6853,7 @@ xmlXPathNextFollowing (xmlXPathParserContext *ctxt, xmlNode *cur)
         if (cur->type == XML_ATTRIBUTE_NODE) {
             cur = cur->parent;
         } else if (cur->type == XML_NAMESPACE_DECL) {
-            xmlNsPtr ns = (xmlNsPtr) cur;
+            xmlNsPtr ns = xmlNodeAsNs(cur);
 
             if (ns->next == NULL || ns->next->type == XML_NAMESPACE_DECL)
                 return NULL;
@@ -6864,7 +6875,7 @@ xmlXPathNextFollowing (xmlXPathParserContext *ctxt, xmlNode *cur)
         cur = cur->parent;
         if (cur == NULL)
             break;
-        if (cur == (xmlNodePtr) ctxt->context->doc)
+        if (cur == xmlDocAsNode(ctxt->context->doc))
             return NULL;
         if (cur->next != NULL && cur->type != XML_DOCUMENT_NODE)
             return cur->next;
@@ -6894,9 +6905,9 @@ xmlXPathIsAncestor (xmlNodePtr ancestor, xmlNodePtr node)
     if (ancestor->doc != node->doc)
         return 0;
     /* avoid searching if ancestor or node is the root node */
-    if (ancestor == (xmlNodePtr) node->doc)
+    if (ancestor == xmlDocAsNode(node->doc))
         return 1;
-    if (node == (xmlNodePtr) ancestor->doc)
+    if (node == xmlDocAsNode(ancestor->doc))
         return 0;
     while (node->parent != NULL) {
         if (node->parent == ancestor)
@@ -6927,7 +6938,7 @@ xmlXPathNextPreceding (xmlXPathParserContext *ctxt, xmlNode *cur)
         if (cur->type == XML_ATTRIBUTE_NODE) {
             cur = cur->parent;
         } else if (cur->type == XML_NAMESPACE_DECL) {
-            xmlNsPtr ns = (xmlNsPtr) cur;
+            xmlNsPtr ns = xmlNodeAsNs(cur);
 
             if (ns->next == NULL || ns->next->type == XML_NAMESPACE_DECL)
                 return NULL;
@@ -6979,7 +6990,7 @@ xmlXPathNextPrecedingInternal (xmlXPathParserContextPtr ctxt, xmlNodePtr cur)
         if (cur->type == XML_ATTRIBUTE_NODE) {
             cur = cur->parent;
         } else if (cur->type == XML_NAMESPACE_DECL) {
-            xmlNsPtr ns = (xmlNsPtr) cur;
+            xmlNsPtr ns = xmlNodeAsNs(cur);
 
             if (ns->next == NULL || ns->next->type == XML_NAMESPACE_DECL)
                 return NULL;
@@ -7048,10 +7059,10 @@ xmlXPathNextNamespace (xmlXPathParserContext *ctxt, xmlNode *cur)
                 ctxt->context->tmpNsNr++;
             }
         }
-        return (xmlNodePtr) xmlXPathXMLNamespace;
+        return xmlNsAsNode(const_drop(xmlXPathXMLNamespace));
     }
     if (ctxt->context->tmpNsNr > 0) {
-        return (xmlNodePtr) ctxt->context->tmpNsList[--ctxt->context->tmpNsNr];
+        return xmlNsAsNode(ctxt->context->tmpNsList[--ctxt->context->tmpNsNr]);
     } else {
         if (ctxt->context->tmpNsList != NULL)
             xmlFree(ctxt->context->tmpNsList);
@@ -7078,9 +7089,9 @@ xmlXPathNextAttribute (xmlXPathParserContext *ctxt, xmlNode *cur)
     if (ctxt->context->node->type != XML_ELEMENT_NODE)
         return NULL;
     if (cur == NULL) {
-        if (ctxt->context->node == (xmlNodePtr) ctxt->context->doc)
+        if (ctxt->context->node == xmlDocAsNode(ctxt->context->doc))
             return NULL;
-        return (xmlNodePtr) ctxt->context->node->properties;
+        return xmlAttrAsNode(ctxt->context->node->properties);
     }
     return (xmlNodePtr) cur->next;
 }
@@ -7110,7 +7121,7 @@ xmlXPathRoot (xmlXPathParserContext *ctxt)
     if (ctxt == NULL || ctxt->context == NULL)
         return;
     xmlXPathValuePush(
-        ctxt, xmlXPathCacheNewNodeSet(ctxt, (xmlNodePtr) ctxt->context->doc));
+        ctxt, xmlXPathCacheNewNodeSet(ctxt, xmlDocAsNode(ctxt->context->doc)));
 }
 
 /************************************************************************
@@ -7178,8 +7189,8 @@ xmlXPathCountFunction (xmlXPathParserContext *ctxt, int nargs)
 
     CHECK_ARITY(1);
     if (ctxt->value == NULL
-        || ctxt->value->type != XPATH_NODESET
-            && ctxt->value->type != XPATH_XSLT_TREE)
+        || (ctxt->value->type != XPATH_NODESET
+            && ctxt->value->type != XPATH_XSLT_TREE))
         XP_ERROR(XPATH_INVALID_TYPE);
     cur = xmlXPathValuePop(ctxt);
 
@@ -7239,7 +7250,7 @@ xmlXPathGetElementsByIds (xmlDocPtr doc, const xmlChar *ids)
             if (attr->type == XML_ATTRIBUTE_NODE)
                 elem = attr->parent;
             else if (attr->type == XML_ELEMENT_NODE)
-                elem = (xmlNodePtr) attr;
+                elem = xmlAttrAsNode(attr);
             else
                 elem = NULL;
             if (elem != NULL) {
@@ -7352,8 +7363,8 @@ xmlXPathLocalNameFunction (xmlXPathParserContext *ctxt, int nargs)
 
     CHECK_ARITY(1);
     if (ctxt->value == NULL
-        || ctxt->value->type != XPATH_NODESET
-            && ctxt->value->type != XPATH_XSLT_TREE)
+        || (ctxt->value->type != XPATH_NODESET
+            && ctxt->value->type != XPATH_XSLT_TREE))
         XP_ERROR(XPATH_INVALID_TYPE);
     cur = xmlXPathValuePop(ctxt);
 
@@ -7376,7 +7387,7 @@ xmlXPathLocalNameFunction (xmlXPathParserContext *ctxt, int nargs)
             xmlXPathValuePush(
                 ctxt,
                 xmlXPathCacheNewString(
-                    ctxt, ((xmlNsPtr) cur->nodesetval->nodeTab[i])->prefix));
+                    ctxt, xmlNodeAsNs(cur->nodesetval->nodeTab[i])->prefix));
             break;
         default:
             xmlXPathValuePush(ctxt, xmlXPathCacheNewCString(ctxt, ""));
@@ -7413,8 +7424,8 @@ xmlXPathNamespaceURIFunction (xmlXPathParserContext *ctxt, int nargs)
     }
     CHECK_ARITY(1);
     if (ctxt->value == NULL
-        || ctxt->value->type != XPATH_NODESET
-            && ctxt->value->type != XPATH_XSLT_TREE)
+        || (ctxt->value->type != XPATH_NODESET
+            && ctxt->value->type != XPATH_XSLT_TREE))
         XP_ERROR(XPATH_INVALID_TYPE);
     cur = xmlXPathValuePop(ctxt);
 
@@ -7474,8 +7485,8 @@ xmlXPathNameFunction (xmlXPathParserContextPtr ctxt, int nargs)
 
     CHECK_ARITY(1);
     if (ctxt->value == NULL
-        || ctxt->value->type != XPATH_NODESET
-            && ctxt->value->type != XPATH_XSLT_TREE)
+        || (ctxt->value->type != XPATH_NODESET
+            && ctxt->value->type != XPATH_XSLT_TREE))
         XP_ERROR(XPATH_INVALID_TYPE);
     cur = xmlXPathValuePop(ctxt);
 
@@ -7875,7 +7886,7 @@ xmlXPathSubstringBeforeFunction (xmlXPathParserContext *ctxt, int nargs)
 
     point = xmlStrstr(str->stringval, find->stringval);
     if (point == NULL) {
-        result = xmlStrdup(BAD_CAST "");
+        result = xmlStrdup(xmlCharConstFromChar(""));
     } else {
         result = xmlStrndup(str->stringval, point - str->stringval);
     }
@@ -7921,7 +7932,7 @@ xmlXPathSubstringAfterFunction (xmlXPathParserContext *ctxt, int nargs)
 
     point = xmlStrstr(str->stringval, find->stringval);
     if (point == NULL) {
-        result = xmlStrdup(BAD_CAST "");
+        result = xmlStrdup(xmlCharConstFromChar(""));
     } else {
         result = xmlStrdup(point + xmlStrlen(find->stringval));
     }
@@ -8219,7 +8230,7 @@ xmlXPathLangFunction (xmlXPathParserContext *ctxt, int nargs)
     lang = val->stringval;
     cur = ctxt->context->node;
     while (cur != NULL) {
-        if (xmlNodeGetAttrValue(cur, BAD_CAST "lang", XML_XML_NAMESPACE,
+        if (xmlNodeGetAttrValue(cur, xmlCharConstFromChar("lang"), XML_XML_NAMESPACE,
                                 &theLang)
             < 0)
             xmlXPathPErrMemory(ctxt);
@@ -8302,8 +8313,8 @@ xmlXPathSumFunction (xmlXPathParserContext *ctxt, int nargs)
 
     CHECK_ARITY(1);
     if (ctxt->value == NULL
-        || ctxt->value->type != XPATH_NODESET
-            && ctxt->value->type != XPATH_XSLT_TREE)
+        || (ctxt->value->type != XPATH_NODESET
+            && ctxt->value->type != XPATH_XSLT_TREE))
         XP_ERROR(XPATH_INVALID_TYPE);
     cur = xmlXPathValuePop(ctxt);
 
@@ -8836,13 +8847,13 @@ xmlXPathIsNodeType (const xmlChar *name)
     if (name == NULL)
         return 0;
 
-    if (xmlStrEqual(name, BAD_CAST "node"))
+    if (xmlStrEqual(name, xmlCharConstFromChar("node")))
         return 1;
-    if (xmlStrEqual(name, BAD_CAST "text"))
+    if (xmlStrEqual(name, xmlCharConstFromChar("text")))
         return 1;
-    if (xmlStrEqual(name, BAD_CAST "comment"))
+    if (xmlStrEqual(name, xmlCharConstFromChar("comment")))
         return 1;
-    if (xmlStrEqual(name, BAD_CAST "processing-instruction"))
+    if (xmlStrEqual(name, xmlCharConstFromChar("processing-instruction")))
         return 1;
     return 0;
 }
@@ -8883,7 +8894,7 @@ xmlXPathCompFunctionCall (xmlXPathParserContextPtr ctxt)
     * Optimization for count(): we don't need the node-set to be sorted.
     */
     if (prefix == NULL && name[0] == 'c'
-        && xmlStrEqual(name, BAD_CAST "count")) {
+        && xmlStrEqual(name, xmlCharConstFromChar("count"))) {
         sort = 0;
     }
     ctxt->comp->last = -1;
@@ -8945,7 +8956,8 @@ xmlXPathCompPrimaryExpr (xmlXPathParserContextPtr ctxt)
         }
         NEXT;
         SKIP_BLANKS;
-    } else if (IS_ASCII_DIGIT(CUR) || CUR == '.' && IS_ASCII_DIGIT(NXT(1))) {
+    } else if (IS_ASCII_DIGIT(CUR)
+               || (CUR == '.' && IS_ASCII_DIGIT(NXT(1)))) {
         xmlXPathCompNumber(ctxt);
     } else if (CUR == '\'' || CUR == '"') {
         xmlXPathCompLiteral(ctxt);
@@ -9028,7 +9040,7 @@ xmlXPathCompPathExpr (xmlXPathParserContextPtr ctxt)
 
     SKIP_BLANKS;
     if (CUR == '$' || CUR == '(' || IS_ASCII_DIGIT(CUR) || CUR == '\''
-        || CUR == '"' || CUR == '.' && IS_ASCII_DIGIT(NXT(1))) {
+        || CUR == '"' || (CUR == '.' && IS_ASCII_DIGIT(NXT(1)))) {
         lc = 0;
     } else if (CUR == '*') {
         /* relative or absolute location path */
@@ -9056,7 +9068,8 @@ xmlXPathCompPathExpr (xmlXPathParserContextPtr ctxt)
 	 */
         SKIP_BLANKS;
         name = xmlXPathScanName(ctxt);
-        if (name != NULL && xmlStrstr(name, (xmlChar *) "::") != NULL) {
+        if (name != NULL
+            && xmlStrstr(name, xmlCharConstFromChar("::")) != NULL) {
             lc = 1;
             xmlFree(name);
         } else if (name != NULL) {
@@ -9211,8 +9224,9 @@ xmlXPathCompMultiplicativeExpr (xmlXPathParserContextPtr ctxt)
     xmlXPathCompUnaryExpr(ctxt);
     CHECK_ERROR;
     SKIP_BLANKS;
-    while (CUR == '*' || CUR == 'd' && NXT(1) == 'i' && NXT(2) == 'v'
-           || CUR == 'm' && NXT(1) == 'o' && NXT(2) == 'd') {
+    while (CUR == '*'
+           || (CUR == 'd' && NXT(1) == 'i' && NXT(2) == 'v')
+           || (CUR == 'm' && NXT(1) == 'o' && NXT(2) == 'd')) {
         int op = -1;
         int op1 = ctxt->comp->last;
 
@@ -9333,7 +9347,7 @@ xmlXPathCompEqualityExpr (xmlXPathParserContextPtr ctxt)
     xmlXPathCompRelationalExpr(ctxt);
     CHECK_ERROR;
     SKIP_BLANKS;
-    while (CUR == '=' || CUR == '!' && NXT(1) == '=') {
+    while (CUR == '=' || (CUR == '!' && NXT(1) == '=')) {
         int eq;
         int op1 = ctxt->comp->last;
 
@@ -9536,13 +9550,13 @@ xmlXPathCompNodeTest (xmlXPathParserContextPtr ctxt, xmlXPathTestVal *test,
         /*
 	 * NodeType or PI search
 	 */
-        if (xmlStrEqual(name, BAD_CAST "comment"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("comment")))
             *type = NODE_TYPE_COMMENT;
-        else if (xmlStrEqual(name, BAD_CAST "node"))
+        else if (xmlStrEqual(name, xmlCharConstFromChar("node")))
             *type = NODE_TYPE_NODE;
-        else if (xmlStrEqual(name, BAD_CAST "processing-instruction"))
+        else if (xmlStrEqual(name, xmlCharConstFromChar("processing-instruction")))
             *type = NODE_TYPE_PI;
-        else if (xmlStrEqual(name, BAD_CAST "text"))
+        else if (xmlStrEqual(name, xmlCharConstFromChar("text")))
             *type = NODE_TYPE_TEXT;
         else {
             if (name != NULL)
@@ -9628,43 +9642,43 @@ xmlXPathIsAxisName (const xmlChar *name)
     xmlXPathAxisVal ret = (xmlXPathAxisVal) 0;
     switch (name[0]) {
     case 'a':
-        if (xmlStrEqual(name, BAD_CAST "ancestor"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("ancestor")))
             ret = AXIS_ANCESTOR;
-        if (xmlStrEqual(name, BAD_CAST "ancestor-or-self"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("ancestor-or-self")))
             ret = AXIS_ANCESTOR_OR_SELF;
-        if (xmlStrEqual(name, BAD_CAST "attribute"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("attribute")))
             ret = AXIS_ATTRIBUTE;
         break;
     case 'c':
-        if (xmlStrEqual(name, BAD_CAST "child"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("child")))
             ret = AXIS_CHILD;
         break;
     case 'd':
-        if (xmlStrEqual(name, BAD_CAST "descendant"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("descendant")))
             ret = AXIS_DESCENDANT;
-        if (xmlStrEqual(name, BAD_CAST "descendant-or-self"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("descendant-or-self")))
             ret = AXIS_DESCENDANT_OR_SELF;
         break;
     case 'f':
-        if (xmlStrEqual(name, BAD_CAST "following"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("following")))
             ret = AXIS_FOLLOWING;
-        if (xmlStrEqual(name, BAD_CAST "following-sibling"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("following-sibling")))
             ret = AXIS_FOLLOWING_SIBLING;
         break;
     case 'n':
-        if (xmlStrEqual(name, BAD_CAST "namespace"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("namespace")))
             ret = AXIS_NAMESPACE;
         break;
     case 'p':
-        if (xmlStrEqual(name, BAD_CAST "parent"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("parent")))
             ret = AXIS_PARENT;
-        if (xmlStrEqual(name, BAD_CAST "preceding"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("preceding")))
             ret = AXIS_PRECEDING;
-        if (xmlStrEqual(name, BAD_CAST "preceding-sibling"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("preceding-sibling")))
             ret = AXIS_PRECEDING_SIBLING;
         break;
     case 's':
-        if (xmlStrEqual(name, BAD_CAST "self"))
+        if (xmlStrEqual(name, xmlCharConstFromChar("self")))
             ret = AXIS_SELF;
         break;
     }
@@ -9926,7 +9940,7 @@ xmlXPathNodeSetFilter (xmlXPathParserContextPtr ctxt, xmlNodeSetPtr set,
         * through that owner.
         */
         if (node->type == XML_NAMESPACE_DECL) {
-            xmlNodePtr nsOwner = (xmlNodePtr) ((xmlNsPtr) node)->next;
+            xmlNodePtr nsOwner = (xmlNodePtr) xmlNodeAsNs(node)->next;
 
             if (nsOwner != NULL && nsOwner->doc != NULL)
                 xpctxt->doc = nsOwner->doc;
@@ -9954,7 +9968,7 @@ xmlXPathNodeSetFilter (xmlXPathParserContextPtr ctxt, xmlNodeSetPtr set,
             /* Remove the entry from the initial node set. */
             set->nodeTab[i] = NULL;
             if (node->type == XML_NAMESPACE_DECL)
-                xmlXPathNodeSetFreeNs((xmlNsPtr) node);
+                xmlXPathNodeSetFreeNs(xmlNodeAsNs(node));
         }
 
         if (res != 0) {
@@ -9972,7 +9986,7 @@ xmlXPathNodeSetFilter (xmlXPathParserContextPtr ctxt, xmlNodeSetPtr set,
         for (; i < set->nodeNr; i++) {
             xmlNodePtr node = set->nodeTab[i];
             if (node != NULL && node->type == XML_NAMESPACE_DECL)
-                xmlXPathNodeSetFreeNs((xmlNsPtr) node);
+                xmlXPathNodeSetFreeNs(xmlNodeAsNs(node));
         }
     }
 
@@ -10149,13 +10163,13 @@ xmlXPathNodeCollectAndTest (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op,
     if (hasAxisRange != 0) {                                                 \
         if (++pos == maxPos) {                                               \
             hasNsNodes = 1;                                                  \
-            if (xmlXPathNodeSetAddNs(seq, xpctxt->node, (xmlNsPtr) cur) < 0) \
+            if (xmlXPathNodeSetAddNs(seq, xpctxt->node, xmlNodeAsNs(cur)) < 0)\
                 xmlXPathPErrMemory(ctxt);                                    \
             goto axis_range_end;                                             \
         }                                                                    \
     } else {                                                                 \
         hasNsNodes = 1;                                                      \
-        if (xmlXPathNodeSetAddNs(seq, xpctxt->node, (xmlNsPtr) cur) < 0)     \
+        if (xmlXPathNodeSetAddNs(seq, xpctxt->node, xmlNodeAsNs(cur)) < 0)   \
             xmlXPathPErrMemory(ctxt);                                        \
         if (breakOnFirstHit)                                                 \
             goto first_hit;                                                  \
@@ -10528,7 +10542,7 @@ xmlXPathNodeCollectAndTest (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op,
                     }
                     break;
                 case XML_ATTRIBUTE_NODE: {
-                    xmlAttrPtr attr = (xmlAttrPtr) cur;
+                    xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
                     if (xmlStrEqual(name, attr->name)) {
                         if (prefix == NULL) {
@@ -10547,7 +10561,7 @@ xmlXPathNodeCollectAndTest (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op,
                 }
                 case XML_NAMESPACE_DECL:
                     if (cur->type == XML_NAMESPACE_DECL) {
-                        xmlNsPtr ns = (xmlNsPtr) cur;
+                        xmlNsPtr ns = xmlNodeAsNs(cur);
 
                         if (ns->prefix != NULL && name != NULL
                             && xmlStrEqual(ns->prefix, name)) {
@@ -10995,7 +11009,7 @@ xmlXPathCompOpEvalFilterFirst (xmlXPathParserContextPtr ctxt,
         if (f != -1 && comp->steps[f].op == XPATH_OP_FUNCTION
             && comp->steps[f].value5 == NULL && comp->steps[f].value == 0
             && comp->steps[f].value4 != NULL
-            && xmlStrEqual(comp->steps[f].value4, BAD_CAST "last")) {
+            && xmlStrEqual(comp->steps[f].value4, xmlCharConstFromChar("last"))) {
             xmlNodePtr last = NULL;
 
             total += xmlXPathCompOpEvalLast(ctxt, &comp->steps[op->ch1], &last);
@@ -11291,7 +11305,7 @@ xmlXPathCompOpEval (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op)
                 }
             }
             op->cache = func;
-            op->cacheURI = (void *) URI;
+            op->cacheURI = const_drop(URI);
         }
         oldFunc = ctxt->context->function;
         oldFuncURI = ctxt->context->functionURI;
@@ -11375,7 +11389,7 @@ xmlXPathCompOpEval (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op)
                 && comp->steps[f].value5 == NULL
                 && comp->steps[f].value == 0
                 && comp->steps[f].value4 != NULL
-                && xmlStrEqual(comp->steps[f].value4, BAD_CAST "last")) {
+                && xmlStrEqual(comp->steps[f].value4, xmlCharConstFromChar("last"))) {
                 xmlNodePtr last = NULL;
 
                 total += xmlXPathCompOpEvalLast(ctxt, &comp->steps[op->ch1],
@@ -11588,7 +11602,7 @@ xmlXPathRunStreamEval (xmlXPathParserContextPtr pctxt, xmlPatternPtr comp,
             if (toBool)
                 return 1;
             res = xmlXPathNodeSetAddUnique((*resultSeq)->nodesetval,
-                                           (xmlNodePtr) ctxt->doc);
+                                           xmlDocAsNode(ctxt->doc));
         } else {
             /* Select "self::node()" */
             if (toBool)
@@ -11605,7 +11619,7 @@ xmlXPathRunStreamEval (xmlXPathParserContextPtr pctxt, xmlPatternPtr comp,
     }
 
     if (from_root) {
-        cur = (xmlNodePtr) ctxt->doc;
+        cur = xmlDocAsNode(ctxt->doc);
     } else if (ctxt->node != NULL) {
         switch (ctxt->node->type) {
         case XML_ELEMENT_NODE:

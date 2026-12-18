@@ -69,6 +69,7 @@ static char *opt_version;	/* Desired SLAX version */
 static char *opt_xpath;		/* XPath expresion to match on */
 
 static slaxDebugFlags_t opt_debugger;	/* Invoke the debugger */
+static int opt_profile_fixed;	/* Fixed profile timings (testing) */
 
 static int opt_check_namespaces; /* Check for valid namespace */
 static int opt_dump_tree;	/* Dump parsed element tree */
@@ -114,6 +115,7 @@ static struct opts {
     int o_no_readline;
     int o_no_tty;
     int o_profile;
+    int o_profile_fixed;
     int o_profile_mode;
     int o_rtfs;
     int o_version_only;
@@ -167,6 +169,7 @@ static const char slaxproc_help[] =
 "\t--param <name> <value> OR -a <name> <value>: pass parameters\n"
 "\t--partial OR -p: allow partial SLAX input to --slax-to-xslt\n"
 "\t--profile <file>: run profiler and save output to given file\n"
+"\t--profile-fixed: report profile timings as 42 (for testing)\n"
 "\t--profile-mode <mode>: enable profiler mode "
     "('brief', 'wall', 'callgraph', or 'flamegraph')\n"
 "\t--rtfs: keep result tree fragments distinct from node-sets, and\n"
@@ -231,6 +234,7 @@ static struct option long_opts[] = {
     { "param", required_argument, NULL, 'a' },
     { "partial", no_argument, NULL, 'p' },
     { "profile", required_argument, &opts.o_profile, 1 },
+    { "profile-fixed", no_argument, &opts.o_profile_fixed, 1 },
     { "profile-mode", required_argument, &opts.o_profile_mode, 1 },
     { "rtfs", no_argument, &opts.o_rtfs, 1 },
     { "slax-output", no_argument, NULL, 'S' },
@@ -1485,6 +1489,9 @@ main (int argc UNUSED, char **argv)
 		opt_debugger |= SDBF_PROFILE_ONLY;
 		opt_profile = check_arg("profile output filename");
 
+	    } else if (opts.o_profile_fixed) {
+		opt_profile_fixed = TRUE;
+
 	    } else if (opts.o_profile_mode) {
 		opt_debugger |= SDBF_PROFILE_ONLY;
 
@@ -1595,6 +1602,10 @@ main (int argc UNUSED, char **argv)
 
     if (opt_json_tagging)
 	slaxJsonTagging(TRUE);
+
+    /* Only meaningful when the debugger or profiler is already on */
+    if (opt_profile_fixed && opt_debugger)
+	opt_debugger |= SDBF_PROFILE_FIXED;
 
     if (opt_profile == NULL && (opt_debugger & SDBF_PROFILE_ONLY))
 	opt_profile = strdup("profile.output");

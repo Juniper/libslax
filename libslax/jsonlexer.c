@@ -27,6 +27,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <string.h>
 #include <ctype.h>
@@ -148,12 +149,60 @@ slaxJsonBuildDoc (slax_data_t *sdp UNUSED, const char *root_name,
     return docp;
 }
 
+/*
+ * Classify a JSON "number" token's raw text into an xmlDataType.
+ * We classify the token text itself, not a parsed double, to avoid a
+ * needless round trip through floating point.
+ */
+static xmlDataType
+slaxJsonNumberDataType (const char *text)
+{
+    const char *cp;
+    uint64_t uval;
+
+    for (cp = text; *cp; cp++) {
+	if (*cp == '.' || *cp == 'e' || *cp == 'E')
+	    return XML_DATA_TYPE_DOUBLE;
+    }
+
+    errno = 0;
+    if (text[0] == '-') {
+	(void) strtoll(text, NULL, 10);
+	return (errno == ERANGE) ? XML_DATA_TYPE_DOUBLE : XML_DATA_TYPE_INT64;
+    }
+
+    uval = strtoull(text, NULL, 10);
+    if (errno == ERANGE)
+	return XML_DATA_TYPE_DOUBLE;
+
+    return (uval <= INT64_MAX) ? XML_DATA_TYPE_INT64 : XML_DATA_TYPE_UINT64;
+}
+
+/*
+ * Tag the current node with the visible ATT_TYPE attribute (unless
+ * suppressed by SDF_NO_TYPES) and, for the scalar JSON kinds, with
+ * the invisible, in-memory data_type field (Plan step 1) -- so a
+ * node built via JSON gets the same classification that
+ * xsltValueOf()/xsltCopyOf() record for any other value.  VAL_NULL/
+ * VAL_ARRAY/VAL_MEMBER aren't scalars, so data_type is left unset for
+ * them.
+ */
 void
 slaxJsonAddTypeInfo (slax_data_t *sdp, const char *value)
 {
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
+
     if (!(sdp->sd_flags & SDF_NO_TYPES)) {
-	xmlSetProp(xmlParserCtxtGetNode(sdp->sd_ctxt), (const xmlChar *) ATT_TYPE,
-	       (const xmlChar *) value);
+	xmlSetProp(nodep, (const xmlChar *) ATT_TYPE, (const xmlChar *) value);
+    }
+
+    if (streq(value, VAL_NUMBER)) {
+	xmlChar *text = xmlNodeGetContent(nodep);
+	xmlNodeSetDataType(nodep, slaxJsonNumberDataType((const char *) text));
+	xmlFree(text);
+
+    } else if (streq(value, VAL_TRUE) || streq(value, VAL_FALSE)) {
+	xmlNodeSetDataType(nodep, XML_DATA_TYPE_BOOLEAN);
     }
 }
 

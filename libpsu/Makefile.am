@@ -38,6 +38,7 @@ psuinc_HEADERS = \
 libpsu_la_SOURCES = \
     psualloc.c \
     psuasprintf.c \
+    psuassert.c \
     psubase64.c \
     psucpu.c \
     psuerror.c \

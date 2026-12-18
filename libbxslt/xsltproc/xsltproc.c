@@ -305,8 +305,8 @@ xsltSubtreeCheck (xsltSecurityPrefsPtr sec UNUSED,
     if (value == NULL)
         return -1;
 
-    len = xmlStrlen(BAD_CAST writesubtree);
-    ret = xmlStrncmp(BAD_CAST writesubtree, BAD_CAST value, len);
+    len = xmlStrlen(xmlCharConstFromChar(writesubtree));
+    ret = xmlStrncmp(xmlCharConstFromChar(writesubtree), xmlCharConstFromChar(value), len);
     if (ret == 0)
         return 1;
     return 0;
@@ -652,7 +652,7 @@ main (int argc, char **argv)
         } else if (!strcmp(argv[i], "-path")
                    || !strcmp(argv[i], "--path")) {
             i++;
-            parsePath(BAD_CAST argv[i]);
+            parsePath(xmlCharConstFromChar(argv[i]));
 #ifdef LIBXML_CATALOG_ENABLED
         } else if (!strcmp(argv[i], "-catalogs")
                    || !strcmp(argv[i], "--catalogs")) {

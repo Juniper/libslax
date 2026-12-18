@@ -185,7 +185,7 @@ xsltFreeCompMatch (xsltCompMatchPtr comp)
     if (comp == NULL)
         return;
     if (comp->pattern != NULL)
-        xmlFree((xmlChar *) comp->pattern);
+        xmlFree(const_drop(comp->pattern));
     if (comp->nsList != NULL)
         xmlFree(comp->nsList);
     for (i = 0; i < comp->nbStep; i++) {
@@ -466,7 +466,7 @@ xsltReverseCompMatch (xsltParserContextPtr ctxt, xsltCompMatchPtr comp)
                 query = xmlStrdup((const xmlChar *) "//");
                 query = xmlStrcat(query, comp->pattern);
 
-                xmlFree((xmlChar *) comp->pattern);
+                xmlFree(const_drop(comp->pattern));
                 comp->pattern = query;
             }
             break;
@@ -891,9 +891,9 @@ xsltTestPredicateMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
             else {
                 while (xmlNodeGetParent(parent) != NULL)
                     parent = xmlNodeGetParent(parent);
-                if (xmlNodeGetType(parent) != XML_DOCUMENT_NODE
-                     && xmlNodeGetType(parent) != XML_HTML_DOCUMENT_NODE
-                    || parent != (xmlNodePtr) xmlNodeGetDoc(node))
+                if ((xmlNodeGetType(parent) != XML_DOCUMENT_NODE
+                     && xmlNodeGetType(parent) != XML_HTML_DOCUMENT_NODE)
+                    || parent != xmlDocAsNode(xmlNodeGetDoc(node)))
                     nocache = 1;
             }
         }

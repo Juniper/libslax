@@ -424,7 +424,7 @@ slaxMakeNode (xmlDocPtr docp, xmlNodePtr parent,
     xmlNodePtr textp = NULL, nodep;
 
     if (parent == NULL)
-	parent = (xmlNodePtr) docp; /* Default parent */
+	parent = xmlDocAsNode(docp); /* Default parent */
 
     if (content)
 	textp = xmlNewText((const xmlChar *) content);

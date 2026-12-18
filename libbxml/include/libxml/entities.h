@@ -44,24 +44,17 @@ typedef enum {
  * An entity declaration
  */
 struct _xmlEntity {
-    /** application data */
-    void *_private;
-    /** XML_ENTITY_DECL, must be second ! */
-    xmlElementType type;
-    /** Entity name */
-    const xmlChar *name;
-    /** First child link */
-    struct _xmlNode *children;
-    /** Last child link */
-    struct _xmlNode *last;
-    /** -> DTD */
-    struct _xmlDtd *parent;
-    /** next sibling link  */
-    struct _xmlNode *next;
-    /** previous sibling link  */
-    struct _xmlNode *prev;
-    /** the containing document */
-    struct _xmlDoc *doc;
+    /*
+     * name is the entity's name; parent is always the owning xmlDtd
+     * (not an xmlNode, since an entity's parent is never another
+     * node); next/prev walk other top-level xmlNode siblings.
+     */
+    struct {
+        XML_NODE_COMMON_FIELDS(const xmlChar *, struct _xmlDtd *,
+                                struct _xmlNode *);
+    };
+
+    /* End of common part */
 
     /** content without ref substitution */
     xmlChar *orig;
@@ -90,6 +83,27 @@ struct _xmlEntity {
 
 typedef struct _xmlHashTable xmlEntitiesTable;
 typedef xmlEntitiesTable *xmlEntitiesTablePtr;
+
+/*
+ * The xmlEntity pair of the xmlNode <-> xmlDoc/xmlAttr/xmlDtd/xmlEntity
+ * named-cast idiom (see tree.h); defined here, not in tree.h, since
+ * the PSU_ASSERT() type check below needs this file's full "struct
+ * _xmlEntity", not tree.h's forward declaration of it.
+ */
+
+static inline xmlNodePtr
+xmlEntityAsNode (xmlEntityPtr entity)
+{
+    PSU_ASSERT(entity == NULL || entity->type == XML_ENTITY_DECL);
+    return (xmlNodePtr) entity;
+}
+
+static inline xmlEntityPtr
+xmlNodeAsEntity (xmlNodePtr node)
+{
+    PSU_ASSERT(node == NULL || node->type == XML_ENTITY_DECL);
+    return (xmlEntityPtr) node;
+}
 
 XMLPUBFUN xmlEntity *xmlNewEntity (xmlDoc *doc, const xmlChar *name, int type,
                                    const xmlChar *publicId,

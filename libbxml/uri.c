@@ -1183,7 +1183,7 @@ xmlSaveUri (xmlURI *uri)
             if (IS_RESERVED(*(p)) || IS_UNRESERVED(*(p)))
                 ret[len++] = *p++;
             else {
-                int val = *(unsigned char *) p++;
+                int val = *(const unsigned char *) p++;
                 int hi = val / 0x10, lo = val % 0x10;
                 ret[len++] = '%';
                 ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
@@ -1214,7 +1214,7 @@ xmlSaveUri (xmlURI *uri)
                         || *(p) == '$' || *(p) == ',')
                         ret[len++] = *p++;
                     else {
-                        int val = *(unsigned char *) p++;
+                        int val = *(const unsigned char *) p++;
                         int hi = val / 0x10, lo = val % 0x10;
                         ret[len++] = '%';
                         ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
@@ -1274,7 +1274,7 @@ xmlSaveUri (xmlURI *uri)
                     || *(p) == '&' || *(p) == '=' || *(p) == '+')
                     ret[len++] = *p++;
                 else {
-                    int val = *(unsigned char *) p++;
+                    int val = *(const unsigned char *) p++;
                     int hi = val / 0x10, lo = val % 0x10;
                     ret[len++] = '%';
                     ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
@@ -1299,7 +1299,7 @@ xmlSaveUri (xmlURI *uri)
                 && (((p[1] >= 'a') && (p[1] <= 'z'))
                     || ((p[1] >= 'A') && (p[1] <= 'Z')))
                 && p[2] == ':'
-                && xmlStrEqual(BAD_CAST uri->scheme, BAD_CAST "file")) {
+                && xmlStrEqual(xmlCharConstFromChar(uri->scheme), xmlCharConstFromChar("file"))) {
                 if (len + 3 >= max) {
                     temp = xmlSaveUriRealloc(ret, &max);
                     if (temp == NULL)
@@ -1322,7 +1322,7 @@ xmlSaveUri (xmlURI *uri)
                     || *(p) == '+' || *(p) == '$' || *(p) == ',')
                     ret[len++] = *p++;
                 else {
-                    int val = *(unsigned char *) p++;
+                    int val = *(const unsigned char *) p++;
                     int hi = val / 0x10, lo = val % 0x10;
                     ret[len++] = '%';
                     ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
@@ -1367,7 +1367,7 @@ xmlSaveUri (xmlURI *uri)
                 if (IS_UNRESERVED(*(p)) || IS_RESERVED(*(p)))
                     ret[len++] = *p++;
                 else {
-                    int val = *(unsigned char *) p++;
+                    int val = *(const unsigned char *) p++;
                     int hi = val / 0x10, lo = val % 0x10;
                     ret[len++] = '%';
                     ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
@@ -1395,7 +1395,7 @@ xmlSaveUri (xmlURI *uri)
             if (IS_UNRESERVED(*(p)) || IS_RESERVED(*(p)))
                 ret[len++] = *p++;
             else {
-                int val = *(unsigned char *) p++;
+                int val = *(const unsigned char *) p++;
                 int hi = val / 0x10, lo = val % 0x10;
                 ret[len++] = '%';
                 ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
@@ -1646,8 +1646,8 @@ xmlNormalizeURIPath (char *path)
 static int
 is_hex (char c)
 {
-    if (c >= '0' && c <= '9' || c >= 'a' && c <= 'f'
-        || c >= 'A' && c <= 'F')
+    if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+        || (c >= 'A' && c <= 'F'))
         return 1;
     return 0;
 }
@@ -1834,35 +1834,35 @@ xmlURIEscape (const xmlChar *str)
     }
 
     if (uri->scheme) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->scheme, BAD_CAST "+-.");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->scheme), xmlCharConstFromChar("+-."));
         NULLCHK(segment)
         ret = xmlStrcat(ret, segment);
-        ret = xmlStrcat(ret, BAD_CAST ":");
+        ret = xmlStrcat(ret, xmlCharConstFromChar(":"));
         xmlFree(segment);
     }
 
     if (uri->authority) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->authority, BAD_CAST "/?;:@");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->authority), xmlCharConstFromChar("/?;:@"));
         NULLCHK(segment)
-        ret = xmlStrcat(ret, BAD_CAST "//");
+        ret = xmlStrcat(ret, xmlCharConstFromChar("//"));
         ret = xmlStrcat(ret, segment);
         xmlFree(segment);
     }
 
     if (uri->user) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->user, BAD_CAST ";:&=+$,");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->user), xmlCharConstFromChar(";:&=+$,"));
         NULLCHK(segment)
-        ret = xmlStrcat(ret, BAD_CAST "//");
+        ret = xmlStrcat(ret, xmlCharConstFromChar("//"));
         ret = xmlStrcat(ret, segment);
-        ret = xmlStrcat(ret, BAD_CAST "@");
+        ret = xmlStrcat(ret, xmlCharConstFromChar("@"));
         xmlFree(segment);
     }
 
     if (uri->server) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->server, BAD_CAST "/?;:@");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->server), xmlCharConstFromChar("/?;:@"));
         NULLCHK(segment)
         if (uri->user == NULL)
-            ret = xmlStrcat(ret, BAD_CAST "//");
+            ret = xmlStrcat(ret, xmlCharConstFromChar("//"));
         ret = xmlStrcat(ret, segment);
         xmlFree(segment);
     }
@@ -1871,39 +1871,39 @@ xmlURIEscape (const xmlChar *str)
         xmlChar port[11];
 
         snprintf((char *) port, 11, "%d", uri->port);
-        ret = xmlStrcat(ret, BAD_CAST ":");
+        ret = xmlStrcat(ret, xmlCharConstFromChar(":"));
         ret = xmlStrcat(ret, port);
     }
 
     if (uri->path) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->path, BAD_CAST ":@&=+$,/?;");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->path), xmlCharConstFromChar(":@&=+$,/?;"));
         NULLCHK(segment)
         ret = xmlStrcat(ret, segment);
         xmlFree(segment);
     }
 
     if (uri->query_raw) {
-        ret = xmlStrcat(ret, BAD_CAST "?");
-        ret = xmlStrcat(ret, BAD_CAST uri->query_raw);
+        ret = xmlStrcat(ret, xmlCharConstFromChar("?"));
+        ret = xmlStrcat(ret, xmlCharConstFromChar(uri->query_raw));
     } else if (uri->query) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->query, BAD_CAST ";/?:@&=+,$");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->query), xmlCharConstFromChar(";/?:@&=+,$"));
         NULLCHK(segment)
-        ret = xmlStrcat(ret, BAD_CAST "?");
+        ret = xmlStrcat(ret, xmlCharConstFromChar("?"));
         ret = xmlStrcat(ret, segment);
         xmlFree(segment);
     }
 
     if (uri->opaque) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->opaque, BAD_CAST "");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->opaque), xmlCharConstFromChar(""));
         NULLCHK(segment)
         ret = xmlStrcat(ret, segment);
         xmlFree(segment);
     }
 
     if (uri->fragment) {
-        segment = xmlURIEscapeStr(BAD_CAST uri->fragment, BAD_CAST "#");
+        segment = xmlURIEscapeStr(xmlCharConstFromChar(uri->fragment), xmlCharConstFromChar("#"));
         NULLCHK(segment)
-        ret = xmlStrcat(ret, BAD_CAST "#");
+        ret = xmlStrcat(ret, xmlCharConstFromChar("#"));
         ret = xmlStrcat(ret, segment);
         xmlFree(segment);
     }
@@ -1983,7 +1983,7 @@ xmlResolvePath (const xmlChar *escRef, const xmlChar *base, xmlChar **out)
         escRef = tmp;
     }
 
-    ref = (xmlChar *) xmlURIUnescapeString((char *) escRef, -1, NULL);
+    ref = (xmlChar *) xmlURIUnescapeString(charFromXmlCharConst(escRef), -1, NULL);
     if (ref == NULL)
         goto err_memory;
 
@@ -2108,7 +2108,7 @@ xmlBuildURISafe (const xmlChar *URI, const xmlChar *base, xmlChar **valPtr)
      * If base has no scheme or authority, it is assumed to be a
      * filesystem path.
      */
-    if (xmlStrstr(base, BAD_CAST "://") == NULL) {
+    if (xmlStrstr(base, xmlCharConstFromChar("://")) == NULL) {
         xmlFreeURI(ref);
         return xmlResolvePath(URI, base, valPtr);
     }
@@ -2444,7 +2444,7 @@ xmlParseUriOrPath (const char *str, xmlURIPtr *out, int *drive)
         goto done;
     }
 
-    if (xmlStrstr(BAD_CAST str, BAD_CAST "://") == NULL) {
+    if (xmlStrstr(xmlCharConstFromChar(str), xmlCharConstFromChar("://")) == NULL) {
         const char *path;
         size_t pathSize;
         int prependSlash = 0;
@@ -2458,7 +2458,7 @@ xmlParseUriOrPath (const char *str, xmlURIPtr *out, int *drive)
 
         path = buf;
 
-        if (xmlIsAbsolutePath(BAD_CAST buf)) {
+        if (xmlIsAbsolutePath(xmlCharConstFromChar(buf))) {
 #if defined(_WIN32) || defined(__CYGWIN__)
             const char *server = NULL;
             int isFileScheme = 0;
@@ -2484,7 +2484,7 @@ xmlParseUriOrPath (const char *str, xmlURIPtr *out, int *drive)
                     path = "/";
                 } else {
                     uri->server
-                        = (char *) xmlStrndup(BAD_CAST server, end - server);
+                        = charFromXmlChar(xmlStrndup(xmlCharConstFromChar(server), end - server));
                     path = end;
                 }
                 if (uri->server == NULL) {
@@ -2591,6 +2591,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
     xmlChar *vptr;
     int remove_path = 0;
     int refDrive, baseDrive;
+    char root_slash[] = "/";
 
     if (valPtr == NULL)
         return 1;
@@ -2598,7 +2599,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
     if (URI == NULL || *URI == 0)
         return 1;
 
-    ret = xmlParseUriOrPath((char *) URI, &ref, &refDrive);
+    ret = xmlParseUriOrPath(charFromXmlCharConst(URI), &ref, &refDrive);
     if (ret < 0)
         goto done;
     if (ret != 0) {
@@ -2614,7 +2615,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
     if (base == NULL || *base == 0)
         goto done;
 
-    ret = xmlParseUriOrPath((char *) base, &bas, &baseDrive);
+    ret = xmlParseUriOrPath(charFromXmlCharConst(base), &bas, &baseDrive);
     if (ret < 0)
         goto done;
     if (ret != 0) {
@@ -2633,7 +2634,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
         goto done;
     }
     if (xmlStrEqual((xmlChar *) bas->path, (xmlChar *) ref->path)) {
-        val = xmlStrdup(BAD_CAST "");
+        val = xmlStrdup(xmlCharConstFromChar(""));
         if (val == NULL)
             ret = -1;
         goto done;
@@ -2647,7 +2648,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
         goto escape;
     }
     if (ref->path == NULL) {
-        ref->path = (char *) "/";
+        ref->path = root_slash;
         remove_path = 1;
     }
 
@@ -2673,7 +2674,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
             pos++;
 
         if (bptr[pos] == rptr[pos]) {
-            val = xmlStrdup(BAD_CAST "");
+            val = xmlStrdup(xmlCharConstFromChar(""));
             if (val == NULL)
                 ret = -1;
             goto done; /* (I can't imagine why anyone would do this) */
@@ -2688,7 +2689,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
             if (rptr[ix - 1] == '/')
                 break;
         }
-        uptr = (xmlChar *) &rptr[ix];
+        uptr = &rptr[ix];
 
         /*
 	 * In base, count the number of '/' from the differing point
@@ -2702,7 +2703,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
 	 * e.g: URI="foo/" base="foo/bar" -> "./"
 	 */
         if (nbslash == 0 && !uptr[0]) {
-            val = xmlStrdup(BAD_CAST "./");
+            val = xmlStrdup(xmlCharConstFromChar("./"));
             if (val == NULL)
                 ret = -1;
             goto done;
@@ -2714,7 +2715,7 @@ xmlBuildRelativeURISafe (const xmlChar *URI, const xmlChar *base,
     if (nbslash == 0) {
         if (uptr != NULL) {
             /* exception characters from xmlSaveUri */
-            val = xmlURIEscapeStr(uptr, BAD_CAST "/;&=+$,");
+            val = xmlURIEscapeStr(uptr, xmlCharConstFromChar("/;&=+$,"));
             if (val == NULL)
                 ret = -1;
         }
@@ -2764,7 +2765,7 @@ escape:
     /* escape the freshly-built path */
     vptr = val;
     /* exception characters from xmlSaveUri */
-    val = xmlURIEscapeStr(vptr, BAD_CAST "/;&=+$,");
+    val = xmlURIEscapeStr(vptr, xmlCharConstFromChar("/;&=+$,"));
     if (val == NULL)
         ret = -1;
     else
@@ -2839,7 +2840,7 @@ xmlCanonicPath (const xmlChar *path)
         return NULL;
 
     /* Check if this is an "absolute uri" */
-    if (xmlStrstr(path, BAD_CAST "://") != NULL) {
+    if (xmlStrstr(path, xmlCharConstFromChar("://")) != NULL) {
         /*
          * Escape all characters except reserved, unreserved and the
          * percent sign.
@@ -2847,7 +2848,7 @@ xmlCanonicPath (const xmlChar *path)
          * xmlURIEscapeStr already keeps unreserved characters, so we
          * pass gen-delims, sub-delims and "%" to ignore.
          */
-        ret = xmlURIEscapeStr(path, BAD_CAST ":/?#[]@!$&()*+,;='%");
+        ret = xmlURIEscapeStr(path, xmlCharConstFromChar(":/?#[]@!$&()*+,;='%"));
     } else {
         ret = xmlStrdup((const xmlChar *) path);
     }

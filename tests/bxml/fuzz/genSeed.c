@@ -59,7 +59,7 @@ fuzzResourceRecorder (void *data UNUSED, const char *URL, const char *ID UNUSED,
     *out = NULL;
 
     if (globalData.entities == NULL
-        || xmlHashLookup(globalData.entities, BAD_CAST URL) == NULL) {
+        || xmlHashLookup(globalData.entities, xmlCharConstFromChar(URL)) == NULL) {
         data = xmlSlurpFile(URL, NULL);
 
         if (globalData.entities == NULL)
@@ -160,7 +160,7 @@ processXml (const char *docFile, FILE *out)
         xmlXIncludeSetErrorHandler(xinc, xmlFuzzSErrorFunc, NULL);
         xmlXIncludeSetResourceLoader(xinc, fuzzResourceRecorder, NULL);
         xmlXIncludeSetFlags(xinc, opts);
-        xmlXIncludeProcessNode(xinc, (xmlNodePtr) doc);
+        xmlXIncludeProcessNode(xinc, xmlDocAsNode(doc));
         xmlXIncludeFreeContext(xinc);
     }
 #endif

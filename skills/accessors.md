@@ -58,7 +58,7 @@ the generator table, see "Adding a new accessor" below).
 
 | Struct | Fields with accessors |
 |---|---|
-| `xmlNode` | `type`, `name`, `children`, `last`, `parent`, `next`, `prev`, `doc`, `ns`, `content`, `properties`, `nsDef`, `psvi`, `line`, `extra` |
+| `xmlNode` | `type`, `name`, `children`, `last`, `parent`, `next`, `prev`, `doc`, `ns`, `content`, `properties`, `nsDef`, `psvi`, `line`, `extra`, `data_type` |
 | `xmlNs` | `next`, `type`, `href`, `prefix`, `_private` |
 | `xmlAttr` | `type`, `name`, `children`, `last`, `parent`, `next`, `prev`, `doc`, `ns`, `atype`, `psvi` |
 | `xmlDoc` | tree-linkage fields, plus all 12 scalar-metadata fields: `compression`, `standalone`, `intSubset`, `extSubset`, `version`, `encoding`, `ids`, `URL`, `charset`, `dict`, `parseFlags`, `properties` |

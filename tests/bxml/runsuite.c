@@ -141,9 +141,9 @@ initializeLibxml2 (void)
     if (ctxtXPath->cache != NULL)
         xmlXPathContextSetCache(ctxtXPath, 0, -1, 0);
     /* used as default namespace in xstc tests */
-    xmlXPathRegisterNs(ctxtXPath, BAD_CAST "ts", BAD_CAST "TestSuite");
-    xmlXPathRegisterNs(ctxtXPath, BAD_CAST "xlink",
-                       BAD_CAST "http://www.w3.org/1999/xlink");
+    xmlXPathRegisterNs(ctxtXPath, xmlCharConstFromChar("ts"), xmlCharConstFromChar("TestSuite"));
+    xmlXPathRegisterNs(ctxtXPath, xmlCharConstFromChar("xlink"),
+                       xmlCharConstFromChar("http://www.w3.org/1999/xlink"));
     xmlSetGenericErrorFunc(NULL, testErrorHandler);
 #ifdef LIBXML_CATALOG_ENABLED
     xmlInitializeCatalog();
@@ -168,7 +168,7 @@ getNext (xmlNodePtr cur, const char *xpath)
         return NULL;
     ctxtXPath->doc = cur->doc;
     ctxtXPath->node = cur;
-    comp = xmlXPathCompile(BAD_CAST xpath);
+    comp = xmlXPathCompile(xmlCharConstFromChar(xpath));
     if (comp == NULL) {
         fprintf(stderr, "Failed to compile %s\n", xpath);
         return NULL;
@@ -195,7 +195,7 @@ getString (xmlNodePtr cur, const char *xpath)
         return NULL;
     ctxtXPath->doc = cur->doc;
     ctxtXPath->node = cur;
-    comp = xmlXPathCompile(BAD_CAST xpath);
+    comp = xmlXPathCompile(xmlCharConstFromChar(xpath));
     if (comp == NULL) {
         fprintf(stderr, "Failed to compile %s\n", xpath);
         return NULL;
@@ -484,7 +484,7 @@ xsdTestCase (xmlNodePtr tst)
      */
     tmp = getNext(cur, "following-sibling::valid[1]");
     while (tmp != NULL) {
-        dtd = xmlGetProp(tmp, BAD_CAST "dtd");
+        dtd = xmlGetProp(tmp, xmlCharConstFromChar("dtd"));
         test = getNext(tmp, "./*");
         if (test == NULL) {
             fprintf(stderr, "Failed to find test in <valid> line %ld\n",
@@ -637,14 +637,14 @@ xsdTest (void)
     printf("## XML Schemas datatypes test suite from James Clark\n");
 
     cur = xmlDocGetRootElement(doc);
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSuite"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSuite")))) {
         fprintf(stderr, "Unexpected format %s\n", filename);
         ret = -1;
         goto done;
     }
 
     cur = getNext(cur, "./testSuite[1]");
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSuite"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSuite")))) {
         fprintf(stderr, "Unexpected format %s\n", filename);
         ret = -1;
         goto done;
@@ -702,14 +702,14 @@ rngTest1 (void)
     printf("## Relax NG test suite from James Clark\n");
 
     cur = xmlDocGetRootElement(doc);
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSuite"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSuite")))) {
         fprintf(stderr, "Unexpected format %s\n", filename);
         ret = -1;
         goto done;
     }
 
     cur = getNext(cur, "./testSuite[1]");
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSuite"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSuite")))) {
         fprintf(stderr, "Unexpected format %s\n", filename);
         ret = -1;
         goto done;
@@ -741,14 +741,14 @@ rngTest2 (void)
     printf("## Relax NG test suite for libxml2\n");
 
     cur = xmlDocGetRootElement(doc);
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSuite"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSuite")))) {
         fprintf(stderr, "Unexpected format %s\n", filename);
         ret = -1;
         goto done;
     }
 
     cur = getNext(cur, "./testSuite[1]");
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSuite"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSuite")))) {
         fprintf(stderr, "Unexpected format %s\n", filename);
         ret = -1;
         goto done;
@@ -864,14 +864,14 @@ rngTestStreaming (void)
     }
 
     xmpmeta = xmlDocGetRootElement(xmp_packet_doc);
-    if (xmpmeta == NULL || xmlStrcmp(BAD_CAST "xmpmeta", xmpmeta->name) != 0) {
+    if (xmpmeta == NULL || xmlStrcmp(xmlCharConstFromChar("xmpmeta"), xmpmeta->name) != 0) {
         fprintf(stderr, "RNG Streaming: Unable to find <x:xmpmeta> element\n");
         rc = -1;
         goto Exit;
     }
 
     rdf = xmlFirstElementChild(xmpmeta);
-    if (rdf == NULL || xmlStrcmp(BAD_CAST "RDF", rdf->name) != 0) {
+    if (rdf == NULL || xmlStrcmp(xmlCharConstFromChar("RDF"), rdf->name) != 0) {
         fprintf(stderr, "RNG Streaming: Unable to find <rdf:RDF> element\n");
         rc = -1;
         goto Exit;
@@ -879,7 +879,7 @@ rngTestStreaming (void)
 
     description = xmlFirstElementChild(rdf);
     if (description == NULL
-        || xmlStrcmp(BAD_CAST "Description", description->name) != 0) {
+        || xmlStrcmp(xmlCharConstFromChar("Description"), description->name) != 0) {
         fprintf(stderr,
                 "RNG Streaming: Unable to find <rdf:Description> element\n");
         rc = -1;
@@ -928,9 +928,9 @@ rngTestStreaming (void)
         goto FailPushPopEnclosing;
 
     if (error_count < EXPECTED_XMP_ERROR_COUNT
-        || xmlStrcmp(error_arr[0], BAD_CAST "MetadataDate") != 0
-        || xmlStrcmp(error_arr[1], BAD_CAST "Trapped") != 0
-        || xmlStrcmp(error_arr[2], BAD_CAST "Ignore") != 0) {
+        || xmlStrcmp(error_arr[0], xmlCharConstFromChar("MetadataDate")) != 0
+        || xmlStrcmp(error_arr[1], xmlCharConstFromChar("Trapped")) != 0
+        || xmlStrcmp(error_arr[2], xmlCharConstFromChar("Ignore")) != 0) {
         fprintf(stderr, "RNG Streaming: Invalid known errors\n");
         rc = -1;
         goto Exit;
@@ -988,7 +988,7 @@ xstcTestInstance (xmlNodePtr cur, xmlSchemaPtr schemas, const xmlChar *spath,
         ret = -1;
         goto done;
     }
-    path = xmlBuildURI(href, BAD_CAST base);
+    path = xmlBuildURI(href, xmlCharConstFromChar(base));
     if (path == NULL) {
         fprintf(stderr,
                 "Failed to build path to schemas testGroup line %ld : %s\n",
@@ -1022,7 +1022,7 @@ xstcTestInstance (xmlNodePtr cur, xmlSchemaPtr schemas, const xmlChar *spath,
     xmlSchemaSetValidErrors(ctxt, testErrorHandler, testErrorHandler, ctxt);
     ret = xmlSchemaValidateDoc(ctxt, doc);
 
-    if (xmlStrEqual(validity, BAD_CAST "valid")) {
+    if (xmlStrEqual(validity, xmlCharConstFromChar("valid"))) {
         if (ret > 0) {
             test_log("valid instance %s failed to validate against %s\n", path,
                      spath);
@@ -1033,7 +1033,7 @@ xstcTestInstance (xmlNodePtr cur, xmlSchemaPtr schemas, const xmlChar *spath,
             nb_internals++;
             nb_errors++;
         }
-    } else if (xmlStrEqual(validity, BAD_CAST "invalid")) {
+    } else if (xmlStrEqual(validity, xmlCharConstFromChar("invalid"))) {
         if (ret == 0) {
             test_log("Failed to detect invalid instance %s against %s\n", path,
                      spath);
@@ -1089,7 +1089,7 @@ xstcTestGroup (xmlNodePtr cur, const char *base)
         ret = -1;
         goto done;
     }
-    path = xmlBuildURI(href, BAD_CAST base);
+    path = xmlBuildURI(href, xmlCharConstFromChar(base));
     if (path == NULL) {
         test_log("Failed to build path to schemas testGroup line %ld : %s\n",
                  xmlGetLineNo(cur), href);
@@ -1110,7 +1110,7 @@ xstcTestGroup (xmlNodePtr cur, const char *base)
         goto done;
     }
     nb_tests++;
-    if (xmlStrEqual(validity, BAD_CAST "valid")) {
+    if (xmlStrEqual(validity, xmlCharConstFromChar("valid"))) {
         nb_schematas++;
         ctxt = xmlSchemaNewParserCtxt((const char *) path);
         xmlSchemaSetParserErrors(ctxt, testErrorHandler, testErrorHandler,
@@ -1142,7 +1142,7 @@ xstcTestGroup (xmlNodePtr cur, const char *base)
             instance
                 = getNext(instance, "following-sibling::ts:instanceTest[1]");
         }
-    } else if (xmlStrEqual(validity, BAD_CAST "invalid")) {
+    } else if (xmlStrEqual(validity, xmlCharConstFromChar("invalid"))) {
         nb_schematas++;
         ctxt = xmlSchemaNewParserCtxt((const char *) path);
         xmlSchemaSetParserErrors(ctxt, testErrorHandler, testErrorHandler,
@@ -1201,24 +1201,24 @@ xstcMetadata (const char *metadata, const char *base)
     }
 
     cur = xmlDocGetRootElement(doc);
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testSet"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testSet")))) {
         fprintf(stderr, "Unexpected format %s\n", metadata);
         return -1;
     }
-    contributor = xmlGetProp(cur, BAD_CAST "contributor");
+    contributor = xmlGetProp(cur, xmlCharConstFromChar("contributor"));
     if (contributor == NULL) {
-        contributor = xmlStrdup(BAD_CAST "Unknown");
+        contributor = xmlStrdup(xmlCharConstFromChar("Unknown"));
     }
-    name = xmlGetProp(cur, BAD_CAST "name");
+    name = xmlGetProp(cur, xmlCharConstFromChar("name"));
     if (name == NULL) {
-        name = xmlStrdup(BAD_CAST "Unknown");
+        name = xmlStrdup(xmlCharConstFromChar("Unknown"));
     }
     printf("## %s test suite for Schemas version %s\n", contributor, name);
     xmlFree(contributor);
     xmlFree(name);
 
     cur = getNext(cur, "./ts:testGroup[1]");
-    if ((cur == NULL) || (!xmlStrEqual(cur->name, BAD_CAST "testGroup"))) {
+    if ((cur == NULL) || (!xmlStrEqual(cur->name, xmlCharConstFromChar("testGroup")))) {
         fprintf(stderr, "Unexpected format %s\n", metadata);
         ret = -1;
         goto done;

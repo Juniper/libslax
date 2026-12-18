@@ -23,9 +23,9 @@ main (void)
     /*
      * Create the document.
      */
-    doc = xmlNewDoc(BAD_CAST "1.0");
-    n = xmlNewDocNode(doc, NULL, BAD_CAST "root", NULL);
-    xmlNodeSetContent(n, BAD_CAST "content");
+    doc = xmlNewDoc(xmlCharConstFromChar("1.0"));
+    n = xmlNewDocNode(doc, NULL, xmlCharConstFromChar("root"), NULL);
+    xmlNodeSetContent(n, xmlCharConstFromChar("content"));
     xmlDocSetRootElement(doc, n);
 
     /*

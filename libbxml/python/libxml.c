@@ -582,7 +582,7 @@ libxml_xmlSaveFileTo (PyObject *self UNUSED, PyObject *args)
                           &encoding))
         return NULL;
     buf = (xmlOutputBufferPtr) PyoutputBuffer_Get(pyobj_buf);
-    cur = (xmlDocPtr) PyxmlNode_Get(pyobj_cur);
+    cur = xmlNodeAsDoc(PyxmlNode_Get(pyobj_cur));
 
     c_retval = xmlSaveFileTo(buf, cur, encoding);
     /* xmlSaveTo() freed the memory pointed to by buf, so record that in the
@@ -608,7 +608,7 @@ libxml_xmlSaveFormatFileTo (PyObject *self UNUSED, PyObject *args)
                           &pyobj_cur, &encoding, &format))
         return NULL;
     buf = (xmlOutputBufferPtr) PyoutputBuffer_Get(pyobj_buf);
-    cur = (xmlDocPtr) PyxmlNode_Get(pyobj_cur);
+    cur = xmlNodeAsDoc(PyxmlNode_Get(pyobj_cur));
 
     c_retval = xmlSaveFormatFileTo(buf, cur, encoding, format);
     /* xmlSaveFormatFileTo() freed the memory pointed to by buf, so record that
@@ -2194,19 +2194,19 @@ libxml_name (UNUSED PyObject *self, PyObject *args)
     switch (cur->type) {
     case XML_DOCUMENT_NODE:
     case XML_HTML_DOCUMENT_NODE: {
-        xmlDocPtr doc = (xmlDocPtr) cur;
+        xmlDocPtr doc = xmlNodeAsDoc(cur);
 
         res = doc->URL;
         break;
     }
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
         res = attr->name;
         break;
     }
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) cur;
+        xmlNsPtr ns = xmlNodeAsNs(cur);
 
         res = ns->prefix;
         break;
@@ -2237,7 +2237,7 @@ libxml_doc (UNUSED PyObject *self, PyObject *args)
         res = NULL;
         break;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
         res = attr->doc;
         break;
@@ -2288,14 +2288,15 @@ libxml_next (UNUSED PyObject *self, PyObject *args)
         res = NULL;
         break;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
-        res = (xmlNodePtr) attr->next;
+        res = xmlAttrAsNode(attr->next);
         break;
     }
     case XML_NAMESPACE_DECL: {
-        xmlNsPtr ns = (xmlNsPtr) cur;
+        xmlNsPtr ns = xmlNodeAsNs(cur);
 
+        /* ns->next holds the owning element here, not a sibling xmlNs. */
         res = (xmlNodePtr) ns->next;
         break;
     }
@@ -2324,9 +2325,9 @@ libxml_prev (UNUSED PyObject *self, PyObject *args)
         res = NULL;
         break;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
-        res = (xmlNodePtr) attr->prev;
+        res = xmlAttrAsNode(attr->prev);
     } break;
     case XML_NAMESPACE_DECL:
         res = NULL;
@@ -2362,7 +2363,7 @@ libxml_children (UNUSED PyObject *self, PyObject *args)
         res = cur->children;
         break;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
         res = attr->children;
         break;
@@ -2398,7 +2399,7 @@ libxml_last (UNUSED PyObject *self, PyObject *args)
         res = cur->last;
         break;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
         res = attr->last;
         break;
@@ -2428,7 +2429,7 @@ libxml_parent (UNUSED PyObject *self, PyObject *args)
         res = NULL;
         break;
     case XML_ATTRIBUTE_NODE: {
-        xmlAttrPtr attr = (xmlAttrPtr) cur;
+        xmlAttrPtr attr = xmlNodeAsAttr(cur);
 
         res = attr->parent;
     } break;
@@ -2655,11 +2656,11 @@ libxml_serializeNode (UNUSED PyObject *self, PyObject *args)
         return Py_None;
     }
     if (node->type == XML_DOCUMENT_NODE) {
-        doc = (xmlDocPtr) node;
+        doc = xmlNodeAsDoc(node);
         node = NULL;
 #ifdef LIBXML_HTML_ENABLED
     } else if (node->type == XML_HTML_DOCUMENT_NODE) {
-        doc = (xmlDocPtr) node;
+        doc = xmlNodeAsDoc(node);
         node = NULL;
 #endif
     } else {
@@ -2731,9 +2732,9 @@ libxml_saveNodeTo (UNUSED PyObject *self, PyObject *args)
     }
 
     if (node->type == XML_DOCUMENT_NODE) {
-        doc = (xmlDocPtr) node;
+        doc = xmlNodeAsDoc(node);
     } else if (node->type == XML_HTML_DOCUMENT_NODE) {
-        doc = (xmlDocPtr) node;
+        doc = xmlNodeAsDoc(node);
     } else {
         doc = node->doc;
     }
@@ -3286,7 +3287,7 @@ libxml_C14NDocDumpMemory (UNUSED PyObject *self, PyObject *args)
                           &with_comments))
         return NULL;
 
-    doc = (xmlDocPtr) PyxmlNode_Get(pyobj_doc);
+    doc = xmlNodeAsDoc(PyxmlNode_Get(pyobj_doc));
     if (!doc) {
         PyErr_SetString(PyExc_TypeError, "bad document.");
         return NULL;
@@ -3356,7 +3357,7 @@ libxml_C14NDocSaveTo (UNUSED PyObject *self, PyObject *args)
                           &with_comments, &py_file))
         return NULL;
 
-    doc = (xmlDocPtr) PyxmlNode_Get(pyobj_doc);
+    doc = xmlNodeAsDoc(PyxmlNode_Get(pyobj_doc));
     if (!doc) {
         PyErr_SetString(PyExc_TypeError, "bad document.");
         return NULL;

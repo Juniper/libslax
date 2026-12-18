@@ -131,10 +131,10 @@ xsltFunctionNodeSet (xmlXPathParserContextPtr ctxt, int nargs)
         return;
     }
     if (xmlXPathParserContextGetValue(ctxt) == NULL
-        || xmlXPathObjectGetType(xmlXPathParserContextGetValue(ctxt))
+        || (xmlXPathObjectGetType(xmlXPathParserContextGetValue(ctxt))
              != XPATH_XSLT_TREE
             && xmlXPathObjectGetType(xmlXPathParserContextGetValue(ctxt))
-                != XPATH_NODESET) {
+                != XPATH_NODESET)) {
         xsltTransformError(xsltXPathGetTransformContext(ctxt), NULL, NULL,
                            "node-set() invalid arg expecting a result tree\n");
         xmlXPathParserContextSetError(ctxt, XPATH_INVALID_TYPE);

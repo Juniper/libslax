@@ -19,31 +19,31 @@ File: ../../../tests/sdb/file-test.slax
     2        -            -            -        -        - 
     3        -            -            -        -        - import "include/one.slax";
     4        -            -            -        -        - 
-    5        3(50) TIME TIME TIME TIME main <top> {
-    6        1(16) TIME TIME TIME TIME     apply-templates data;
-    7        1(16) TIME TIME TIME TIME     apply-templates data {
+    5        3(50)       42(42)    42.00       42    42.00 main <top> {
+    6        1(16)       42(42)    42.00       42    42.00     apply-templates data;
+    7        1(16)       42(42)    42.00       42    42.00     apply-templates data {
     8        -            -            -        -        - 	mode "one";
     9        -            -            -        -        -     }
-   10        1(16) TIME TIME TIME TIME     apply-templates data {
+   10        1(16)       42(42)    42.00       42    42.00     apply-templates data {
    11        -            -            -        -        - 	mode "three";
    12        -            -            -        -        -     }
    13        -            -            -        -        - }
-Total        6 TIME TIME  Total
+Total        6           42                             42  Total
 File: ../../../tests/sdb/include/one.slax
  Line     Hits  %      User  %     U/Hit   System    S/Hit Source
     1        -            -            -        -        - version 1.3;
     2        -            -            -        -        - 
     3        -            -            -        -        - import "two.slax";
     4        -            -            -        -        - 
-    5        6(25) TIME TIME TIME TIME match foo {
-    6        6(25) TIME TIME TIME TIME     <one> .;
+    5        6(25)       42(42)    42.00       42    42.00 match foo {
+    6        6(25)       42(42)    42.00       42    42.00     <one> .;
     7        -            -            -        -        - }
     8        -            -            -        -        - 
-    9        6(25) TIME TIME TIME TIME match foo {
+    9        6(25)       42(42)    42.00       42    42.00 match foo {
    10        -            -            -        -        -     mode "one";
-   11        6(25) TIME TIME TIME TIME     <one-mode> .;
+   11        6(25)       42(42)    42.00       42    42.00     <one-mode> .;
    12        -            -            -        -        - }
-Total       24 TIME TIME  Total
+Total       24           42                             42  Total
 File: ../../../tests/sdb/include/three.slax
  Line     Hits  %      User  %     U/Hit   System    S/Hit Source
     1        -            -            -        -        - version 1.3;
@@ -52,11 +52,11 @@ File: ../../../tests/sdb/include/three.slax
     4        -            -            -        -        -     <three> .;
     5        -            -            -        -        - }
     6        -            -            -        -        - 
-    7        6(50) TIME TIME TIME TIME match foo {
+    7        6(50)       42(42)    42.00       42    42.00 match foo {
     8        -            -            -        -        -     mode "three";
-    9        6(50) TIME TIME TIME TIME     <three-mode> .;
+    9        6(50)       42(42)    42.00       42    42.00     <three-mode> .;
    10        -            -            -        -        - }
-Total       12 TIME TIME  Total
+Total       12           42                             42  Total
 (sdb) info files
 List of open files:
     ../../../tests/sdb/file-test.slax

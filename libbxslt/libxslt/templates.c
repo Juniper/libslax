@@ -294,7 +294,7 @@ xsltAttrTemplateValueProcessNode (xsltTransformContextPtr ctxt,
     if (str == NULL)
         return NULL;
     if (*str == 0)
-        return xmlStrndup((xmlChar *) "", 0);
+        return xmlStrndup(xmlCharConstFromChar(""), 0);
 
     cur = str;
     while (*cur != 0) {
@@ -540,9 +540,9 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
         }
         value = xmlNodeGetContentRaw(xmlAttrGetChildren(attr));
         if (value == NULL)
-            value = xmlDictLookup(ctxt->dict, BAD_CAST "", 0);
+            value = xmlDictLookup(ctxt->dict, xmlCharConstFromChar(""), 0);
     } else
-        value = xmlDictLookup(ctxt->dict, BAD_CAST "", 0);
+        value = xmlDictLookup(ctxt->dict, xmlCharConstFromChar(""), 0);
     /*
     * Overwrite duplicates.
     */
@@ -592,7 +592,7 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
         if (text != NULL) {
             xmlAttrSetLast(ret, text);
             xmlAttrSetChildren(ret, text);
-            xmlNodeSetParent(text, (xmlNodePtr) ret);
+            xmlNodeSetParent(text, xmlAttrAsNode(ret));
             xmlNodeSetDocRaw(text, xmlAttrGetDoc(ret));
 
             if (xmlAttrGetPsvi(attr) != NULL) {
@@ -617,7 +617,7 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
                             "of attribute '%s'.\n",
                             xmlAttrGetName(attr));
                     }
-                    xmlNodeSetContentRaw(text, xmlStrdup(BAD_CAST ""));
+                    xmlNodeSetContentRaw(text, xmlStrdup(xmlCharConstFromChar("")));
                 } else {
                     xmlNodeSetContentRaw(text, val);
                 }
@@ -625,7 +625,7 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
                        && xmlNodeGetDoc(target) != NULL
                        && xmlNodeGetDoc(target)->dict == ctxt->dict
                        && xmlDictOwns(ctxt->dict, value)) {
-                xmlNodeSetContentRaw(text, (xmlChar *) value);
+                xmlNodeSetContentRaw(text, const_drop(value));
             } else {
                 xmlNodeSetContentRaw(text, xmlStrdup(value));
             }
@@ -692,7 +692,7 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
             && xmlStrEqual(xmlAttrGetName(attr),
                            (const xmlChar *) "use-attribute-sets")
             && xmlStrEqual(xmlNsGetHref(xmlAttrGetNs(attr)), XSLT_NAMESPACE)) {
-            xsltApplyAttributeSet(ctxt, ctxt->node, (xmlNodePtr) attr, NULL);
+            xsltApplyAttributeSet(ctxt, ctxt->node, xmlAttrAsNode(attr), NULL);
         }
         attr = xmlAttrGetNext(attr);
     } while (attr != NULL);
@@ -727,9 +727,9 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
             }
             value = xmlNodeGetContentRaw(xmlAttrGetChildren(attr));
             if (value == NULL)
-                value = xmlDictLookup(ctxt->dict, BAD_CAST "", 0);
+                value = xmlDictLookup(ctxt->dict, xmlCharConstFromChar(""), 0);
         } else
-            value = xmlDictLookup(ctxt->dict, BAD_CAST "", 0);
+            value = xmlDictLookup(ctxt->dict, xmlCharConstFromChar(""), 0);
 
         /*
 	* Get the namespace. Avoid lookups of same namespaces.
@@ -796,7 +796,7 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
         if (text != NULL) {
             xmlAttrSetLast(copy, text);
             xmlAttrSetChildren(copy, text);
-            xmlNodeSetParent(text, (xmlNodePtr) copy);
+            xmlNodeSetParent(text, xmlAttrAsNode(copy));
             xmlNodeSetDocRaw(text, xmlAttrGetDoc(copy));
 
             if (xmlAttrGetPsvi(attr) != NULL) {
@@ -820,7 +820,7 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
                             "of attribute '%s'.\n",
                             xmlAttrGetName(attr));
                     }
-                    xmlNodeSetContentRaw(text, xmlStrdup(BAD_CAST ""));
+                    xmlNodeSetContentRaw(text, xmlStrdup(xmlCharConstFromChar("")));
                     goto error;
                 } else {
                     xmlNodeSetContentRaw(text, valueAVT);
@@ -828,7 +828,7 @@ xsltAttrListTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
             } else if (ctxt->internalized && xmlNodeGetDoc(target) != NULL
                        && xmlNodeGetDoc(target)->dict == ctxt->dict
                        && xmlDictOwns(ctxt->dict, value)) {
-                xmlNodeSetContentRaw(text, (xmlChar *) value);
+                xmlNodeSetContentRaw(text, const_drop(value));
             } else {
                 xmlNodeSetContentRaw(text, xmlStrdup(value));
             }

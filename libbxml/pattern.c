@@ -80,9 +80,9 @@
 
 #define XML_PAT_COPY_NSNAME(c, r, nsname)                                    \
     if ((c)->comp->dict)                                                     \
-        r = (xmlChar *) xmlDictLookup((c)->comp->dict, BAD_CAST nsname, -1); \
+        r = const_drop(xmlDictLookup((c)->comp->dict, nsname, -1));          \
     else                                                                     \
-        r = xmlStrdup(BAD_CAST nsname);
+        r = xmlStrdup(nsname);
 
 #define XML_PAT_FREE_STRING(c, r) \
     if ((c)->comp->dict == NULL)  \
@@ -236,15 +236,15 @@ xmlFreePatternInternal (xmlPatternPtr comp)
     if (comp->stream != NULL)
         xmlFreeStreamComp(comp->stream);
     if (comp->pattern != NULL)
-        xmlFree((xmlChar *) comp->pattern);
+        xmlFree(const_drop(comp->pattern));
     if (comp->steps != NULL) {
         if (comp->dict == NULL) {
             for (i = 0; i < comp->nbStep; i++) {
                 op = &comp->steps[i];
                 if (op->value != NULL)
-                    xmlFree((xmlChar *) op->value);
+                    xmlFree(const_drop(op->value));
                 if (op->value2 != NULL)
-                    xmlFree((xmlChar *) op->value2);
+                    xmlFree(const_drop(op->value2));
             }
         }
         xmlFree(comp->steps);
@@ -711,7 +711,7 @@ xmlPatScanName (xmlPatParserContextPtr ctxt)
     if (cur == NULL || cur == q)
         return NULL;
     if (ctxt->dict)
-        ret = (xmlChar *) xmlDictLookup(ctxt->dict, q, cur - q);
+        ret = const_drop(xmlDictLookup(ctxt->dict, q, cur - q));
     else
         ret = xmlStrndup(q, cur - q);
     CUR_PTR = cur;
@@ -738,7 +738,7 @@ xmlPatScanNCName (xmlPatParserContextPtr ctxt)
     if (cur == NULL || cur == q)
         return NULL;
     if (ctxt->dict)
-        ret = (xmlChar *) xmlDictLookup(ctxt->dict, q, cur - q);
+        ret = const_drop(xmlDictLookup(ctxt->dict, q, cur - q));
     else
         ret = xmlStrndup(q, cur - q);
     if (ret == NULL)

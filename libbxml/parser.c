@@ -167,7 +167,7 @@ static const xmlChar *xmlParseEntityRefInternal (xmlParserCtxtPtr ctxt);
 
 #define XML_PARSER_BIG_BUFFER_SIZE 300
 #define XML_PARSER_BUFFER_SIZE     100
-#define SAX_COMPAT_MODE            BAD_CAST "SAX compatibility mode document"
+#define SAX_COMPAT_MODE            xmlCharConstFromChar("SAX compatibility mode document")
 
 /**
  * XML_PARSER_CHUNK_SIZE
@@ -922,8 +922,8 @@ xmlCtxtInitializeLate (xmlParserCtxtPtr ctxt)
      * Some users replace the dictionary directly in the context struct.
      * We really need an API function to do that cleanly.
      */
-    ctxt->str_xml = xmlDictLookup(ctxt->dict, BAD_CAST "xml", 3);
-    ctxt->str_xmlns = xmlDictLookup(ctxt->dict, BAD_CAST "xmlns", 5);
+    ctxt->str_xml = xmlDictLookup(ctxt->dict, xmlCharConstFromChar("xml"), 3);
+    ctxt->str_xmlns = xmlDictLookup(ctxt->dict, xmlCharConstFromChar("xmlns"), 5);
     ctxt->str_xml_ns = xmlDictLookup(ctxt->dict, XML_XML_NAMESPACE, 36);
     if (ctxt->str_xml == NULL || ctxt->str_xmlns == NULL
         || ctxt->str_xml_ns == NULL) {
@@ -1265,24 +1265,24 @@ xmlCheckLanguageID (const xmlChar *lang)
 
     if (cur == NULL)
         return 0;
-    if (cur[0] == 'i' && cur[1] == '-'
-        || cur[0] == 'I' && cur[1] == '-'
-        || cur[0] == 'x' && cur[1] == '-'
-        || cur[0] == 'X' && cur[1] == '-') {
+    if ((cur[0] == 'i' && cur[1] == '-')
+        || (cur[0] == 'I' && cur[1] == '-')
+        || (cur[0] == 'x' && cur[1] == '-')
+        || (cur[0] == 'X' && cur[1] == '-')) {
         /*
          * Still allow IANA code and user code which were coming
          * from the previous version of the XML-1.0 specification
          * it's deprecated but we should not fail
          */
         cur += 2;
-        while (cur[0] >= 'A' && cur[0] <= 'Z'
-               || cur[0] >= 'a' && cur[0] <= 'z')
+        while ((cur[0] >= 'A' && cur[0] <= 'Z')
+               || (cur[0] >= 'a' && cur[0] <= 'z'))
             cur++;
         return cur[0] == 0;
     }
     nxt = cur;
-    while (nxt[0] >= 'A' && nxt[0] <= 'Z'
-           || nxt[0] >= 'a' && nxt[0] <= 'z')
+    while ((nxt[0] >= 'A' && nxt[0] <= 'Z')
+           || (nxt[0] >= 'a' && nxt[0] <= 'z'))
         nxt++;
     if (nxt - cur >= 4) {
         /*
@@ -1306,8 +1306,8 @@ xmlCheckLanguageID (const xmlChar *lang)
     if (nxt[0] >= '0' && nxt[0] <= '9')
         goto region_m49;
 
-    while (nxt[0] >= 'A' && nxt[0] <= 'Z'
-           || nxt[0] >= 'a' && nxt[0] <= 'z')
+    while ((nxt[0] >= 'A' && nxt[0] <= 'Z')
+           || (nxt[0] >= 'a' && nxt[0] <= 'z'))
         nxt++;
     if (nxt - cur == 4)
         goto script;
@@ -1329,8 +1329,8 @@ xmlCheckLanguageID (const xmlChar *lang)
     if (nxt[0] >= '0' && nxt[0] <= '9')
         goto region_m49;
 
-    while (nxt[0] >= 'A' && nxt[0] <= 'Z'
-           || nxt[0] >= 'a' && nxt[0] <= 'z')
+    while ((nxt[0] >= 'A' && nxt[0] <= 'Z')
+           || (nxt[0] >= 'a' && nxt[0] <= 'z'))
         nxt++;
     if (nxt - cur == 2)
         goto region;
@@ -1351,8 +1351,8 @@ script:
     if (nxt[0] >= '0' && nxt[0] <= '9')
         goto region_m49;
 
-    while (nxt[0] >= 'A' && nxt[0] <= 'Z'
-           || nxt[0] >= 'a' && nxt[0] <= 'z')
+    while ((nxt[0] >= 'A' && nxt[0] <= 'Z')
+           || (nxt[0] >= 'a' && nxt[0] <= 'z'))
         nxt++;
 
     if (nxt - cur >= 5 && nxt - cur <= 8)
@@ -1369,8 +1369,8 @@ region:
     nxt++;
     cur = nxt;
     /* now we can just have a variant */
-    while (nxt[0] >= 'A' && nxt[0] <= 'Z'
-           || nxt[0] >= 'a' && nxt[0] <= 'z')
+    while ((nxt[0] >= 'A' && nxt[0] <= 'Z')
+           || (nxt[0] >= 'a' && nxt[0] <= 'z'))
         nxt++;
 
     if (nxt - cur < 5 || nxt - cur > 8)
@@ -1692,7 +1692,7 @@ xmlParserNsPush (xmlParserCtxtPtr ctxt, const xmlHashedString *prefix,
 
             if (extra->elementId == ctxt->nsdb->elementId) {
                 if (defAttr == 0)
-                    xmlErrAttributeDup(ctxt, NULL, BAD_CAST "xmlns");
+                    xmlErrAttributeDup(ctxt, NULL, xmlCharConstFromChar("xmlns"));
                 return 0;
             }
 
@@ -1717,7 +1717,7 @@ xmlParserNsPush (xmlParserCtxtPtr ctxt, const xmlHashedString *prefix,
          */
         if (extra->elementId == ctxt->nsdb->elementId) {
             if (defAttr == 0)
-                xmlErrAttributeDup(ctxt, BAD_CAST "xmlns", prefix->name);
+                xmlErrAttributeDup(ctxt, xmlCharConstFromChar("xmlns"), prefix->name);
             return 0;
         }
 
@@ -2274,22 +2274,26 @@ spacePop (xmlParserCtxtPtr ctxt)
 #define CUR_PTR  ctxt->input->cur
 #define BASE_PTR ctxt->input->base
 
-#define CMP4(s, c1, c2, c3, c4)                                       \
-    (((unsigned char *) s)[0] == c1 && ((unsigned char *) s)[1] == c2 \
-     && ((unsigned char *) s)[2] == c3 && ((unsigned char *) s)[3] == c4)
+#define CMP4(s, c1, c2, c3, c4)                                             \
+    (((const unsigned char *) s)[0] == c1                                  \
+     && ((const unsigned char *) s)[1] == c2                               \
+     && ((const unsigned char *) s)[2] == c3                               \
+     && ((const unsigned char *) s)[3] == c4)
 #define CMP5(s, c1, c2, c3, c4, c5) \
-    (CMP4(s, c1, c2, c3, c4) && ((unsigned char *) s)[4] == c5)
+    (CMP4(s, c1, c2, c3, c4) && ((const unsigned char *) s)[4] == c5)
 #define CMP6(s, c1, c2, c3, c4, c5, c6) \
-    (CMP5(s, c1, c2, c3, c4, c5) && ((unsigned char *) s)[5] == c6)
+    (CMP5(s, c1, c2, c3, c4, c5) && ((const unsigned char *) s)[5] == c6)
 #define CMP7(s, c1, c2, c3, c4, c5, c6, c7) \
-    (CMP6(s, c1, c2, c3, c4, c5, c6) && ((unsigned char *) s)[6] == c7)
+    (CMP6(s, c1, c2, c3, c4, c5, c6) && ((const unsigned char *) s)[6] == c7)
 #define CMP8(s, c1, c2, c3, c4, c5, c6, c7, c8) \
-    (CMP7(s, c1, c2, c3, c4, c5, c6, c7) && ((unsigned char *) s)[7] == c8)
+    (CMP7(s, c1, c2, c3, c4, c5, c6, c7) \
+     && ((const unsigned char *) s)[7] == c8)
 #define CMP9(s, c1, c2, c3, c4, c5, c6, c7, c8, c9) \
-    (CMP8(s, c1, c2, c3, c4, c5, c6, c7, c8) && ((unsigned char *) s)[8] == c9)
+    (CMP8(s, c1, c2, c3, c4, c5, c6, c7, c8) \
+     && ((const unsigned char *) s)[8] == c9)
 #define CMP10(s, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10) \
     (CMP9(s, c1, c2, c3, c4, c5, c6, c7, c8, c9)          \
-     && ((unsigned char *) s)[9] == c10)
+     && ((const unsigned char *) s)[9] == c10)
 
 #define SKIP(val)                                             \
     do {                                                      \
@@ -3223,12 +3227,12 @@ xmlParseName (xmlParserCtxt *ctxt)
      * Accelerator for simple ASCII names
      */
     in = ctxt->input->cur;
-    if (*in >= 0x61 && *in <= 0x7A || *in >= 0x41 && *in <= 0x5A
+    if ((*in >= 0x61 && *in <= 0x7A) || (*in >= 0x41 && *in <= 0x5A)
         || *in == '_' || *in == ':') {
         in++;
-        while (*in >= 0x61 && *in <= 0x7A
-               || *in >= 0x41 && *in <= 0x5A
-               || *in >= 0x30 && *in <= 0x39 || *in == '_'
+        while ((*in >= 0x61 && *in <= 0x7A)
+               || (*in >= 0x41 && *in <= 0x5A)
+               || (*in >= 0x30 && *in <= 0x39) || *in == '_'
                || *in == '-' || *in == ':' || *in == '.')
             in++;
         if (*in > 0 && *in < 0x80) {
@@ -4293,7 +4297,7 @@ xmlParseAttValueInternal (xmlParserCtxtPtr ctxt, int *attlen, int *outFlags,
     }
 
     if (buf.mem == NULL && outFlags != NULL) {
-        ret = (xmlChar *) CUR_PTR - chunkSize;
+        ret = (xmlChar *) const_drop(CUR_PTR) - chunkSize;
 
         if (attlen != NULL)
             *attlen = chunkSize;
@@ -4717,7 +4721,7 @@ xmlParseCharDataInternal (xmlParserCtxtPtr ctxt, int partial)
         SHRINK;
         GROW;
         in = ctxt->input->cur;
-    } while (*in >= 0x20 && *in <= 0x7F || *in == 0x09
+    } while ((*in >= 0x20 && *in <= 0x7F) || *in == 0x09
              || *in == 0x0a);
     ctxt->input->line = line;
     ctxt->input->col = col;
@@ -5044,7 +5048,7 @@ xmlParseComment (xmlParserCtxt *ctxt)
         }
     get_more:
         ccol = ctxt->input->col;
-        while (*in > '-' && *in <= 0x7F || *in >= 0x20 && *in < '-'
+        while ((*in > '-' && *in <= 0x7F) || (*in >= 0x20 && *in < '-')
                || *in == 0x09) {
             in++;
             ccol++;
@@ -5124,7 +5128,7 @@ xmlParseComment (xmlParserCtxt *ctxt)
                         if (buf != NULL)
                             ctxt->sax->comment(ctxt->userData, buf);
                         else
-                            ctxt->sax->comment(ctxt->userData, BAD_CAST "");
+                            ctxt->sax->comment(ctxt->userData, xmlCharConstFromChar(""));
                     }
                     if (buf != NULL)
                         xmlFree(buf);
@@ -5145,7 +5149,7 @@ xmlParseComment (xmlParserCtxt *ctxt)
             ctxt->input->col++;
             goto get_more;
         }
-    } while (*in >= 0x20 && *in <= 0x7F || *in == 0x09
+    } while ((*in >= 0x20 && *in <= 0x7F) || *in == 0x09
              || *in == 0x0a);
     xmlParseCommentComplex(ctxt, buf, len, size);
 }
@@ -5223,7 +5227,7 @@ xmlParseCatalogPI (xmlParserCtxtPtr ctxt, const xmlChar *catalog)
     tmp = catalog;
     while (IS_BLANK_CH(*tmp))
         tmp++;
-    if (xmlStrncmp(tmp, BAD_CAST "catalog", 7))
+    if (xmlStrncmp(tmp, xmlCharConstFromChar("catalog"), 7))
         goto error;
     tmp += 7;
     while (IS_BLANK_CH(*tmp))
@@ -5601,7 +5605,7 @@ xmlParseEntityDecl (xmlParserCtxt *ctxt)
                     }
                     if (ctxt->myDoc->intSubset == NULL) {
                         ctxt->myDoc->intSubset = xmlNewDtd(
-                            ctxt->myDoc, BAD_CAST "fake", NULL, NULL);
+                            ctxt->myDoc, xmlCharConstFromChar("fake"), NULL, NULL);
                         if (ctxt->myDoc->intSubset == NULL) {
                             xmlErrMemory(ctxt);
                             goto done;
@@ -5662,7 +5666,7 @@ xmlParseEntityDecl (xmlParserCtxt *ctxt)
 
                         if (ctxt->myDoc->intSubset == NULL) {
                             ctxt->myDoc->intSubset = xmlNewDtd(
-                                ctxt->myDoc, BAD_CAST "fake", NULL, NULL);
+                                ctxt->myDoc, xmlCharConstFromChar("fake"), NULL, NULL);
                             if (ctxt->myDoc->intSubset == NULL) {
                                 xmlErrMemory(ctxt);
                                 goto done;
@@ -5836,7 +5840,7 @@ xmlParseNotationType (xmlParserCtxt *ctxt)
                                      "token %s duplicated\n",
                                      name, NULL);
                     if (!xmlDictOwns(ctxt->dict, name))
-                        xmlFree((xmlChar *) name);
+                        xmlFree(const_drop(name));
                     break;
                 }
                 tmp = tmp->next;
@@ -7169,7 +7173,7 @@ xmlParseExternalSubset (xmlParserCtxt *ctxt, const xmlChar *publicId,
         xmlParseTextDecl(ctxt);
     }
     if (ctxt->myDoc == NULL) {
-        ctxt->myDoc = xmlNewDoc(BAD_CAST "1.0");
+        ctxt->myDoc = xmlNewDoc(xmlCharConstFromChar("1.0"));
         if (ctxt->myDoc == NULL) {
             xmlErrMemory(ctxt);
             return;
@@ -7239,7 +7243,7 @@ xmlRegisterEntityContentIds (xmlParserCtxtPtr ctxt, xmlNodePtr cur)
                 if (res < 0) {
                     xmlCtxtErrMemory(ctxt);
                 } else if (res > 0) {
-                    xmlChar *id = xmlNodeGetContent((xmlNodePtr) attr);
+                    xmlChar *id = xmlNodeGetContent(xmlAttrAsNode(attr));
 
                     if (id == NULL) {
                         xmlCtxtErrMemory(ctxt);
@@ -7367,8 +7371,8 @@ xmlParseReference (xmlParserCtxt *ctxt)
      * is in effect there, via xmlParseEntityContentInPlace.
      */
     if (ent->etype == XML_INTERNAL_GENERAL_ENTITY
-        || (ctxt->options & XML_PARSE_NO_XXE) == 0
-            && ((ctxt->replaceEntities) || (ctxt->validate))) {
+        || ((ctxt->options & XML_PARSE_NO_XXE) == 0
+            && ((ctxt->replaceEntities) || (ctxt->validate)))) {
         if ((ent->flags & XML_ENT_PARSED) == 0) {
             xmlCtxtParseEntity(ctxt, ent);
         } else if (ent->children == NULL) {
@@ -7511,7 +7515,7 @@ xmlHandleUndeclaredEntity (xmlParserCtxtPtr ctxt, const xmlChar *name)
      * standalone='yes'.
      */
     if (ctxt->standalone == 1
-        || ctxt->hasExternalSubset == 0 && ctxt->hasPErefs == 0) {
+        || (ctxt->hasExternalSubset == 0 && ctxt->hasPErefs == 0)) {
         xmlFatalErrMsgStr(ctxt, XML_ERR_UNDECLARED_ENTITY,
                           "Entity '%s' not defined\n", name);
 #ifdef LIBXML_VALID_ENABLED
@@ -7527,8 +7531,8 @@ xmlHandleUndeclaredEntity (xmlParserCtxtPtr ctxt, const xmlChar *name)
                          "Entity '%s' not defined\n", name, NULL);
 #endif
     } else if ((ctxt->loadsubset & ~XML_SKIP_IDS)
-               || ctxt->replaceEntities
-                   && (ctxt->options & XML_PARSE_NO_XXE) == 0) {
+               || (ctxt->replaceEntities
+                   && (ctxt->options & XML_PARSE_NO_XXE) == 0)) {
         /*
          * Also raise a non-fatal error
          *
@@ -7870,8 +7874,8 @@ xmlLoadEntityContent (xmlParserCtxtPtr ctxt, xmlEntityPtr entity)
     int res;
 
     if (ctxt == NULL || entity == NULL
-        || entity->etype != XML_EXTERNAL_PARAMETER_ENTITY
-            && entity->etype != XML_EXTERNAL_GENERAL_PARSED_ENTITY
+        || (entity->etype != XML_EXTERNAL_PARAMETER_ENTITY
+            && entity->etype != XML_EXTERNAL_GENERAL_PARSED_ENTITY)
         || entity->content != NULL) {
         xmlFatalErr(ctxt, XML_ERR_ARGUMENT,
                     "xmlLoadEntityContent parameter error");
@@ -7883,8 +7887,8 @@ xmlLoadEntityContent (xmlParserCtxtPtr ctxt, xmlEntityPtr entity)
     else
         rtype = XML_RESOURCE_GENERAL_ENTITY;
 
-    input = xmlLoadResource(ctxt, (char *) entity->URI,
-                            (char *) entity->ExternalID, rtype);
+    input = xmlLoadResource(ctxt, charFromXmlCharConst(entity->URI),
+                            charFromXmlCharConst(entity->ExternalID), rtype);
     if (input == NULL)
         return -1;
 
@@ -7922,8 +7926,8 @@ xmlLoadEntityContent (xmlParserCtxtPtr ctxt, xmlEntityPtr entity)
         /*
          * An XML-1.0 document can't reference an entity not XML-1.0
          */
-        if (xmlStrEqual(ctxt->version, BAD_CAST "1.0")
-            && !xmlStrEqual(ctxt->input->version, BAD_CAST "1.0")) {
+        if (xmlStrEqual(ctxt->version, xmlCharConstFromChar("1.0"))
+            && !xmlStrEqual(ctxt->input->version, xmlCharConstFromChar("1.0"))) {
             xmlFatalErrMsg(ctxt, XML_ERR_VERSION_MISMATCH,
                            "Version mismatch between document and entity\n");
         }
@@ -8286,7 +8290,7 @@ xmlParseAttribute (xmlParserCtxt *ctxt, xmlChar **value)
      * No more registered as an error, just generate a warning now
      * since this was deprecated in XML second edition
      */
-    if (ctxt->pedantic && xmlStrEqual(name, BAD_CAST "xml:lang")) {
+    if (ctxt->pedantic && xmlStrEqual(name, xmlCharConstFromChar("xml:lang"))) {
         if (!xmlCheckLanguageID(val)) {
             xmlWarningMsg(ctxt, XML_WAR_LANG_VALUE,
                           "Malformed value for xml:lang : %s\n", val, NULL);
@@ -8296,10 +8300,10 @@ xmlParseAttribute (xmlParserCtxt *ctxt, xmlChar **value)
     /*
      * Check that xml:space conforms to the specification
      */
-    if (xmlStrEqual(name, BAD_CAST "xml:space")) {
-        if (xmlStrEqual(val, BAD_CAST "default"))
+    if (xmlStrEqual(name, xmlCharConstFromChar("xml:space"))) {
+        if (xmlStrEqual(val, xmlCharConstFromChar("default")))
             *(ctxt->space) = 0;
-        else if (xmlStrEqual(val, BAD_CAST "preserve"))
+        else if (xmlStrEqual(val, xmlCharConstFromChar("preserve")))
             *(ctxt->space) = 1;
         else {
             xmlWarningMsg(ctxt, XML_WAR_SPACE_VALUE,
@@ -8429,7 +8433,7 @@ xmlParseStartTag (xmlParserCtxt *ctxt)
         if (attvalue != NULL)
             xmlFree(attvalue);
 
-        GROW if (RAW == '>' || RAW == '/' && NXT(1) == '>') break;
+        GROW if (RAW == '>' || (RAW == '/' && NXT(1) == '>')) break;
         if (SKIP_BLANKS == 0) {
             xmlFatalErrMsg(ctxt, XML_ERR_SPACE_REQUIRED,
                            "attributes construct error\n");
@@ -8453,7 +8457,7 @@ xmlParseStartTag (xmlParserCtxt *ctxt)
         /* Free only the content strings */
         for (i = 1; i < nbatts; i += 2)
             if (atts[i] != NULL)
-                xmlFree((xmlChar *) atts[i]);
+                xmlFree(const_drop(atts[i]));
     }
     return name;
 }
@@ -8503,7 +8507,7 @@ xmlParseEndTag1 (xmlParserCtxtPtr ctxt, int line)
      */
     if (name != (xmlChar *) 1) {
         if (name == NULL)
-            name = BAD_CAST "unparsable";
+            name = xmlCharConstFromChar("unparsable");
         xmlFatalErrMsgStrIntStr(
             ctxt, XML_ERR_TAG_NAME_MISMATCH,
             "Opening and ending tag mismatch: %s line %d and %s\n", ctxt->name,
@@ -8767,7 +8771,7 @@ xmlParseAttribute2 (xmlParserCtxtPtr ctxt, const xmlChar *pref,
          * No more registered as an error, just generate a warning now
          * since this was deprecated in XML second edition
          */
-        if (ctxt->pedantic && xmlStrEqual(name, BAD_CAST "lang")) {
+        if (ctxt->pedantic && xmlStrEqual(name, xmlCharConstFromChar("lang"))) {
             internal_val = xmlStrndup(val, *len);
             if (internal_val == NULL)
                 goto mem_error;
@@ -8781,13 +8785,13 @@ xmlParseAttribute2 (xmlParserCtxtPtr ctxt, const xmlChar *pref,
         /*
          * Check that xml:space conforms to the specification
          */
-        if (xmlStrEqual(name, BAD_CAST "space")) {
+        if (xmlStrEqual(name, xmlCharConstFromChar("space"))) {
             internal_val = xmlStrndup(val, *len);
             if (internal_val == NULL)
                 goto mem_error;
-            if (xmlStrEqual(internal_val, BAD_CAST "default"))
+            if (xmlStrEqual(internal_val, xmlCharConstFromChar("default")))
                 *(ctxt->space) = 0;
-            else if (xmlStrEqual(internal_val, BAD_CAST "preserve"))
+            else if (xmlStrEqual(internal_val, xmlCharConstFromChar("preserve")))
                 *(ctxt->space) = 1;
             else {
                 xmlWarningMsg(ctxt, XML_WAR_SPACE_VALUE,
@@ -9057,7 +9061,7 @@ xmlParseStartTag2 (xmlParserCtxtPtr ctxt, const xmlChar **pref,
                 }
                 if (len == 29
                     && xmlStrEqual(
-                        uri, BAD_CAST "http://www.w3.org/2000/xmlns/")) {
+                        uri, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"))) {
                     xmlNsErr(ctxt, XML_NS_ERR_XML_NAMESPACE,
                              "reuse of the xmlns namespace name is forbidden\n",
                              NULL, NULL, NULL);
@@ -9105,7 +9109,7 @@ xmlParseStartTag2 (xmlParserCtxtPtr ctxt, const xmlChar **pref,
             }
             if (len == 29
                 && xmlStrEqual(uri,
-                                BAD_CAST "http://www.w3.org/2000/xmlns/")) {
+                                xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"))) {
                 xmlNsErr(ctxt, XML_NS_ERR_XML_NAMESPACE,
                          "reuse of the xmlns namespace name is forbidden\n",
                          NULL, NULL, NULL);
@@ -9188,7 +9192,7 @@ xmlParseStartTag2 (xmlParserCtxtPtr ctxt, const xmlChar **pref,
             attvalue = NULL;
         }
 
-        GROW if (RAW == '>' || RAW == '/' && NXT(1) == '>') break;
+        GROW if (RAW == '>' || (RAW == '/' && NXT(1) == '>')) break;
         if (SKIP_BLANKS == 0) {
             xmlFatalErrMsg(ctxt, XML_ERR_SPACE_REQUIRED,
                            "attributes construct error\n");
@@ -9544,7 +9548,7 @@ done:
     if (attval != 0) {
         for (i = 0, j = 0; j < nratts; i += 5, j++)
             if (ctxt->attallocs[j] & 0x80000000)
-                xmlFree((xmlChar *) atts[i + 3]);
+                xmlFree(const_drop(atts[i + 3]));
     }
 
     *nbNsPtr = nbNs;
@@ -9598,7 +9602,7 @@ xmlParseEndTag2 (xmlParserCtxtPtr ctxt, const xmlStartTag *tag)
      */
     if (name != (xmlChar *) 1) {
         if (name == NULL)
-            name = BAD_CAST "unparsable";
+            name = xmlCharConstFromChar("unparsable");
         xmlFatalErrMsgStrIntStr(
             ctxt, XML_ERR_TAG_NAME_MISMATCH,
             "Opening and ending tag mismatch: %s line %d and %s\n", ctxt->name,
@@ -10040,7 +10044,7 @@ xmlParseElementEnd (xmlParserCtxtPtr ctxt)
     if (cur != NULL && ctxt->record_info) {
         xmlParserNodeInfoPtr node_info;
 
-        node_info = (xmlParserNodeInfoPtr) xmlParserFindNodeInfo(ctxt, cur);
+        node_info = const_drop(xmlParserFindNodeInfo(ctxt, cur));
         if (node_info != NULL) {
             node_info->end_pos
                 = ctxt->input->consumed + (CUR_PTR - ctxt->input->base);
@@ -10188,7 +10192,7 @@ xmlParseEncName (xmlParserCtxt *ctxt)
     xmlChar cur;
 
     cur = CUR;
-    if (cur >= 'a' && cur <= 'z' || cur >= 'A' && cur <= 'Z') {
+    if ((cur >= 'a' && cur <= 'z') || (cur >= 'A' && cur <= 'Z')) {
         buf = xmlMalloc(size);
         if (buf == NULL) {
             xmlErrMemory(ctxt);
@@ -10198,8 +10202,8 @@ xmlParseEncName (xmlParserCtxt *ctxt)
         buf[len++] = cur;
         NEXT;
         cur = CUR;
-        while (cur >= 'a' && cur <= 'z' || cur >= 'A' && cur <= 'Z'
-               || cur >= '0' && cur <= '9' || cur == '.' || cur == '_'
+        while ((cur >= 'a' && cur <= 'z') || (cur >= 'A' && cur <= 'Z')
+               || (cur >= '0' && cur <= '9') || cur == '.' || cur == '_'
                || cur == '-') {
             if (len + 1 >= size) {
                 xmlChar *tmp;
@@ -10587,7 +10591,7 @@ xmlParseDocument (xmlParserCtxt *ctxt)
 
     if (ctxt->sax && ctxt->sax->setDocumentLocator) {
         ctxt->sax->setDocumentLocator(ctxt->userData,
-                                      (xmlSAXLocator *) &xmlDefaultSAXLocator);
+                                      const_drop(&xmlDefaultSAXLocator));
     }
 
     xmlDetectEncoding(ctxt);
@@ -10706,7 +10710,7 @@ xmlParseExtParsedEnt (xmlParserCtxt *ctxt)
 
     if (ctxt->sax && ctxt->sax->setDocumentLocator) {
         ctxt->sax->setDocumentLocator(ctxt->userData,
-                                      (xmlSAXLocator *) &xmlDefaultSAXLocator);
+                                      const_drop(&xmlDefaultSAXLocator));
     }
 
     xmlDetectEncoding(ctxt);
@@ -10813,7 +10817,7 @@ xmlParseLookupString (xmlParserCtxtPtr ctxt, size_t startDelta, const char *str,
         cur = ctxt->input->cur + ctxt->checkIndex;
     }
 
-    term = BAD_CAST strstr((const char *) cur, str);
+    term = xmlCharConstFromChar(strstr(charFromXmlCharConst(cur), str));
     if (term == NULL) {
         const xmlChar *end = ctxt->input->end;
         size_t index;
@@ -11102,7 +11106,7 @@ xmlParseTryOrFinish (xmlParserCtxtPtr ctxt, int terminate)
             }
             if (ctxt->sax && ctxt->sax->setDocumentLocator) {
                 ctxt->sax->setDocumentLocator(
-                    ctxt->userData, (xmlSAXLocator *) &xmlDefaultSAXLocator);
+                    ctxt->userData, const_drop(&xmlDefaultSAXLocator));
             }
             if (ctxt->sax && ctxt->sax->startDocument
                 && !ctxt->disableSAX)
@@ -11687,18 +11691,18 @@ xmlCtxtParseDtd (xmlParserCtxt *ctxt, xmlParserInput *input,
     }
 
     if (publicId == NULL)
-        publicId = BAD_CAST "none";
+        publicId = xmlCharConstFromChar("none");
     if (systemId == NULL)
-        systemId = BAD_CAST "none";
+        systemId = xmlCharConstFromChar("none");
 
-    ctxt->myDoc = xmlNewDoc(BAD_CAST "1.0");
+    ctxt->myDoc = xmlNewDoc(xmlCharConstFromChar("1.0"));
     if (ctxt->myDoc == NULL) {
         xmlErrMemory(ctxt);
         goto error;
     }
     ctxt->myDoc->properties = XML_DOC_INTERNAL;
     ctxt->myDoc->extSubset
-        = xmlNewDtd(ctxt->myDoc, BAD_CAST "none", publicId, systemId);
+        = xmlNewDtd(ctxt->myDoc, xmlCharConstFromChar("none"), publicId, systemId);
     if (ctxt->myDoc->extSubset == NULL) {
         xmlErrMemory(ctxt);
         xmlFreeDoc(ctxt->myDoc);
@@ -11873,7 +11877,7 @@ xmlCtxtParseContentInternal (xmlParserCtxtPtr ctxt, xmlParserInputPtr input,
 {
     xmlNodePtr root = NULL;
     xmlNodePtr list = NULL;
-    xmlChar *rootName = BAD_CAST "#root";
+    const xmlChar *rootName = xmlCharConstFromChar("#root");
     int result;
 
     if (buildTree) {
@@ -11904,8 +11908,8 @@ xmlCtxtParseContentInternal (xmlParserCtxtPtr ctxt, xmlParserInputPtr input,
             /*
              * An XML-1.0 document can't reference an entity not XML-1.0
              */
-            if (xmlStrEqual(ctxt->version, BAD_CAST "1.0")
-                && !xmlStrEqual(ctxt->input->version, BAD_CAST "1.0")) {
+            if (xmlStrEqual(ctxt->version, xmlCharConstFromChar("1.0"))
+                && !xmlStrEqual(ctxt->input->version, xmlCharConstFromChar("1.0"))) {
                 xmlFatalErrMsg(ctxt, XML_ERR_VERSION_MISMATCH,
                                "Version mismatch between document and "
                                "entity\n");
@@ -11919,7 +11923,7 @@ xmlCtxtParseContentInternal (xmlParserCtxtPtr ctxt, xmlParserInputPtr input,
         xmlFatalErr(ctxt, XML_ERR_NOT_WELL_BALANCED, NULL);
 
     if (ctxt->wellFormed
-        || ctxt->recovery && !xmlCtxtIsCatastrophicError(ctxt)) {
+        || (ctxt->recovery && !xmlCtxtIsCatastrophicError(ctxt))) {
         if (root != NULL) {
             xmlNodePtr cur;
 
@@ -12151,7 +12155,7 @@ xmlCtxtParseEntity (xmlParserCtxtPtr ctxt, xmlEntityPtr ent)
         ent->children = list;
 
         while (list != NULL) {
-            list->parent = (xmlNodePtr) ent;
+            list->parent = xmlEntityAsNode(ent);
 
             /*
              * Downstream code like the nginx xslt module can set
@@ -12203,7 +12207,7 @@ xmlParseCtxtExternalEntity (xmlParserCtxt *ctxt, const xmlChar *URL,
     if (ctxt == NULL)
         return XML_ERR_ARGUMENT;
 
-    input = xmlLoadResource(ctxt, (char *) URL, (char *) ID,
+    input = xmlLoadResource(ctxt, charFromXmlCharConst(URL), charFromXmlCharConst(ID),
                             XML_RESOURCE_GENERAL_ENTITY);
     if (input == NULL)
         return ctxt->errNo;
@@ -12706,7 +12710,7 @@ xmlCreateEntityParserCtxt (const xmlChar *URL, const xmlChar *ID,
             URL = uri;
     }
 
-    input = xmlLoadResource(ctxt, (char *) URL, (char *) ID,
+    input = xmlLoadResource(ctxt, charFromXmlCharConst(URL), charFromXmlCharConst(ID),
                             XML_RESOURCE_UNKNOWN);
     if (input == NULL)
         goto error;

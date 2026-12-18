@@ -30,7 +30,7 @@
 
 #ifdef LIBXML_OUTPUT_ENABLED
 
-#define XHTML_NS_NAME BAD_CAST "http://www.w3.org/1999/xhtml"
+#define XHTML_NS_NAME xmlCharConstFromChar("http://www.w3.org/1999/xhtml")
 
 struct _xmlSaveCtxt {
     const xmlChar *encoding;
@@ -175,7 +175,7 @@ xmlFreeSaveCtxt (xmlSaveCtxtPtr ctxt)
     if (ctxt == NULL)
         return;
     if (ctxt->encoding != NULL)
-        xmlFree((char *) ctxt->encoding);
+        xmlFree(const_drop(ctxt->encoding));
     if (ctxt->buf != NULL)
         xmlOutputBufferClose(ctxt->buf);
     xmlFree(ctxt);
@@ -727,8 +727,8 @@ xmlSaveWriteIndent (xmlSaveCtxtPtr ctxt, int extra)
     int level;
 
     if ((ctxt->options & XML_SAVE_NO_INDENT)
-        || (ctxt->options & XML_SAVE_INDENT) == 0
-            && xmlIndentTreeOutput == 0)
+        || ((ctxt->options & XML_SAVE_INDENT) == 0
+            && xmlIndentTreeOutput == 0))
         return;
 
     level = ctxt->level + extra;
@@ -781,7 +781,7 @@ xmlNsDumpOutput (xmlOutputBufferPtr buf, xmlNsPtr cur, xmlSaveCtxtPtr ctxt)
         escapeFlags |= XML_ESCAPE_NON_ASCII;
 
     if (cur->type == XML_LOCAL_NAMESPACE && cur->href != NULL) {
-        if (xmlStrEqual(cur->prefix, BAD_CAST "xml"))
+        if (xmlStrEqual(cur->prefix, xmlCharConstFromChar("xml")))
             return;
 
         if (ctxt != NULL && ctxt->format == 2)
@@ -960,7 +960,7 @@ htmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
     if (ctxt->options & XML_SAVE_FORMAT)
         format = 1;
 
-    htmlNodeDumpInternal(ctxt->buf, cur, (char *) ctxt->encoding, format);
+    htmlNodeDumpInternal(ctxt->buf, cur, charFromXmlCharConst(ctxt->encoding), format);
 
     if (switched_encoding) {
         xmlSaveClearEncoding(ctxt);
@@ -1044,11 +1044,11 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
         switch (cur->type) {
         case XML_DOCUMENT_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            xmlSaveDocInternal(ctxt, (xmlDocPtr) cur, ctxt->encoding);
+            xmlSaveDocInternal(ctxt, xmlNodeAsDoc(cur), ctxt->encoding);
             break;
 
         case XML_DTD_NODE:
-            xmlDtdDumpOutput(ctxt, (xmlDtdPtr) cur);
+            xmlDtdDumpOutput(ctxt, xmlNodeAsDtd(cur));
             break;
 
         case XML_DOCUMENT_FRAG_NODE:
@@ -1061,15 +1061,15 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ELEMENT_DECL:
-            xmlBufDumpElementDecl(buf, (xmlElementPtr) cur);
+            xmlBufDumpElementDecl(buf, xmlNodeAsElement(cur));
             break;
 
         case XML_ATTRIBUTE_DECL:
-            xmlSaveWriteAttributeDecl(ctxt, (xmlAttributePtr) cur);
+            xmlSaveWriteAttributeDecl(ctxt, xmlNodeAsAttribute(cur));
             break;
 
         case XML_ENTITY_DECL:
-            xmlBufDumpEntityDecl(buf, (xmlEntityPtr) cur);
+            xmlBufDumpEntityDecl(buf, xmlNodeAsEntity(cur));
             break;
 
         case XML_ELEMENT_NODE:
@@ -1232,11 +1232,11 @@ xmlNodeDumpOutputInternal (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ATTRIBUTE_NODE:
-            xmlAttrDumpOutput(ctxt, (xmlAttrPtr) cur);
+            xmlAttrDumpOutput(ctxt, xmlNodeAsAttr(cur));
             break;
 
         case XML_NAMESPACE_DECL:
-            xmlNsDumpOutput(buf, (xmlNsPtr) cur, ctxt);
+            xmlNsDumpOutput(buf, xmlNodeAsNs(cur), ctxt);
             break;
 
         default:
@@ -1315,16 +1315,16 @@ xmlSaveDocInternal (xmlSaveCtxtPtr ctxt, xmlDocPtr cur, const xmlChar *encoding)
     if (encoding == NULL)
         encoding = cur->encoding;
 
-    if (cur->type == XML_HTML_DOCUMENT_NODE
+    if ((cur->type == XML_HTML_DOCUMENT_NODE
          && (ctxt->options & XML_SAVE_AS_XML) == 0
-         && (ctxt->options & XML_SAVE_XHTML) == 0
+         && (ctxt->options & XML_SAVE_XHTML) == 0)
         || (ctxt->options & XML_SAVE_AS_HTML)) {
 #ifdef LIBXML_HTML_ENABLED
         int format = 0;
 
         if (ctxt->encoding == NULL) {
             if (encoding == NULL)
-                encoding = BAD_CAST "HTML";
+                encoding = xmlCharConstFromChar("HTML");
 
             if (xmlSaveSwitchEncoding(ctxt, (const char *) encoding) < 0) {
                 return -1;
@@ -1334,8 +1334,8 @@ xmlSaveDocInternal (xmlSaveCtxtPtr ctxt, xmlDocPtr cur, const xmlChar *encoding)
 
         if (ctxt->options & XML_SAVE_FORMAT)
             format = 1;
-        htmlNodeDumpInternal(buf, (htmlNodePtr) cur, (char *) ctxt->encoding,
-                             format);
+        htmlNodeDumpInternal(buf, (htmlNodePtr) cur,
+                             charFromXmlCharConst(ctxt->encoding), format);
 #else
         return -1;
 #endif
@@ -1360,7 +1360,7 @@ xmlSaveDocInternal (xmlSaveCtxtPtr ctxt, xmlDocPtr cur, const xmlChar *encoding)
             xmlOutputBufferWrite(buf, 1, "\"");
             if (encoding != NULL) {
                 xmlOutputBufferWrite(buf, 11, " encoding=\"");
-                xmlOutputBufferWriteString(buf, (char *) encoding);
+                xmlOutputBufferWriteString(buf, charFromXmlCharConst(encoding));
                 xmlOutputBufferWrite(buf, 1, "\"");
             }
             switch (cur->standalone) {
@@ -1441,47 +1441,47 @@ xhtmlIsEmpty (xmlNodePtr node)
         return 0;
     switch (node->name ? node->name[0] : 0) {
     case 'a':
-        if (xmlStrEqual(node->name, BAD_CAST "area"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("area")))
             return 1;
         return 0;
     case 'b':
-        if (xmlStrEqual(node->name, BAD_CAST "br"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("br")))
             return 1;
-        if (xmlStrEqual(node->name, BAD_CAST "base"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("base")))
             return 1;
-        if (xmlStrEqual(node->name, BAD_CAST "basefont"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("basefont")))
             return 1;
         return 0;
     case 'c':
-        if (xmlStrEqual(node->name, BAD_CAST "col"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("col")))
             return 1;
         return 0;
     case 'f':
-        if (xmlStrEqual(node->name, BAD_CAST "frame"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("frame")))
             return 1;
         return 0;
     case 'h':
-        if (xmlStrEqual(node->name, BAD_CAST "hr"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("hr")))
             return 1;
         return 0;
     case 'i':
-        if (xmlStrEqual(node->name, BAD_CAST "img"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("img")))
             return 1;
-        if (xmlStrEqual(node->name, BAD_CAST "input"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("input")))
             return 1;
-        if (xmlStrEqual(node->name, BAD_CAST "isindex"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("isindex")))
             return 1;
         return 0;
     case 'l':
-        if (xmlStrEqual(node->name, BAD_CAST "link"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("link")))
             return 1;
         return 0;
     case 'm':
-        if (xmlStrEqual(node->name, BAD_CAST "meta"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("meta")))
             return 1;
         return 0;
     case 'p':
-        if (xmlStrEqual(node->name, BAD_CAST "param"))
+        if (xmlStrEqual(node->name, xmlCharConstFromChar("param")))
             return 1;
         return 0;
     }
@@ -1509,14 +1509,14 @@ xhtmlAttrListDumpOutput (xmlSaveCtxtPtr ctxt, xmlAttrPtr cur)
     buf = ctxt->buf;
     parent = cur->parent;
     while (cur != NULL) {
-        if (cur->ns == NULL && xmlStrEqual(cur->name, BAD_CAST "id"))
+        if (cur->ns == NULL && xmlStrEqual(cur->name, xmlCharConstFromChar("id")))
             id = cur;
-        else if (cur->ns == NULL && xmlStrEqual(cur->name, BAD_CAST "name"))
+        else if (cur->ns == NULL && xmlStrEqual(cur->name, xmlCharConstFromChar("name")))
             name = cur;
-        else if (cur->ns == NULL && xmlStrEqual(cur->name, BAD_CAST "lang"))
+        else if (cur->ns == NULL && xmlStrEqual(cur->name, xmlCharConstFromChar("lang")))
             lang = cur;
-        else if (cur->ns != NULL && xmlStrEqual(cur->name, BAD_CAST "lang")
-                 && xmlStrEqual(cur->ns->prefix, BAD_CAST "xml"))
+        else if (cur->ns != NULL && xmlStrEqual(cur->name, xmlCharConstFromChar("lang"))
+                 && xmlStrEqual(cur->ns->prefix, xmlCharConstFromChar("xml")))
             xml_lang = cur;
         xmlAttrDumpOutput(ctxt, cur);
         cur = cur->next;
@@ -1526,15 +1526,15 @@ xhtmlAttrListDumpOutput (xmlSaveCtxtPtr ctxt, xmlAttrPtr cur)
      */
     if (name != NULL && id == NULL) {
         if (parent != NULL && parent->name != NULL
-            && ((xmlStrEqual(parent->name, BAD_CAST "a"))
-                || (xmlStrEqual(parent->name, BAD_CAST "p"))
-                || (xmlStrEqual(parent->name, BAD_CAST "div"))
-                || (xmlStrEqual(parent->name, BAD_CAST "img"))
-                || (xmlStrEqual(parent->name, BAD_CAST "map"))
-                || (xmlStrEqual(parent->name, BAD_CAST "applet"))
-                || (xmlStrEqual(parent->name, BAD_CAST "form"))
-                || (xmlStrEqual(parent->name, BAD_CAST "frame"))
-                || (xmlStrEqual(parent->name, BAD_CAST "iframe")))) {
+            && ((xmlStrEqual(parent->name, xmlCharConstFromChar("a")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("p")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("div")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("img")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("map")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("applet")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("form")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("frame")))
+                || (xmlStrEqual(parent->name, xmlCharConstFromChar("iframe"))))) {
             xmlOutputBufferWrite(buf, 5, " id=\"");
             xmlSaveWriteAttrContent(ctxt, name);
             xmlOutputBufferWrite(buf, 1, "\"");
@@ -1580,15 +1580,15 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
         switch (cur->type) {
         case XML_DOCUMENT_NODE:
         case XML_HTML_DOCUMENT_NODE:
-            xmlSaveDocInternal(ctxt, (xmlDocPtr) cur, ctxt->encoding);
+            xmlSaveDocInternal(ctxt, xmlNodeAsDoc(cur), ctxt->encoding);
             break;
 
         case XML_NAMESPACE_DECL:
-            xmlNsDumpOutput(buf, (xmlNsPtr) cur, ctxt);
+            xmlNsDumpOutput(buf, xmlNodeAsNs(cur), ctxt);
             break;
 
         case XML_DTD_NODE:
-            xmlDtdDumpOutput(ctxt, (xmlDtdPtr) cur);
+            xmlDtdDumpOutput(ctxt, xmlNodeAsDtd(cur));
             break;
 
         case XML_DOCUMENT_FRAG_NODE:
@@ -1601,15 +1601,15 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ELEMENT_DECL:
-            xmlBufDumpElementDecl(buf, (xmlElementPtr) cur);
+            xmlBufDumpElementDecl(buf, xmlNodeAsElement(cur));
             break;
 
         case XML_ATTRIBUTE_DECL:
-            xmlSaveWriteAttributeDecl(ctxt, (xmlAttributePtr) cur);
+            xmlSaveWriteAttributeDecl(ctxt, xmlNodeAsAttribute(cur));
             break;
 
         case XML_ENTITY_DECL:
-            xmlBufDumpEntityDecl(buf, (xmlEntityPtr) cur);
+            xmlBufDumpEntityDecl(buf, xmlNodeAsEntity(cur));
             break;
 
         case XML_ELEMENT_NODE:
@@ -1637,7 +1637,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             xmlOutputBufferWriteString(buf, (const char *) cur->name);
             if (cur->nsDef)
                 xmlNsListDumpOutputCtxt(ctxt, cur->nsDef);
-            if (xmlStrEqual(cur->name, BAD_CAST "html") && cur->ns == NULL
+            if (xmlStrEqual(cur->name, xmlCharConstFromChar("html")) && cur->ns == NULL
                 && cur->nsDef == NULL) {
                 /*
                  * 3.1.1. Strictly Conforming Documents A.3.1.1 3/
@@ -1648,22 +1648,22 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             if (cur->properties != NULL)
                 xhtmlAttrListDumpOutput(ctxt, cur->properties);
 
-            if (parent != NULL && parent->parent == (xmlNodePtr) cur->doc
-                && xmlStrEqual(cur->name, BAD_CAST "head")
-                && xmlStrEqual(parent->name, BAD_CAST "html")) {
+            if (parent != NULL && parent->parent == xmlDocAsNode(cur->doc)
+                && xmlStrEqual(cur->name, xmlCharConstFromChar("head"))
+                && xmlStrEqual(parent->name, xmlCharConstFromChar("html"))) {
                 tmp = cur->children;
                 while (tmp != NULL) {
-                    if (xmlStrEqual(tmp->name, BAD_CAST "meta")) {
+                    if (xmlStrEqual(tmp->name, xmlCharConstFromChar("meta"))) {
                         int res;
                         xmlChar *httpequiv;
 
-                        res = xmlNodeGetAttrValue(tmp, BAD_CAST "http-equiv",
+                        res = xmlNodeGetAttrValue(tmp, xmlCharConstFromChar("http-equiv"),
                                                   NULL, &httpequiv);
                         if (res < 0) {
                             xmlSaveErrMemory(buf);
                         } else if (res == 0) {
                             if (xmlStrcasecmp(httpequiv,
-                                              BAD_CAST "Content-Type")
+                                              xmlCharConstFromChar("Content-Type"))
                                 == 0) {
                                 xmlFree(httpequiv);
                                 break;
@@ -1836,7 +1836,7 @@ xhtmlNodeDumpOutput (xmlSaveCtxtPtr ctxt, xmlNodePtr cur)
             break;
 
         case XML_ATTRIBUTE_NODE:
-            xmlAttrDumpOutput(ctxt, (xmlAttrPtr) cur);
+            xmlAttrDumpOutput(ctxt, xmlNodeAsAttr(cur));
             break;
 
         default:
@@ -2069,9 +2069,9 @@ xmlSaveTree (xmlSaveCtxt *ctxt, xmlNode *cur)
         xhtmlNodeDumpOutput(ctxt, cur);
         return ret;
     }
-    if (cur->type != XML_NAMESPACE_DECL && cur->doc != NULL
+    if ((cur->type != XML_NAMESPACE_DECL && cur->doc != NULL
          && cur->doc->type == XML_HTML_DOCUMENT_NODE
-         && (ctxt->options & XML_SAVE_AS_XML) == 0
+         && (ctxt->options & XML_SAVE_AS_XML) == 0)
         || (ctxt->options & XML_SAVE_AS_HTML)) {
         htmlNodeDumpOutputInternal(ctxt, cur);
         return ret;
@@ -2482,7 +2482,7 @@ xmlDocDumpInternal (xmlOutputBufferPtr buf, xmlDocPtr doc, const char *encoding,
          * Keep original encoding
          */
         encoding = buf->encoder->name;
-        ctxt.encoding = BAD_CAST encoding;
+        ctxt.encoding = xmlCharConstFromChar(encoding);
     }
 
     options = XML_SAVE_AS_XML;
@@ -2685,8 +2685,8 @@ xmlSaveFormatFileTo (xmlOutputBuffer *buf, xmlDoc *cur, const char *encoding,
     if (buf == NULL)
         return -1;
     if (cur == NULL
-        || cur->type != XML_DOCUMENT_NODE
-            && cur->type != XML_HTML_DOCUMENT_NODE) {
+        || (cur->type != XML_DOCUMENT_NODE
+            && cur->type != XML_HTML_DOCUMENT_NODE)) {
         xmlOutputBufferClose(buf);
         return -1;
     }

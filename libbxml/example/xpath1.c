@@ -41,8 +41,8 @@ main (int argc, char **argv)
     LIBXML_TEST_VERSION
 
     /* Do the main job */
-    if (execute_xpath_expression(argv[1], BAD_CAST argv[2],
-                                 (argc > 3) ? BAD_CAST argv[3] : NULL)
+    if (execute_xpath_expression(argv[1], xmlCharConstFromChar(argv[2]),
+                                 (argc > 3) ? xmlCharConstFromChar(argv[3]) : NULL)
         < 0) {
         usage(argv[0]);
         return -1;
@@ -226,7 +226,8 @@ print_xpath_nodes (xmlNodeSetPtr nodes, FILE *output)
         if (nodes->nodeTab[i]->type == XML_NAMESPACE_DECL) {
             xmlNsPtr ns;
 
-            ns = (xmlNsPtr) nodes->nodeTab[i];
+            ns = xmlNodeAsNs(nodes->nodeTab[i]);
+            /* ns->next holds the owning element here, not a sibling xmlNs. */
             cur = (xmlNodePtr) ns->next;
             if (cur->ns) {
                 fprintf(output, "= namespace \"%s\"=\"%s\" for node %s:%s\n",

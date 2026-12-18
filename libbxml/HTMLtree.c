@@ -49,7 +49,7 @@ htmlFindFirstChild (htmlNodePtr parent, const char *name)
 
     for (child = parent->children; child != NULL; child = child->next) {
         if (child->type == XML_ELEMENT_NODE
-            && xmlStrcasecmp(child->name, BAD_CAST name) == 0)
+            && xmlStrcasecmp(child->name, xmlCharConstFromChar(name)) == 0)
             return child;
     }
 
@@ -86,7 +86,7 @@ htmlParseContentType (const xmlChar *val, htmlMetaEncodingOffsets *off)
         }
         p += 1;
 
-        if (xmlStrncasecmp(p, BAD_CAST "harset", 6) != 0)
+        if (xmlStrncasecmp(p, xmlCharConstFromChar("harset"), 6) != 0)
             continue;
 
         p += 6;
@@ -131,7 +131,7 @@ htmlParseContentType (const xmlChar *val, htmlMetaEncodingOffsets *off)
 
         off->start = start;
         off->end = end;
-        off->size = p - val + strlen((char *) p);
+        off->size = p - val + xmlStrlen(p);
 
         return 1;
     }
@@ -145,23 +145,23 @@ htmlFindMetaEncodingAttr (htmlNodePtr elem, int *outIsContentType)
     xmlAttrPtr attr, contentAttr = NULL;
     int isContentType = 0;
 
-    if (xmlStrcasecmp(elem->name, BAD_CAST "meta") != 0)
+    if (xmlStrcasecmp(elem->name, xmlCharConstFromChar("meta")) != 0)
         return NULL;
 
     for (attr = elem->properties; attr != NULL; attr = attr->next) {
         if (attr->ns != NULL)
             continue;
-        if (xmlStrcasecmp(attr->name, BAD_CAST "charset") == 0) {
+        if (xmlStrcasecmp(attr->name, xmlCharConstFromChar("charset")) == 0) {
             *outIsContentType = 0;
             return attr;
         }
-        if (xmlStrcasecmp(attr->name, BAD_CAST "content") == 0)
+        if (xmlStrcasecmp(attr->name, xmlCharConstFromChar("content")) == 0)
             contentAttr = attr;
-        if (xmlStrcasecmp(attr->name, BAD_CAST "http-equiv") == 0
+        if (xmlStrcasecmp(attr->name, xmlCharConstFromChar("http-equiv")) == 0
             && attr->children != NULL
             && attr->children->type == XML_TEXT_NODE
             && attr->children->next == NULL
-            && xmlStrcasecmp(attr->children->content, BAD_CAST "Content-Type")
+            && xmlStrcasecmp(attr->children->content, xmlCharConstFromChar("Content-Type"))
                 == 0)
             isContentType = 1;
     }
@@ -182,7 +182,7 @@ htmlParseMetaEncoding (htmlNodePtr elem, htmlMetaEncoding *menc)
     int isContentType;
 
     if (elem->type != XML_ELEMENT_NODE
-        || xmlStrcasecmp(elem->name, BAD_CAST "meta") != 0)
+        || xmlStrcasecmp(elem->name, xmlCharConstFromChar("meta")) != 0)
         return 0;
 
     attr = htmlFindMetaEncodingAttr(elem, &isContentType);
@@ -193,10 +193,10 @@ htmlParseMetaEncoding (htmlNodePtr elem, htmlMetaEncoding *menc)
         && attr->children->next == NULL && attr->children->content != NULL)
         val = attr->children->content;
     else
-        val = BAD_CAST "";
+        val = xmlCharConstFromChar("");
 
     if (!isContentType) {
-        size_t size = strlen((char *) val);
+        size_t size = xmlStrlen(val);
         size_t start = 0;
         size_t end = size;
 
@@ -226,7 +226,7 @@ htmlParseMetaEncoding (htmlNodePtr elem, htmlMetaEncoding *menc)
 }
 
 static xmlChar *
-htmlUpdateMetaEncoding (htmlMetaEncoding *menc, const char *encoding)
+htmlUpdateMetaEncoding (htmlMetaEncoding *menc, const xmlChar *encoding)
 {
     xmlChar *newVal, *p;
     size_t size, oldEncSize, newEncSize;
@@ -234,11 +234,11 @@ htmlUpdateMetaEncoding (htmlMetaEncoding *menc, const char *encoding)
     /*
      * The pseudo "HTML" encoding only produces ASCII.
      */
-    if (xmlStrcasecmp(BAD_CAST encoding, BAD_CAST "HTML") == 0)
-        encoding = "ASCII";
+    if (xmlStrcasecmp(encoding, xmlCharConstFromChar("HTML")) == 0)
+        encoding = xmlCharFromConstChar("ASCII");
 
     oldEncSize = menc->off.end - menc->off.start;
-    newEncSize = strlen((char *) encoding);
+    newEncSize = xmlStrlen(encoding);
     size = menc->off.size - oldEncSize + newEncSize;
     newVal = xmlMalloc(size + 1);
     if (newVal == NULL)
@@ -323,11 +323,11 @@ htmlSetMetaEncoding (xmlDoc *doc, const xmlChar *encoding)
 
             found = 1;
 
-            newVal = htmlUpdateMetaEncoding(&menc, (char *) encoding);
+            newVal = htmlUpdateMetaEncoding(&menc, encoding);
             if (newVal == NULL)
                 return -1;
-            xmlNodeSetContent((xmlNodePtr) menc.attr, NULL);
-            ret = xmlNodeAddContent((xmlNodePtr) menc.attr, newVal);
+            xmlNodeSetContent(xmlAttrAsNode(menc.attr), NULL);
+            ret = xmlNodeAddContent(xmlAttrAsNode(menc.attr), newVal);
             xmlFree(newVal);
 
             if (ret < 0)
@@ -338,11 +338,11 @@ htmlSetMetaEncoding (xmlDoc *doc, const xmlChar *encoding)
     if (found)
         return 0;
 
-    meta = xmlNewDocNode(head->doc, NULL, BAD_CAST "meta", NULL);
+    meta = xmlNewDocNode(head->doc, NULL, xmlCharConstFromChar("meta"), NULL);
     if (meta == NULL)
         return -1;
 
-    if (xmlNewProp(meta, BAD_CAST "charset", encoding) == NULL) {
+    if (xmlNewProp(meta, xmlCharConstFromChar("charset"), encoding) == NULL) {
         xmlFreeNode(meta);
         return -1;
     }
@@ -460,7 +460,7 @@ htmlIsBooleanAttr (const xmlChar *name)
     if (str == NULL)
         return 0;
 
-    return xmlStrcasecmp(name + 1, BAD_CAST str) == 0;
+    return xmlStrcasecmp(name + 1, xmlCharConstFromChar(str)) == 0;
 }
 
 #ifdef LIBXML_OUTPUT_ENABLED
@@ -717,7 +717,7 @@ htmlDtdDumpOutput (xmlOutputBufferPtr buf, xmlDocPtr doc,
             xmlOutputBufferWriteQuotedString(buf, cur->SystemID);
         }
     } else if (cur->SystemID != NULL
-               && xmlStrcmp(cur->SystemID, BAD_CAST "about:legacy-compat")) {
+               && xmlStrcmp(cur->SystemID, xmlCharConstFromChar("about:legacy-compat"))) {
         xmlOutputBufferWrite(buf, 8, " SYSTEM ");
         xmlOutputBufferWriteQuotedString(buf, cur->SystemID);
     }
@@ -741,7 +741,7 @@ htmlSerializeUri (xmlOutputBufferPtr buf, const xmlChar *content)
     while (IS_WS_HTML(*tmp))
         tmp++;
     if (tmp > content) {
-        xmlOutputBufferWrite(buf, tmp - content, (char *) content);
+        xmlOutputBufferWrite(buf, tmp - content, charFromXmlCharConst(content));
         content = tmp;
     }
 
@@ -757,7 +757,7 @@ htmlSerializeUri (xmlOutputBufferPtr buf, const xmlChar *content)
         }
 
         if (tmp > content)
-            xmlOutputBufferWrite(buf, tmp - content, (char *) content);
+            xmlOutputBufferWrite(buf, tmp - content, charFromXmlCharConst(content));
 
         if (c <= 0x20 || c >= 0x7F) {
             static const char hex[16]
@@ -820,11 +820,11 @@ htmlAttrDumpOutput (xmlOutputBufferPtr buf, xmlAttrPtr cur)
          */
         isUri = (cur->ns == NULL) && (cur->parent != NULL)
             && (cur->parent->ns == NULL)
-            && ((!xmlStrcasecmp(cur->name, BAD_CAST "href"))
-                || (!xmlStrcasecmp(cur->name, BAD_CAST "action"))
-                || (!xmlStrcasecmp(cur->name, BAD_CAST "src"))
-                || ((!xmlStrcasecmp(cur->name, BAD_CAST "name"))
-                    && (!xmlStrcasecmp(cur->parent->name, BAD_CAST "a"))));
+            && ((!xmlStrcasecmp(cur->name, xmlCharConstFromChar("href")))
+                || (!xmlStrcasecmp(cur->name, xmlCharConstFromChar("action")))
+                || (!xmlStrcasecmp(cur->name, xmlCharConstFromChar("src")))
+                || ((!xmlStrcasecmp(cur->name, xmlCharConstFromChar("name")))
+                    && (!xmlStrcasecmp(cur->parent->name, xmlCharConstFromChar("a")))));
 
         for (child = cur->children; child != NULL; child = child->next) {
             if (child->type == XML_TEXT_NODE) {
@@ -846,7 +846,7 @@ htmlAttrDumpOutput (xmlOutputBufferPtr buf, xmlAttrPtr cur)
                  * content.
                  */
                 xmlOutputBufferWrite(buf, 1, "&");
-                xmlOutputBufferWriteString(buf, (char *) child->name);
+                xmlOutputBufferWriteString(buf, charFromXmlCharConst(child->name));
                 xmlOutputBufferWrite(buf, 1, ";");
             }
         }
@@ -887,8 +887,8 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
         switch (cur->type) {
         case XML_HTML_DOCUMENT_NODE:
         case XML_DOCUMENT_NODE:
-            if (((xmlDocPtr) cur)->intSubset != NULL) {
-                htmlDtdDumpOutput(buf, (xmlDocPtr) cur, NULL);
+            if (xmlNodeAsDoc(cur)->intSubset != NULL) {
+                htmlDtdDumpOutput(buf, xmlNodeAsDoc(cur), NULL);
             }
             if (cur->children != NULL) {
                 /* Always validate cur->parent when descending. */
@@ -931,10 +931,10 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
                 /*
                  * Don't add meta tag for "HTML" encoding.
                  */
-                if (xmlStrcasecmp(BAD_CAST encoding, BAD_CAST "HTML") != 0
-                    && xmlStrcasecmp(cur->name, BAD_CAST "head") == 0
+                if (xmlStrcasecmp(xmlCharConstFromChar(encoding), xmlCharConstFromChar("HTML")) != 0
+                    && xmlStrcasecmp(cur->name, xmlCharConstFromChar("head")) == 0
                     && parent != NULL
-                    && xmlStrcasecmp(parent->name, BAD_CAST "html") == 0
+                    && xmlStrcasecmp(parent->name, xmlCharConstFromChar("html")) == 0
                     && parent->parent != NULL
                     && parent->parent->parent == NULL && metaHead == NULL) {
                     xmlNodePtr n;
@@ -968,12 +968,12 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
                     htmlAttrDumpOutput(buf, attr);
                 } else {
                     xmlOutputBufferWrite(buf, 1, " ");
-                    xmlOutputBufferWriteString(buf, (char *) attr->name);
+                    xmlOutputBufferWriteString(buf, charFromXmlCharConst(attr->name));
 
                     xmlOutputBufferWrite(buf, 2, "=\"");
                     xmlSerializeText(buf, menc.attrValue, menc.off.start,
                                      XML_ESCAPE_HTML | XML_ESCAPE_ATTR);
-                    xmlSerializeText(buf, BAD_CAST encoding, SIZE_MAX,
+                    xmlSerializeText(buf, xmlCharConstFromChar(encoding), SIZE_MAX,
                                      XML_ESCAPE_HTML | XML_ESCAPE_ATTR);
                     xmlSerializeText(buf, menc.attrValue + menc.off.end,
                                      menc.off.size - menc.off.end,
@@ -988,7 +988,7 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
             } else if (cur->children == NULL) {
                 if (addMeta) {
                     xmlOutputBufferWrite(buf, 16, "><meta charset=\"");
-                    xmlSerializeText(buf, BAD_CAST encoding, SIZE_MAX,
+                    xmlSerializeText(buf, xmlCharConstFromChar(encoding), SIZE_MAX,
                                      XML_ESCAPE_HTML | XML_ESCAPE_ATTR);
                     xmlOutputBufferWrite(buf, 4, "\"></");
                 } else {
@@ -1014,7 +1014,7 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
                     xmlOutputBufferWrite(buf, 1, "\n");
                 if (addMeta) {
                     xmlOutputBufferWrite(buf, 15, "<meta charset=\"");
-                    xmlSerializeText(buf, BAD_CAST encoding, SIZE_MAX,
+                    xmlSerializeText(buf, xmlCharConstFromChar(encoding), SIZE_MAX,
                                      XML_ESCAPE_HTML | XML_ESCAPE_ATTR);
                     xmlOutputBufferWrite(buf, 2, "\">");
                     if (format && cur->children->type != HTML_TEXT_NODE
@@ -1043,7 +1043,7 @@ htmlNodeDumpInternal (xmlOutputBuffer *buf, xmlNode *cur, const char *encoding,
         }
 
         case XML_ATTRIBUTE_NODE:
-            htmlAttrDumpOutput(buf, (xmlAttrPtr) cur);
+            htmlAttrDumpOutput(buf, xmlNodeAsAttr(cur));
             break;
 
         case HTML_TEXT_NODE:
@@ -1195,7 +1195,7 @@ void
 htmlDocContentDumpFormatOutput (xmlOutputBuffer *buf, xmlDoc *cur,
                                 const char *encoding UNUSED, int format)
 {
-    htmlNodeDumpInternal(buf, (xmlNodePtr) cur, NULL, format);
+    htmlNodeDumpInternal(buf, xmlDocAsNode(cur), NULL, format);
 }
 
 /**
@@ -1211,7 +1211,7 @@ void
 htmlDocContentDumpOutput (xmlOutputBuffer *buf, xmlDoc *cur,
                           const char *encoding UNUSED)
 {
-    htmlNodeDumpInternal(buf, (xmlNodePtr) cur, NULL, 1);
+    htmlNodeDumpInternal(buf, xmlDocAsNode(cur), NULL, 1);
 }
 
 /************************************************************************

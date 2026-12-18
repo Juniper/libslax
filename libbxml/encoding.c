@@ -291,13 +291,27 @@ static xmlCharEncError Utf8ToEightBit (void *vctxt, unsigned char *out,
                                        int *outlen, const unsigned char *in,
                                        int *inlen, int flush);
 
-#define MAKE_8BIT_HANDLER(name, table)   \
-    {(char *) name,                      \
-     {EightBitToUtf8},                   \
-     {Utf8ToEightBit},                   \
-     (void *) xmlunicodetable_##table,   \
-     (void *) xmltranscodetable_##table, \
-     NULL,                               \
+/*
+ * "name" is either NULL or a (char[]){"literal"} compound literal
+ * from the call site (see below): a writable array initialized from
+ * a string literal, not a cast, so it needs no cast here and raises
+ * no -Wcast-qual.  The field itself must stay a plain char * since
+ * other handlers (allocated at runtime) do free and replace it.
+ *
+ * inputCtxt/outputCtxt point at the const lookup tables below; the
+ * EightBitToUtf8/Utf8ToEightBit callbacks only read through them, but
+ * the field is a plain void * since other handlers (iconv) do write
+ * through it, and const_drop() isn't a constant expression, so the
+ * cast here goes through uintptr_t to keep -Wcast-qual from seeing a
+ * direct pointer-qualifier conversion.
+ */
+#define MAKE_8BIT_HANDLER(name, table)                       \
+    {name,                                                   \
+     {EightBitToUtf8},                                       \
+     {Utf8ToEightBit},                                       \
+     (void *) (uintptr_t) xmlunicodetable_##table,           \
+     (void *) (uintptr_t) xmltranscodetable_##table,         \
+     NULL,                                                   \
      XML_HANDLER_STATIC}
 
 #if !defined(LIBXML_ICONV_ENABLED) && !defined(LIBXML_ICU_ENABLED) \
@@ -308,12 +322,12 @@ static xmlCharEncError Utf8ToEightBit (void *vctxt, unsigned char *out,
 #else /* LIBXML_ISO8859X_ENABLED */
 
 #define MAKE_ISO_HANDLER(name, n) \
-    {(char *) name, {NULL}, {NULL}, NULL, NULL, NULL, XML_HANDLER_STATIC}
+    {name, {NULL}, {NULL}, NULL, NULL, NULL, XML_HANDLER_STATIC}
 
 #endif /* LIBXML_ISO8859X_ENABLED */
 
 #define MAKE_HANDLER(name, in, out) \
-    {(char *) name, {in}, {out}, NULL, NULL, NULL, XML_HANDLER_STATIC}
+    {name, {in}, {out}, NULL, NULL, NULL, XML_HANDLER_STATIC}
 
 /*
  * The layout must match enum xmlCharEncoding.
@@ -323,38 +337,38 @@ static xmlCharEncError Utf8ToEightBit (void *vctxt, unsigned char *out,
  */
 static const xmlCharEncodingHandler defaultHandlers[33]
     = {MAKE_HANDLER(NULL, NULL, NULL), /* NONE */
-       MAKE_HANDLER("UTF-8", UTF8ToUTF8, UTF8ToUTF8),
-       MAKE_HANDLER("UTF-16LE", UTF16LEToUTF8, UTF8ToUTF16LE),
-       MAKE_HANDLER("UTF-16BE", UTF16BEToUTF8, UTF8ToUTF16BE),
-       MAKE_HANDLER("UCS-4LE", NULL, NULL),
-       MAKE_HANDLER("UCS-4BE", NULL, NULL),
-       MAKE_HANDLER("IBM037", NULL, NULL),
+       MAKE_HANDLER((char[]){"UTF-8"}, UTF8ToUTF8, UTF8ToUTF8),
+       MAKE_HANDLER((char[]){"UTF-16LE"}, UTF16LEToUTF8, UTF8ToUTF16LE),
+       MAKE_HANDLER((char[]){"UTF-16BE"}, UTF16BEToUTF8, UTF8ToUTF16BE),
+       MAKE_HANDLER((char[]){"UCS-4LE"}, NULL, NULL),
+       MAKE_HANDLER((char[]){"UCS-4BE"}, NULL, NULL),
+       MAKE_HANDLER((char[]){"IBM037"}, NULL, NULL),
        MAKE_HANDLER(NULL, NULL, NULL), /* UCS4_2143 */
        MAKE_HANDLER(NULL, NULL, NULL), /* UCS4_3412 */
-       MAKE_HANDLER("UCS-2", NULL, NULL),
-       MAKE_HANDLER("ISO-8859-1", latin1ToUTF8, UTF8ToLatin1),
-       MAKE_ISO_HANDLER("ISO-8859-2", 2),
-       MAKE_ISO_HANDLER("ISO-8859-3", 3),
-       MAKE_ISO_HANDLER("ISO-8859-4", 4),
-       MAKE_ISO_HANDLER("ISO-8859-5", 5),
-       MAKE_ISO_HANDLER("ISO-8859-6", 6),
-       MAKE_ISO_HANDLER("ISO-8859-7", 7),
-       MAKE_ISO_HANDLER("ISO-8859-8", 8),
-       MAKE_ISO_HANDLER("ISO-8859-9", 9),
-       MAKE_HANDLER("ISO-2022-JP", NULL, NULL),
-       MAKE_HANDLER("Shift_JIS", NULL, NULL),
-       MAKE_HANDLER("EUC-JP", NULL, NULL),
-       MAKE_HANDLER("US-ASCII", asciiToAscii, asciiToAscii),
-       MAKE_HANDLER("UTF-16", UTF16LEToUTF8, UTF8ToUTF16),
-       MAKE_HANDLER("HTML", NULL, UTF8ToHtmlWrapper),
-       MAKE_ISO_HANDLER("ISO-8859-10", 10),
-       MAKE_ISO_HANDLER("ISO-8859-11", 11),
-       MAKE_ISO_HANDLER("ISO-8859-13", 13),
-       MAKE_ISO_HANDLER("ISO-8859-14", 14),
-       MAKE_ISO_HANDLER("ISO-8859-15", 15),
-       MAKE_ISO_HANDLER("ISO-8859-16", 16),
-       MAKE_8BIT_HANDLER("windows-1252", windows_1252),
-       MAKE_8BIT_HANDLER("windows-1254", windows_1254)};
+       MAKE_HANDLER((char[]){"UCS-2"}, NULL, NULL),
+       MAKE_HANDLER((char[]){"ISO-8859-1"}, latin1ToUTF8, UTF8ToLatin1),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-2"}, 2),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-3"}, 3),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-4"}, 4),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-5"}, 5),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-6"}, 6),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-7"}, 7),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-8"}, 8),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-9"}, 9),
+       MAKE_HANDLER((char[]){"ISO-2022-JP"}, NULL, NULL),
+       MAKE_HANDLER((char[]){"Shift_JIS"}, NULL, NULL),
+       MAKE_HANDLER((char[]){"EUC-JP"}, NULL, NULL),
+       MAKE_HANDLER((char[]){"US-ASCII"}, asciiToAscii, asciiToAscii),
+       MAKE_HANDLER((char[]){"UTF-16"}, UTF16LEToUTF8, UTF8ToUTF16),
+       MAKE_HANDLER((char[]){"HTML"}, NULL, UTF8ToHtmlWrapper),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-10"}, 10),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-11"}, 11),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-13"}, 13),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-14"}, 14),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-15"}, 15),
+       MAKE_ISO_HANDLER((char[]){"ISO-8859-16"}, 16),
+       MAKE_8BIT_HANDLER((char[]){"windows-1252"}, windows_1252),
+       MAKE_8BIT_HANDLER((char[]){"windows-1254"}, windows_1254)};
 
 #define NUM_DEFAULT_HANDLERS \
     (sizeof(defaultHandlers) / sizeof(defaultHandlers[0]))
@@ -454,9 +468,9 @@ xmlCleanupEncodingAliases (void)
 
     for (i = 0; i < xmlCharEncodingAliasesNb; i++) {
         if (xmlCharEncodingAliases[i].name != NULL)
-            xmlFree((char *) xmlCharEncodingAliases[i].name);
+            xmlFree(const_drop(xmlCharEncodingAliases[i].name));
         if (xmlCharEncodingAliases[i].alias != NULL)
-            xmlFree((char *) xmlCharEncodingAliases[i].alias);
+            xmlFree(const_drop(xmlCharEncodingAliases[i].alias));
     }
     xmlCharEncodingAliasesNb = 0;
     xmlCharEncodingAliasesMax = 0;
@@ -556,7 +570,7 @@ xmlAddEncodingAlias (const char *name, const char *alias)
             nameCopy = xmlMemStrdup(name);
             if (nameCopy == NULL)
                 return -1;
-            xmlFree((char *) xmlCharEncodingAliases[i].name);
+            xmlFree(const_drop(xmlCharEncodingAliases[i].name));
             xmlCharEncodingAliases[i].name = nameCopy;
             return 0;
         }
@@ -602,8 +616,8 @@ xmlDelEncodingAlias (const char *alias)
      */
     for (i = 0; i < xmlCharEncodingAliasesNb; i++) {
         if (!strcmp(xmlCharEncodingAliases[i].alias, alias)) {
-            xmlFree((char *) xmlCharEncodingAliases[i].name);
-            xmlFree((char *) xmlCharEncodingAliases[i].alias);
+            xmlFree(const_drop(xmlCharEncodingAliases[i].name));
+            xmlFree(const_drop(xmlCharEncodingAliases[i].alias));
             xmlCharEncodingAliasesNb--;
             memmove(&xmlCharEncodingAliases[i], &xmlCharEncodingAliases[i + 1],
                     sizeof(xmlCharEncodingAlias)
@@ -620,7 +634,7 @@ xmlCompareEncTableEntries (const void *vkey, const void *ventry)
     const char *key = vkey;
     const xmlEncTableEntry *entry = ventry;
 
-    return xmlStrcasecmp(BAD_CAST key, BAD_CAST entry->name);
+    return xmlStrcasecmp(xmlCharConstFromChar(key), xmlCharConstFromChar(entry->name));
 }
 
 static xmlCharEncoding
@@ -1019,7 +1033,7 @@ xmlLookupCharEncodingHandler (xmlCharEncoding enc, xmlCharEncodingHandler **out)
 
     handler = &defaultHandlers[enc];
     if (handler->input.func != NULL || handler->output.func != NULL) {
-        *out = (xmlCharEncodingHandler *) handler;
+        *out = const_drop(handler);
         return XML_ERR_OK;
     }
 
@@ -1216,10 +1230,9 @@ xmlFindCharEncodingHandler (const char *name)
      * This handler shouldn't be used, but we must return a non-NULL
      * handler.
      */
-    if (xmlStrcasecmp(BAD_CAST name, BAD_CAST "UTF-8") == 0
-        || xmlStrcasecmp(BAD_CAST name, BAD_CAST "UTF8") == 0)
-        return (
-            xmlCharEncodingHandlerPtr) &defaultHandlers[XML_CHAR_ENCODING_UTF8];
+    if (xmlStrcasecmp(xmlCharConstFromChar(name), xmlCharConstFromChar("UTF-8")) == 0
+        || xmlStrcasecmp(xmlCharConstFromChar(name), xmlCharConstFromChar("UTF8")) == 0)
+        return const_drop(&defaultHandlers[XML_CHAR_ENCODING_UTF8]);
 
     flags = XML_ENC_INPUT;
 #ifdef LIBXML_OUTPUT_ENABLED
@@ -2117,7 +2130,7 @@ retry:
     }
 
 error:
-    if (writtentot <= 0 && ret != 0 || ret == XML_ENC_ERR_MEMORY) {
+    if ((writtentot <= 0 && ret != 0) || ret == XML_ENC_ERR_MEMORY) {
         if (output->error == 0)
             output->error = xmlEncConvertError(ret);
         return ret;
@@ -2664,7 +2677,7 @@ UTF8ToUTF16LE (void *vctxt UNUSED, unsigned char *out, int *outlen,
                 c = (c << 6) | (in[i] & 0x3F);
             }
 
-            if (c < min || c >= 0xD800 && c <= 0xDFFF
+            if (c < min || (c >= 0xD800 && c <= 0xDFFF)
                 || c > 0x10FFFF) {
                 ret = XML_ENC_ERR_INPUT;
                 goto done;
@@ -2857,7 +2870,7 @@ UTF8ToUTF16BE (void *vctxt UNUSED, unsigned char *out, int *outlen,
                 c = (c << 6) | (in[i] & 0x3F);
             }
 
-            if (c < min || c >= 0xD800 && c <= 0xDFFF
+            if (c < min || (c >= 0xD800 && c <= 0xDFFF)
                 || c > 0x10FFFF) {
                 ret = XML_ENC_ERR_INPUT;
                 goto done;

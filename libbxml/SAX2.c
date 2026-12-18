@@ -257,7 +257,7 @@ xmlSAX2InternalSubset (void *ctx, const xmlChar *name, const xmlChar *publicId,
         return;
     dtd = xmlGetIntSubset(ctxt->myDoc);
     if (dtd != NULL) {
-        xmlUnlinkNode((xmlNodePtr) dtd);
+        xmlUnlinkNode(xmlDtdAsNode(dtd));
         xmlFreeDtd(dtd);
         ctxt->myDoc->intSubset = NULL;
     }
@@ -413,14 +413,14 @@ xmlSAX2ResolveEntity (void *ctx, const xmlChar *publicId,
         int res;
 
         if (ctxt->input != NULL)
-            base = BAD_CAST ctxt->input->filename;
+            base = xmlCharConstFromChar(ctxt->input->filename);
 
         /*
          * We don't really need the 'directory' struct member, but some
          * users set it manually to a base URI for memory streams.
          */
         if (base == NULL)
-            base = BAD_CAST ctxt->directory;
+            base = xmlCharConstFromChar(ctxt->directory);
 
         if (xmlStrlen(systemId) > XML_MAX_URI_LENGTH
             || xmlStrlen(base) > XML_MAX_URI_LENGTH) {
@@ -642,7 +642,7 @@ xmlSAX2AttributeDecl (void *ctx, const xmlChar *elem, const xmlChar *fullname,
     if (ctxt == NULL || ctxt->myDoc == NULL)
         return;
 
-    if (xmlStrEqual(fullname, BAD_CAST "xml:id")
+    if (xmlStrEqual(fullname, xmlCharConstFromChar("xml:id"))
         && type != XML_ATTRIBUTE_ID) {
         xmlErrId(ctxt, XML_DTD_XMLID_TYPE,
                  "xml:id : attribute type should be ID\n", NULL);
@@ -789,7 +789,7 @@ xmlSAX2UnparsedEntityDecl (void *ctx, const xmlChar *name,
                            const xmlChar *notationName)
 {
     xmlSAX2EntityDecl(ctx, name, XML_EXTERNAL_GENERAL_UNPARSED_ENTITY, publicId,
-                      systemId, (xmlChar *) notationName);
+                      systemId, const_drop(notationName));
 }
 
 /**
@@ -893,9 +893,9 @@ xmlSAX2EndDocument (void *ctx)
         if ((ctxt->options & HTML_PARSE_NODEFDTD) == 0
             && doc->intSubset == NULL) {
             doc->intSubset = xmlCreateIntSubset(
-                doc, BAD_CAST "html",
-                BAD_CAST "-//W3C//DTD HTML 4.0 Transitional//EN",
-                BAD_CAST "http://www.w3.org/TR/REC-html40/loose.dtd");
+                doc, xmlCharConstFromChar("html"),
+                xmlCharConstFromChar("-//W3C//DTD HTML 4.0 Transitional//EN"),
+                xmlCharConstFromChar("http://www.w3.org/TR/REC-html40/loose.dtd"));
             if (doc->intSubset == NULL)
                 xmlSAX2ErrMemory(ctxt);
         }
@@ -922,13 +922,13 @@ xmlSAX2AppendChild (xmlParserCtxtPtr ctxt, xmlNodePtr node)
     xmlNodePtr last;
 
     if (ctxt->inSubset == 1) {
-        parent = (xmlNodePtr) ctxt->myDoc->intSubset;
+        parent = xmlDtdAsNode(ctxt->myDoc->intSubset);
     } else if (ctxt->inSubset == 2) {
-        parent = (xmlNodePtr) ctxt->myDoc->extSubset;
+        parent = xmlDtdAsNode(ctxt->myDoc->extSubset);
     } else {
         parent = ctxt->node;
         if (parent == NULL)
-            parent = (xmlNodePtr) ctxt->myDoc;
+            parent = xmlDocAsNode(ctxt->myDoc);
     }
 
     last = parent->last;
@@ -1024,7 +1024,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
                 return;
             }
         } else {
-            val = (xmlChar *) value;
+            val = const_drop(value);
         }
 
         if (val[0] != 0) {
@@ -1066,7 +1066,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
              * checks below assume a normalized value.
              */
             nvalnorm = xmlValidCtxtNormalizeAttributeValue(
-                &ctxt->vctxt, ctxt->myDoc, ctxt->node, BAD_CAST "xmlns", val);
+                &ctxt->vctxt, ctxt->myDoc, ctxt->node, xmlCharConstFromChar("xmlns"), val);
             if (nvalnorm != NULL) {
                 xmlFree(val);
                 val = nvalnorm;
@@ -1101,7 +1101,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
                 return;
             }
         } else {
-            val = (xmlChar *) value;
+            val = const_drop(value);
         }
 
         if (val[0] == 0) {
@@ -1141,7 +1141,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
         else if (ctxt->validate && ctxt->wellFormed && ctxt->myDoc
                  && ctxt->myDoc->intSubset) {
             xmlChar fn[128];
-            xmlChar *fullname;
+            xmlChar *qname;
             xmlChar *nvalnorm;
 
             /*
@@ -1150,18 +1150,18 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
              * with a non-CDATA type, whose enumerated/fixed-default/
              * notation checks below assume a normalized value.
              */
-            fullname = xmlBuildQName(name, BAD_CAST "xmlns", fn, sizeof(fn));
-            if (fullname == NULL) {
+            qname = xmlBuildQName(name, xmlCharConstFromChar("xmlns"), fn, sizeof(fn));
+            if (qname == NULL) {
                 xmlSAX2ErrMemory(ctxt);
             } else {
                 nvalnorm = xmlValidCtxtNormalizeAttributeValue(
-                    &ctxt->vctxt, ctxt->myDoc, ctxt->node, fullname, val);
+                    &ctxt->vctxt, ctxt->myDoc, ctxt->node, qname, val);
                 if (nvalnorm != NULL) {
                     xmlFree(val);
                     val = nvalnorm;
                 }
-                if (fullname != fn && fullname != name)
-                    xmlFree(fullname);
+                if (qname != fn && qname != name)
+                    xmlFree(qname);
             }
 
             ctxt->valid &= xmlValidateOneNamespace(
@@ -1217,7 +1217,8 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
     }
 
     if (ctxt->replaceEntities == 0) {
-        if (xmlNodeParseAttValue(ret->doc, ret, value, SIZE_MAX, NULL) < 0)
+        if (xmlNodeParseAttValue(ret->doc, xmlAttrAsNode(ret),
+				 value, SIZE_MAX, NULL) < 0)
             xmlSAX2ErrMemory(ctxt);
     } else if (value != NULL) {
         ret->children = xmlNewDocText(ctxt->myDoc, value);
@@ -1225,7 +1226,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
             xmlSAX2ErrMemory(ctxt);
         } else {
             ret->last = ret->children;
-            ret->children->parent = (xmlNodePtr) ret;
+            ret->children->parent = xmlAttrAsNode(ret);
         }
     }
 
@@ -1294,7 +1295,7 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
 	 * when validating, the ID registration is done at the attribute
 	 * validation level. Otherwise we have to do specific handling here.
 	 */
-            if (xmlStrEqual(fullname, BAD_CAST "xml:id")) {
+            if (xmlStrEqual(fullname, xmlCharConstFromChar("xml:id"))) {
                 /*
 	     * Add the xml:id value
 	     *
@@ -1372,7 +1373,7 @@ process_external_subset:
                     if (attr->prefix != NULL) {
                         fulln = xmlStrdup(attr->prefix);
                         if (fulln != NULL)
-                            fulln = xmlStrcat(fulln, BAD_CAST ":");
+                            fulln = xmlStrcat(fulln, xmlCharConstFromChar(":"));
                         if (fulln != NULL)
                             fulln = xmlStrcat(fulln, attr->name);
                     } else {
@@ -1430,10 +1431,10 @@ process_external_subset:
 		 *  - there isn't already an attribute definition
 		 *    in the internal subset overriding it.
 		 */
-                if (attr->prefix != NULL
-                     && xmlStrEqual(attr->prefix, BAD_CAST "xmlns")
-                    || attr->prefix == NULL
-                        && xmlStrEqual(attr->name, BAD_CAST "xmlns")
+                if ((attr->prefix != NULL
+                     && xmlStrEqual(attr->prefix, xmlCharConstFromChar("xmlns")))
+                    || (attr->prefix == NULL
+                        && xmlStrEqual(attr->name, xmlCharConstFromChar("xmlns")))
                     || (ctxt->loadsubset & XML_COMPLETE_ATTRS)) {
                     xmlAttributePtr tst;
 
@@ -1550,7 +1551,7 @@ xmlSAX1StartElement (void *ctx, const xmlChar *fullname, const xmlChar **atts)
     /* Initialize parent before pushing node */
     parent = ctxt->node;
     if (parent == NULL)
-        parent = (xmlNodePtr) ctxt->myDoc;
+        parent = xmlDocAsNode(ctxt->myDoc);
 
     /*
      * Link the child element
@@ -1694,7 +1695,7 @@ xmlSAX2HtmlAttribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
             xmlSAX2ErrMemory(ctxt);
         } else {
             ret->last = ret->children;
-            ret->children->parent = (xmlNodePtr) ret;
+            ret->children->parent = xmlAttrAsNode(ret);
         }
     }
 
@@ -1744,7 +1745,7 @@ xmlSAX2StartHtmlElement (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
     /* Initialize parent before pushing node */
     parent = ctxt->node;
     if (parent == NULL)
-        parent = (xmlNodePtr) ctxt->myDoc;
+        parent = xmlDocAsNode(ctxt->myDoc);
 
     /*
      * Link the child element
@@ -1928,7 +1929,7 @@ skip:
             return NULL;
         }
     } else
-        ret->content = (xmlChar *) intern;
+        ret->content = const_drop(intern);
 
     if (xmlRegisterCallbacks && (xmlRegisterNodeDefaultValue))
         xmlRegisterNodeDefaultValue(ret);
@@ -1996,7 +1997,7 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
      */
     if (prefix != NULL) {
         namespace = xmlParserNsLookupSax(ctxt, prefix);
-        if (namespace == NULL && xmlStrEqual(prefix, BAD_CAST "xml")) {
+        if (namespace == NULL && xmlStrEqual(prefix, xmlCharConstFromChar("xml"))) {
             int res;
 
             res = xmlSearchNsSafe(ctxt->node, prefix, &namespace);
@@ -2045,7 +2046,7 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
     }
 
     if (xmlRegisterCallbacks && (xmlRegisterNodeDefaultValue))
-        xmlRegisterNodeDefaultValue((xmlNodePtr) ret);
+        xmlRegisterNodeDefaultValue(xmlAttrAsNode(ret));
 
     if (ctxt->replaceEntities == 0 && !ctxt->html) {
         xmlNodePtr tmp;
@@ -2060,12 +2061,11 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
             ret->children = tmp;
             ret->last = tmp;
             if (tmp != NULL) {
-                tmp->parent = (xmlNodePtr) ret;
+                tmp->parent = xmlAttrAsNode(ret);
             }
         } else if (valueend > value) {
-            if (xmlNodeParseAttValue(ret->doc, ret, value, valueend - value,
-                                     NULL)
-                < 0)
+            if (xmlNodeParseAttValue(ret->doc, xmlAttrAsNode(ret),
+				     value, valueend - value, NULL) < 0)
                 xmlSAX2ErrMemory(ctxt);
         }
     } else if (value != NULL) {
@@ -2075,7 +2075,7 @@ xmlSAX2AttributeNs (xmlParserCtxtPtr ctxt, const xmlChar *localname,
         ret->children = tmp;
         ret->last = tmp;
         if (tmp != NULL) {
-            tmp->parent = (xmlNodePtr) ret;
+            tmp->parent = xmlAttrAsNode(ret);
         }
     }
 
@@ -2306,7 +2306,7 @@ xmlSAX2StartElementNs (void *ctx, const xmlChar *localname,
             xmlRegisterNodeDefaultValue(ret);
     } else {
         if (ctxt->dictNames)
-            ret = xmlNewDocNodeEatName(ctxt->myDoc, NULL, (xmlChar *) localname,
+            ret = xmlNewDocNodeEatName(ctxt->myDoc, NULL, const_drop(localname),
                                        NULL);
         else if (lname == NULL)
             ret = xmlNewDocNode(ctxt->myDoc, NULL, localname, NULL);
@@ -2377,7 +2377,7 @@ xmlSAX2StartElementNs (void *ctx, const xmlChar *localname,
      */
     if (URI != NULL && ret->ns == NULL) {
         ret->ns = xmlParserNsLookupSax(ctxt, prefix);
-        if (ret->ns == NULL && xmlStrEqual(prefix, BAD_CAST "xml")) {
+        if (ret->ns == NULL && xmlStrEqual(prefix, xmlCharConstFromChar("xml"))) {
             int res;
 
             res = xmlSearchNsSafe(ret, prefix, &ret->ns);
@@ -2570,7 +2570,7 @@ xmlSAX2Text (xmlParserCtxtPtr ctxt, const xmlChar *ch, int len,
      * raw text which should be merged.
      */
     if (lastChild == NULL || lastChild->type != type
-        || !ctxt->html && type != XML_TEXT_NODE) {
+        || (!ctxt->html && type != XML_TEXT_NODE)) {
         xmlNode *node;
 
         if (type == XML_TEXT_NODE)
@@ -2629,8 +2629,8 @@ xmlSAX2Text (xmlParserCtxtPtr ctxt, const xmlChar *ch, int len,
              * the dictionary, don't realloc.
              */
             if (content == (xmlChar *) &lastChild->properties
-                || ctxt->nodemem == oldSize + 1
-                    && xmlDictOwns(ctxt->dict, content)) {
+                || (ctxt->nodemem == oldSize + 1
+                    && xmlDictOwns(ctxt->dict, content))) {
                 xmlChar *newContent;
 
                 newContent = xmlMalloc(capacity);

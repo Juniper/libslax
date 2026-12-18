@@ -141,7 +141,7 @@ xmlBufCreateMem (const xmlChar *mem, size_t size, int isStatic)
             return NULL;
         }
         ret->flags = BUF_FLAG_STATIC;
-        ret->mem = (xmlChar *) mem;
+        ret->mem = const_drop(mem);
     } else {
         ret->flags = 0;
         ret->mem = xmlMalloc(size + 1);
@@ -1161,7 +1161,7 @@ xmlBufferWriteQuotedString (xmlBuffer *buf, const xmlChar *string)
                 if (*cur == '"') {
                     if (base != cur)
                         xmlBufferAdd(buf, base, cur - base);
-                    xmlBufferAdd(buf, BAD_CAST "&quot;", 6);
+                    xmlBufferAdd(buf, xmlCharConstFromChar("&quot;"), 6);
                     cur++;
                     base = cur;
                 } else {

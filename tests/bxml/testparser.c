@@ -31,7 +31,7 @@ testNewDocNode (void)
     xmlNodePtr node;
     int err = 0;
 
-    node = xmlNewDocNode(NULL, NULL, BAD_CAST "c", BAD_CAST "");
+    node = xmlNewDocNode(NULL, NULL, xmlCharConstFromChar("c"), xmlCharConstFromChar(""));
     if (node->children != NULL) {
         fprintf(stderr, "empty node has children\n");
         err = 1;
@@ -51,7 +51,7 @@ testStandaloneWithEncoding (void)
 
     xmlResetLastError();
 
-    doc = xmlReadDoc(BAD_CAST str, NULL, "UTF-8", 0);
+    doc = xmlReadDoc(xmlCharConstFromChar(str), NULL, "UTF-8", 0);
     if (doc == NULL) {
         fprintf(stderr, "xmlReadDoc failed\n");
         err = 1;
@@ -70,7 +70,7 @@ testUnsupportedEncoding (void)
 
     xmlResetLastError();
 
-    doc = xmlReadDoc(BAD_CAST "<doc/>", NULL, "#unsupported",
+    doc = xmlReadDoc(xmlCharConstFromChar("<doc/>"), NULL, "#unsupported",
                      XML_PARSE_NOWARNING);
     if (doc == NULL) {
         fprintf(stderr, "xmlReadDoc failed with unsupported encoding\n");
@@ -97,9 +97,9 @@ testNodeGetContent (void)
     xmlChar *content;
     int err = 0;
 
-    doc = xmlReadDoc(BAD_CAST "<doc/>", NULL, NULL, 0);
-    xmlAddChild(doc->children, xmlNewReference(doc, BAD_CAST "lt"));
-    content = xmlNodeGetContent((xmlNodePtr) doc);
+    doc = xmlReadDoc(xmlCharConstFromChar("<doc/>"), NULL, NULL, 0);
+    xmlAddChild(doc->children, xmlNewReference(doc, xmlCharConstFromChar("lt")));
+    content = xmlNodeGetContent(xmlDocAsNode(doc));
     if (strcmp((char *) content, "<") != 0) {
         fprintf(stderr, "xmlNodeGetContent failed\n");
         err = 1;
@@ -126,7 +126,7 @@ testCFileIO (void)
     } else {
         xmlNodePtr root = xmlDocGetRootElement(doc);
 
-        if (root == NULL || !xmlStrEqual(root->name, BAD_CAST "EXAMPLE"))
+        if (root == NULL || !xmlStrEqual(root->name, xmlCharConstFromChar("EXAMPLE")))
             err = 1;
     }
 
@@ -157,7 +157,7 @@ testUndeclEntInContent (void)
     int res;
 
     /* Parsing the document succeeds because of the external DTD. */
-    doc = xmlReadDoc(BAD_CAST xml, NULL, NULL, options);
+    doc = xmlReadDoc(xmlCharConstFromChar(xml), NULL, NULL, options);
     root = xmlDocGetRootElement(doc);
 
     /* Parsing content fails. */
@@ -172,7 +172,7 @@ testUndeclEntInContent (void)
 
 #ifdef LIBXML_SAX1_ENABLED
     xmlSetStructuredErrorFunc(NULL, ignoreError);
-    res = xmlParseBalancedChunkMemory(doc, NULL, NULL, 0, BAD_CAST content,
+    res = xmlParseBalancedChunkMemory(doc, NULL, NULL, 0, xmlCharConstFromChar(content),
                                       &list);
     if (res != XML_ERR_UNDECLARED_ENTITY || list != NULL) {
         fprintf(stderr, "Wrong result from xmlParseBalancedChunkMemory\n");
@@ -194,7 +194,7 @@ testInvalidCharRecovery (void)
     xmlDoc *doc;
     int err = 0;
 
-    doc = xmlReadDoc(BAD_CAST xml, NULL, NULL,
+    doc = xmlReadDoc(xmlCharConstFromChar(xml), NULL, NULL,
                      XML_PARSE_RECOVER | XML_PARSE_NOERROR);
 
     if (strcmp((char *) doc->children->children->content, "\x10") != 0) {
@@ -269,7 +269,7 @@ testCtxtInputGetters (void)
 
     ctxt = xmlNewParserCtxt();
     xmlCtxtSetErrorHandler(ctxt, testCtxtInputGetterError, &err);
-    doc = xmlCtxtReadDoc(ctxt, BAD_CAST xml, "test.xml", NULL, 0);
+    doc = xmlCtxtReadDoc(ctxt, xmlCharConstFromChar(xml), "test.xml", NULL, 0);
     xmlFreeDoc(doc);
     xmlFreeParserCtxt(ctxt);
 
@@ -311,7 +311,7 @@ testSwitchDtd (void)
                             NULL, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
     xmlFreeParserCtxt(ctxt);
 
-    ent = xmlGetDocEntity(doc, BAD_CAST "test");
+    ent = xmlGetDocEntity(doc, xmlCharConstFromChar("test"));
     if (ent->children->doc != NULL) {
         fprintf(stderr, "Entity content should have NULL doc\n");
         err = 1;
@@ -362,7 +362,7 @@ testCtxtParseContent (void)
         = {"<!-- c -->\xF0\x9F\x98\x84<a/><b/>end",
            "text<a:foo><b:foo/></a:foo>text<!-- c -->"};
 
-    doc = xmlReadDoc(BAD_CAST "<doc xmlns:a='a'><elem xmlns:b='b'/></doc>",
+    doc = xmlReadDoc(xmlCharConstFromChar("<doc xmlns:a='a'><elem xmlns:b='b'/></doc>"),
                      NULL, NULL, 0);
     node = doc->children->children;
 
@@ -414,16 +414,16 @@ testParseInNodeContextEntityParent (void)
     xmlNodePtr root, entRef, textNode, result = NULL;
     int err = 0;
 
-    doc = xmlNewDoc(BAD_CAST "1.0");
-    root = xmlNewNode(NULL, BAD_CAST "root");
+    doc = xmlNewDoc(xmlCharConstFromChar("1.0"));
+    root = xmlNewNode(NULL, xmlCharConstFromChar("root"));
     xmlDocSetRootElement(doc, root);
 
     /* Create an entity reference node */
-    entRef = xmlNewReference(doc, BAD_CAST "testentity");
+    entRef = xmlNewReference(doc, xmlCharConstFromChar("testentity"));
     xmlAddChild(root, entRef);
 
     /* Create a text node as child of the entity reference */
-    textNode = xmlNewText(BAD_CAST "content");
+    textNode = xmlNewText(xmlCharConstFromChar("content"));
     xmlAddChild(entRef, textNode);
 
     /*
@@ -489,7 +489,7 @@ testSaveNullEncDoc (const char *xml, const char *expect)
     const xmlChar *result;
     int err = 0;
 
-    doc = xmlReadDoc(BAD_CAST xml, NULL, NULL, 0);
+    doc = xmlReadDoc(xmlCharConstFromChar(xml), NULL, NULL, 0);
 
     buffer = xmlBufferCreate();
     save = xmlSaveToBuffer(buffer, NULL, 0);
@@ -536,7 +536,7 @@ testDocDumpFormatMemoryEnc (void)
     int len;
     int err = 0;
 
-    doc = xmlReadDoc(BAD_CAST xml, NULL, NULL, 0);
+    doc = xmlReadDoc(xmlCharConstFromChar(xml), NULL, NULL, 0);
     xmlDocDumpFormatMemoryEnc(doc, &text, &len, "iso-8859-1", 0);
 
     if (strcmp((char *) text, expect) != 0) {
@@ -561,7 +561,7 @@ testBalancedChunk (void)
 
     ret = xmlParseBalancedChunkMemory(
         NULL, NULL, NULL, 0,
-        BAD_CAST "start <node xml:lang='en'>abc</node> end", &list);
+        xmlCharConstFromChar("start <node xml:lang='en'>abc</node> end"), &list);
 
     if ((ret != XML_ERR_OK) || (list == NULL) || ((elem = list->next) == NULL)
         || (elem->type != XML_ELEMENT_NODE) || (elem->nsDef == NULL)
@@ -615,11 +615,11 @@ testHugeEncodedChunk (void)
      * and a chunk larger than the initial decoded buffer (currently 4 KB).
      */
     buf = xmlBufferCreate();
-    xmlBufferCat(buf, BAD_CAST "<?xml version='1.0' encoding='ISO-8859-1'?>\n");
-    xmlBufferCat(buf, BAD_CAST "<doc><!-- ");
+    xmlBufferCat(buf, xmlCharConstFromChar("<?xml version='1.0' encoding='ISO-8859-1'?>\n"));
+    xmlBufferCat(buf, xmlCharConstFromChar("<doc><!-- "));
     for (i = 0; i < 2000; i++)
-        xmlBufferCat(buf, BAD_CAST "0123456789");
-    xmlBufferCat(buf, BAD_CAST " --></doc>");
+        xmlBufferCat(buf, xmlCharConstFromChar("0123456789"));
+    xmlBufferCat(buf, xmlCharConstFromChar(" --></doc>"));
     chunk = xmlBufferDetach(buf);
     xmlBufferFree(buf);
 
@@ -645,12 +645,12 @@ testHugeEncodedChunk (void)
      * charset conversion.
      */
     buf = xmlBufferCreate();
-    xmlBufferCat(buf, BAD_CAST "<?xml version='1.0' encoding='ISO-8859-1'?>\n");
-    xmlBufferCat(buf, BAD_CAST "<doc>");
+    xmlBufferCat(buf, xmlCharConstFromChar("<?xml version='1.0' encoding='ISO-8859-1'?>\n"));
+    xmlBufferCat(buf, xmlCharConstFromChar("<doc>"));
     /* 20,000 characters */
     for (i = 0; i < 2000; i++)
-        xmlBufferCat(buf, BAD_CAST "0123456789");
-    xmlBufferCat(buf, BAD_CAST "</doc>");
+        xmlBufferCat(buf, xmlCharConstFromChar("0123456789"));
+    xmlBufferCat(buf, xmlCharConstFromChar("</doc>"));
     chunk = xmlBufferDetach(buf);
     xmlBufferFree(buf);
 
@@ -741,13 +741,13 @@ testHtmlIds (void)
     htmlDocPtr doc;
     xmlAttrPtr node;
 
-    doc = htmlReadDoc(BAD_CAST htmlContent, NULL, NULL, 0);
+    doc = htmlReadDoc(xmlCharConstFromChar(htmlContent), NULL, NULL, 0);
     if (doc == NULL) {
         fprintf(stderr, "could not parse HTML content\n");
         return 1;
     }
 
-    node = xmlGetID(doc, BAD_CAST "myId");
+    node = xmlGetID(doc, xmlCharConstFromChar("myId"));
     if (node == NULL) {
         fprintf(stderr, "xmlGetID doesn't work on HTML\n");
         return 1;
@@ -778,23 +778,23 @@ testHtmlInsertMetaEncoding (void)
     xmlChar *out;
     int size, err = 0;
 
-    doc = htmlReadDoc(BAD_CAST html, NULL, NULL, HTML_PARSE_NODEFDTD);
+    doc = htmlReadDoc(xmlCharConstFromChar(html), NULL, NULL, HTML_PARSE_NODEFDTD);
 
     /* xmlSave updates meta tags */
     buf = xmlBufferCreate();
     save = xmlSaveToBuffer(buf, "utf-8", 0);
     xmlSaveDoc(save, doc);
     xmlSaveClose(save);
-    if (!xmlStrEqual(xmlBufferContent(buf), BAD_CAST expect)) {
+    if (!xmlStrEqual(xmlBufferContent(buf), xmlCharConstFromChar(expect))) {
         fprintf(stderr, "meta tag insertion failed when serializing\n");
         err = 1;
     }
     xmlBufferFree(buf);
 
-    htmlSetMetaEncoding(doc, BAD_CAST "utf-8");
+    htmlSetMetaEncoding(doc, xmlCharConstFromChar("utf-8"));
     /* htmlDocDumpMemoryFormat doesn't update meta tags */
     htmlDocDumpMemoryFormat(doc, &out, &size, 0);
-    if (!xmlStrEqual(out, BAD_CAST expect)) {
+    if (!xmlStrEqual(out, xmlCharConstFromChar(expect))) {
         fprintf(stderr, "htmlSetMetaEncoding insertion failed\n");
         err = 1;
     }
@@ -853,14 +853,14 @@ testHtmlUpdateMetaEncoding (void)
     xmlChar *out;
     int size, err = 0;
 
-    doc = htmlReadDoc(BAD_CAST html, NULL, NULL, HTML_PARSE_NODEFDTD);
+    doc = htmlReadDoc(xmlCharConstFromChar(html), NULL, NULL, HTML_PARSE_NODEFDTD);
 
     /* xmlSave updates meta tags */
     buf = xmlBufferCreate();
     save = xmlSaveToBuffer(buf, NULL, 0);
     xmlSaveDoc(save, doc);
     xmlSaveClose(save);
-    if (!xmlStrEqual(xmlBufferContent(buf), BAD_CAST expect)) {
+    if (!xmlStrEqual(xmlBufferContent(buf), xmlCharConstFromChar(expect))) {
         fprintf(stderr, "meta tag update failed when serializing\n");
         err = 1;
     }
@@ -868,10 +868,10 @@ testHtmlUpdateMetaEncoding (void)
 
     xmlFree((xmlChar *) doc->encoding);
     doc->encoding = NULL;
-    htmlSetMetaEncoding(doc, BAD_CAST "utf-8");
+    htmlSetMetaEncoding(doc, xmlCharConstFromChar("utf-8"));
     /* htmlDocDumpMemoryFormat doesn't update meta tags */
     htmlDocDumpMemoryFormat(doc, &out, &size, 0);
-    if (!xmlStrEqual(out, BAD_CAST expect)) {
+    if (!xmlStrEqual(out, xmlCharConstFromChar(expect))) {
         fprintf(stderr, "htmlSetMetaEncoding update failed\n");
         err = 1;
     }
@@ -896,13 +896,13 @@ testHtmlPushWithEncoding (void)
     htmlParseChunk(ctxt, "-\xC3\xA4-", 4, 1);
 
     doc = ctxt->myDoc;
-    if (!xmlStrEqual(doc->encoding, BAD_CAST "UTF-8")) {
+    if (!xmlStrEqual(doc->encoding, xmlCharConstFromChar("UTF-8"))) {
         fprintf(stderr, "testHtmlPushWithEncoding failed\n");
         err = 1;
     }
 
     node = xmlDocGetRootElement(doc)->children->children;
-    if (!xmlStrEqual(node->content, BAD_CAST "-\xC3\xA4-")) {
+    if (!xmlStrEqual(node->content, xmlCharConstFromChar("-\xC3\xA4-"))) {
         fprintf(stderr, "testHtmlPushWithEncoding failed\n");
         err = 1;
     }
@@ -934,11 +934,11 @@ testReaderEncoding (void)
     xml = xmlBufferDetach(buf);
     xmlBufferFree(buf);
 
-    reader = xmlReaderForDoc(BAD_CAST xml, NULL, NULL, 0);
+    reader = xmlReaderForDoc(xml, NULL, NULL, 0);
     xmlTextReaderRead(reader);
     encoding = xmlTextReaderConstEncoding(reader);
 
-    if (!xmlStrEqual(encoding, BAD_CAST "ISO-8859-1")) {
+    if (!xmlStrEqual(encoding, xmlCharConstFromChar("ISO-8859-1"))) {
         fprintf(stderr, "testReaderEncoding failed\n");
         err = 1;
     }
@@ -953,7 +953,7 @@ static int
 testReaderContent (void)
 {
     xmlTextReader *reader;
-    const xmlChar *xml = BAD_CAST "<d>x<e>y</e><f>z</f></d>";
+    const xmlChar *xml = xmlCharConstFromChar("<d>x<e>y</e><f>z</f></d>");
     xmlChar *string;
     int err = 0;
 
@@ -968,14 +968,14 @@ testReaderContent (void)
     xmlFree(string);
 
     string = xmlTextReaderReadInnerXml(reader);
-    if (!xmlStrEqual(string, BAD_CAST "x<e>y</e><f>z</f>")) {
+    if (!xmlStrEqual(string, xmlCharConstFromChar("x<e>y</e><f>z</f>"))) {
         fprintf(stderr, "xmlTextReaderReadInnerXml failed\n");
         err = 1;
     }
     xmlFree(string);
 
     string = xmlTextReaderReadString(reader);
-    if (!xmlStrEqual(string, BAD_CAST "xyz")) {
+    if (!xmlStrEqual(string, xmlCharConstFromChar("xyz"))) {
         fprintf(stderr, "xmlTextReaderReadString failed\n");
         err = 1;
     }
@@ -1023,13 +1023,13 @@ static int
 testReader (void)
 {
     xmlTextReader *reader;
-    const xmlChar *xml = BAD_CAST "<d>\n"
+    const xmlChar *xml = xmlCharConstFromChar("<d>\n"
                                   "  x<e a='v'>y</e><f>z</f>\n"
                                   "  <![CDATA[cdata]]>\n"
                                   "  <!-- comment -->\n"
                                   "  <?pi content?>\n"
                                   "  <empty/>\n"
-                                  "</d>";
+                                  "</d>");
     int err = 0;
 
     reader = xmlReaderForDoc(xml, NULL, NULL, 0);
@@ -1104,7 +1104,7 @@ testReaderSchemaResourceLoader (void)
     int err = 0;
     int ret;
 
-    reader = xmlReaderForDoc(BAD_CAST doc, "test://doc.xml", NULL, 0);
+    reader = xmlReaderForDoc(xmlCharConstFromChar(doc), "test://doc.xml", NULL, 0);
     if (reader == NULL) {
         fprintf(stderr, "xmlReaderForDoc failed without resource loader\n");
         return 1;
@@ -1117,7 +1117,7 @@ testReaderSchemaResourceLoader (void)
     xmlFreeTextReader(reader);
 
     loaderCtxt.sawRemote = 0;
-    reader = xmlReaderForDoc(BAD_CAST doc, "test://doc.xml", NULL, 0);
+    reader = xmlReaderForDoc(xmlCharConstFromChar(doc), "test://doc.xml", NULL, 0);
     if (reader == NULL) {
         fprintf(stderr, "xmlReaderForDoc failed with resource loader\n");
         return 1;
@@ -1224,7 +1224,7 @@ testReaderRelaxNGResourceLoaderCtxt (void)
     int err = 0;
     int ret;
 
-    reader = xmlReaderForDoc(BAD_CAST doc, "test://doc.xml", NULL, 0);
+    reader = xmlReaderForDoc(xmlCharConstFromChar(doc), "test://doc.xml", NULL, 0);
     if (reader == NULL) {
         fprintf(stderr, "xmlReaderForDoc failed without Relax NG loader\n");
         return 1;
@@ -1238,7 +1238,7 @@ testReaderRelaxNGResourceLoaderCtxt (void)
     xmlFreeTextReader(reader);
 
     loaderCtxt.sawRemote = 0;
-    reader = xmlReaderForDoc(BAD_CAST doc, "test://doc.xml", NULL, 0);
+    reader = xmlReaderForDoc(xmlCharConstFromChar(doc), "test://doc.xml", NULL, 0);
     if (reader == NULL) {
         fprintf(stderr, "xmlReaderForDoc failed with Relax NG loader\n");
         return 1;
@@ -1301,7 +1301,7 @@ testReaderXIncludeError (void)
     testReaderErrorCtxt errorCtxt;
     int err = 0;
 
-    reader = xmlReaderForDoc(BAD_CAST doc, NULL, NULL, XML_PARSE_XINCLUDE);
+    reader = xmlReaderForDoc(xmlCharConstFromChar(doc), NULL, NULL, XML_PARSE_XINCLUDE);
     xmlTextReaderSetErrorHandler(reader, testReaderError, &errorCtxt);
     errorCtxt.message = NULL;
     errorCtxt.code = 0;
@@ -1317,7 +1317,7 @@ testReaderXIncludeError (void)
     xmlFree(errorCtxt.message);
     xmlFreeTextReader(reader);
 
-    reader = xmlReaderForDoc(BAD_CAST doc, NULL, NULL, XML_PARSE_XINCLUDE);
+    reader = xmlReaderForDoc(xmlCharConstFromChar(doc), NULL, NULL, XML_PARSE_XINCLUDE);
     xmlTextReaderSetStructuredErrorHandler(reader, testStructuredReaderError,
                                            &errorCtxt);
     errorCtxt.message = NULL;
@@ -1369,7 +1369,7 @@ testWriterClose (void)
                                   NULL);
     writer = xmlNewTextWriter(out);
     xmlTextWriterStartDocument(writer, "1.0", "UTF-8", NULL);
-    xmlTextWriterStartElement(writer, BAD_CAST "elem");
+    xmlTextWriterStartElement(writer, xmlCharConstFromChar("elem"));
     xmlTextWriterEndElement(writer);
     xmlTextWriterEndDocument(writer);
     result = xmlTextWriterClose(writer);
@@ -1431,9 +1431,9 @@ testBuildRelativeUri (void)
         const xmlRelativeUriTest *test = tests + i;
         const char *expect;
 
-        res = xmlBuildRelativeURI(BAD_CAST test->uri, BAD_CAST test->base);
+        res = xmlBuildRelativeURI(xmlCharConstFromChar(test->uri), xmlCharConstFromChar(test->base));
         expect = test->result ? test->result : test->uri;
-        if (!xmlStrEqual(res, BAD_CAST expect)) {
+        if (!xmlStrEqual(res, xmlCharConstFromChar(expect))) {
             fprintf(stderr,
                     "xmlBuildRelativeURI failed uri=%s base=%s "
                     "result=%s expected=%s\n",
@@ -1486,8 +1486,8 @@ testWindowsUri (void)
     for (i = 0; (size_t) i < sizeof(tests) / sizeof(tests[0]); i++) {
         const xmlRelativeUriTest *test = tests + i;
 
-        res = xmlBuildURI(BAD_CAST test->uri, BAD_CAST test->base);
-        if (res == NULL || !xmlStrEqual(res, BAD_CAST test->result)) {
+        res = xmlBuildURI(xmlCharConstFromChar(test->uri), xmlCharConstFromChar(test->base));
+        if (res == NULL || !xmlStrEqual(res, xmlCharConstFromChar(test->result))) {
             fprintf(stderr,
                     "xmlBuildURI failed uri=%s base=%s "
                     "result=%s expected=%s\n",
@@ -1516,7 +1516,7 @@ testTruncatedMultiByte (void)
     int err = 0;
 
     xmlResetLastError();
-    doc = xmlReadDoc(BAD_CAST xml, NULL, NULL, XML_PARSE_NOERROR);
+    doc = xmlReadDoc(xmlCharConstFromChar(xml), NULL, NULL, XML_PARSE_NOERROR);
     error = xmlGetLastError();
     if (error == NULL || error->code != XML_ERR_INVALID_ENCODING) {
         fprintf(stderr, "xml, pull: expected XML_ERR_INVALID_ENCODING\n");
@@ -1526,7 +1526,7 @@ testTruncatedMultiByte (void)
 
 #ifdef LIBXML_HTML_ENABLED
     xmlResetLastError();
-    doc = htmlReadDoc(BAD_CAST html, NULL, NULL, XML_PARSE_NOERROR);
+    doc = htmlReadDoc(xmlCharConstFromChar(html), NULL, NULL, XML_PARSE_NOERROR);
     error = xmlGetLastError();
     if (error == NULL || error->code != XML_ERR_INVALID_ENCODING) {
         fprintf(stderr, "html, pull: expected XML_ERR_INVALID_ENCODING\n");
@@ -1642,7 +1642,7 @@ testCharEncConvImpl (void)
     ctxt = xmlNewParserCtxt();
     xmlCtxtSetCharEncConvImpl(ctxt, rot13ConvImpl, NULL);
     charEncConvImplError = 0;
-    doc = xmlCtxtReadDoc(ctxt, BAD_CAST "<?kzy irefvba='1.0'?><qbp/>", NULL,
+    doc = xmlCtxtReadDoc(ctxt, xmlCharConstFromChar("<?kzy irefvba='1.0'?><qbp/>"), NULL,
                          "rot13", 0);
     if (charEncConvImplError)
         err = 1;
@@ -1666,12 +1666,12 @@ testRemoveParamEntityIntSubset (void)
     xmlEntityPtr ent;
     int err = 0;
 
-    doc = xmlNewDoc(BAD_CAST "1.0");
-    xmlCreateIntSubset(doc, BAD_CAST "doc", NULL, NULL);
+    doc = xmlNewDoc(xmlCharConstFromChar("1.0"));
+    xmlCreateIntSubset(doc, xmlCharConstFromChar("doc"), NULL, NULL);
 
-    xmlAddDocEntity(doc, BAD_CAST "param1", XML_INTERNAL_PARAMETER_ENTITY, NULL,
-                    NULL, BAD_CAST "value");
-    ent = xmlGetParameterEntity(doc, BAD_CAST "param1");
+    xmlAddDocEntity(doc, xmlCharConstFromChar("param1"), XML_INTERNAL_PARAMETER_ENTITY, NULL,
+                    NULL, xmlCharConstFromChar("value"));
+    ent = xmlGetParameterEntity(doc, xmlCharConstFromChar("param1"));
     if (ent == NULL) {
         fprintf(stderr,
                 "testRemoveParamEntityIntSubset: "
@@ -1679,14 +1679,14 @@ testRemoveParamEntityIntSubset (void)
         xmlFreeDoc(doc);
         return 1;
     }
-    xmlUnlinkNode((xmlNodePtr) ent);
-    if (xmlGetParameterEntity(doc, BAD_CAST "param1") != NULL) {
+    xmlUnlinkNode(xmlEntityAsNode(ent));
+    if (xmlGetParameterEntity(doc, xmlCharConstFromChar("param1")) != NULL) {
         fprintf(stderr,
                 "testRemoveParamEntityIntSubset: "
                 "parameter entity still in pentities after unlink\n");
         err = 1;
     } else {
-        xmlFreeNode((xmlNodePtr) ent);
+        xmlFreeNode(xmlEntityAsNode(ent));
     }
     xmlFreeDoc(doc);
 
@@ -1700,12 +1700,12 @@ testRemoveParamEntityExtSubset (void)
     xmlEntityPtr ent;
     int err = 0;
 
-    doc = xmlNewDoc(BAD_CAST "1.0");
-    xmlNewDtd(doc, BAD_CAST "doc", NULL, BAD_CAST "doc.dtd");
+    doc = xmlNewDoc(xmlCharConstFromChar("1.0"));
+    xmlNewDtd(doc, xmlCharConstFromChar("doc"), NULL, xmlCharConstFromChar("doc.dtd"));
 
-    xmlAddDtdEntity(doc, BAD_CAST "param2", XML_EXTERNAL_PARAMETER_ENTITY, NULL,
-                    NULL, BAD_CAST "value");
-    ent = xmlGetParameterEntity(doc, BAD_CAST "param2");
+    xmlAddDtdEntity(doc, xmlCharConstFromChar("param2"), XML_EXTERNAL_PARAMETER_ENTITY, NULL,
+                    NULL, xmlCharConstFromChar("value"));
+    ent = xmlGetParameterEntity(doc, xmlCharConstFromChar("param2"));
     if (ent == NULL) {
         fprintf(stderr,
                 "testRemoveParamEntityExtSubset: "
@@ -1713,14 +1713,14 @@ testRemoveParamEntityExtSubset (void)
         xmlFreeDoc(doc);
         return 1;
     }
-    xmlUnlinkNode((xmlNodePtr) ent);
-    if (xmlGetParameterEntity(doc, BAD_CAST "param2") != NULL) {
+    xmlUnlinkNode(xmlEntityAsNode(ent));
+    if (xmlGetParameterEntity(doc, xmlCharConstFromChar("param2")) != NULL) {
         fprintf(stderr,
                 "testRemoveParamEntityExtSubset: "
                 "parameter entity still in pentities after unlink\n");
         err = 1;
     } else {
-        xmlFreeNode((xmlNodePtr) ent);
+        xmlFreeNode(xmlEntityAsNode(ent));
     }
     xmlFreeDoc(doc);
 

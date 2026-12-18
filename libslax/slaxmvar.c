@@ -266,7 +266,7 @@ slaxMvarAddChild (xmlDocPtr container, xmlNodePtr cur)
     xmlNodePtr newp = xmlDocCopyNode(cur, container, 1);
 
     if (newp)
-	xmlAddChild((xmlNodePtr) container, newp);
+	xmlAddChild(xmlDocAsNode(container), newp);
 }
 
 /*
@@ -327,8 +327,8 @@ slaxMvarAppendContainer (xsltTransformContextPtr ctxt, xsltStackElemPtr var)
 	xmlNodePtr last = xmlNodeSetGetNodeEntry(nset, nr - 1);
 
 	if (xsltIsResultTreeFragment(last)
-		&& xmlDocGetMvarRefcount((xmlDocPtr) last) == 1)
-	    return (xmlDocPtr) last;
+		&& xmlDocGetMvarRefcount(xmlNodeAsDoc(last)) == 1)
+	    return xmlNodeAsDoc(last);
     }
 
     container = xsltCreateRVT(ctxt);
@@ -347,7 +347,7 @@ slaxMvarAppendContainer (xsltTransformContextPtr ctxt, xsltStackElemPtr var)
     if (nset != NULL)
 	slaxMvarCopyInto(container, nset);
 
-    res = xmlXPathNodeSetCreate((xmlNodePtr) container);
+    res = xmlXPathNodeSetCreate(xmlDocAsNode(container));
     if (res == NULL)
 	return NULL;
 
@@ -695,7 +695,7 @@ slaxMvarEvalBlock (xsltTransformContextPtr ctxt, xmlNodePtr node,
     }
 
     save_insert = xsltTransformContextGetInsert(ctxt);
-    xsltTransformContextSetInsert(ctxt, (xmlNodePtr) container);
+    xsltTransformContextSetInsert(ctxt, xmlDocAsNode(container));
 
     /* Apply the template code inside the element */
     xsltApplyOneTemplate(ctxt, node, xmlNodeGetChildren(inst), NULL, NULL);
@@ -742,7 +742,7 @@ slaxMvarElement (xsltTransformContextPtr ctxt,
 	 * friends), not by any persist-RVT registration, so there's
 	 * nothing further to do with the raw doc pointer itself.
 	 */
-	value = xmlXPathNewValueTree((xmlNodePtr) tree);
+	value = xmlXPathNewValueTree(xmlDocAsNode(tree));
 	if (value == NULL) {
 	    xmlFreeDoc(tree);
 	    return;

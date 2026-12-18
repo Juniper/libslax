@@ -31,7 +31,7 @@ processNode (xmlTextReaderPtr reader)
 
     name = xmlTextReaderConstName(reader);
     if (name == NULL)
-        name = BAD_CAST "--";
+        name = xmlCharConstFromChar("--");
 
     value = xmlTextReaderConstValue(reader);
 

@@ -232,7 +232,7 @@ xmlCatalogResolveCacheVisited (const xmlChar *url, const xmlChar *pubID,
     if (xmlCatalogResolveCache == NULL) {
         xmlCatalogResolveCache = xmlHashCreate(10);
         xmlHashAddEntry3(xmlCatalogResolveCache, url, pubID, sysID,
-                         BAD_CAST url);
+                         const_drop(url));
         xmlRMutexUnlock(&xmlCatalogMutex);
         return 0;
     }
@@ -241,7 +241,7 @@ xmlCatalogResolveCacheVisited (const xmlChar *url, const xmlChar *pubID,
         ret = 1;
     } else {
         xmlHashAddEntry3(xmlCatalogResolveCache, url, pubID, sysID,
-                         BAD_CAST url);
+                         const_drop(url));
         ret = 0;
     }
 
@@ -631,80 +631,80 @@ xmlDumpXMLCatalogNode (xmlCatalogEntryPtr catal, xmlNodePtr catalog,
                 }
                 break;
             case XML_CATA_NEXT_CATALOG:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "nextCatalog", NULL);
-                xmlSetProp(node, BAD_CAST "catalog", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("nextCatalog"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("catalog"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_NONE:
                 break;
             case XML_CATA_GROUP:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "group", NULL);
-                xmlSetProp(node, BAD_CAST "id", cur->name);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("group"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("id"), cur->name);
                 if (cur->value != NULL) {
                     xmlNsPtr xns;
                     xns = xmlSearchNsByHref(doc, node, XML_XML_NAMESPACE);
                     if (xns != NULL)
-                        xmlSetNsProp(node, xns, BAD_CAST "base", cur->value);
+                        xmlSetNsProp(node, xns, xmlCharConstFromChar("base"), cur->value);
                 }
                 switch (cur->prefer) {
                 case XML_CATA_PREFER_NONE:
                     break;
                 case XML_CATA_PREFER_PUBLIC:
-                    xmlSetProp(node, BAD_CAST "prefer", BAD_CAST "public");
+                    xmlSetProp(node, xmlCharConstFromChar("prefer"), xmlCharConstFromChar("public"));
                     break;
                 case XML_CATA_PREFER_SYSTEM:
-                    xmlSetProp(node, BAD_CAST "prefer", BAD_CAST "system");
+                    xmlSetProp(node, xmlCharConstFromChar("prefer"), xmlCharConstFromChar("system"));
                     break;
                 }
                 xmlDumpXMLCatalogNode(cur->next, node, doc, ns, cur);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_PUBLIC:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "public", NULL);
-                xmlSetProp(node, BAD_CAST "publicId", cur->name);
-                xmlSetProp(node, BAD_CAST "uri", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("public"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("publicId"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("uri"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_SYSTEM:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "system", NULL);
-                xmlSetProp(node, BAD_CAST "systemId", cur->name);
-                xmlSetProp(node, BAD_CAST "uri", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("system"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("systemId"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("uri"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_REWRITE_SYSTEM:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "rewriteSystem", NULL);
-                xmlSetProp(node, BAD_CAST "systemIdStartString", cur->name);
-                xmlSetProp(node, BAD_CAST "rewritePrefix", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("rewriteSystem"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("systemIdStartString"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("rewritePrefix"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_DELEGATE_PUBLIC:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "delegatePublic", NULL);
-                xmlSetProp(node, BAD_CAST "publicIdStartString", cur->name);
-                xmlSetProp(node, BAD_CAST "catalog", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("delegatePublic"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("publicIdStartString"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("catalog"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_DELEGATE_SYSTEM:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "delegateSystem", NULL);
-                xmlSetProp(node, BAD_CAST "systemIdStartString", cur->name);
-                xmlSetProp(node, BAD_CAST "catalog", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("delegateSystem"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("systemIdStartString"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("catalog"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_URI:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "uri", NULL);
-                xmlSetProp(node, BAD_CAST "name", cur->name);
-                xmlSetProp(node, BAD_CAST "uri", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("uri"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("name"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("uri"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_REWRITE_URI:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "rewriteURI", NULL);
-                xmlSetProp(node, BAD_CAST "uriStartString", cur->name);
-                xmlSetProp(node, BAD_CAST "rewritePrefix", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("rewriteURI"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("uriStartString"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("rewritePrefix"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             case XML_CATA_DELEGATE_URI:
-                node = xmlNewDocNode(doc, ns, BAD_CAST "delegateURI", NULL);
-                xmlSetProp(node, BAD_CAST "uriStartString", cur->name);
-                xmlSetProp(node, BAD_CAST "catalog", cur->value);
+                node = xmlNewDocNode(doc, ns, xmlCharConstFromChar("delegateURI"), NULL);
+                xmlSetProp(node, xmlCharConstFromChar("uriStartString"), cur->name);
+                xmlSetProp(node, xmlCharConstFromChar("catalog"), cur->value);
                 xmlAddChild(catalog, node);
                 break;
             default:
@@ -727,26 +727,25 @@ xmlDumpXMLCatalogToDoc (xmlCatalogEntryPtr catal)
     }
 
     dtd = xmlNewDtd(
-        doc, BAD_CAST "catalog",
-        BAD_CAST "-//OASIS//DTD Entity Resolution XML Catalog V1.0//EN",
-        BAD_CAST
-        "http://www.oasis-open.org/committees/entity/release/1.0/catalog.dtd");
+        doc, xmlCharConstFromChar("catalog"),
+        xmlCharConstFromChar("-//OASIS//DTD Entity Resolution XML Catalog V1.0//EN"),
+        xmlCharConstFromChar("http://www.oasis-open.org/committees/entity/release/1.0/catalog.dtd"));
 
-    xmlAddChild((xmlNodePtr) doc, (xmlNodePtr) dtd);
+    xmlAddChild(xmlDocAsNode(doc), xmlDtdAsNode(dtd));
 
     ns = xmlNewNs(NULL, XML_CATALOGS_NAMESPACE, NULL);
     if (ns == NULL) {
         xmlFreeDoc(doc);
         return NULL;
     }
-    catalog = xmlNewDocNode(doc, ns, BAD_CAST "catalog", NULL);
+    catalog = xmlNewDocNode(doc, ns, xmlCharConstFromChar("catalog"), NULL);
     if (catalog == NULL) {
         xmlFreeDoc(doc);
         xmlFreeNs(ns);
         return NULL;
     }
     catalog->nsDef = ns;
-    xmlAddChild((xmlNodePtr) doc, catalog);
+    xmlAddChild(xmlDocAsNode(doc), catalog);
     xmlDumpXMLCatalogNode(catal, catalog, doc, ns, NULL);
 
     return doc;
@@ -902,7 +901,7 @@ xmlCatalogUnWrapURN (const xmlChar *urn)
     xmlChar result[2000];
     unsigned int i = 0;
 
-    if (xmlStrncmp(urn, BAD_CAST XML_URN_PUBID, sizeof(XML_URN_PUBID) - 1))
+    if (xmlStrncmp(urn, xmlCharConstFromChar(XML_URN_PUBID), sizeof(XML_URN_PUBID) - 1))
         return NULL;
     urn += sizeof(XML_URN_PUBID) - 1;
 
@@ -1262,15 +1261,15 @@ xmlParseXMLCatalogNode (xmlNodePtr cur, xmlCatalogPrefer prefer,
 
     if (cur == NULL)
         return;
-    if (xmlStrEqual(cur->name, BAD_CAST "group")) {
+    if (xmlStrEqual(cur->name, xmlCharConstFromChar("group"))) {
         xmlChar *prop;
         xmlCatalogPrefer pref = XML_CATA_PREFER_NONE;
 
-        prop = xmlGetProp(cur, BAD_CAST "prefer");
+        prop = xmlGetProp(cur, xmlCharConstFromChar("prefer"));
         if (prop != NULL) {
-            if (xmlStrEqual(prop, BAD_CAST "system")) {
+            if (xmlStrEqual(prop, xmlCharConstFromChar("system"))) {
                 prefer = XML_CATA_PREFER_SYSTEM;
-            } else if (xmlStrEqual(prop, BAD_CAST "public")) {
+            } else if (xmlStrEqual(prop, xmlCharConstFromChar("public"))) {
                 prefer = XML_CATA_PREFER_PUBLIC;
             } else {
                 xmlCatalogErr(parent, cur, XML_CATALOG_PREFER_VALUE,
@@ -1280,51 +1279,51 @@ xmlParseXMLCatalogNode (xmlNodePtr cur, xmlCatalogPrefer prefer,
             xmlFree(prop);
             pref = prefer;
         }
-        prop = xmlGetProp(cur, BAD_CAST "id");
-        base = xmlGetNsProp(cur, BAD_CAST "base", XML_XML_NAMESPACE);
+        prop = xmlGetProp(cur, xmlCharConstFromChar("id"));
+        base = xmlGetNsProp(cur, xmlCharConstFromChar("base"), XML_XML_NAMESPACE);
         entry = xmlNewCatalogEntry(XML_CATA_GROUP, prop, base, NULL, pref,
                                    cgroup);
         xmlFree(prop);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "public")) {
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("public"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_PUBLIC, BAD_CAST "public", BAD_CAST "publicId",
-            BAD_CAST "uri", prefer, cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "system")) {
+            cur, XML_CATA_PUBLIC, xmlCharConstFromChar("public"), xmlCharConstFromChar("publicId"),
+            xmlCharConstFromChar("uri"), prefer, cgroup);
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("system"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_SYSTEM, BAD_CAST "system", BAD_CAST "systemId",
-            BAD_CAST "uri", prefer, cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "rewriteSystem")) {
+            cur, XML_CATA_SYSTEM, xmlCharConstFromChar("system"), xmlCharConstFromChar("systemId"),
+            xmlCharConstFromChar("uri"), prefer, cgroup);
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("rewriteSystem"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_REWRITE_SYSTEM, BAD_CAST "rewriteSystem",
-            BAD_CAST "systemIdStartString", BAD_CAST "rewritePrefix", prefer,
+            cur, XML_CATA_REWRITE_SYSTEM, xmlCharConstFromChar("rewriteSystem"),
+            xmlCharConstFromChar("systemIdStartString"), xmlCharConstFromChar("rewritePrefix"), prefer,
             cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "delegatePublic")) {
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("delegatePublic"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_DELEGATE_PUBLIC, BAD_CAST "delegatePublic",
-            BAD_CAST "publicIdStartString", BAD_CAST "catalog", prefer, cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "delegateSystem")) {
+            cur, XML_CATA_DELEGATE_PUBLIC, xmlCharConstFromChar("delegatePublic"),
+            xmlCharConstFromChar("publicIdStartString"), xmlCharConstFromChar("catalog"), prefer, cgroup);
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("delegateSystem"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_DELEGATE_SYSTEM, BAD_CAST "delegateSystem",
-            BAD_CAST "systemIdStartString", BAD_CAST "catalog", prefer, cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "uri")) {
-        entry = xmlParseXMLCatalogOneNode(cur, XML_CATA_URI, BAD_CAST "uri",
-                                          BAD_CAST "name", BAD_CAST "uri",
+            cur, XML_CATA_DELEGATE_SYSTEM, xmlCharConstFromChar("delegateSystem"),
+            xmlCharConstFromChar("systemIdStartString"), xmlCharConstFromChar("catalog"), prefer, cgroup);
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("uri"))) {
+        entry = xmlParseXMLCatalogOneNode(cur, XML_CATA_URI, xmlCharConstFromChar("uri"),
+                                          xmlCharConstFromChar("name"), xmlCharConstFromChar("uri"),
                                           prefer, cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "rewriteURI")) {
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("rewriteURI"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_REWRITE_URI, BAD_CAST "rewriteURI",
-            BAD_CAST "uriStartString", BAD_CAST "rewritePrefix", prefer,
+            cur, XML_CATA_REWRITE_URI, xmlCharConstFromChar("rewriteURI"),
+            xmlCharConstFromChar("uriStartString"), xmlCharConstFromChar("rewritePrefix"), prefer,
             cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "delegateURI")) {
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("delegateURI"))) {
         entry = xmlParseXMLCatalogOneNode(
-            cur, XML_CATA_DELEGATE_URI, BAD_CAST "delegateURI",
-            BAD_CAST "uriStartString", BAD_CAST "catalog", prefer, cgroup);
-    } else if (xmlStrEqual(cur->name, BAD_CAST "nextCatalog")) {
+            cur, XML_CATA_DELEGATE_URI, xmlCharConstFromChar("delegateURI"),
+            xmlCharConstFromChar("uriStartString"), xmlCharConstFromChar("catalog"), prefer, cgroup);
+    } else if (xmlStrEqual(cur->name, xmlCharConstFromChar("nextCatalog"))) {
         xmlCatalogEntryPtr prev = parent->children;
 
         entry = xmlParseXMLCatalogOneNode(cur, XML_CATA_NEXT_CATALOG,
-                                          BAD_CAST "nextCatalog", NULL,
-                                          BAD_CAST "catalog", prefer, cgroup);
+                                          xmlCharConstFromChar("nextCatalog"), NULL,
+                                          xmlCharConstFromChar("catalog"), prefer, cgroup);
         /* Avoid duplication of nextCatalog */
         while (prev != NULL) {
             if (prev->type == XML_CATA_NEXT_CATALOG
@@ -1428,7 +1427,7 @@ xmlParseXMLCatalogFile (xmlCatalogPrefer prefer, const xmlChar *filename)
         xmlCatalogPrintDebug("Parsing catalog %s\n", filename);
 
     cur = xmlDocGetRootElement(doc);
-    if (cur != NULL && xmlStrEqual(cur->name, BAD_CAST "catalog")
+    if (cur != NULL && xmlStrEqual(cur->name, xmlCharConstFromChar("catalog"))
         && cur->ns != NULL && cur->ns->href != NULL
         && xmlStrEqual(cur->ns->href, XML_CATALOGS_NAMESPACE)) {
         parent = xmlNewCatalogEntry(XML_CATA_CATALOG, NULL,
@@ -1439,11 +1438,11 @@ xmlParseXMLCatalogFile (xmlCatalogPrefer prefer, const xmlChar *filename)
             return NULL;
         }
 
-        prop = xmlGetProp(cur, BAD_CAST "prefer");
+        prop = xmlGetProp(cur, xmlCharConstFromChar("prefer"));
         if (prop != NULL) {
-            if (xmlStrEqual(prop, BAD_CAST "system")) {
+            if (xmlStrEqual(prop, xmlCharConstFromChar("system"))) {
                 prefer = XML_CATA_PREFER_SYSTEM;
-            } else if (xmlStrEqual(prop, BAD_CAST "public")) {
+            } else if (xmlStrEqual(prop, xmlCharConstFromChar("public"))) {
                 prefer = XML_CATA_PREFER_PUBLIC;
             } else {
                 xmlCatalogErr(NULL, cur, XML_CATALOG_PREFER_VALUE,
@@ -1455,7 +1454,7 @@ xmlParseXMLCatalogFile (xmlCatalogPrefer prefer, const xmlChar *filename)
         cur = cur->children;
         xmlParseXMLCatalogNodeList(cur, prefer, parent, NULL);
     } else {
-        xmlCatalogErr(NULL, (xmlNodePtr) doc, XML_CATALOG_NOT_CATALOG,
+        xmlCatalogErr(NULL, xmlDocAsNode(doc), XML_CATALOG_NOT_CATALOG,
                       "File %s is not an XML Catalog\n", filename, NULL, NULL);
         xmlFreeDoc(doc);
         return NULL;
@@ -1564,8 +1563,8 @@ xmlAddXMLCatalog (xmlCatalogEntryPtr catal, const xmlChar *type,
     int doregister = 0;
 
     if (catal == NULL
-        || catal->type != XML_CATA_CATALOG
-            && catal->type != XML_CATA_BROKEN_CATALOG)
+        || (catal->type != XML_CATA_CATALOG
+            && catal->type != XML_CATA_BROKEN_CATALOG))
         return -1;
     if (catal->children == NULL) {
         xmlFetchXMLCatalogFile(catal);
@@ -1639,8 +1638,8 @@ xmlDelXMLCatalog (xmlCatalogEntryPtr catal, const xmlChar *value)
     int ret = 0;
 
     if (catal == NULL
-        || catal->type != XML_CATA_CATALOG
-            && catal->type != XML_CATA_BROKEN_CATALOG)
+        || (catal->type != XML_CATA_CATALOG
+            && catal->type != XML_CATA_BROKEN_CATALOG))
         return -1;
     if (value == NULL)
         return -1;
@@ -1653,7 +1652,7 @@ xmlDelXMLCatalog (xmlCatalogEntryPtr catal, const xmlChar *value)
      */
     cur = catal->children;
     while (cur != NULL) {
-        if (cur->name != NULL && xmlStrEqual(value, cur->name)
+        if ((cur->name != NULL && xmlStrEqual(value, cur->name))
             || xmlStrEqual(value, cur->value)) {
             if (xmlDebugCatalogs) {
                 if (cur->name != NULL)
@@ -1756,7 +1755,7 @@ xmlCatalogXMLResolve (xmlCatalogEntryPtr catal, const xmlChar *pubID,
             const xmlChar *delegates[MAX_DELEGATE];
             xmlCatalogEntryPtr matches[MAX_DELEGATE];
             int lens[MAX_DELEGATE];
-            int nbList = 0, nbMatch = 0, i, j, len;
+            int nbList = 0, nbMatch = 0, i, j, dlen;
 
             /*
              * Collect the matching delegates, then try them longest
@@ -1769,15 +1768,15 @@ xmlCatalogXMLResolve (xmlCatalogEntryPtr catal, const xmlChar *pubID,
                 if (cur->type == XML_CATA_DELEGATE_SYSTEM
                     && !xmlStrncmp(sysID, cur->name, xmlStrlen(cur->name))
                     && nbMatch < MAX_DELEGATE) {
-                    len = xmlStrlen(cur->name);
-                    for (i = 0; i < nbMatch && lens[i] >= len; i++)
+                    dlen = xmlStrlen(cur->name);
+                    for (i = 0; i < nbMatch && lens[i] >= dlen; i++)
                         ;
                     for (j = nbMatch; j > i; j--) {
                         matches[j] = matches[j - 1];
                         lens[j] = lens[j - 1];
                     }
                     matches[i] = cur;
-                    lens[i] = len;
+                    lens[i] = dlen;
                     nbMatch++;
                 }
                 cur = cur->next;
@@ -2101,7 +2100,7 @@ xmlCatalogListXMLResolve (xmlCatalogEntryPtr catal, const xmlChar *pubID,
     if (normid != NULL)
         pubID = (*normid != 0 ? normid : NULL);
 
-    if (!xmlStrncmp(pubID, BAD_CAST XML_URN_PUBID, sizeof(XML_URN_PUBID) - 1)) {
+    if (!xmlStrncmp(pubID, xmlCharConstFromChar(XML_URN_PUBID), sizeof(XML_URN_PUBID) - 1)) {
         urnID = xmlCatalogUnWrapURN(pubID);
         if (xmlDebugCatalogs) {
             if (urnID == NULL)
@@ -2117,7 +2116,7 @@ xmlCatalogListXMLResolve (xmlCatalogEntryPtr catal, const xmlChar *pubID,
             xmlFree(normid);
         return ret;
     }
-    if (!xmlStrncmp(sysID, BAD_CAST XML_URN_PUBID, sizeof(XML_URN_PUBID) - 1)) {
+    if (!xmlStrncmp(sysID, xmlCharConstFromChar(XML_URN_PUBID), sizeof(XML_URN_PUBID) - 1)) {
         urnID = xmlCatalogUnWrapURN(sysID);
         if (xmlDebugCatalogs) {
             if (urnID == NULL)
@@ -2199,7 +2198,7 @@ xmlCatalogListXMLResolveURI (xmlCatalogEntryPtr catal, const xmlChar *URI)
     }
     catal->depth++;
 
-    if (!xmlStrncmp(URI, BAD_CAST XML_URN_PUBID, sizeof(XML_URN_PUBID) - 1)) {
+    if (!xmlStrncmp(URI, xmlCharConstFromChar(XML_URN_PUBID), sizeof(XML_URN_PUBID) - 1)) {
         urnID = xmlCatalogUnWrapURN(URI);
         if (xmlDebugCatalogs) {
             if (urnID == NULL)
@@ -2853,7 +2852,7 @@ xmlLoadACatalog (const char *filename)
             return NULL;
         }
         catal->xml = xmlNewCatalogEntry(XML_CATA_CATALOG, NULL, NULL,
-                                        BAD_CAST filename,
+                                        xmlCharConstFromChar(filename),
                                         xmlCatalogDefaultPrefer, NULL);
     }
     xmlFree(content);
@@ -2900,7 +2899,7 @@ xmlExpandCatalog (xmlCatalogPtr catal, const char *filename, int depth)
     {
         xmlCatalogEntryPtr tmp, cur;
         tmp = xmlNewCatalogEntry(XML_CATA_CATALOG, NULL, NULL,
-                                 BAD_CAST filename, xmlCatalogDefaultPrefer,
+                                 xmlCharConstFromChar(filename), xmlCatalogDefaultPrefer,
                                  NULL);
 
         cur = catal->xml;
@@ -3012,7 +3011,7 @@ xmlACatalogResolve (xmlCatalog *catal, const xmlChar *pubID,
 {
     xmlChar *ret = NULL;
 
-    if (pubID == NULL && sysID == NULL || catal == NULL)
+    if ((pubID == NULL && sysID == NULL) || catal == NULL)
         return NULL;
 
     if (xmlDebugCatalogs) {
@@ -3314,7 +3313,7 @@ xmlInitializeCatalog (void)
                                                cur - paths);
                     if (path != NULL) {
                         *nextent = xmlNewCatalogEntry(
-                            XML_CATA_CATALOG, NULL, NULL, BAD_CAST path,
+                            XML_CATA_CATALOG, NULL, NULL, xmlCharConstFromChar(path),
                             xmlCatalogDefaultPrefer, NULL);
                         if (*nextent != NULL)
                             nextent = &((*nextent)->next);
@@ -3582,7 +3581,7 @@ xmlCatalogAdd (const xmlChar *type, const xmlChar *orig, const xmlChar *replace)
      * put in place by xmlInitializeCatalog();
      */
     if (xmlDefaultCatalog == NULL
-        && xmlStrEqual(type, BAD_CAST "catalog")) {
+        && xmlStrEqual(type, xmlCharConstFromChar("catalog"))) {
         xmlDefaultCatalog = xmlCreateNewCatalog(XML_XML_CATALOG_TYPE,
                                                 xmlCatalogDefaultPrefer);
         if (xmlDefaultCatalog != NULL) {

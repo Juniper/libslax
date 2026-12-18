@@ -489,7 +489,7 @@ xsltParseStylesheetAttributeSet (xsltStylesheetPtr style, xmlNodePtr cur)
     /*
     * Process attribute "use-attribute-sets".
     */
-    value = xmlGetNsProp(cur, BAD_CAST "use-attribute-sets", NULL);
+    value = xmlGetNsProp(cur, xmlCharConstFromChar("use-attribute-sets"), NULL);
     if (value != NULL) {
         const xmlChar *curval, *endval;
         curval = value;
@@ -869,7 +869,7 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
         /*
 	* Reject a name of "xmlns".
 	*/
-        if (xmlStrEqual(prop, BAD_CAST "xmlns")) {
+        if (xmlStrEqual(prop, xmlCharConstFromChar("xmlns"))) {
             xsltTransformError(
                 ctxt, NULL, inst,
                 "xsl:attribute: The effective name 'xmlns' is not allowed.\n");
@@ -919,11 +919,11 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
 	    *  attribute has a null namespace URI."
 	    */
             if (tmpNsName != NULL && tmpNsName[0] != 0)
-                nsName = xmlDictLookup(ctxt->dict, BAD_CAST tmpNsName, -1);
+                nsName = xmlDictLookup(ctxt->dict, tmpNsName, -1);
             xmlFree(tmpNsName);
         }
 
-        if (xmlStrEqual(nsName, BAD_CAST "http://www.w3.org/2000/xmlns/")) {
+        if (xmlStrEqual(nsName, xmlCharConstFromChar("http://www.w3.org/2000/xmlns/"))) {
             xsltTransformError(
                 ctxt, NULL, inst,
                 "xsl:attribute: Namespace http://www.w3.org/2000/xmlns/ "
@@ -931,8 +931,8 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
             goto error;
         }
         if (xmlStrEqual(nsName, XML_XML_NAMESPACE)) {
-            prefix = BAD_CAST "xml";
-        } else if (xmlStrEqual(prefix, BAD_CAST "xml")) {
+            prefix = xmlCharConstFromChar("xml");
+        } else if (xmlStrEqual(prefix, xmlCharConstFromChar("xml"))) {
             prefix = NULL;
         }
     } else if (prefix != NULL) {
@@ -977,8 +977,8 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
 	* xsl:attribute can produce a scenario where the prefix is NULL,
 	* so generate a prefix.
 	*/
-        if (prefix == NULL || xmlStrEqual(prefix, BAD_CAST "xmlns")) {
-            xmlChar *pref = xmlStrdup(BAD_CAST "ns_1");
+        if (prefix == NULL || xmlStrEqual(prefix, xmlCharConstFromChar("xmlns"))) {
+            xmlChar *pref = xmlStrdup(xmlCharConstFromChar("ns_1"));
 
             ns = xsltGetSpecialNamespace(ctxt, inst, nsName, pref, targetElem);
 
@@ -1059,7 +1059,7 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
         }
         xmlAttrSetChildren(attr, copyTxt);
         xmlAttrSetLast(attr, copyTxt);
-        xmlNodeSetParent(copyTxt, (xmlNodePtr) attr);
+        xmlNodeSetParent(copyTxt, xmlAttrAsNode(attr));
         xmlNodeSetDocRaw(copyTxt, xmlAttrGetDoc(attr));
         /*
 	* Copy "disable-output-escaping" information.
@@ -1129,9 +1129,9 @@ xsltApplyAttributeSet (xsltTransformContextPtr ctxt, xmlNodePtr node,
 	    * Extract the value from @inst.
 	    */
             if (xmlNodeGetType(inst) == XML_ATTRIBUTE_NODE) {
-                if (xmlAttrGetChildren((xmlAttrPtr) inst) != NULL)
+                if (xmlAttrGetChildren(xmlNodeAsAttr(inst)) != NULL)
                     attrSets = xmlNodeGetContentRaw(
-                        xmlAttrGetChildren((xmlAttrPtr) inst));
+                        xmlAttrGetChildren(xmlNodeAsAttr(inst)));
             }
             if (attrSets == NULL) {
                 /*

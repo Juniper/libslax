@@ -65,8 +65,8 @@ static int failures;
 static xmlDocPtr
 mkDoc (void)
 {
-    xmlDocPtr doc = xmlNewDoc(BAD_CAST "1.0");
-    xmlNodePtr root = xmlNewDocNode(doc, NULL, BAD_CAST "r", NULL);
+    xmlDocPtr doc = xmlNewDoc(xmlCharConstFromChar("1.0"));
+    xmlNodePtr root = xmlNewDocNode(doc, NULL, xmlCharConstFromChar("r"), NULL);
 
     xmlDocSetRootElement(doc, root);
     return doc;
@@ -189,7 +189,7 @@ test_self_assignment (void)
     CHECK(elem->mvarDocsNr == 1 && elem->mvarDocsTab[0] == d,
           "elem still tracks exactly one entry for d");
     CHECK(xmlDocGetRootElement(d) != NULL
-              && xmlStrEqual(xmlDocGetRootElement(d)->name, BAD_CAST "r"),
+              && xmlStrEqual(xmlDocGetRootElement(d)->name, xmlCharConstFromChar("r")),
           "d's content still intact after self-assignment");
 
     freeElem(elem);
@@ -224,7 +224,7 @@ test_captured_reference_survives (void)
         "d refcount drops to 1, not 0 -- plainElem's reference keeps it alive");
     CHECK(xmlDocGetMvarRefcount(d2) == 1, "d2 refcount 1 after the set");
     CHECK(xmlDocGetRootElement(d) != NULL
-              && xmlStrEqual(xmlDocGetRootElement(d)->name, BAD_CAST "r"),
+              && xmlStrEqual(xmlDocGetRootElement(d)->name, xmlCharConstFromChar("r")),
           "d's content still intact through plainElem (no use-after-free)");
 
     /* freeElem(plainElem) drops d's last reference and frees it here --

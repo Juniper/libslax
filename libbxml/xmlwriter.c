@@ -191,7 +191,7 @@ xmlNewTextWriter (xmlOutputBuffer *out)
     }
 
     ret->out = out;
-    ret->ichar = xmlStrdup(BAD_CAST " ");
+    ret->ichar = xmlStrdup(xmlCharConstFromChar(" "));
     ret->qchar = '"';
 
     if (!ret->ichar) {
@@ -360,7 +360,7 @@ xmlNewTextWriterDoc (xmlDoc **doc, int compression)
      */
     ctxt->dictNames = 0;
 
-    ctxt->myDoc = xmlNewDoc(BAD_CAST XML_DEFAULT_VERSION);
+    ctxt->myDoc = xmlNewDoc(xmlCharConstFromChar(XML_DEFAULT_VERSION));
     if (ctxt->myDoc == NULL) {
         xmlFreeParserCtxt(ctxt);
         xmlWriterErrMsg(NULL, XML_ERR_INTERNAL_ERROR,
@@ -1023,7 +1023,7 @@ xmlTextWriterStartElementNS (xmlTextWriter *writer, const xmlChar *prefix,
     buf = NULL;
     if (prefix != 0) {
         buf = xmlStrdup(prefix);
-        buf = xmlStrcat(buf, BAD_CAST ":");
+        buf = xmlStrcat(buf, xmlCharConstFromChar(":"));
     }
     buf = xmlStrcat(buf, name);
 
@@ -1043,9 +1043,9 @@ xmlTextWriterStartElementNS (xmlTextWriter *writer, const xmlChar *prefix,
             return -1;
         }
 
-        buf = xmlStrdup(BAD_CAST "xmlns");
+        buf = xmlStrdup(xmlCharConstFromChar("xmlns"));
         if (prefix != 0) {
-            buf = xmlStrcat(buf, BAD_CAST ":");
+            buf = xmlStrcat(buf, xmlCharConstFromChar(":"));
             buf = xmlStrcat(buf, prefix);
         }
 
@@ -1424,7 +1424,7 @@ xmlTextWriterWriteString (xmlTextWriter *writer, const xmlChar *content)
         return -1;
 
     sum = 0;
-    buf = (xmlChar *) content;
+    buf = const_drop(content);
     lk = xmlListFront(writer->nodes);
     if (lk != 0) {
         p = (xmlTextWriterStackEntry *) xmlLinkGetData(lk);
@@ -1581,7 +1581,7 @@ xmlTextWriterWriteBase64 (xmlTextWriter *writer, const char *data, int start,
         writer->doindent = 0;
 
     count = xmlOutputBufferWriteBase64(writer->out, len,
-                                       (unsigned char *) data + start);
+                                       (const unsigned char *) data + start);
     if (count < 0)
         return -1;
     sum += count;
@@ -1665,7 +1665,7 @@ xmlTextWriterWriteBinHex (xmlTextWriter *writer, const char *data, int start,
         writer->doindent = 0;
 
     count = xmlOutputBufferWriteBinHex(writer->out, len,
-                                       (unsigned char *) data + start);
+                                       (const unsigned char *) data + start);
     if (count < 0)
         return -1;
     sum += count;
@@ -1759,14 +1759,14 @@ xmlTextWriterStartAttributeNS (xmlTextWriter *writer, const xmlChar *prefix,
     if (namespaceURI != 0) {
         xmlTextWriterNsStackEntry nsentry, *curns;
 
-        buf = xmlStrdup(BAD_CAST "xmlns");
+        buf = xmlStrdup(xmlCharConstFromChar("xmlns"));
         if (prefix != 0) {
-            buf = xmlStrcat(buf, BAD_CAST ":");
+            buf = xmlStrcat(buf, xmlCharConstFromChar(":"));
             buf = xmlStrcat(buf, prefix);
         }
 
         nsentry.prefix = buf;
-        nsentry.uri = (xmlChar *) namespaceURI;
+        nsentry.uri = const_drop(namespaceURI);
         nsentry.elem = xmlListFront(writer->nodes);
 
         curns = (xmlTextWriterNsStackEntry *) xmlListSearch(writer->nsstack,
@@ -1821,7 +1821,7 @@ xmlTextWriterStartAttributeNS (xmlTextWriter *writer, const xmlChar *prefix,
     buf = NULL;
     if (prefix != 0) {
         buf = xmlStrdup(prefix);
-        buf = xmlStrcat(buf, BAD_CAST ":");
+        buf = xmlStrcat(buf, xmlCharConstFromChar(":"));
     }
     buf = xmlStrcat(buf, name);
 
@@ -4093,8 +4093,8 @@ xmlFreeTextWriterStackEntry (xmlLinkPtr lk)
 static int
 xmlCmpTextWriterStackEntry (const void *data0, const void *data1)
 {
-    xmlTextWriterStackEntry *p0;
-    xmlTextWriterStackEntry *p1;
+    const xmlTextWriterStackEntry *p0;
+    const xmlTextWriterStackEntry *p1;
 
     if (data0 == data1)
         return 0;
@@ -4105,8 +4105,8 @@ xmlCmpTextWriterStackEntry (const void *data0, const void *data1)
     if (data1 == 0)
         return 1;
 
-    p0 = (xmlTextWriterStackEntry *) data0;
-    p1 = (xmlTextWriterStackEntry *) data1;
+    p0 = data0;
+    p1 = data1;
 
     return xmlStrcmp(p0->name, p1->name);
 }
@@ -4194,8 +4194,8 @@ xmlFreeTextWriterNsStackEntry (xmlLinkPtr lk)
 static int
 xmlCmpTextWriterNsStackEntry (const void *data0, const void *data1)
 {
-    xmlTextWriterNsStackEntry *p0;
-    xmlTextWriterNsStackEntry *p1;
+    const xmlTextWriterNsStackEntry *p0;
+    const xmlTextWriterNsStackEntry *p1;
     int rc;
 
     if (data0 == data1)
@@ -4207,8 +4207,8 @@ xmlCmpTextWriterNsStackEntry (const void *data0, const void *data1)
     if (data1 == 0)
         return 1;
 
-    p0 = (xmlTextWriterNsStackEntry *) data0;
-    p1 = (xmlTextWriterNsStackEntry *) data1;
+    p0 = data0;
+    p1 = data1;
 
     rc = xmlStrcmp(p0->prefix, p1->prefix);
 
@@ -4414,7 +4414,7 @@ xmlTextWriterSetIndentString (xmlTextWriter *writer, const xmlChar *str)
 int
 xmlTextWriterSetQuoteChar (xmlTextWriter *writer, xmlChar quotechar)
 {
-    if (writer == NULL || quotechar != '\'' && quotechar != '"')
+    if (writer == NULL || (quotechar != '\'' && quotechar != '"'))
         return -1;
 
     writer->qchar = quotechar;

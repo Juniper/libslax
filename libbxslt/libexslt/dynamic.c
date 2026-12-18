@@ -229,7 +229,7 @@ exsltDynMapFunction (xmlXPathParserContextPtr ctxt, int nargs)
                 * The XPath module sets the owner element of a ns-node on
                 * the ns->next field.
                 */
-                cur = (xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur);
+                cur = (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur));
                 if (cur == NULL
                     || xmlNodeGetType(cur) != XML_ELEMENT_NODE) {
                     xsltGenericError(
@@ -306,16 +306,15 @@ exsltDynMapFunction (xmlXPathParserContextPtr ctxt, int nargs)
                 case XPATH_BOOLEAN:
                     if (container != NULL) {
                         xmlNodePtr newChildNode = xmlNewTextChild(
-                            (xmlNodePtr) container, NULL, BAD_CAST "boolean",
-                            BAD_CAST(xmlXPathObjectGetBoolval(subResult)
+                            xmlDocAsNode(container), NULL, xmlCharConstFromChar("boolean"),
+                            xmlCharConstFromChar(xmlXPathObjectGetBoolval(subResult)
                                          ? "true"
                                          : ""));
                         if (newChildNode != NULL) {
                             xmlNodeSetNs(newChildNode,
                                          xmlNewNs(newChildNode,
-                                                  BAD_CAST
-                                                  "http://exslt.org/common",
-                                                  BAD_CAST "exsl"));
+                                                  xmlCharConstFromChar("http://exslt.org/common"),
+                                                  xmlCharConstFromChar("exsl")));
                             xmlXPathNodeSetAddUnique(
                                 xmlXPathObjectGetNodesetval(ret), newChildNode);
                         }
@@ -326,17 +325,16 @@ exsltDynMapFunction (xmlXPathParserContextPtr ctxt, int nargs)
                         xmlChar *val = xmlXPathCastNumberToString(
                             xmlXPathObjectGetFloatval(subResult));
                         xmlNodePtr newChildNode
-                            = xmlNewTextChild((xmlNodePtr) container, NULL,
-                                              BAD_CAST "number", val);
+                            = xmlNewTextChild(xmlDocAsNode(container), NULL,
+                                              xmlCharConstFromChar("number"), val);
                         if (val != NULL)
                             xmlFree(val);
 
                         if (newChildNode != NULL) {
                             xmlNodeSetNs(newChildNode,
                                          xmlNewNs(newChildNode,
-                                                  BAD_CAST
-                                                  "http://exslt.org/common",
-                                                  BAD_CAST "exsl"));
+                                                  xmlCharConstFromChar("http://exslt.org/common"),
+                                                  xmlCharConstFromChar("exsl")));
                             xmlXPathNodeSetAddUnique(
                                 xmlXPathObjectGetNodesetval(ret), newChildNode);
                         }
@@ -345,14 +343,13 @@ exsltDynMapFunction (xmlXPathParserContextPtr ctxt, int nargs)
                 case XPATH_STRING:
                     if (container != NULL) {
                         xmlNodePtr newChildNode = xmlNewTextChild(
-                            (xmlNodePtr) container, NULL, BAD_CAST "string",
+                            xmlDocAsNode(container), NULL, xmlCharConstFromChar("string"),
                             xmlXPathObjectGetStringval(subResult));
                         if (newChildNode != NULL) {
                             xmlNodeSetNs(newChildNode,
                                          xmlNewNs(newChildNode,
-                                                  BAD_CAST
-                                                  "http://exslt.org/common",
-                                                  BAD_CAST "exsl"));
+                                                  xmlCharConstFromChar("http://exslt.org/common"),
+                                                  xmlCharConstFromChar("exsl")));
                             xmlXPathNodeSetAddUnique(
                                 xmlXPathObjectGetNodesetval(ret), newChildNode);
                         }

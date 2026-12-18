@@ -241,11 +241,11 @@ usershell (void)
                 printf("add requires 2 or 3 arguments\n");
             } else {
                 if (argv[2] == NULL)
-                    ret = xmlCatalogAdd(BAD_CAST argv[0], NULL,
-                                        BAD_CAST argv[1]);
+                    ret = xmlCatalogAdd(xmlCharConstFromChar(argv[0]), NULL,
+                                        xmlCharConstFromChar(argv[1]));
                 else
-                    ret = xmlCatalogAdd(BAD_CAST argv[0], BAD_CAST argv[1],
-                                        BAD_CAST argv[2]);
+                    ret = xmlCatalogAdd(xmlCharConstFromChar(argv[0]), xmlCharConstFromChar(argv[1]),
+                                        xmlCharConstFromChar(argv[2]));
                 if (ret != 0)
                     printf("add command failed\n");
             }
@@ -253,7 +253,7 @@ usershell (void)
             if (nbargs != 1) {
                 printf("del requires 1\n");
             } else {
-                ret = xmlCatalogRemove(BAD_CAST argv[0]);
+                ret = xmlCatalogRemove(xmlCharConstFromChar(argv[0]));
                 if (ret <= 0)
                     printf("del command failed\n");
             }
@@ -261,7 +261,7 @@ usershell (void)
             if (nbargs != 2) {
                 printf("resolve requires 2 arguments\n");
             } else {
-                ans = xmlCatalogResolve(BAD_CAST argv[0], BAD_CAST argv[1]);
+                ans = xmlCatalogResolve(xmlCharConstFromChar(argv[0]), xmlCharConstFromChar(argv[1]));
                 if (ans == NULL) {
                     printf("Resolver failed to find an answer\n");
                 } else {
@@ -425,7 +425,7 @@ main (int argc, char **argv)
             /* No catalog entry specified */
             if (i == argc
 #ifdef LIBXML_SGML_CATALOG_ENABLED
-                || sgml && i + 1 == argc
+                || (sgml && i + 1 == argc)
 #endif
             ) {
                 fprintf(stderr, "No catalog entry specified to remove from\n");
@@ -445,7 +445,7 @@ main (int argc, char **argv)
             filename = argv[i];
             ret = xmlLoadCatalog(argv[i]);
             if (ret < 0 && create) {
-                xmlCatalogAdd(BAD_CAST "catalog", BAD_CAST argv[i], NULL);
+                xmlCatalogAdd(xmlCharConstFromChar("catalog"), xmlCharConstFromChar(argv[i]), NULL);
             }
 
             /*
@@ -453,7 +453,7 @@ main (int argc, char **argv)
              * by the issuing a dummy request that forces the catalog to
              * be loaded.
              */
-            xmlCatalogResolvePublic(BAD_CAST "");
+            xmlCatalogResolvePublic(xmlCharConstFromChar(""));
         }
         break;
     }
@@ -487,8 +487,8 @@ main (int argc, char **argv)
                 if (!strcmp(argv[i], "-add") || !strcmp(argv[i], "--add")) {
                     if (catal == NULL)
                         catal = xmlNewCatalog(1);
-                    xmlACatalogAdd(catal, BAD_CAST "CATALOG",
-                                   BAD_CAST argv[i + 2], NULL);
+                    xmlACatalogAdd(catal, xmlCharConstFromChar("CATALOG"),
+                                   xmlCharConstFromChar(argv[i + 2]), NULL);
 
                     if (!no_super_update) {
                         super
@@ -496,12 +496,12 @@ main (int argc, char **argv)
                         if (super == NULL)
                             super = xmlNewCatalog(1);
 
-                        xmlACatalogAdd(super, BAD_CAST "CATALOG",
-                                       BAD_CAST argv[i + 1], NULL);
+                        xmlACatalogAdd(super, xmlCharConstFromChar("CATALOG"),
+                                       xmlCharConstFromChar(argv[i + 1]), NULL);
                     }
                 } else {
                     if (catal != NULL)
-                        ret = xmlACatalogRemove(catal, BAD_CAST argv[i + 2]);
+                        ret = xmlACatalogRemove(catal, xmlCharConstFromChar(argv[i + 2]));
                     else
                         ret = -1;
                     if (ret < 0) {
@@ -515,7 +515,7 @@ main (int argc, char **argv)
                             = xmlLoadSGMLSuperCatalog(XML_SGML_DEFAULT_CATALOG);
                         if (super != NULL) {
                             ret = xmlACatalogRemove(super,
-                                                    BAD_CAST argv[i + 1]);
+                                                    xmlCharConstFromChar(argv[i + 1]));
                             if (ret < 0) {
                                 fprintf(stderr,
                                         "Failed to remove entry from %s\n",
@@ -571,12 +571,12 @@ main (int argc, char **argv)
             {
                 if (!strcmp(argv[i], "-add") || !strcmp(argv[i], "--add")) {
                     if (argv[i + 3] == NULL || argv[i + 3][0] == 0)
-                        ret = xmlCatalogAdd(BAD_CAST argv[i + 1], NULL,
-                                            BAD_CAST argv[i + 2]);
+                        ret = xmlCatalogAdd(xmlCharConstFromChar(argv[i + 1]), NULL,
+                                            xmlCharConstFromChar(argv[i + 2]));
                     else
-                        ret = xmlCatalogAdd(BAD_CAST argv[i + 1],
-                                            BAD_CAST argv[i + 2],
-                                            BAD_CAST argv[i + 3]);
+                        ret = xmlCatalogAdd(xmlCharConstFromChar(argv[i + 1]),
+                                            xmlCharConstFromChar(argv[i + 2]),
+                                            xmlCharConstFromChar(argv[i + 3]));
                     if (ret != 0) {
                         printf("add command failed\n");
                         exit_value = 3;
@@ -584,7 +584,7 @@ main (int argc, char **argv)
                     i += 3;
                 } else if (!strcmp(argv[i], "-del")
                            || !strcmp(argv[i], "--del")) {
-                    ret = xmlCatalogRemove(BAD_CAST argv[i + 1]);
+                    ret = xmlCatalogRemove(xmlCharConstFromChar(argv[i + 1]));
                     if (ret < 0) {
                         fprintf(stderr, "Failed to remove entry %s\n",
                                 argv[i + 1]);

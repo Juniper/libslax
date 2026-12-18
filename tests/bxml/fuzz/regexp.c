@@ -32,14 +32,14 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
     str1 = xmlFuzzReadString(NULL);
 
     xmlFuzzInjectFailure(failurePos);
-    regexp = xmlRegexpCompile(BAD_CAST str1);
+    regexp = xmlRegexpCompile(xmlCharConstFromChar(str1));
     if (xmlFuzzMallocFailed() && regexp != NULL) {
         fprintf(stderr, "malloc failure not reported\n");
         abort();
     }
     /* xmlRegexpExec has pathological performance in too many cases. */
 #if 0
-    xmlRegexpExec(regexp, BAD_CAST str2);
+    xmlRegexpExec(regexp, xmlCharConstFromChar(str2));
 #endif
     xmlRegFreeRegexp(regexp);
 

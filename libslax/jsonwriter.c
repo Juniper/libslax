@@ -195,17 +195,34 @@ jsonWriteNode (slax_writer_t *swp, xmlNodePtr nodep, unsigned flags)
 
     } else {
 	const char *value = jsonValue(nodep);
-	int vlen = value ? strlen(value) + 1 : 0;
-	char evalue[vlen * 2 + 1];
-	if (value) {
-	    jsonEscape(evalue, sizeof(evalue), value);
-	    value = evalue;
-	}
+	/*
+	 * A node with no ATT_TYPE never went through JSON construction,
+	 * but may still carry a data_type tag from xsltValueOf()/
+	 * xsltCopyOf() (or xutil:set-node-type()); for those, write the
+	 * value bare instead of defaulting to a quoted JSON string.
+	 */
+	xmlDataType data_type = type ? XML_DATA_TYPE_NONE : xmlNodeGetDataType(nodep);
+	int bare = (data_type == XML_DATA_TYPE_BOOLEAN
+		    || data_type == XML_DATA_TYPE_INT64
+		    || data_type == XML_DATA_TYPE_UINT64
+		    || data_type == XML_DATA_TYPE_DOUBLE);
 
 	if (!(flags & JWF_ARRAY))
 	    slaxWrite(swp, "%s%s%s: ", quote, name, quote);
 
-	slaxWrite(swp, "\"%s\"%s", value ?: "", comma);
+	if (bare) {
+	    slaxWrite(swp, "%s%s", value ?: "", comma);
+
+	} else {
+	    int vlen = value ? strlen(value) + 1 : 0;
+	    char evalue[vlen * 2 + 1];
+	    if (value) {
+		jsonEscape(evalue, sizeof(evalue), value);
+		value = evalue;
+	    }
+
+	    slaxWrite(swp, "\"%s\"%s", value ?: "", comma);
+	}
 	jsonWriteNewline(swp, 0, flags);
     }
 

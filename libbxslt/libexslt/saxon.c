@@ -216,7 +216,7 @@ exsltSaxonSystemIdFunction (xmlXPathParserContextPtr ctxt, int nargs)
                   xmlXPathNewString(xmlDocGetURL(xmlXPathContextGetDoc(
                       xmlXPathParserContextGetContext(ctxt)))));
     else
-        valuePush(ctxt, xmlXPathNewString(BAD_CAST ""));
+        valuePush(ctxt, xmlXPathNewString(xmlCharConstFromChar("")));
 }
 
 /**
@@ -285,7 +285,7 @@ exsltSaxonLineNumberFunction (xmlXPathParserContextPtr ctxt, int nargs)
         * The XPath module sets the owner element of a ns-node on
         * the ns->next field.
         */
-        cur = (xmlNodePtr) xmlNsGetNext((xmlNsPtr) cur);
+        cur = (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur));
         if (cur == NULL || xmlNodeGetType(cur) != XML_ELEMENT_NODE) {
             xsltGenericError(xsltGenericErrorContext,
                              "Internal error in exsltSaxonLineNumberFunction: "

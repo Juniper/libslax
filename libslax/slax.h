@@ -235,6 +235,7 @@ typedef unsigned slaxDebugFlags_t;
 #define SDBF_ECHO_INPUT		(1<<4) /* Echo each command before running it */
 #define SDBF_PROFILE_CALLGRAPH	(1<<5) /* Profile via xsltApplyStylesheetUser */
 #define SDBF_PROFILE_FLAMEGRAPH (1<<6) /* Profile via per-path self time */
+#define SDBF_PROFILE_FIXED	(1<<7) /* Report 42 for timings (for tests) */
 
 int
 slaxDebugInitFlags (slaxDebugFlags_t flags);

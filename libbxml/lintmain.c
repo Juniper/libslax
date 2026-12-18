@@ -11,5 +11,5 @@
 int
 main (int argc, char **argv)
 {
-    return xmllintMain(argc, (const char **) argv, stderr, NULL);
+    return xmllintMain(argc, (const char * const *) argv, stderr, NULL);
 }

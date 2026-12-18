@@ -299,8 +299,8 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
         XP_ERROR(XPTR_SYNTAX_ERROR);
     }
 
-    if (xmlStrEqual(name, (xmlChar *) "xpointer")
-        || xmlStrEqual(name, (xmlChar *) "xpath1")) {
+    if (xmlStrEqual(name, xmlCharConstFromChar("xpointer"))
+        || xmlStrEqual(name, xmlCharConstFromChar("xpath1"))) {
         const xmlChar *oldBase = ctxt->base;
         const xmlChar *oldCur = ctxt->cur;
 
@@ -311,13 +311,13 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
 	 *   context position initialized to 1
 	 *   context size initialized to 1
 	 */
-        ctxt->context->node = (xmlNodePtr) ctxt->context->doc;
+        ctxt->context->node = xmlDocAsNode(ctxt->context->doc);
         ctxt->context->proximityPosition = 1;
         ctxt->context->contextSize = 1;
         xmlXPathEvalExpr(ctxt);
         ctxt->base = oldBase;
         ctxt->cur = oldCur;
-    } else if (xmlStrEqual(name, (xmlChar *) "element")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("element"))) {
         const xmlChar *oldBase = ctxt->base;
         const xmlChar *oldCur = ctxt->cur;
         xmlChar *name2;
@@ -340,7 +340,7 @@ xmlXPtrEvalXPtrPart (xmlXPathParserContextPtr ctxt, xmlChar *name)
         ctxt->base = oldBase;
         ctxt->cur = oldCur;
 #ifdef XPTR_XMLNS_SCHEME
-    } else if (xmlStrEqual(name, (xmlChar *) "xmlns")) {
+    } else if (xmlStrEqual(name, xmlCharConstFromChar("xmlns"))) {
         const xmlChar *oldBase = ctxt->base;
         const xmlChar *oldCur = ctxt->cur;
         xmlChar *prefix;
@@ -643,7 +643,7 @@ xmlXPtrEval (const xmlChar *str, xmlXPathContext *ctx)
                     xmlNodeSetPtr set;
                     set = tmp->nodesetval;
                     if (set == NULL || set->nodeNr != 1
-                        || set->nodeTab[0] != (xmlNodePtr) ctx->doc)
+                        || set->nodeTab[0] != xmlDocAsNode(ctx->doc))
                         stack++;
                 } else
                     stack++;

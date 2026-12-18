@@ -356,7 +356,7 @@ xmlSerializeText (xmlOutputBuffer *buf, const xmlChar *string, size_t maxSize,
         }
 
         if (cur > base)
-            xmlOutputBufferWrite(buf, cur - base, (char *) base);
+            xmlOutputBufferWrite(buf, cur - base, charFromXmlCharConst(base));
 
         if ((size_t) (cur - string) >= maxSize)
             break;
@@ -784,11 +784,11 @@ xmlConvertUriToPath (const char *uri, char **out)
 
     *out = NULL;
 
-    if (!xmlStrncasecmp(BAD_CAST uri, BAD_CAST "file://localhost/", 17)) {
+    if (!xmlStrncasecmp(xmlCharConstFromChar(uri), xmlCharConstFromChar("file://localhost/"), 17)) {
         escaped = &uri[16];
-    } else if (!xmlStrncasecmp(BAD_CAST uri, BAD_CAST "file:///", 8)) {
+    } else if (!xmlStrncasecmp(xmlCharConstFromChar(uri), xmlCharConstFromChar("file:///"), 8)) {
         escaped = &uri[7];
-    } else if (!xmlStrncasecmp(BAD_CAST uri, BAD_CAST "file:/", 6)) {
+    } else if (!xmlStrncasecmp(xmlCharConstFromChar(uri), xmlCharConstFromChar("file:/"), 6)) {
         /* lots of generators seems to lazy to read RFC 1738 */
         escaped = &uri[5];
     } else {
@@ -1970,7 +1970,7 @@ const xmlChar *
 xmlOutputBufferGetContent (xmlOutputBuffer *out)
 {
     if (out == NULL || out->buffer == NULL
-        || out->encoder != NULL && out->conv == NULL || out->error != 0)
+        || (out->encoder != NULL && out->conv == NULL) || out->error != 0)
         return NULL;
 
     if (out->encoder != NULL)
@@ -1989,7 +1989,7 @@ size_t
 xmlOutputBufferGetSize (xmlOutputBuffer *out)
 {
     if (out == NULL || out->buffer == NULL
-        || out->encoder != NULL && out->conv == NULL || out->error != 0)
+        || (out->encoder != NULL && out->conv == NULL) || out->error != 0)
         return 0;
 
     if (out->encoder != NULL)
@@ -2415,7 +2415,7 @@ xmlParserInputBufferPush (xmlParserInputBuffer *in, int len, const char *buf)
             nbchars = INT_MAX;
     } else {
         nbchars = len;
-        ret = xmlBufAdd(in->buffer, (xmlChar *) buf, nbchars);
+        ret = xmlBufAdd(in->buffer, (const xmlChar *) buf, nbchars);
         if (ret != 0) {
             in->error = XML_ERR_NO_MEMORY;
             return -1;

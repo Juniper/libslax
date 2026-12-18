@@ -374,7 +374,7 @@ xsltExtModuleRegisterDynamic (const xmlChar *URI)
     xmlMutexUnlock(xsltExtMutex);
 
     /* transform extension namespace into a module name */
-    protocol = xmlStrstr(URI, BAD_CAST "://");
+    protocol = xmlStrstr(URI, xmlCharConstFromChar("://"));
     if (protocol == NULL) {
         ext_name = xmlStrdup(URI);
     } else {
@@ -401,7 +401,7 @@ xsltExtModuleRegisterDynamic (const xmlChar *URI)
     ext_directory = (xmlChar *) getenv("LIBXSLT_PLUGINS_PATH");
 
     if (NULL == ext_directory) {
-        ext_directory = BAD_CAST LIBXSLT_DEFAULT_PLUGINS_PATH();
+        ext_directory = xmlCharConstFromChar(LIBXSLT_DEFAULT_PLUGINS_PATH());
         if (NULL == ext_directory)
             return -1;
     }
@@ -444,7 +444,7 @@ xsltExtModuleRegisterDynamic (const xmlChar *URI)
 
     /* construct initialization func name */
     regfunc_name = xmlStrdup(ext_name);
-    regfunc_name = xmlStrcat(regfunc_name, BAD_CAST "_init");
+    regfunc_name = xmlStrcat(regfunc_name, xmlCharConstFromChar("_init"));
 
 #ifdef _WIN32
     regfunc = (void *) GetProcAddress(m, (const char *) regfunc_name);
@@ -1075,7 +1075,7 @@ xsltCheckExtPrefix (xsltStylesheetPtr style, const xmlChar *URI)
     if (style == NULL || style->nsDefs == NULL)
         return 0;
     if (URI == NULL)
-        URI = BAD_CAST "#default";
+        URI = xmlCharConstFromChar("#default");
     cur = (xsltExtDefPtr) style->nsDefs;
     while (cur != NULL) {
         /*
@@ -2016,7 +2016,7 @@ xsltExtInitTest (xsltTransformContextPtr ctxt, const xmlChar *URI)
                            "xsltExtInitTest: already initialized\n");
         return NULL;
     }
-    testData = (void *) "test data";
+    testData = const_drop("test data");
     xsltGenericDebug(xsltGenericDebugContext, "Registered test module : %s\n",
                      URI);
     return testData;
@@ -2065,7 +2065,7 @@ xsltExtStyleInitTest (xsltStylesheetPtr style UNUSED, const xmlChar *URI)
                            "xsltExtInitTest: already initialized\n");
         return NULL;
     }
-    testStyleData = (void *) "test data";
+    testStyleData = const_drop("test data");
     xsltGenericDebug(xsltGenericDebugContext, "Registered test module : %s\n",
                      URI);
     return testStyleData;

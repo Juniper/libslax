@@ -223,14 +223,14 @@ main (void)
 
     ctxt = xmlNewParserCtxt();
     xmlCtxtSetCharEncConvImpl(ctxt, icuConvImpl, NULL);
-    doc = xmlCtxtReadDoc(ctxt, BAD_CAST xml, NULL, "IBM-1051", 0);
+    doc = xmlCtxtReadDoc(ctxt, xmlCharConstFromChar(xml), NULL, "IBM-1051", 0);
     xmlFreeParserCtxt(ctxt);
 
-    content = xmlNodeGetContent((xmlNodePtr) doc);
+    content = xmlNodeGetContent(xmlDocAsNode(doc));
 
     printf("content: %s\n", content);
 
-    if (!xmlStrEqual(content, BAD_CAST "\xC3\x9F")) {
+    if (!xmlStrEqual(content, xmlCharConstFromChar("\xC3\x9F"))) {
         fprintf(stderr, "conversion failed\n");
         ret = 1;
     }

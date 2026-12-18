@@ -1,3 +1,13 @@
+if SLAX_WARNINGS_HIGH
+SLAX_WARNINGS = HIGH
+endif
+if HAVE_GCC
+GCC_WARNINGS = yes
+endif
+include ${top_srcdir}/warnings.mk
+
+AM_CFLAGS = ${WARNINGS}
+
 AM_CPPFLAGS = \
     -I$(top_builddir) \
     -I$(top_srcdir) \
@@ -36,6 +46,7 @@ libbexslt_la_SOURCES =                  \
 libbexslt_la_CFLAGS = $(AM_CFLAGS) $(LIBGCRYPT_CFLAGS)
 
 libbexslt_la_LIBADD = \
+    $(top_builddir)/libpsu/libpsu.la \
     $(top_builddir)/libbxslt/libxslt/libbxslt.la \
     $(top_builddir)/libbxml/libbxml.la \
     $(EXTRA_LIBS) $(LIBGCRYPT_LIBS) $(LIBM)

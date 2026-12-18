@@ -20,8 +20,8 @@
 #include <libxml/parser.h>
 #include <libxml/xlink.h>
 
-#define XLINK_NAMESPACE (BAD_CAST "http://www.w3.org/1999/xlink/namespace/")
-#define XHTML_NAMESPACE (BAD_CAST "http://www.w3.org/1999/xhtml/")
+#define XLINK_NAMESPACE (xmlCharConstFromChar("http://www.w3.org/1999/xlink/namespace/"))
+#define XHTML_NAMESPACE (xmlCharConstFromChar("http://www.w3.org/1999/xhtml/"))
 
 /****************************************************************
  *								*
@@ -134,23 +134,23 @@ xlinkIsLink (xmlDoc *doc, xmlNode *node)
      * We don't prevent a-priori having XML Linking constructs on
      * XHTML elements
      */
-    type = xmlGetNsProp(node, BAD_CAST "type", XLINK_NAMESPACE);
+    type = xmlGetNsProp(node, xmlCharConstFromChar("type"), XLINK_NAMESPACE);
     if (type != NULL) {
-        if (xmlStrEqual(type, BAD_CAST "simple")) {
+        if (xmlStrEqual(type, xmlCharConstFromChar("simple"))) {
             ret = XLINK_TYPE_SIMPLE;
-        } else if (xmlStrEqual(type, BAD_CAST "extended")) {
-            role = xmlGetNsProp(node, BAD_CAST "role", XLINK_NAMESPACE);
+        } else if (xmlStrEqual(type, xmlCharConstFromChar("extended"))) {
+            role = xmlGetNsProp(node, xmlCharConstFromChar("role"), XLINK_NAMESPACE);
             if (role != NULL) {
                 xmlNsPtr xlink;
                 xlink = xmlSearchNs(doc, node, XLINK_NAMESPACE);
                 if (xlink == NULL) {
                     /* Humm, fallback method */
-                    if (xmlStrEqual(role, BAD_CAST "xlink:external-linkset"))
+                    if (xmlStrEqual(role, xmlCharConstFromChar("xlink:external-linkset")))
                         ret = XLINK_TYPE_EXTENDED_SET;
                 } else {
                     xmlChar buf[200];
                     snprintf((char *) buf, sizeof(buf), "%s:external-linkset",
-                             (char *) xlink->prefix);
+                             charFromXmlCharConst(xlink->prefix));
                     buf[sizeof(buf) - 1] = 0;
                     if (xmlStrEqual(role, buf))
                         ret = XLINK_TYPE_EXTENDED_SET;

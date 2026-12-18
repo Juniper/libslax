@@ -114,7 +114,7 @@ xmlNsCheckScope (xmlNodePtr node, xmlNsPtr ns)
     if (node != NULL
         && ((node->type == XML_DOCUMENT_NODE)
             || (node->type == XML_HTML_DOCUMENT_NODE))) {
-        xmlNsPtr oldNs = ((xmlDocPtr) node)->oldNs;
+        xmlNsPtr oldNs = xmlNodeAsDoc(node)->oldNs;
         if (oldNs == ns)
             return 1;
     }
@@ -183,7 +183,7 @@ xmlCtxtNsCheckScope (xmlDebugCtxtPtr ctxt, xmlNodePtr node, xmlNsPtr ns)
         else
             xmlDebugErr3(ctxt, XML_CHECK_NS_SCOPE,
                          "Reference to namespace '%s' not in scope\n",
-                         (char *) ns->prefix);
+                         charFromXmlCharConst(ns->prefix));
     }
     if (ret == -3) {
         if (ns->prefix == NULL)
@@ -192,7 +192,7 @@ xmlCtxtNsCheckScope (xmlDebugCtxtPtr ctxt, xmlNodePtr node, xmlNsPtr ns)
         else
             xmlDebugErr3(ctxt, XML_CHECK_NS_ANCESTOR,
                          "Reference to namespace '%s' not on ancestor\n",
-                         (char *) ns->prefix);
+                         charFromXmlCharConst(ns->prefix));
     }
 }
 
@@ -272,13 +272,13 @@ xmlCtxtGenericNodeCheck (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
         }
     }
     if (node->parent != NULL && node->doc != node->parent->doc
-        && !xmlStrEqual(node->name, BAD_CAST "pseudoroot"))
+        && !xmlStrEqual(node->name, xmlCharConstFromChar("pseudoroot")))
         xmlDebugErr(ctxt, XML_CHECK_WRONG_DOC,
                     "Node doc differs from parent's one\n");
     if (node->prev == NULL) {
         if (node->type == XML_ATTRIBUTE_NODE) {
             if (node->parent != NULL
-                && node != (xmlNodePtr) node->parent->properties)
+                && node != xmlAttrAsNode(node->parent->properties))
                 xmlDebugErr(ctxt, XML_CHECK_NO_PREV,
                             "Attr has no prev and not first of attr list\n");
 
@@ -427,7 +427,7 @@ xmlCtxtDumpDtdNode (xmlDebugCtxtPtr ctxt, xmlDtdPtr dtd)
     }
     if (!ctxt->check) {
         if (dtd->name != NULL)
-            fprintf(ctxt->output, "DTD(%s)", (char *) dtd->name);
+            fprintf(ctxt->output, "DTD(%s)", charFromXmlCharConst(dtd->name));
         else
             fprintf(ctxt->output, "DTD");
         if (dtd->ExternalID != NULL)
@@ -439,7 +439,7 @@ xmlCtxtDumpDtdNode (xmlDebugCtxtPtr ctxt, xmlDtdPtr dtd)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) dtd);
+    xmlCtxtGenericNodeCheck(ctxt, xmlDtdAsNode(dtd));
 }
 
 static void
@@ -459,13 +459,13 @@ xmlCtxtDumpAttrDecl (xmlDebugCtxtPtr ctxt, xmlAttributePtr attr)
     }
     if (attr->name != NULL) {
         if (!ctxt->check)
-            fprintf(ctxt->output, "ATTRDECL(%s)", (char *) attr->name);
+            fprintf(ctxt->output, "ATTRDECL(%s)", charFromXmlCharConst(attr->name));
     } else
         xmlDebugErr(ctxt, XML_CHECK_NO_NAME,
                     "Node attribute declaration has no name");
     if (attr->elem != NULL) {
         if (!ctxt->check)
-            fprintf(ctxt->output, " for %s", (char *) attr->elem);
+            fprintf(ctxt->output, " for %s", charFromXmlCharConst(attr->elem));
     } else
         xmlDebugErr(ctxt, XML_CHECK_NO_ELEM,
                     "Node attribute declaration has no element name");
@@ -508,9 +508,9 @@ xmlCtxtDumpAttrDecl (xmlDebugCtxtPtr ctxt, xmlAttributePtr attr)
 
             for (indx = 0; indx < 5; indx++) {
                 if (indx != 0)
-                    fprintf(ctxt->output, "|%s", (char *) cur->name);
+                    fprintf(ctxt->output, "|%s", charFromXmlCharConst(cur->name));
                 else
-                    fprintf(ctxt->output, " (%s", (char *) cur->name);
+                    fprintf(ctxt->output, " (%s", charFromXmlCharConst(cur->name));
                 cur = cur->next;
                 if (cur == NULL)
                     break;
@@ -544,7 +544,7 @@ xmlCtxtDumpAttrDecl (xmlDebugCtxtPtr ctxt, xmlAttributePtr attr)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) attr);
+    xmlCtxtGenericNodeCheck(ctxt, xmlAttributeAsNode(attr));
 }
 
 static void
@@ -602,7 +602,7 @@ xmlCtxtDumpElemDecl (xmlDebugCtxtPtr ctxt, xmlElementPtr elem)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) elem);
+    xmlCtxtGenericNodeCheck(ctxt, xmlElementAsNode(elem));
 }
 
 static void
@@ -651,15 +651,15 @@ xmlCtxtDumpEntityDecl (xmlDebugCtxtPtr ctxt, xmlEntityPtr ent)
         }
         if (ent->ExternalID) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, " ExternalID=%s\n", (char *) ent->ExternalID);
+            fprintf(ctxt->output, " ExternalID=%s\n", charFromXmlCharConst(ent->ExternalID));
         }
         if (ent->SystemID) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, " SystemID=%s\n", (char *) ent->SystemID);
+            fprintf(ctxt->output, " SystemID=%s\n", charFromXmlCharConst(ent->SystemID));
         }
         if (ent->URI != NULL) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, " URI=%s\n", (char *) ent->URI);
+            fprintf(ctxt->output, " URI=%s\n", charFromXmlCharConst(ent->URI));
         }
         if (ent->content) {
             xmlCtxtDumpSpaces(ctxt);
@@ -672,7 +672,7 @@ xmlCtxtDumpEntityDecl (xmlDebugCtxtPtr ctxt, xmlEntityPtr ent)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) ent);
+    xmlCtxtGenericNodeCheck(ctxt, xmlEntityAsNode(ent));
 }
 
 static void
@@ -694,7 +694,7 @@ xmlCtxtDumpNamespace (xmlDebugCtxtPtr ctxt, xmlNsPtr ns)
         if (ns->prefix != NULL)
             xmlDebugErr3(ctxt, XML_CHECK_NO_HREF,
                          "Incomplete namespace %s href=NULL\n",
-                         (char *) ns->prefix);
+                         charFromXmlCharConst(ns->prefix));
         else
             xmlDebugErr(ctxt, XML_CHECK_NO_HREF,
                         "Incomplete default namespace href=NULL\n");
@@ -702,7 +702,7 @@ xmlCtxtDumpNamespace (xmlDebugCtxtPtr ctxt, xmlNsPtr ns)
         if (!ctxt->check) {
             if (ns->prefix != NULL)
                 fprintf(ctxt->output,
-                        "namespace %s href=", (char *) ns->prefix);
+                        "namespace %s href=", charFromXmlCharConst(ns->prefix));
             else
                 fprintf(ctxt->output, "default namespace href=");
 
@@ -754,15 +754,15 @@ xmlCtxtDumpEntity (xmlDebugCtxtPtr ctxt, xmlEntityPtr ent)
         fprintf(ctxt->output, "%s\n", ent->name);
         if (ent->ExternalID) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, "ExternalID=%s\n", (char *) ent->ExternalID);
+            fprintf(ctxt->output, "ExternalID=%s\n", charFromXmlCharConst(ent->ExternalID));
         }
         if (ent->SystemID) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, "SystemID=%s\n", (char *) ent->SystemID);
+            fprintf(ctxt->output, "SystemID=%s\n", charFromXmlCharConst(ent->SystemID));
         }
         if (ent->URI) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, "URI=%s\n", (char *) ent->URI);
+            fprintf(ctxt->output, "URI=%s\n", charFromXmlCharConst(ent->URI));
         }
         if (ent->content) {
             xmlCtxtDumpSpaces(ctxt);
@@ -805,7 +805,7 @@ xmlCtxtDumpAttr (xmlDebugCtxtPtr ctxt, xmlAttrPtr attr)
     /*
      * Do a bit of checking
      */
-    xmlCtxtGenericNodeCheck(ctxt, (xmlNodePtr) attr);
+    xmlCtxtGenericNodeCheck(ctxt, xmlAttrAsNode(attr));
 }
 
 /**
@@ -887,7 +887,7 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
     case XML_ENTITY_REF_NODE:
         if (!ctxt->check) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, "ENTITY_REF(%s)\n", (char *) node->name);
+            fprintf(ctxt->output, "ENTITY_REF(%s)\n", charFromXmlCharConst(node->name));
         }
         break;
     case XML_ENTITY_NODE:
@@ -899,7 +899,7 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
     case XML_PI_NODE:
         if (!ctxt->check) {
             xmlCtxtDumpSpaces(ctxt);
-            fprintf(ctxt->output, "PI %s\n", (char *) node->name);
+            fprintf(ctxt->output, "PI %s\n", charFromXmlCharConst(node->name));
         }
         break;
     case XML_COMMENT_NODE:
@@ -935,19 +935,19 @@ xmlCtxtDumpOneNode (xmlDebugCtxtPtr ctxt, xmlNodePtr node)
         }
         break;
     case XML_DTD_NODE:
-        xmlCtxtDumpDtdNode(ctxt, (xmlDtdPtr) node);
+        xmlCtxtDumpDtdNode(ctxt, xmlNodeAsDtd(node));
         return;
     case XML_ELEMENT_DECL:
-        xmlCtxtDumpElemDecl(ctxt, (xmlElementPtr) node);
+        xmlCtxtDumpElemDecl(ctxt, xmlNodeAsElement(node));
         return;
     case XML_ATTRIBUTE_DECL:
-        xmlCtxtDumpAttrDecl(ctxt, (xmlAttributePtr) node);
+        xmlCtxtDumpAttrDecl(ctxt, xmlNodeAsAttribute(node));
         return;
     case XML_ENTITY_DECL:
-        xmlCtxtDumpEntityDecl(ctxt, (xmlEntityPtr) node);
+        xmlCtxtDumpEntityDecl(ctxt, xmlNodeAsEntity(node));
         return;
     case XML_NAMESPACE_DECL:
-        xmlCtxtDumpNamespace(ctxt, (xmlNsPtr) node);
+        xmlCtxtDumpNamespace(ctxt, xmlNodeAsNs(node));
         return;
     case XML_XINCLUDE_START:
         if (!ctxt->check) {
@@ -1051,7 +1051,7 @@ xmlCtxtDumpDocHead (xmlDebugCtxtPtr ctxt, xmlDocPtr doc)
             fprintf(ctxt->output, "DOCUMENT == NULL !\n");
         return;
     }
-    ctxt->node = (xmlNodePtr) doc;
+    ctxt->node = xmlDocAsNode(doc);
 
     switch (doc->type) {
     case XML_ELEMENT_NODE:
@@ -1120,7 +1120,7 @@ xmlCtxtDumpDocumentHead (xmlDebugCtxtPtr ctxt, xmlDocPtr doc)
     if (!ctxt->check) {
         if (doc->name != NULL) {
             fprintf(ctxt->output, "name=");
-            xmlCtxtDumpString(ctxt, BAD_CAST doc->name);
+            xmlCtxtDumpString(ctxt, xmlCharConstFromChar(doc->name));
             fprintf(ctxt->output, "\n");
         }
         if (doc->version != NULL) {
@@ -1181,7 +1181,7 @@ xmlCtxtDumpEntityCallback (void *payload, void *data,
         return;
     }
     if (!ctxt->check) {
-        fprintf(ctxt->output, "%s : ", (char *) cur->name);
+        fprintf(ctxt->output, "%s : ", charFromXmlCharConst(cur->name));
         switch (cur->etype) {
         case XML_INTERNAL_GENERAL_ENTITY:
             fprintf(ctxt->output, "INTERNAL GENERAL, ");
@@ -1203,9 +1203,9 @@ xmlCtxtDumpEntityCallback (void *payload, void *data,
                          "Unknown entity type %d\n", cur->etype);
         }
         if (cur->ExternalID != NULL)
-            fprintf(ctxt->output, "ID \"%s\"", (char *) cur->ExternalID);
+            fprintf(ctxt->output, "ID \"%s\"", charFromXmlCharConst(cur->ExternalID));
         if (cur->SystemID != NULL)
-            fprintf(ctxt->output, "SYSTEM \"%s\"", (char *) cur->SystemID);
+            fprintf(ctxt->output, "SYSTEM \"%s\"", charFromXmlCharConst(cur->SystemID));
         if (cur->orig != NULL)
             fprintf(ctxt->output, "\n orig \"%s\"", (char *) cur->orig);
         if (cur->type != XML_ELEMENT_NODE && cur->content != NULL)

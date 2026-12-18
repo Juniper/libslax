@@ -118,7 +118,7 @@ pin_xml_copy_record (pin_xml_copy_t *pxcp, nus_node_id_t id,
 {
     xo_eval_node_t node = pin_filter_node_handle(id);
 
-    if (nodep != (xmlNodePtr) nodep->doc)
+    if (nodep != xmlDocAsNode(nodep->doc))
 	nodep->_private = (void *) (uintptr_t) node;
 
     if (pxcp->pxc_count == pxcp->pxc_max) {
@@ -210,9 +210,9 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
     case NUS_TYPE_ATTRIB:
 	name = nus_namepool_string(pwp, np->nn_name);
 	text = nus_textpool_string(pwp, pa_arb_atom_of(nus_node_text(np)));
-	nodep = (xmlNodePtr) xmlNewProp(parent,
+	nodep = xmlAttrAsNode(xmlNewProp(parent,
 					(const xmlChar *) (name ?: ""),
-					(const xmlChar *) (text ?: ""));
+					(const xmlChar *) (text ?: "")));
 	if (nodep != NULL)
 	    pin_xml_copy_record(pxcp, id, nodep);
 	return nodep;
@@ -430,8 +430,8 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
 	    if (rootp == NULL)
 		break;
 
-	    pin_xml_copy_children(pxcp, np, (xmlNodePtr) rootp);
-	    pin_xml_copy_record(pxcp, id, (xmlNodePtr) rootp);
+	    pin_xml_copy_children(pxcp, np, xmlDocAsNode(rootp));
+	    pin_xml_copy_record(pxcp, id, xmlDocAsNode(rootp));
 
 	    /*
 	     * libxslt names an RTF's doc with a leading space
@@ -450,12 +450,12 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
 	    if (holder == NULL)
 		break;
 
-	    pin_xml_link((xmlNodePtr) docp, holder);
+	    pin_xml_link(xmlDocAsNode(docp), holder);
 	    pin_xml_copy(pxcp, id, holder);
 	    break;
 
 	default:
-	    pin_xml_copy(pxcp, id, (xmlNodePtr) docp);
+	    pin_xml_copy(pxcp, id, xmlDocAsNode(docp));
 	    break;
 	}
     }
@@ -537,7 +537,7 @@ pin_xml_origin (xo_filter_data_t *dp, xmlNodePtr nodep)
     if (pxdp == NULL)
 	return 0;
 
-    if (nodep == (xmlNodePtr) nodep->doc)
+    if (nodep == xmlDocAsNode(nodep->doc))
 	return pxdp->pxd_root;
 
     return (xo_eval_node_t) (uintptr_t) nodep->_private;
@@ -555,7 +555,7 @@ pin_xml_qname (xmlNodePtr nodep)
 static int
 pin_xml_store_attrib (nus_output_t *sinkp, xmlAttrPtr attrp)
 {
-    xmlChar *qname = pin_xml_qname((xmlNodePtr) attrp);
+    xmlChar *qname = pin_xml_qname(xmlAttrAsNode(attrp));
     xmlChar *value = xmlNodeListGetString(attrp->doc, attrp->children, 1);
     const char *prefix = attrp->ns ? (const char *) attrp->ns->prefix : NULL;
     const char *uri = attrp->ns ? (const char *) attrp->ns->href : NULL;
@@ -615,7 +615,7 @@ pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
 	break;
 
     case XML_ATTRIBUTE_NODE:
-	rc = pin_xml_store_attrib(sinkp, (xmlAttrPtr) nodep);
+	rc = pin_xml_store_attrib(sinkp, xmlNodeAsAttr(nodep));
 	break;
 
     case XML_TEXT_NODE:

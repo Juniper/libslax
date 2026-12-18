@@ -148,9 +148,9 @@ static void LIBXML_ATTR_FORMAT(3, 0)
 static int
 htmlnamePush (htmlParserCtxtPtr ctxt, const xmlChar *value)
 {
-    if (ctxt->html < INSERT_IN_HEAD && xmlStrEqual(value, BAD_CAST "head"))
+    if (ctxt->html < INSERT_IN_HEAD && xmlStrEqual(value, xmlCharConstFromChar("head")))
         ctxt->html = INSERT_IN_HEAD;
-    if (ctxt->html < INSERT_IN_BODY && xmlStrEqual(value, BAD_CAST "body"))
+    if (ctxt->html < INSERT_IN_BODY && xmlStrEqual(value, xmlCharConstFromChar("body")))
         ctxt->html = INSERT_IN_BODY;
     if (ctxt->nameNr >= ctxt->nameMax) {
         const xmlChar **tmp;
@@ -334,13 +334,13 @@ htmlFindEncoding (xmlParserCtxtPtr ctxt)
     if (*end != 0)
         return NULL;
 
-    cur = xmlStrcasestr(start, BAD_CAST "HTTP-EQUIV");
+    cur = xmlStrcasestr(start, xmlCharConstFromChar("HTTP-EQUIV"));
     if (cur == NULL)
         return NULL;
-    cur = xmlStrcasestr(cur, BAD_CAST "CONTENT");
+    cur = xmlStrcasestr(cur, xmlCharConstFromChar("CONTENT"));
     if (cur == NULL)
         return NULL;
-    cur = xmlStrcasestr(cur, BAD_CAST "CHARSET=");
+    cur = xmlStrcasestr(cur, xmlCharConstFromChar("CHARSET="));
     if (cur == NULL)
         return NULL;
     cur += 8;
@@ -1015,7 +1015,7 @@ htmlCompareTags (const void *key, const void *member)
     const xmlChar *tag = (const xmlChar *) key;
     const htmlElemDesc *desc = (const htmlElemDesc *) member;
 
-    return xmlStrcasecmp(tag, BAD_CAST desc->name);
+    return xmlStrcasecmp(tag, xmlCharConstFromChar(desc->name));
 }
 
 /**
@@ -1264,23 +1264,23 @@ htmlCheckImplied (htmlParserCtxtPtr ctxt, const xmlChar *newtag)
         return;
     if (!htmlOmittedDefaultValue)
         return;
-    if (xmlStrEqual(newtag, BAD_CAST "html"))
+    if (xmlStrEqual(newtag, xmlCharConstFromChar("html")))
         return;
     if (ctxt->nameNr <= 0) {
-        htmlnamePush(ctxt, BAD_CAST "html");
+        htmlnamePush(ctxt, xmlCharConstFromChar("html"));
         if (ctxt->sax != NULL && ctxt->sax->startElement != NULL)
-            ctxt->sax->startElement(ctxt->userData, BAD_CAST "html", NULL);
+            ctxt->sax->startElement(ctxt->userData, xmlCharConstFromChar("html"), NULL);
     }
-    if (xmlStrEqual(newtag, BAD_CAST "body")
-        || xmlStrEqual(newtag, BAD_CAST "head"))
+    if (xmlStrEqual(newtag, xmlCharConstFromChar("body"))
+        || xmlStrEqual(newtag, xmlCharConstFromChar("head")))
         return;
     if (ctxt->nameNr <= 1
-        && ((xmlStrEqual(newtag, BAD_CAST "script"))
-            || (xmlStrEqual(newtag, BAD_CAST "style"))
-            || (xmlStrEqual(newtag, BAD_CAST "meta"))
-            || (xmlStrEqual(newtag, BAD_CAST "link"))
-            || (xmlStrEqual(newtag, BAD_CAST "title"))
-            || (xmlStrEqual(newtag, BAD_CAST "base")))) {
+        && ((xmlStrEqual(newtag, xmlCharConstFromChar("script")))
+            || (xmlStrEqual(newtag, xmlCharConstFromChar("style")))
+            || (xmlStrEqual(newtag, xmlCharConstFromChar("meta")))
+            || (xmlStrEqual(newtag, xmlCharConstFromChar("link")))
+            || (xmlStrEqual(newtag, xmlCharConstFromChar("title")))
+            || (xmlStrEqual(newtag, xmlCharConstFromChar("base"))))) {
         if (ctxt->html >= INSERT_IN_HEAD) {
             /* we already saw or generated an <head> before */
             return;
@@ -1289,28 +1289,28 @@ htmlCheckImplied (htmlParserCtxtPtr ctxt, const xmlChar *newtag)
          * dropped OBJECT ... i you put it first BODY will be
          * assumed !
          */
-        htmlnamePush(ctxt, BAD_CAST "head");
+        htmlnamePush(ctxt, xmlCharConstFromChar("head"));
         if (ctxt->sax != NULL && ctxt->sax->startElement != NULL)
-            ctxt->sax->startElement(ctxt->userData, BAD_CAST "head", NULL);
-    } else if (!xmlStrEqual(newtag, BAD_CAST "noframes")
-               && !xmlStrEqual(newtag, BAD_CAST "frame")
-               && !xmlStrEqual(newtag, BAD_CAST "frameset")) {
+            ctxt->sax->startElement(ctxt->userData, xmlCharConstFromChar("head"), NULL);
+    } else if (!xmlStrEqual(newtag, xmlCharConstFromChar("noframes"))
+               && !xmlStrEqual(newtag, xmlCharConstFromChar("frame"))
+               && !xmlStrEqual(newtag, xmlCharConstFromChar("frameset"))) {
         if (ctxt->html >= INSERT_IN_BODY) {
             /* we already saw or generated a <body> before */
             return;
         }
         for (i = 0; i < ctxt->nameNr; i++) {
-            if (xmlStrEqual(ctxt->nameTab[i], BAD_CAST "body")) {
+            if (xmlStrEqual(ctxt->nameTab[i], xmlCharConstFromChar("body"))) {
                 return;
             }
-            if (xmlStrEqual(ctxt->nameTab[i], BAD_CAST "head")) {
+            if (xmlStrEqual(ctxt->nameTab[i], xmlCharConstFromChar("head"))) {
                 return;
             }
         }
 
-        htmlnamePush(ctxt, BAD_CAST "body");
+        htmlnamePush(ctxt, xmlCharConstFromChar("body"));
         if (ctxt->sax != NULL && ctxt->sax->startElement != NULL)
-            ctxt->sax->startElement(ctxt->userData, BAD_CAST "body", NULL);
+            ctxt->sax->startElement(ctxt->userData, xmlCharConstFromChar("body"), NULL);
     }
 }
 
@@ -1328,9 +1328,9 @@ htmlStartCharData (htmlParserCtxtPtr ctxt)
     if (!htmlOmittedDefaultValue)
         return;
 
-    if (xmlStrEqual(ctxt->name, BAD_CAST "head"))
-        htmlAutoClose(ctxt, BAD_CAST "p");
-    htmlCheckImplied(ctxt, BAD_CAST "p");
+    if (xmlStrEqual(ctxt->name, xmlCharConstFromChar("head")))
+        htmlAutoClose(ctxt, xmlCharConstFromChar("p"));
+    htmlCheckImplied(ctxt, xmlCharConstFromChar("p"));
 }
 
 /**
@@ -1708,8 +1708,8 @@ htmlEntityLookup (const xmlChar *name)
     for (i = 0;
          i < (sizeof(html40EntitiesTable) / sizeof(html40EntitiesTable[0]));
          i++) {
-        if (xmlStrEqual(name, BAD_CAST html40EntitiesTable[i].name)) {
-            return (htmlEntityDescPtr) &html40EntitiesTable[i];
+        if (xmlStrEqual(name, xmlCharConstFromChar(html40EntitiesTable[i].name))) {
+            return &html40EntitiesTable[i];
         }
     }
     return NULL;
@@ -2008,19 +2008,19 @@ areBlanks (htmlParserCtxtPtr ctxt, const xmlChar *str, int len)
         return 0;
     if (ctxt->name == NULL)
         return 1;
-    if (xmlStrEqual(ctxt->name, BAD_CAST "html"))
+    if (xmlStrEqual(ctxt->name, xmlCharConstFromChar("html")))
         return 1;
-    if (xmlStrEqual(ctxt->name, BAD_CAST "head"))
+    if (xmlStrEqual(ctxt->name, xmlCharConstFromChar("head")))
         return 1;
 
     /* Only strip CDATA children of the body tag for strict HTML DTDs */
-    if (xmlStrEqual(ctxt->name, BAD_CAST "body") && ctxt->myDoc != NULL) {
+    if (xmlStrEqual(ctxt->name, xmlCharConstFromChar("body")) && ctxt->myDoc != NULL) {
         dtd = xmlGetIntSubset(ctxt->myDoc);
         if (dtd != NULL && dtd->ExternalID != NULL) {
             if (!xmlStrcasecmp(dtd->ExternalID,
-                               BAD_CAST "-//W3C//DTD HTML 4.01//EN")
+                               xmlCharConstFromChar("-//W3C//DTD HTML 4.01//EN"))
                 || !xmlStrcasecmp(dtd->ExternalID,
-                                  BAD_CAST "-//W3C//DTD HTML 4//EN"))
+                                  xmlCharConstFromChar("-//W3C//DTD HTML 4//EN")))
                 return 1;
         }
     }
@@ -2037,7 +2037,7 @@ areBlanks (htmlParserCtxtPtr ctxt, const xmlChar *str, int len)
         /* keep ws in constructs like ...<b> </b>...
 	   for all tags "b" allowing PCDATA */
         for (i = 0; i < sizeof(allowPCData) / sizeof(allowPCData[0]); i++) {
-            if (xmlStrEqual(ctxt->name, BAD_CAST allowPCData[i])) {
+            if (xmlStrEqual(ctxt->name, xmlCharConstFromChar(allowPCData[i]))) {
                 return 0;
             }
         }
@@ -2047,7 +2047,7 @@ areBlanks (htmlParserCtxtPtr ctxt, const xmlChar *str, int len)
         /* keep ws in constructs like <p><b>xy</b> <i>z</i><p>
 	   for all tags "p" allowing PCDATA */
         for (i = 0; i < sizeof(allowPCData) / sizeof(allowPCData[0]); i++) {
-            if (xmlStrEqual(lastChild->name, BAD_CAST allowPCData[i])) {
+            if (xmlStrEqual(lastChild->name, xmlCharConstFromChar(allowPCData[i]))) {
                 return 0;
             }
         }
@@ -2095,14 +2095,14 @@ htmlNewDocNoDtD (const xmlChar *URI, const xmlChar *publicId)
     if (publicId != NULL || URI != NULL) {
         xmlDtdPtr intSubset;
 
-        intSubset = xmlCreateIntSubset(cur, BAD_CAST "html", publicId, URI);
+        intSubset = xmlCreateIntSubset(cur, xmlCharConstFromChar("html"), publicId, URI);
         if (intSubset == NULL) {
             xmlFree(cur);
             return NULL;
         }
     }
     if (xmlRegisterCallbacks && (xmlRegisterNodeDefaultValue))
-        xmlRegisterNodeDefaultValue((xmlNodePtr) cur);
+        xmlRegisterNodeDefaultValue(xmlDocAsNode(cur));
     return cur;
 }
 
@@ -2118,8 +2118,8 @@ htmlNewDoc (const xmlChar *URI, const xmlChar *publicId)
 {
     if (URI == NULL && publicId == NULL)
         return htmlNewDocNoDtD(
-            BAD_CAST "http://www.w3.org/TR/REC-html40/loose.dtd",
-            BAD_CAST "-//W3C//DTD HTML 4.0 Transitional//EN");
+            xmlCharConstFromChar("http://www.w3.org/TR/REC-html40/loose.dtd"),
+            xmlCharConstFromChar("-//W3C//DTD HTML 4.0 Transitional//EN"));
 
     return htmlNewDocNoDtD(URI, publicId);
 }
@@ -2248,7 +2248,7 @@ htmlCodePointToUtf8 (int c, xmlChar *out, int *osize)
 
     if (c >= 0x80 && c < 0xA0) {
         c = htmlC1Remap[c - 0x80];
-    } else if (c <= 0 || c >= 0xD800 && c < 0xE000 || c > 0x10FFFF) {
+    } else if (c <= 0 || (c >= 0xD800 && c < 0xE000) || c > 0x10FFFF) {
         c = 0xFFFD;
     }
 
@@ -2430,7 +2430,7 @@ htmlParseData (htmlParserCtxtPtr ctxt, htmlAsciiMask mask, int comment,
         avail = input->end - chunk;
         in = chunk;
 
-        repl = BAD_CAST "";
+        repl = xmlCharConstFromChar("");
         replSize = 0;
 
         while (!PARSER_STOPPED(ctxt)) {
@@ -2555,7 +2555,7 @@ htmlParseData (htmlParserCtxtPtr ctxt, htmlAsciiMask mask, int comment,
 
             case '\0':
                 skip = 1;
-                repl = BAD_CAST "\xEF\xBF\xBD";
+                repl = xmlCharConstFromChar("\xEF\xBF\xBD");
                 replSize = 3;
                 goto next_chunk;
 
@@ -2567,7 +2567,7 @@ htmlParseData (htmlParserCtxtPtr ctxt, htmlAsciiMask mask, int comment,
             case '\r':
                 skip = 1;
                 if (in[1] != 0x0A) {
-                    repl = BAD_CAST "\x0A";
+                    repl = xmlCharConstFromChar("\x0A");
                     replSize = 1;
                 }
                 goto next_chunk;
@@ -2603,7 +2603,7 @@ htmlParseData (htmlParserCtxtPtr ctxt, htmlAsciiMask mask, int comment,
 
                 if (size <= 0) {
                     skip = 1;
-                    repl = BAD_CAST "\xEF\xBF\xBD";
+                    repl = xmlCharConstFromChar("\xEF\xBF\xBD");
                     replSize = 3;
                     goto next_chunk;
                 }
@@ -2743,8 +2743,8 @@ htmlCharDataSAXCallback (htmlParserCtxtPtr ctxt, const xmlChar *buf, int size,
 
     if (mode == 0 || mode == DATA_RCDATA
         || ctxt->sax->cdataBlock == NULL) {
-        if (ctxt->name == NULL || xmlStrEqual(ctxt->name, BAD_CAST "html")
-            || xmlStrEqual(ctxt->name, BAD_CAST "head")) {
+        if (ctxt->name == NULL || xmlStrEqual(ctxt->name, xmlCharConstFromChar("html"))
+            || xmlStrEqual(ctxt->name, xmlCharConstFromChar("head"))) {
             int i;
 
             /*
@@ -2830,7 +2830,7 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
         avail = input->end - chunk;
         in = chunk;
 
-        repl = BAD_CAST "";
+        repl = xmlCharConstFromChar("");
         replSize = 0;
 
         while (!PARSER_STOPPED(ctxt)) {
@@ -3037,8 +3037,8 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
                          */
                         for (i = 1; i < avail; i++) {
                             if (i >= 32
-                                || !IS_ASCII_LETTER(in[i])
-                                    && ((i < 2) || !IS_ASCII_DIGIT(in[i]))) {
+                                || (!IS_ASCII_LETTER(in[i])
+                                    && ((i < 2) || !IS_ASCII_DIGIT(in[i])))) {
                                 terminated = 1;
                                 break;
                             }
@@ -3082,10 +3082,10 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
                      * At least for now, we always strip U+0000 when
                      * tokenizing.
                      */
-                    repl = BAD_CAST "";
+                    repl = xmlCharConstFromChar("");
                     replSize = 0;
                 } else {
-                    repl = BAD_CAST "\xEF\xBF\xBD";
+                    repl = xmlCharConstFromChar("\xEF\xBF\xBD");
                     replSize = 3;
                 }
 
@@ -3104,7 +3104,7 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
 
                 skip = 1;
                 if (in[1] != 0x0A) {
-                    repl = BAD_CAST "\x0A";
+                    repl = xmlCharConstFromChar("\x0A");
                     replSize = 1;
                 }
                 goto next_chunk;
@@ -3145,7 +3145,7 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
 
                 if (size <= 0) {
                     skip = 1;
-                    repl = BAD_CAST "\xEF\xBF\xBD";
+                    repl = xmlCharConstFromChar("\xEF\xBF\xBD");
                     replSize = 3;
                     goto next_chunk;
                 }
@@ -3203,7 +3203,7 @@ htmlParseCharData (htmlParserCtxtPtr ctxt, int partial)
 static void
 htmlParseComment (htmlParserCtxtPtr ctxt, int bogus)
 {
-    const xmlChar *comment = BAD_CAST "";
+    const xmlChar *comment = xmlCharConstFromChar("");
     xmlChar *buf = NULL;
     int maxLength = (ctxt->options & HTML_PARSE_HUGE) ? XML_MAX_HUGE_LENGTH
                                                       : XML_MAX_TEXT_LENGTH;
@@ -3512,15 +3512,15 @@ htmlCheckMeta (htmlParserCtxtPtr ctxt, const xmlChar **atts)
     while (att != NULL) {
         value = atts[i++];
         if (value != NULL) {
-            if (!xmlStrcasecmp(att, BAD_CAST "http-equiv")
-                && !xmlStrcasecmp(value, BAD_CAST "Content-Type")) {
+            if (!xmlStrcasecmp(att, xmlCharConstFromChar("http-equiv"))
+                && !xmlStrcasecmp(value, xmlCharConstFromChar("Content-Type"))) {
                 isContentType = 1;
-            } else if (!xmlStrcasecmp(att, BAD_CAST "charset")) {
+            } else if (!xmlStrcasecmp(att, xmlCharConstFromChar("charset"))) {
                 encoding = xmlStrdup(value);
                 if (encoding == NULL)
                     htmlErrMemory(ctxt);
                 break;
-            } else if (!xmlStrcasecmp(att, BAD_CAST "content")) {
+            } else if (!xmlStrcasecmp(att, xmlCharConstFromChar("content"))) {
                 content = value;
             }
         }
@@ -3645,24 +3645,24 @@ htmlParseStartTag (htmlParserCtxtPtr ctxt)
          * Avoid html at any level > 0, head at any level != 1
          * or any attempt to recurse body
          */
-        if (ctxt->nameNr > 0 && xmlStrEqual(name, BAD_CAST "html")) {
+        if (ctxt->nameNr > 0 && xmlStrEqual(name, xmlCharConstFromChar("html"))) {
             htmlParseErr(ctxt, XML_HTML_STRUCURE_ERROR,
                          "htmlParseStartTag: misplaced <html> tag\n", name,
                          NULL);
             discardtag = 1;
             ctxt->depth++;
         }
-        if (ctxt->nameNr != 1 && xmlStrEqual(name, BAD_CAST "head")) {
+        if (ctxt->nameNr != 1 && xmlStrEqual(name, xmlCharConstFromChar("head"))) {
             htmlParseErr(ctxt, XML_HTML_STRUCURE_ERROR,
                          "htmlParseStartTag: misplaced <head> tag\n", name,
                          NULL);
             discardtag = 1;
             ctxt->depth++;
         }
-        if (xmlStrEqual(name, BAD_CAST "body")) {
+        if (xmlStrEqual(name, xmlCharConstFromChar("body"))) {
             int indx;
             for (indx = 0; indx < ctxt->nameNr; indx++) {
-                if (xmlStrEqual(ctxt->nameTab[indx], BAD_CAST "body")) {
+                if (xmlStrEqual(ctxt->nameTab[indx], xmlCharConstFromChar("body"))) {
                     htmlParseErr(ctxt, XML_HTML_STRUCURE_ERROR,
                                  "htmlParseStartTag: misplaced <body> tag\n",
                                  name, NULL);
@@ -3794,7 +3794,7 @@ htmlParseStartTag (htmlParserCtxtPtr ctxt)
                 atts[j + 1] = atts[i + 1];
                 j += 2;
             } else {
-                xmlFree((xmlChar *) atts[i + 1]);
+                xmlFree(const_drop(atts[i + 1]));
             }
         }
 
@@ -3821,7 +3821,7 @@ htmlParseStartTag (htmlParserCtxtPtr ctxt)
          * Handle specific association to the META tag
          */
         if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
-            && strcmp((char *) name, "meta") == 0) {
+            && strcmp(charFromXmlCharConst(name), "meta") == 0) {
             htmlCheckMeta(ctxt, atts);
         }
 #endif
@@ -3849,7 +3849,7 @@ done:
     if (atts != NULL) {
         for (i = 1; i < nbatts; i += 2) {
             if (atts[i] != NULL)
-                xmlFree((xmlChar *) atts[i]);
+                xmlFree(const_drop(atts[i]));
         }
     }
 }
@@ -3882,7 +3882,7 @@ htmlParseEndTag (htmlParserCtxtPtr ctxt)
         htmlStartCharData(ctxt);
         if (ctxt->sax != NULL && !ctxt->disableSAX
             && ctxt->sax->characters != NULL)
-            ctxt->sax->characters(ctxt->userData, BAD_CAST "</", 2);
+            ctxt->sax->characters(ctxt->userData, xmlCharConstFromChar("</"), 2);
         return;
     }
 
@@ -3942,9 +3942,9 @@ htmlParseEndTag (htmlParserCtxtPtr ctxt)
      * out now.
      */
     if (ctxt->depth > 0
-        && (xmlStrEqual(name, BAD_CAST "html")
-            || xmlStrEqual(name, BAD_CAST "body")
-            || xmlStrEqual(name, BAD_CAST "head"))) {
+        && (xmlStrEqual(name, xmlCharConstFromChar("html"))
+            || xmlStrEqual(name, xmlCharConstFromChar("body"))
+            || xmlStrEqual(name, xmlCharConstFromChar("head")))) {
         ctxt->depth--;
         return;
     }
@@ -4037,7 +4037,7 @@ htmlParseContent (htmlParserCtxtPtr ctxt)
                 htmlStartCharData(ctxt);
                 if (ctxt->sax != NULL && !ctxt->disableSAX
                     && ctxt->sax->characters != NULL)
-                    ctxt->sax->characters(ctxt->userData, BAD_CAST "<", 1);
+                    ctxt->sax->characters(ctxt->userData, xmlCharConstFromChar("<"), 1);
                 SKIP(1);
             }
         } else {
@@ -4171,7 +4171,7 @@ htmlCtxtParseContentInternal (htmlParserCtxt *ctxt, xmlParserInput *input)
 {
     xmlNodePtr root;
     xmlNodePtr list = NULL;
-    xmlChar *rootName = BAD_CAST "#root";
+    const xmlChar *rootName = xmlCharConstFromChar("#root");
 
     root = xmlNewDocNode(ctxt->myDoc, NULL, rootName, NULL);
     if (root == NULL) {
@@ -4232,7 +4232,7 @@ htmlParseDocument (htmlParserCtxt *ctxt)
 
     if (ctxt->sax && ctxt->sax->setDocumentLocator) {
         ctxt->sax->setDocumentLocator(ctxt->userData,
-                                      (xmlSAXLocator *) &xmlDefaultSAXLocator);
+                                      const_drop(&xmlDefaultSAXLocator));
     }
 
     xmlDetectEncoding(ctxt);
@@ -4248,7 +4248,7 @@ htmlParseDocument (htmlParserCtxt *ctxt)
      * XML declarations in a better way.
      */
     if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
-        && xmlStrncmp(ctxt->input->cur, BAD_CAST "<?xm", 4) == 0)
+        && xmlStrncmp(ctxt->input->cur, xmlCharConstFromChar("<?xm"), 4) == 0)
         xmlSwitchEncoding(ctxt, XML_CHAR_ENCODING_UTF8);
 
     /*
@@ -4695,7 +4695,7 @@ htmlParseLookupString (xmlParserCtxtPtr ctxt, size_t startDelta,
         cur = ctxt->input->cur + ctxt->checkIndex;
     }
 
-    term = BAD_CAST strstr((const char *) cur, str);
+    term = xmlCharConstFromChar(strstr(charFromXmlCharConst(cur), str));
     if (term != NULL
         && (size_t) (ctxt->input->end - term) >= extraLen + 1) {
         ctxt->checkIndex = 0;
@@ -4752,8 +4752,8 @@ htmlParseLookupCommentEnd (htmlParserCtxtPtr ctxt)
          * <!----!> is
          */
         if (NXT(mark + 2) == '>'
-            || mark >= 4 && NXT(mark + 2) == '!'
-                && NXT(mark + 3) == '>') {
+            || (mark >= 4 && NXT(mark + 2) == '!'
+                && NXT(mark + 3) == '>')) {
             ctxt->checkIndex = 0;
             break;
         }
@@ -4813,7 +4813,7 @@ htmlParseTryOrFinish (htmlParserCtxtPtr ctxt, int terminate)
                  * XML declarations in a better way.
                  */
             if ((ctxt->input->flags & XML_PINPUT_HAS_ENCODING) == 0
-                && xmlStrncmp(ctxt->input->cur, BAD_CAST "<?xm", 4) == 0) {
+                && xmlStrncmp(ctxt->input->cur, xmlCharConstFromChar("<?xm"), 4) == 0) {
                 xmlSwitchEncoding(ctxt, XML_CHAR_ENCODING_UTF8);
             }
 
@@ -4822,7 +4822,7 @@ htmlParseTryOrFinish (htmlParserCtxtPtr ctxt, int terminate)
         case XML_PARSER_XML_DECL:
             if (ctxt->sax && ctxt->sax->setDocumentLocator) {
                 ctxt->sax->setDocumentLocator(
-                    ctxt->userData, (xmlSAXLocator *) &xmlDefaultSAXLocator);
+                    ctxt->userData, const_drop(&xmlDefaultSAXLocator));
             }
             if (ctxt->sax && ctxt->sax->startDocument
                 && !ctxt->disableSAX)
@@ -4925,7 +4925,7 @@ htmlParseTryOrFinish (htmlParserCtxtPtr ctxt, int terminate)
                     htmlStartCharData(ctxt);
                     if (ctxt->sax != NULL && !ctxt->disableSAX
                         && ctxt->sax->characters != NULL)
-                        ctxt->sax->characters(ctxt->userData, BAD_CAST "<", 1);
+                        ctxt->sax->characters(ctxt->userData, xmlCharConstFromChar("<"), 1);
                     SKIP(1);
                 }
             } else {
@@ -4990,7 +4990,7 @@ htmlParseChunk (htmlParserCtxt *ctxt, const char *chunk, int size,
                 int terminate)
 {
     if (ctxt == NULL || ctxt->input == NULL || ctxt->input->buf == NULL
-        || size < 0 || size > 0 && chunk == NULL)
+        || size < 0 || (size > 0 && chunk == NULL))
         return XML_ERR_ARGUMENT;
     if (PARSER_STOPPED(ctxt) != 0)
         return ctxt->errNo;

@@ -463,7 +463,7 @@ uncheckedStrndup (const xmlChar *str, int size)
     if (str == NULL)
         return NULL;
 
-    copy = BAD_CAST strndup((const char *) str, size);
+    copy = xmlCharConstFromChar(strndup(charFromXmlCharConst(str), size));
     if (copy == NULL) {
         fprintf(stderr, "out of memory\n");
         abort();
@@ -524,7 +524,7 @@ getAttr (int offset)
     if (node == NULL)
         return NULL;
     if (node->type == XML_ATTRIBUTE_NODE)
-        return (xmlAttrPtr) node;
+        return xmlNodeAsAttr(node);
     if (node->type == XML_ELEMENT_NODE)
         return node->properties;
 
@@ -541,7 +541,7 @@ getDtd (int offset)
         return NULL;
 
     if (node->type == XML_DTD_NODE)
-        return (xmlDtdPtr) node;
+        return xmlNodeAsDtd(node);
 
     doc = node->doc;
     if (doc == NULL)
@@ -685,10 +685,10 @@ dropNode (xmlNodePtr node)
             docReferenced = 1;
     }
 
-    if (tree != (xmlNodePtr) doc && !isDtdChild(tree)) {
+    if (tree != xmlDocAsNode(doc) && !isDtdChild(tree)) {
         if (doc == NULL || tree->type != XML_DTD_NODE
-            || ((xmlDtdPtr) tree != doc->intSubset
-                && (xmlDtdPtr) tree != doc->extSubset))
+            || (xmlNodeAsDtd(tree) != doc->intSubset
+                && xmlNodeAsDtd(tree) != doc->extSubset))
             xmlFreeNode(tree);
     }
 
@@ -797,7 +797,7 @@ checkContent (xmlNodePtr node)
             || node->type == XML_NOTATION_NODE)
         && xmlStrlen(node->content) > MAX_CONTENT) {
         xmlNodeSetContent(node, NULL);
-        node->content = uncheckedStrdup(BAD_CAST "");
+        node->content = uncheckedStrdup(xmlCharConstFromChar(""));
     }
 }
 
@@ -842,7 +842,7 @@ checkCopy (xmlNodePtr copy)
             || countNodes(copy) > MAX_COPY_NODES)) {
         if (copy->type == XML_DOCUMENT_NODE
             || copy->type == XML_HTML_DOCUMENT_NODE)
-            xmlFreeDoc((xmlDocPtr) copy);
+            xmlFreeDoc(xmlNodeAsDoc(copy));
         else
             xmlFreeNode(copy);
         copy = NULL;
@@ -930,7 +930,7 @@ opNodeAccessor (int op)
             node = xmlGetLastChild(node);
             break;
         case OP_XML_GET_INT_SUBSET:
-            node = (xmlNodePtr) xmlGetIntSubset(node->doc);
+            node = xmlDtdAsNode(xmlGetIntSubset(node->doc));
             break;
         case OP_XML_DOC_GET_ROOT_ELEMENT:
             node = xmlDocGetRootElement(node->doc);
@@ -943,7 +943,7 @@ opNodeAccessor (int op)
          * Don't descend into predefined entities
          */
         if (node != NULL && node->type == XML_ENTITY_DECL) {
-            xmlEntityPtr ent = (xmlEntityPtr) node;
+            xmlEntityPtr ent = xmlNodeAsEntity(node);
 
             if (ent->etype == XML_INTERNAL_PREDEFINED_ENTITY)
                 node = NULL;
@@ -1055,7 +1055,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
         case OP_CREATE_STRING:
             incStrIdx();
-            copyStr(0, BAD_CAST xmlFuzzReadString(&readSize));
+            copyStr(0, xmlCharConstFromChar(xmlFuzzReadString(&readSize)));
             break;
 
         case OP_DUP_INTEGER:
@@ -1076,8 +1076,8 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             startOp("xmlReadDoc");
             incNodeIdx();
             setNode(0,
-                    (xmlNodePtr) xmlReadDoc(getStr(0), getCStr(1), getCStr(2),
-                                            getInt(0)));
+                    xmlDocAsNode(xmlReadDoc(getStr(0), getCStr(1), getCStr(2),
+                                            getInt(0))));
             break;
 
         case OP_XML_NEW_DOC: {
@@ -1092,7 +1092,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             incNodeIdx();
             doc = xmlNewDoc(getStr(0));
             oomReport = (doc == NULL);
-            setNode(0, (xmlNodePtr) doc);
+            setNode(0, xmlDocAsNode(doc));
             break;
         }
 
@@ -1216,7 +1216,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             attr = xmlNewProp(parent = getNode(1), name = getStr(0), getStr(1));
             oomReport = ((parent == NULL || parent->type == XML_ELEMENT_NODE)
                          && name != NULL && attr == NULL);
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1228,7 +1228,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             incNodeIdx();
             attr = xmlNewDocProp(getDoc(1), name = getStr(0), getStr(1));
             oomReport = (name != NULL && attr == NULL);
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1242,7 +1242,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             /* xmlNewNsProp returns NULL on duplicate prefixes. */
             if (attr != NULL)
                 oomReport = 0;
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1256,7 +1256,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                                        uncheckedStrdup(getStr(0)), getStr(1));
             if (attr != NULL)
                 oomReport = 0;
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1417,7 +1417,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 dtd = xmlCreateIntSubset(doc, getStr(0), getStr(1), getStr(2));
                 oomReport = (dtd == NULL);
             }
-            setNode(0, (xmlNodePtr) dtd);
+            setNode(0, xmlDtdAsNode(dtd));
             break;
         }
 
@@ -1432,7 +1432,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 dtd = xmlNewDtd(doc, getStr(0), getStr(1), getStr(2));
                 oomReport = (dtd == NULL);
             }
-            setNode(0, (xmlNodePtr) dtd);
+            setNode(0, xmlDtdAsNode(dtd));
             break;
         }
 
@@ -1448,7 +1448,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                  */
             if (copy != NULL)
                 oomReport = 0;
-            setNode(0, checkCopy((xmlNodePtr) copy));
+            setNode(0, checkCopy(xmlDocAsNode(copy)));
             break;
         }
 
@@ -1520,7 +1520,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 /* Fix namespace */
                 copy->ns = NULL;
             }
-            setNode(0, checkCopy((xmlNodePtr) copy));
+            setNode(0, checkCopy(xmlAttrAsNode(copy)));
             break;
         }
 
@@ -1543,7 +1543,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             incNodeIdx();
             copy = xmlCopyDtd(dtd = getDtd(1));
             oomReport = (dtd != NULL && copy == NULL);
-            setNode(0, checkCopy((xmlNodePtr) copy));
+            setNode(0, checkCopy(xmlDtdAsNode(copy)));
             break;
         }
 
@@ -1690,7 +1690,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             root = getNode(2);
             if (doc != NULL && doc->parent != NULL)
                 doc = NULL;
-            if (!isValidChild((xmlNodePtr) doc, root))
+            if (!isValidChild(xmlDocAsNode(doc), root))
                 root = NULL;
             oldDoc = root ? root->doc : NULL;
             oldParent = root ? root->parent : NULL;
@@ -1707,7 +1707,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 if (oldParent != NULL)
                     dropNode(oldParent);
                 else
-                    dropNode((xmlNodePtr) oldDoc);
+                    dropNode(xmlDocAsNode(oldDoc));
             }
             endOp();
             break;
@@ -1754,9 +1754,9 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
             startOp("xmlNodeSetLang");
             node = getNode(0);
-            attr = xmlHasNsProp(node, BAD_CAST "lang", XML_XML_NAMESPACE);
+            attr = xmlHasNsProp(node, xmlCharConstFromChar("lang"), XML_XML_NAMESPACE);
             xmlFuzzResetFailure();
-            removeChildren((xmlNodePtr) attr, 0);
+            removeChildren(xmlAttrAsNode(attr), 0);
             res = xmlNodeSetLang(node, getStr(0));
             oomReport = (res < 0);
             endOp();
@@ -1783,9 +1783,9 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
             startOp("xmlNodeSetSpacePreserve");
             node = getNode(0);
-            attr = xmlHasNsProp(node, BAD_CAST "space", XML_XML_NAMESPACE);
+            attr = xmlHasNsProp(node, xmlCharConstFromChar("space"), XML_XML_NAMESPACE);
             xmlFuzzResetFailure();
-            removeChildren((xmlNodePtr) attr, 0);
+            removeChildren(xmlAttrAsNode(attr), 0);
             res = xmlNodeSetSpacePreserve(node, getInt(0));
             oomReport = (res < 0);
             endOp();
@@ -1825,9 +1825,9 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
             startOp("xmlNodeSetBase");
             node = getNode(0);
-            attr = xmlHasNsProp(node, BAD_CAST "base", XML_XML_NAMESPACE);
+            attr = xmlHasNsProp(node, xmlCharConstFromChar("base"), XML_XML_NAMESPACE);
             xmlFuzzResetFailure();
-            removeChildren((xmlNodePtr) attr, 0);
+            removeChildren(xmlAttrAsNode(attr), 0);
             res = xmlNodeSetBase(node, getStr(0));
             if (res == 0)
                 oomReport = 0;
@@ -1861,7 +1861,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             } else {
                 oomReport = 0;
             }
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1879,7 +1879,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             } else {
                 oomReport = 0;
             }
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1951,13 +1951,13 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 oldAttr = xmlHasNsProp(node, localName, ns->href);
             xmlFuzzResetFailure();
             if (oldAttr != NULL)
-                removeChildren((xmlNodePtr) oldAttr, 0);
+                removeChildren(xmlAttrAsNode(oldAttr), 0);
 
             attr = xmlSetProp(node, name, value);
 
             oomReport = (node != NULL && node->type == XML_ELEMENT_NODE
                          && name != NULL && attr == NULL);
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             break;
         }
 
@@ -1976,14 +1976,14 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             oldAttr = xmlHasNsProp(node, name, ns ? ns->href : NULL);
             xmlFuzzResetFailure();
             if (oldAttr != NULL)
-                removeChildren((xmlNodePtr) oldAttr, 0);
+                removeChildren(xmlAttrAsNode(oldAttr), 0);
             attr = xmlSetNsProp(node, ns, name, value);
             oomReport = ((node == NULL || node->type == XML_ELEMENT_NODE)
                          && (ns == NULL || ns->href != NULL) && name != NULL
                          && attr == NULL);
-            setNode(0, (xmlNodePtr) attr);
+            setNode(0, xmlAttrAsNode(attr));
             if (ns != NULL) {
-                if (fixNs((xmlNodePtr) attr) < 0)
+                if (fixNs(xmlAttrAsNode(attr)) < 0)
                     oomReport = 1;
             }
             break;
@@ -2003,7 +2003,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             }
             if (attr != NULL)
                 parent = attr->parent;
-            setInt(0, xmlRemoveProp((xmlAttrPtr) attr));
+            setInt(0, xmlRemoveProp(xmlNodeAsAttr(attr)));
             oomReport = 0;
             dropNode(parent);
             endOp();
@@ -2022,7 +2022,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             attr = xmlHasNsProp(node, name, NULL);
             xmlFuzzResetFailure();
             if (attr != NULL)
-                removeChildren((xmlNodePtr) attr, 1);
+                removeChildren(xmlAttrAsNode(attr), 1);
             setInt(0, xmlUnsetProp(node, name));
             oomReport = 0;
             dropNode(node);
@@ -2044,7 +2044,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             attr = xmlHasNsProp(node, name, ns ? ns->href : NULL);
             xmlFuzzResetFailure();
             if (attr != NULL)
-                removeChildren((xmlNodePtr) attr, 1);
+                removeChildren(xmlAttrAsNode(attr), 1);
             setInt(0, xmlUnsetNsProp(node, ns, name));
             oomReport = 0;
             dropNode(node);
@@ -2168,8 +2168,8 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             if (node != NULL
                 && (isDtdChild(node)
                     || (node->type == XML_DTD_NODE && doc != NULL
-                        && ((xmlDtdPtr) node == doc->intSubset
-                            || (xmlDtdPtr) node == doc->extSubset))))
+                        && (xmlNodeAsDtd(node) == doc->intSubset
+                            || xmlNodeAsDtd(node) == doc->extSubset))))
                 node = NULL;
             oldParent = node ? node->parent : NULL;
             xmlUnlinkNode(node);
@@ -2203,8 +2203,8 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             if (old != NULL
                 && (isDtdChild(old)
                     || (old->type == XML_DTD_NODE && oldDoc != NULL
-                        && ((xmlDtdPtr) old == oldDoc->intSubset
-                            || (xmlDtdPtr) old == oldDoc->extSubset))))
+                        && (xmlNodeAsDtd(old) == oldDoc->intSubset
+                            || xmlNodeAsDtd(old) == oldDoc->extSubset))))
                 old = NULL;
             if (old != NULL && !isValidChild(old->parent, node))
                 node = NULL;
@@ -2232,7 +2232,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 if (oldNodeParent != NULL)
                     dropNode(oldNodeParent);
                 else
-                    dropNode((xmlNodePtr) oldNodeDoc);
+                    dropNode(xmlDocAsNode(oldNodeDoc));
             }
             endOp();
             break;
@@ -2288,8 +2288,8 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
                     xmlFuzzResetFailure();
                     /* Attribute might be replaced */
-                    if (attr != NULL && attr != (xmlAttrPtr) node)
-                        removeChildren((xmlNodePtr) attr, 1);
+                    if (attr != NULL && attr != xmlNodeAsAttr(node))
+                        removeChildren(xmlAttrAsNode(attr), 1);
                 } else {
                     target = NULL;
                 }
@@ -2326,7 +2326,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 if (oldNodeParent != NULL)
                     dropNode(oldNodeParent);
                 else
-                    dropNode((xmlNodePtr) oldNodeDoc);
+                    dropNode(xmlDocAsNode(oldNodeDoc));
             } else if (node != NULL
                        && (node->parent != oldNodeParent
                            || node->doc != oldNodeDoc)) {
@@ -2336,7 +2336,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 if (oldNodeParent != NULL)
                     dropNode(oldNodeParent);
                 else
-                    dropNode((xmlNodePtr) oldNodeDoc);
+                    dropNode(xmlDocAsNode(oldNodeDoc));
             }
 
             endOp();
@@ -2359,7 +2359,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 if (second->parent != NULL)
                     parent = second->parent;
                 else
-                    parent = (xmlNodePtr) second->doc;
+                    parent = xmlDocAsNode(second->doc);
             }
             res = xmlTextMerge(first, second);
             oomReport = (argsOk && res == NULL);
@@ -2507,7 +2507,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                  */
             if (elem != NULL && elem->parent == NULL)
                 elem = NULL;
-            setNode(0, (xmlNodePtr) elem);
+            setNode(0, xmlElementAsNode(elem));
             break;
         }
 
@@ -2520,7 +2520,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             oomReport = 0;
             if (elem != NULL && elem->parent == NULL)
                 elem = NULL;
-            setNode(0, (xmlNodePtr) elem);
+            setNode(0, xmlElementAsNode(elem));
             break;
         }
 
@@ -2574,7 +2574,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
         case OP_XML_GET_ID:
             startOp("xmlGetID");
             incNodeIdx();
-            setNode(0, (xmlNodePtr) xmlGetID(getDoc(1), getStr(0)));
+            setNode(0, xmlAttrAsNode(xmlGetID(getDoc(1), getStr(0))));
             oomReport = 0;
             break;
 
@@ -2649,7 +2649,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 xmlFreeEntity(ent);
                 ent = NULL;
             }
-            setNode(0, (xmlNodePtr) ent);
+            setNode(0, xmlEntityAsNode(ent));
             break;
         }
 
@@ -2662,7 +2662,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             res = xmlAddEntity(getDoc(1), getInt(0), getStr(0), getInt(1),
                                getStr(1), getStr(2), getStr(3), &ent);
             oomReport = (res == XML_ERR_NO_MEMORY);
-            setNode(0, (xmlNodePtr) ent);
+            setNode(0, xmlEntityAsNode(ent));
             break;
         }
 
@@ -2675,7 +2675,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                                   getStr(2), getStr(3));
             if (ent != NULL)
                 oomReport = 0;
-            setNode(0, (xmlNodePtr) ent);
+            setNode(0, xmlEntityAsNode(ent));
             break;
         }
 
@@ -2686,28 +2686,28 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             incNodeIdx();
             ent = xmlAddDtdEntity(getDoc(1), getStr(0), getInt(1), getStr(1),
                                   getStr(2), getStr(3));
-            setNode(0, (xmlNodePtr) ent);
+            setNode(0, xmlEntityAsNode(ent));
             break;
         }
 
         case OP_XML_GET_PREDEFINED_ENTITY:
             startOp("xmlGetPredefinedEntity");
             incNodeIdx();
-            setNode(0, (xmlNodePtr) xmlGetPredefinedEntity(getStr(0)));
+            setNode(0, xmlEntityAsNode(xmlGetPredefinedEntity(getStr(0))));
             oomReport = 0;
             break;
 
         case OP_XML_GET_DOC_ENTITY:
             startOp("xmlGetDocEntity");
             incNodeIdx();
-            setNode(0, (xmlNodePtr) xmlGetDocEntity(getDoc(1), getStr(0)));
+            setNode(0, xmlEntityAsNode(xmlGetDocEntity(getDoc(1), getStr(0))));
             oomReport = 0;
             break;
 
         case OP_XML_GET_DTD_ENTITY:
             startOp("xmlGetDtdEntity");
             incNodeIdx();
-            setNode(0, (xmlNodePtr) xmlGetDtdEntity(getDoc(1), getStr(0)));
+            setNode(0, xmlEntityAsNode(xmlGetDtdEntity(getDoc(1), getStr(0))));
             oomReport = 0;
             break;
 
@@ -2715,7 +2715,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             startOp("xmlGetParameterEntity");
             incNodeIdx();
             setNode(0,
-                    (xmlNodePtr) xmlGetParameterEntity(getDoc(1), getStr(0)));
+                    xmlEntityAsNode(xmlGetParameterEntity(getDoc(1), getStr(0))));
             oomReport = 0;
             break;
 
@@ -2753,7 +2753,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             incNodeIdx();
             doc = htmlNewDoc(getStr(0), getStr(1));
             oomReport = (doc == NULL);
-            setNode(0, (xmlNodePtr) doc);
+            setNode(0, xmlDocAsNode(doc));
             break;
         }
 
@@ -2764,7 +2764,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             incNodeIdx();
             doc = htmlNewDocNoDtD(getStr(0), getStr(1));
             oomReport = (doc == NULL);
-            setNode(0, (xmlNodePtr) doc);
+            setNode(0, xmlDocAsNode(doc));
             break;
         }
 
@@ -2808,15 +2808,15 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             switch (type) {
             case XML_DOCUMENT_NODE:
             case XML_HTML_DOCUMENT_NODE:
-                res = xmlValidateDocument(vctxt, (xmlDocPtr) node);
+                res = xmlValidateDocument(vctxt, xmlNodeAsDoc(node));
                 break;
             case XML_ELEMENT_DECL:
                 res = xmlValidateElementDecl(vctxt, node->doc,
-                                             (xmlElementPtr) node);
+                                             xmlNodeAsElement(node));
                 break;
             case XML_ATTRIBUTE_DECL:
                 res = xmlValidateAttributeDecl(vctxt, node->doc,
-                                               (xmlAttributePtr) node);
+                                               xmlNodeAsAttribute(node));
                 break;
             case XML_ELEMENT_NODE:
                 res = xmlValidateElement(vctxt, node->doc, node);
@@ -2994,18 +2994,18 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             case OP_XML_ATTR_SERIALIZE_TXT_CONTENT:
                 if (node != NULL && node->type != XML_ATTRIBUTE_NODE)
                     node = NULL;
-                xmlAttrSerializeTxtContent(buffer, doc, (xmlAttrPtr) node,
+                xmlAttrSerializeTxtContent(buffer, doc, xmlNodeAsAttr(node),
                                            getStr(1));
                 break;
             case OP_XML_DUMP_ELEMENT_DECL:
                 if (node != NULL && node->type != XML_ELEMENT_DECL)
                     node = NULL;
-                xmlDumpElementDecl(buffer, (xmlElementPtr) node);
+                xmlDumpElementDecl(buffer, xmlNodeAsElement(node));
                 break;
             case OP_XML_DUMP_ATTRIBUTE_DECL:
                 if (node != NULL && node->type != XML_ATTRIBUTE_DECL)
                     node = NULL;
-                xmlDumpAttributeDecl(buffer, (xmlAttributePtr) node);
+                xmlDumpAttributeDecl(buffer, xmlNodeAsAttribute(node));
                 break;
             case OP_XML_DUMP_NOTATION_DECL:
                 /* TODO */
@@ -3013,13 +3013,13 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             case OP_XML_DUMP_ENTITY_DECL:
                 if (node != NULL && node->type != XML_ENTITY_DECL)
                     node = NULL;
-                xmlDumpEntityDecl(buffer, (xmlEntityPtr) node);
+                xmlDumpEntityDecl(buffer, xmlNodeAsEntity(node));
                 break;
             case OP_XML_DUMP_ELEMENT_TABLE: {
                 xmlElementTablePtr table;
 
                 table = node != NULL && node->type == XML_DTD_NODE
-                    ? ((xmlDtdPtr) node)->elements
+                    ? xmlNodeAsDtd(node)->elements
                     : NULL;
                 xmlDumpElementTable(buffer, table);
                 break;
@@ -3028,7 +3028,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 xmlAttributeTablePtr table;
 
                 table = node != NULL && node->type == XML_DTD_NODE
-                    ? ((xmlDtdPtr) node)->attributes
+                    ? xmlNodeAsDtd(node)->attributes
                     : NULL;
                 xmlDumpAttributeTable(buffer, table);
                 break;
@@ -3037,7 +3037,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 xmlNotationTablePtr table;
 
                 table = node != NULL && node->type == XML_DTD_NODE
-                    ? ((xmlDtdPtr) node)->notations
+                    ? xmlNodeAsDtd(node)->notations
                     : NULL;
                 xmlDumpNotationTable(buffer, table);
                 break;
@@ -3046,7 +3046,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 xmlEntitiesTablePtr table;
 
                 table = node != NULL && node->type == XML_DTD_NODE
-                    ? ((xmlDtdPtr) node)->entities
+                    ? xmlNodeAsDtd(node)->entities
                     : NULL;
                 xmlDumpEntitiesTable(buffer, table);
                 break;
@@ -3220,11 +3220,11 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
                         /* Insert without removing duplicates */
                         node->parent = destParent;
-                        prop = (xmlNodePtr) destParent->properties;
+                        prop = xmlAttrAsNode(destParent->properties);
                         node->next = prop;
                         if (prop != NULL)
                             prop->prev = node;
-                        destParent->properties = (xmlAttrPtr) node;
+                        destParent->properties = xmlNodeAsAttr(node);
                     } else if (node->type != XML_TEXT_NODE) {
                         xmlAddChild(destParent, node);
                     }
@@ -3234,7 +3234,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
                 if (oldParent != NULL && node->parent != oldParent)
                     dropNode(oldParent);
                 else if (node->doc != oldDoc)
-                    dropNode((xmlNodePtr) oldDoc);
+                    dropNode(xmlDocAsNode(oldDoc));
             }
 
             xmlDOMWrapFreeCtxt(ctxt);
@@ -3297,11 +3297,11 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
 
                     /* Insert without removing duplicates */
                     copy->parent = destParent;
-                    prop = (xmlNodePtr) destParent->properties;
+                    prop = xmlAttrAsNode(destParent->properties);
                     copy->next = prop;
                     if (prop != NULL)
                         prop->prev = copy;
-                    destParent->properties = (xmlAttrPtr) copy;
+                    destParent->properties = xmlNodeAsAttr(copy);
                 } else if (copy->type != XML_TEXT_NODE) {
                     xmlAddChild(destParent, copy);
                 }

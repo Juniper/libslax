@@ -2323,8 +2323,8 @@ xmlFACompareRanges (xmlRegRangePtr range1, xmlRegRangePtr range2)
 	 * compilation than testing over and over at runtime or
 	 * pushing too many states when evaluating.
 	 */
-        if (range1->neg == 0 && range2->neg != 0
-            || range1->neg != 0 && range2->neg == 0)
+        if ((range1->neg == 0 && range2->neg != 0)
+            || (range1->neg != 0 && range2->neg == 0))
             neg = 1;
 
         for (codepoint = range1->start; codepoint <= range1->end; codepoint++) {
@@ -2333,7 +2333,7 @@ xmlFACompareRanges (xmlRegRangePtr range1, xmlRegRangePtr range2)
                                             range2->blockName);
             if (ret < 0)
                 return -1;
-            if (neg == 1 && ret == 0 || neg == 0 && ret == 1)
+            if ((neg == 1 && ret == 0) || (neg == 0 && ret == 1))
                 return 1;
         }
         return 0;
@@ -2435,8 +2435,8 @@ xmlFACompareRanges (xmlRegRangePtr range1, xmlRegRangePtr range2)
             }
         }
     }
-    if (range1->neg == 0 && range2->neg != 0
-        || range1->neg != 0 && range2->neg == 0)
+    if ((range1->neg == 0 && range2->neg != 0)
+        || (range1->neg != 0 && range2->neg == 0))
         ret = !ret;
     return ret;
 }
@@ -2474,16 +2474,16 @@ xmlFACompareAtomTypes (xmlRegAtomType type1, xmlRegAtomType type2)
     case XML_REGEXP_ANYSPACE: /* \s */
         /* can't be a letter, number, mark, punctuation, symbol */
         if (type2 == XML_REGEXP_NOTSPACE
-            || type2 >= XML_REGEXP_LETTER
-                && type2 <= XML_REGEXP_LETTER_OTHERS
-            || type2 >= XML_REGEXP_NUMBER
-                && type2 <= XML_REGEXP_NUMBER_OTHERS
-            || type2 >= XML_REGEXP_MARK
-                && type2 <= XML_REGEXP_MARK_ENCLOSING
-            || type2 >= XML_REGEXP_PUNCT
-                && type2 <= XML_REGEXP_PUNCT_OTHERS
-            || type2 >= XML_REGEXP_SYMBOL
-                && type2 <= XML_REGEXP_SYMBOL_OTHERS)
+            || (type2 >= XML_REGEXP_LETTER
+                && type2 <= XML_REGEXP_LETTER_OTHERS)
+            || (type2 >= XML_REGEXP_NUMBER
+                && type2 <= XML_REGEXP_NUMBER_OTHERS)
+            || (type2 >= XML_REGEXP_MARK
+                && type2 <= XML_REGEXP_MARK_ENCLOSING)
+            || (type2 >= XML_REGEXP_PUNCT
+                && type2 <= XML_REGEXP_PUNCT_OTHERS)
+            || (type2 >= XML_REGEXP_SYMBOL
+                && type2 <= XML_REGEXP_SYMBOL_OTHERS))
             return 0;
         break;
     case XML_REGEXP_NOTSPACE: /* \S */
@@ -2491,16 +2491,16 @@ xmlFACompareAtomTypes (xmlRegAtomType type1, xmlRegAtomType type2)
     case XML_REGEXP_INITNAME: /* \l */
         /* can't be a number, mark, separator, punctuation, symbol or other */
         if (type2 == XML_REGEXP_NOTINITNAME
-            || type2 >= XML_REGEXP_NUMBER
-                && type2 <= XML_REGEXP_NUMBER_OTHERS
-            || type2 >= XML_REGEXP_MARK
-                && type2 <= XML_REGEXP_MARK_ENCLOSING
-            || type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA
-            || type2 >= XML_REGEXP_PUNCT
-                && type2 <= XML_REGEXP_PUNCT_OTHERS
-            || type2 >= XML_REGEXP_SYMBOL
-                && type2 <= XML_REGEXP_SYMBOL_OTHERS
-            || type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA)
+            || (type2 >= XML_REGEXP_NUMBER
+                && type2 <= XML_REGEXP_NUMBER_OTHERS)
+            || (type2 >= XML_REGEXP_MARK
+                && type2 <= XML_REGEXP_MARK_ENCLOSING)
+            || (type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA)
+            || (type2 >= XML_REGEXP_PUNCT
+                && type2 <= XML_REGEXP_PUNCT_OTHERS)
+            || (type2 >= XML_REGEXP_SYMBOL
+                && type2 <= XML_REGEXP_SYMBOL_OTHERS)
+            || (type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA))
             return 0;
         break;
     case XML_REGEXP_NOTINITNAME: /* \L */
@@ -2508,14 +2508,14 @@ xmlFACompareAtomTypes (xmlRegAtomType type1, xmlRegAtomType type2)
     case XML_REGEXP_NAMECHAR: /* \c */
         /* can't be a mark, separator, punctuation, symbol or other */
         if (type2 == XML_REGEXP_NOTNAMECHAR
-            || type2 >= XML_REGEXP_MARK
-                && type2 <= XML_REGEXP_MARK_ENCLOSING
-            || type2 >= XML_REGEXP_PUNCT
-                && type2 <= XML_REGEXP_PUNCT_OTHERS
-            || type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA
-            || type2 >= XML_REGEXP_SYMBOL
-                && type2 <= XML_REGEXP_SYMBOL_OTHERS
-            || type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA)
+            || (type2 >= XML_REGEXP_MARK
+                && type2 <= XML_REGEXP_MARK_ENCLOSING)
+            || (type2 >= XML_REGEXP_PUNCT
+                && type2 <= XML_REGEXP_PUNCT_OTHERS)
+            || (type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA)
+            || (type2 >= XML_REGEXP_SYMBOL
+                && type2 <= XML_REGEXP_SYMBOL_OTHERS)
+            || (type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA))
             return 0;
         break;
     case XML_REGEXP_NOTNAMECHAR: /* \C */
@@ -2523,16 +2523,16 @@ xmlFACompareAtomTypes (xmlRegAtomType type1, xmlRegAtomType type2)
     case XML_REGEXP_DECIMAL: /* \d */
         /* can't be a letter, mark, separator, punctuation, symbol or other */
         if (type2 == XML_REGEXP_NOTDECIMAL || type2 == XML_REGEXP_REALCHAR
-            || type2 >= XML_REGEXP_LETTER
-                && type2 <= XML_REGEXP_LETTER_OTHERS
-            || type2 >= XML_REGEXP_MARK
-                && type2 <= XML_REGEXP_MARK_ENCLOSING
-            || type2 >= XML_REGEXP_PUNCT
-                && type2 <= XML_REGEXP_PUNCT_OTHERS
-            || type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA
-            || type2 >= XML_REGEXP_SYMBOL
-                && type2 <= XML_REGEXP_SYMBOL_OTHERS
-            || type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA)
+            || (type2 >= XML_REGEXP_LETTER
+                && type2 <= XML_REGEXP_LETTER_OTHERS)
+            || (type2 >= XML_REGEXP_MARK
+                && type2 <= XML_REGEXP_MARK_ENCLOSING)
+            || (type2 >= XML_REGEXP_PUNCT
+                && type2 <= XML_REGEXP_PUNCT_OTHERS)
+            || (type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA)
+            || (type2 >= XML_REGEXP_SYMBOL
+                && type2 <= XML_REGEXP_SYMBOL_OTHERS)
+            || (type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA))
             return 0;
         break;
     case XML_REGEXP_NOTDECIMAL: /* \D */
@@ -2540,14 +2540,14 @@ xmlFACompareAtomTypes (xmlRegAtomType type1, xmlRegAtomType type2)
     case XML_REGEXP_REALCHAR: /* \w */
         /* can't be a mark, separator, punctuation, symbol or other */
         if (type2 == XML_REGEXP_NOTDECIMAL
-            || type2 >= XML_REGEXP_MARK
-                && type2 <= XML_REGEXP_MARK_ENCLOSING
-            || type2 >= XML_REGEXP_PUNCT
-                && type2 <= XML_REGEXP_PUNCT_OTHERS
-            || type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA
-            || type2 >= XML_REGEXP_SYMBOL
-                && type2 <= XML_REGEXP_SYMBOL_OTHERS
-            || type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA)
+            || (type2 >= XML_REGEXP_MARK
+                && type2 <= XML_REGEXP_MARK_ENCLOSING)
+            || (type2 >= XML_REGEXP_PUNCT
+                && type2 <= XML_REGEXP_PUNCT_OTHERS)
+            || (type2 >= XML_REGEXP_SEPAR && type2 <= XML_REGEXP_SEPAR_PARA)
+            || (type2 >= XML_REGEXP_SYMBOL
+                && type2 <= XML_REGEXP_SYMBOL_OTHERS)
+            || (type2 >= XML_REGEXP_OTHER && type2 <= XML_REGEXP_OTHER_NA))
             return 0;
         break;
     case XML_REGEXP_NOTREALCHAR: /* \W */
@@ -3586,8 +3586,8 @@ xmlFARegExec (xmlRegexpPtr comp, const xmlChar *content)
             }
             if (ret == 1) {
                 if (trans->nd == 1
-                    || trans->count >= 0 && deter == 0
-                        && exec->state->nbTrans > exec->transno + 1) {
+                    || (trans->count >= 0 && deter == 0
+                        && exec->state->nbTrans > exec->transno + 1)) {
                     xmlFARegExecSave(exec);
                     if (exec->status != XML_REGEXP_OK)
                         goto error;
@@ -4295,8 +4295,8 @@ xmlRegExecPushString2 (xmlRegExecCtxt *exec, const xmlChar *value,
     if (value2 == NULL)
         return xmlRegExecPushString(exec, value, data);
 
-    lenn = strlen((char *) value2);
-    lenp = strlen((char *) value);
+    lenn = strlen(charFromXmlCharConst(value2));
+    lenp = strlen(charFromXmlCharConst(value));
 
     if (150 < lenn + lenp + 2) {
         str = xmlMalloc(lenn + lenp + 2);
@@ -4779,13 +4779,13 @@ xmlFAParseCharProp (xmlRegParserCtxtPtr ctxt)
         NEXT;
         start = ctxt->cur;
         cur = CUR;
-        if (cur >= 'a' && cur <= 'z' || cur >= 'A' && cur <= 'Z'
-            || cur >= '0' && cur <= '9' || cur == 0x2D) {
+        if ((cur >= 'a' && cur <= 'z') || (cur >= 'A' && cur <= 'Z')
+            || (cur >= '0' && cur <= '9') || cur == 0x2D) {
             NEXT;
             cur = CUR;
-            while (cur >= 'a' && cur <= 'z'
-                   || cur >= 'A' && cur <= 'Z'
-                   || cur >= '0' && cur <= '9' || cur == 0x2D) {
+            while ((cur >= 'a' && cur <= 'z')
+                   || (cur >= 'A' && cur <= 'Z')
+                   || (cur >= '0' && cur <= '9') || cur == 0x2D) {
                 NEXT;
                 cur = CUR;
             }
@@ -5984,8 +5984,8 @@ xmlAutomataNewTransition2 (xmlAutomata *am, xmlAutomataState *from,
         int lenn, lenp;
         xmlChar *str;
 
-        lenn = strlen((char *) token2);
-        lenp = strlen((char *) token);
+        lenn = strlen(charFromXmlCharConst(token2));
+        lenp = strlen(charFromXmlCharConst(token));
 
         str = xmlMalloc(lenn + lenp + 2);
         if (str == NULL) {
@@ -6047,8 +6047,8 @@ xmlAutomataNewNegTrans (xmlAutomata *am, xmlAutomataState *from,
         int lenn, lenp;
         xmlChar *str;
 
-        lenn = strlen((char *) token2);
-        lenp = strlen((char *) token);
+        lenn = strlen(charFromXmlCharConst(token2));
+        lenp = strlen(charFromXmlCharConst(token));
 
         str = xmlMalloc(lenn + lenp + 2);
         if (str == NULL) {
@@ -6119,8 +6119,8 @@ xmlAutomataNewCountTrans2 (xmlAutomata *am, xmlAutomataState *from,
         int lenn, lenp;
         xmlChar *str;
 
-        lenn = strlen((char *) token2);
-        lenp = strlen((char *) token);
+        lenn = strlen(charFromXmlCharConst(token2));
+        lenp = strlen(charFromXmlCharConst(token));
 
         str = xmlMalloc(lenn + lenp + 2);
         if (str == NULL)
@@ -6293,8 +6293,8 @@ xmlAutomataNewOnceTrans2 (xmlAutomata *am, xmlAutomataState *from,
         int lenn, lenp;
         xmlChar *str;
 
-        lenn = strlen((char *) token2);
-        lenp = strlen((char *) token);
+        lenn = strlen(charFromXmlCharConst(token2));
+        lenp = strlen(charFromXmlCharConst(token));
 
         str = xmlMalloc(lenn + lenp + 2);
         if (str == NULL)

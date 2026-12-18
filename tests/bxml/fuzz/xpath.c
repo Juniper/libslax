@@ -57,7 +57,7 @@ LLVMFuzzerTestOneInput (const char *data, size_t size)
             xmlFuzzCheckFailureReport("xmlXPathContextSetCache", res == -1, 0);
 
             xmlFuzzResetFailure();
-            xmlXPathFreeObject(xmlXPtrEval(BAD_CAST expr, xpctxt));
+            xmlXPathFreeObject(xmlXPtrEval(xmlCharConstFromChar(expr), xpctxt));
             xmlFuzzCheckFailureReport(
                 "xmlXPtrEval", xpctxt->lastError.code == XML_ERR_NO_MEMORY, 0);
             xmlXPathFreeContext(xpctxt);

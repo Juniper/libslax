@@ -512,24 +512,24 @@ xmlHashUpdateInternal (xmlHashTable *hash, const xmlChar *key,
      */
     if (hash->dict != NULL) {
         if (xmlDictOwns(hash->dict, key)) {
-            copy = (xmlChar *) key;
+            copy = const_drop(key);
         } else {
-            copy = (xmlChar *) xmlDictLookup(hash->dict, key, -1);
+            copy = const_drop(xmlDictLookup(hash->dict, key, -1));
             if (copy == NULL)
                 return -1;
         }
 
         if (key2 == NULL || xmlDictOwns(hash->dict, key2)) {
-            copy2 = (xmlChar *) key2;
+            copy2 = const_drop(key2);
         } else {
-            copy2 = (xmlChar *) xmlDictLookup(hash->dict, key2, -1);
+            copy2 = const_drop(xmlDictLookup(hash->dict, key2, -1));
             if (copy2 == NULL)
                 return -1;
         }
         if (key3 == NULL || xmlDictOwns(hash->dict, key3)) {
-            copy3 = (xmlChar *) key3;
+            copy3 = const_drop(key3);
         } else {
-            copy3 = (xmlChar *) xmlDictLookup(hash->dict, key3, -1);
+            copy3 = const_drop(xmlDictLookup(hash->dict, key3, -1));
             if (copy3 == NULL)
                 return -1;
         }
@@ -582,12 +582,12 @@ xmlHashUpdateInternal (xmlHashTable *hash, const xmlChar *key,
              * at the start of the buffer.
              */
             memmove(&hash->table[1], hash->table,
-                    (char *) cur - (char *) hash->table);
+                    (const char *) cur - (const char *) hash->table);
             cur = end - 1;
             hash->table[0] = *cur;
         }
 
-        memmove(&entry[1], entry, (char *) cur - (char *) entry);
+        memmove(&entry[1], entry, (const char *) cur - (const char *) entry);
     }
 
     /*
@@ -1108,12 +1108,12 @@ xmlHashScanFull3 (xmlHashTable *hash, const xmlChar *key, const xmlChar *key2,
              * Make sure to rescan after a possible deletion.
              */
             do {
-                if (key != NULL
+                if ((key != NULL
                      && strcmp((const char *) key, (const char *) entry->key)
-                         != 0
-                    || key2 != NULL && !xmlFastStrEqual(key2, entry->key2)
-                    || key3 != NULL
-                        && !xmlFastStrEqual(key3, entry->key3))
+                         != 0)
+                    || (key2 != NULL && !xmlFastStrEqual(key2, entry->key2))
+                    || (key3 != NULL
+                        && !xmlFastStrEqual(key3, entry->key3)))
                     break;
                 old = *entry;
                 scan(entry->payload, data, entry->key, entry->key2,

@@ -374,7 +374,7 @@ xmlStrchr (const xmlChar *str, xmlChar val)
         return NULL;
     while (*str != 0) { /* non input consuming */
         if (*str == val)
-            return (xmlChar *) str;
+            return str;
         str++;
     }
     return NULL;
@@ -950,7 +950,7 @@ xmlGetUTF8Char (const unsigned char *utf, int *len)
                 c = (c & 0xf) << 12;
                 c |= (utf[1] & 0x3f) << 6;
                 c |= utf[2] & 0x3f;
-                if (c < 0x800 || c >= 0xd800 && c < 0xe000)
+                if (c < 0x800 || (c >= 0xd800 && c < 0xe000))
                     goto error;
             } else {
                 if (*len < 4 || (utf[3] & 0xc0) != 0x80)
@@ -1119,7 +1119,7 @@ xmlUTF8Strpos (const xmlChar *utf, int pos)
                     return NULL;
         }
     }
-    return (xmlChar *) utf;
+    return utf;
 }
 
 /**

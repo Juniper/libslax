@@ -45,7 +45,7 @@
 
 static pthread_t tid[MAX_ARGC];
 
-#define EXT_NS   BAD_CAST "http://foo.org"
+#define EXT_NS   xmlCharConstFromChar("http://foo.org")
 #define EXT_DATA "bar"
 
 const char *stylesheet = "<xsl:stylesheet version='1.0' \
@@ -66,14 +66,14 @@ const char *expect = "<?xml version=\"1.0\"?>\nSuccess foo\n";
 static void
 fooFunction (xmlXPathParserContextPtr ctxt, int nargs UNUSED)
 {
-    xmlXPathReturnString(ctxt, xmlStrdup(BAD_CAST "foo"));
+    xmlXPathReturnString(ctxt, xmlStrdup(xmlCharConstFromChar("foo")));
 }
 
 static void *
 registerFooExtensions (UNUSED xsltTransformContextPtr ctxt,
                        UNUSED const xmlChar *URI)
 {
-    xsltRegisterExtModuleFunction(BAD_CAST "foo", EXT_NS, fooFunction);
+    xsltRegisterExtModuleFunction(xmlCharConstFromChar("foo"), EXT_NS, fooFunction);
     return (void *) EXT_DATA;
 }
 
@@ -85,7 +85,7 @@ shutdownFooExtensions (xsltTransformContextPtr ctxt UNUSED, const xmlChar *URI,
     if (!xmlStrEqual(URI, EXT_NS)) {
         fprintf(stderr, "Mismatch in extensions shutdown URI");
     }
-    if (!xmlStrEqual(BAD_CAST str, BAD_CAST EXT_DATA)) {
+    if (!xmlStrEqual(xmlCharConstFromChar(str), xmlCharConstFromChar(EXT_DATA))) {
         fprintf(stderr, "Mismatch in extensions shutdown DATA");
     }
 }
@@ -131,7 +131,7 @@ threadRoutine1 (void *data)
         fprintf(stderr, "Thread id %d failed to output result\n", id);
         exit(1);
     }
-    if (!xmlStrEqual(BAD_CAST expect, result)) {
+    if (!xmlStrEqual(xmlCharConstFromChar(expect), result)) {
         fprintf(stderr, "Thread id %d output not conform\n", id);
         exit(1);
     }
@@ -169,7 +169,7 @@ threadRoutine2 (void *data)
         fprintf(stderr, "Thread failed to output result\n");
         exit(1);
     }
-    if (!xmlStrEqual(BAD_CAST expect, result)) {
+    if (!xmlStrEqual(xmlCharConstFromChar(expect), result)) {
         fprintf(stderr, "Thread output not conform\n");
         exit(1);
     }

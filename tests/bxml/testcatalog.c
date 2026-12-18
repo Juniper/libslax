@@ -28,7 +28,7 @@ testRecursiveDelegateUri (void)
     xmlLoadCatalog(cat);
 
     /* This should trigger recursive error */
-    resolved = xmlCatalogResolveURI(BAD_CAST entity);
+    resolved = xmlCatalogResolveURI(xmlCharConstFromChar(entity));
     if (resolved != NULL) {
         fprintf(stderr,
                 "CATALOG-FAILURE: Catalog %s entity should fail to resolve\n",
@@ -55,7 +55,7 @@ testRepeatedNextCatalog (void)
 
     xmlLoadCatalog(cat);
     /* To force the complete recursive load */
-    xmlCatalogResolveURI(BAD_CAST entity);
+    xmlCatalogResolveURI(xmlCharConstFromChar(entity));
     /**
      * Ensure that the doc doesn't contain the same nextCatalog
      */

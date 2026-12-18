@@ -120,7 +120,7 @@ xsltParseContentError (xsltStylesheetPtr style, xmlNodePtr node)
  * in case of error
  */
 static int
-exclPrefixPush (xsltStylesheetPtr style, xmlChar *orig)
+exclPrefixPush (xsltStylesheetPtr style, const xmlChar *orig)
 {
     xmlChar *value;
     int i;
@@ -130,7 +130,7 @@ exclPrefixPush (xsltStylesheetPtr style, xmlChar *orig)
      * could be deleted later, for example in xsltParseTemplateContent.
      * Store the string in stylesheet's dict to avoid use after free.
      */
-    value = (xmlChar *) xmlDictLookup(style->dict, orig, -1);
+    value = const_drop(xmlDictLookup(style->dict, orig, -1));
     if (value == NULL)
         return -1;
 
@@ -261,16 +261,16 @@ xsltNewDecimalFormat (const xmlChar *nsUri, xmlChar *name)
         self->name = name;
 
         /* Default values */
-        self->digit = xmlStrdup(BAD_CAST("#"));
-        self->patternSeparator = xmlStrdup(BAD_CAST(";"));
-        self->decimalPoint = xmlStrdup(BAD_CAST("."));
-        self->grouping = xmlStrdup(BAD_CAST(","));
-        self->percent = xmlStrdup(BAD_CAST("%"));
-        self->permille = xmlStrdup(BAD_CAST(permille));
-        self->zeroDigit = xmlStrdup(BAD_CAST("0"));
-        self->minusSign = xmlStrdup(BAD_CAST("-"));
-        self->infinity = xmlStrdup(BAD_CAST("Infinity"));
-        self->noNumber = xmlStrdup(BAD_CAST("NaN"));
+        self->digit = xmlStrdup(xmlCharConstFromChar("#"));
+        self->patternSeparator = xmlStrdup(xmlCharConstFromChar(";"));
+        self->decimalPoint = xmlStrdup(xmlCharConstFromChar("."));
+        self->grouping = xmlStrdup(xmlCharConstFromChar(","));
+        self->percent = xmlStrdup(xmlCharConstFromChar("%"));
+        self->permille = xmlStrdup(permille);
+        self->zeroDigit = xmlStrdup(xmlCharConstFromChar("0"));
+        self->minusSign = xmlStrdup(xmlCharConstFromChar("-"));
+        self->infinity = xmlStrdup(xmlCharConstFromChar("Infinity"));
+        self->noNumber = xmlStrdup(xmlCharConstFromChar("NaN"));
     }
     return self;
 }
@@ -967,7 +967,7 @@ xsltParseStylesheetOutput (xsltStylesheetPtr style, xmlNodePtr cur)
                 xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,
                             "add cdata section output element %s\n",
                             element);
-                if (xmlValidateQName(BAD_CAST element, 0) != 0) {
+                if (xmlValidateQName(element, 0) != 0) {
                     xsltTransformError(
                         NULL, style, cur,
                         "Attribute 'cdata-section-elements': The value "
@@ -1009,7 +1009,7 @@ xsltParseStylesheetOutput (xsltStylesheetPtr style, xmlNodePtr cur)
                                 URI = xmlNsGetHref(ns);
                         }
                         xmlHashAddEntry2(style->cdataSection, element, URI,
-                                         (void *) "cdata");
+                                         const_drop("cdata"));
                         xmlFree(element);
                     }
                 }
@@ -1058,7 +1058,7 @@ xsltParseStylesheetDecimalFormat (xsltStylesheetPtr style, xmlNodePtr cur)
 
     format = style->decimalFormat;
 
-    prop = xmlGetNsProp(cur, BAD_CAST("name"), NULL);
+    prop = xmlGetNsProp(cur, xmlCharConstFromChar("name"), NULL);
     if (prop != NULL) {
         const xmlChar *nsUri;
 
@@ -1242,7 +1242,7 @@ xsltParseStylesheetPreserveSpace (xsltStylesheetPtr style, xmlNodePtr cur)
                     style->errors++;
                 } else {
                     xmlHashAddEntry2(style->stripSpaces, element, URI,
-                                     (xmlChar *) "preserve");
+                                     const_drop("preserve"));
                 }
             }
             xmlFree(element);
@@ -1393,7 +1393,7 @@ xsltParseStylesheetStripSpace (xsltStylesheetPtr style, xmlNodePtr cur)
                     style->errors++;
                 } else {
                     xmlHashAddEntry2(style->stripSpaces, element, URI,
-                                     (xmlChar *) "strip");
+                                     const_drop("strip"));
                 }
             }
             xmlFree(element);
@@ -1465,7 +1465,7 @@ xsltParseStylesheetExcludePrefix (xsltStylesheetPtr style, xmlNodePtr cur,
                 if (style != NULL)
                     style->warnings++;
             } else {
-                if (exclPrefixPush(style, (xmlChar *) xmlNsGetHref(ns)) >= 0) {
+                if (exclPrefixPush(style, xmlNsGetHref(ns)) >= 0) {
                     xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,
                                 "exclude result prefix %s\n", prefix);
                     nb++;
@@ -1538,8 +1538,8 @@ xsltPreprocessStylesheet (xsltStylesheetPtr style, xmlNodePtr cur)
 			 * up operations and minimize used space by compiled
 			 * stylesheets.
 			 */
-                        tmp = (xmlChar *) xmlDictLookup(
-                            style->dict, xmlNodeGetContentRaw(txt), -1);
+                        tmp = const_drop(xmlDictLookup(
+                            style->dict, xmlNodeGetContentRaw(txt), -1));
                         if (tmp != xmlNodeGetContentRaw(txt)) {
                             xmlNodeSetContent(txt, NULL);
                             xmlNodeSetContentRaw(txt, tmp);
@@ -1620,8 +1620,8 @@ xsltPreprocessStylesheet (xsltStylesheetPtr style, xmlNodePtr cur)
 		 * up operations and minimize used space by compiled
 		 * stylesheets.
 		 */
-                tmp = (xmlChar *) xmlDictLookup(style->dict,
-                                                xmlNodeGetContentRaw(cur), -1);
+                tmp = const_drop(xmlDictLookup(style->dict,
+                                                xmlNodeGetContentRaw(cur), -1));
                 xmlNodeSetContent(cur, NULL);
                 xmlNodeSetContentRaw(cur, tmp);
             }
@@ -1656,7 +1656,7 @@ xsltPreprocessStylesheet (xsltStylesheetPtr style, xmlNodePtr cur)
             cur = xmlNodeGetParent(cur);
             if (cur == NULL)
                 break;
-            if (cur == (xmlNodePtr) style->doc) {
+            if (cur == xmlDocAsNode(style->doc)) {
                 cur = NULL;
                 break;
             }
@@ -1728,7 +1728,7 @@ xsltGatherNamespaces (xsltStylesheetPtr style)
                         style->warnings++;
                     } else if (URI == NULL) {
                         xmlHashUpdateEntry(style->nsHash, xmlNsGetPrefix(ns),
-                                           (void *) xmlNsGetHref(ns), NULL);
+                                           const_drop(xmlNsGetHref(ns)), NULL);
 
                         xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,
                                     "Added namespace: %s mapped to %s\n",
@@ -1757,7 +1757,7 @@ xsltGatherNamespaces (xsltStylesheetPtr style)
             cur = xmlNodeGetParent(cur);
             if (cur == NULL)
                 break;
-            if (cur == (xmlNodePtr) style->doc) {
+            if (cur == xmlDocAsNode(style->doc)) {
                 cur = NULL;
                 break;
             }
@@ -1882,7 +1882,7 @@ xsltParseTemplateContent (xsltStylesheetPtr style, xmlNodePtr templ)
                                     if (tmp != xmlNodeGetContentRaw(text)) {
                                         xmlNodeSetContent(text, NULL);
                                         xmlNodeSetContentRaw(text,
-                                                             (xmlChar *) tmp);
+                                                             const_drop(tmp));
                                     }
                                 }
                             }
@@ -2199,11 +2199,11 @@ xsltParseStylesheetTemplate (xsltStylesheetPtr style, xmlNodePtr template)
                 xmlFree(prop);
                 goto error;
             }
-            ret->name = xmlDictLookup(style->dict, BAD_CAST prop, -1);
+            ret->name = xmlDictLookup(style->dict, prop, -1);
             xmlFree(prop);
             prop = NULL;
             if (URI != NULL)
-                ret->nameURI = xmlDictLookup(style->dict, BAD_CAST URI, -1);
+                ret->nameURI = xmlDictLookup(style->dict, URI, -1);
             else
                 ret->nameURI = NULL;
         }
@@ -2418,7 +2418,7 @@ xsltParseStylesheetProcess (xsltStylesheetPtr ret, xmlDocPtr doc)
      */
     cur = xmlDocGetRootElement(doc);
     if (cur == NULL) {
-        xsltTransformError(NULL, ret, (xmlNodePtr) doc,
+        xsltTransformError(NULL, ret, xmlDocAsNode(doc),
                            "xsltParseStylesheetProcess : empty stylesheet\n");
         return NULL;
     }
@@ -2483,8 +2483,8 @@ xsltParseStylesheetProcess (xsltStylesheetPtr ret, xmlDocPtr doc)
         /*
 	 * parse the content and register the pattern
 	 */
-        xsltParseTemplateContent(ret, (xmlNodePtr) doc);
-        template->elem = (xmlNodePtr) doc;
+        xsltParseTemplateContent(ret, xmlDocAsNode(doc));
+        template->elem = xmlDocAsNode(doc);
         template->content = xmlDocGetChildren(doc);
         xsltAddTemplate(ret, template, NULL, NULL);
         ret->literal_result = 1;
@@ -2727,9 +2727,9 @@ xsltParseStylesheetPI (const xmlChar *value)
             NEXT;
             if (val == NULL)
                 return NULL;
-            if (xmlStrcasecmp(val, BAD_CAST "text/xml")
-                && xmlStrcasecmp(val, BAD_CAST "text/xsl")
-                && xmlStrcasecmp(val, BAD_CAST "application/xslt+xml")) {
+            if (xmlStrcasecmp(val, xmlCharConstFromChar("text/xml"))
+                && xmlStrcasecmp(val, xmlCharConstFromChar("text/xsl"))
+                && xmlStrcasecmp(val, xmlCharConstFromChar("application/xslt+xml"))) {
                 xmlFree(val);
                 break;
             }
@@ -2802,7 +2802,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
     while (child != NULL && xmlNodeGetType(child) != XML_ELEMENT_NODE) {
         if (xmlNodeGetType(child) == XML_PI_NODE
             && xmlStrEqual(xmlNodeGetName(child),
-                            BAD_CAST "xml-stylesheet")) {
+                            xmlCharConstFromChar("xml-stylesheet"))) {
             href = xsltParseStylesheetPI(xmlNodeGetContentRaw(child));
             if (href != NULL)
                 break;
@@ -2878,7 +2878,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
 		    * root element of newly created stylesheet document
 		    */
                     while ((subtree = xmlNodeGetParent(subtree))
-                           != (xmlNodePtr) doc) {
+                           != xmlDocAsNode(doc)) {
                         for (ns = xmlNodeGetNs(subtree); ns;
                              ns = xmlNsGetNext(ns)) {
                             xmlNewNs(newtree, xmlNsGetHref(ns),
@@ -2886,7 +2886,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
                         }
                     }
 
-                    xmlAddChild((xmlNodePtr) fake, newtree);
+                    xmlAddChild(xmlDocAsNode(fake), newtree);
                     ret = xsltParseStylesheetDoc(fake);
                     if (ret == NULL)
                         xmlFreeDoc(fake);
@@ -2899,7 +2899,7 @@ xsltLoadStylesheetPI (xmlDocPtr doc)
 	     * Reference to an external stylesheet
 	     */
 
-            base = xmlNodeGetBase(doc, (xmlNodePtr) doc);
+            base = xmlNodeGetBase(doc, xmlDocAsNode(doc));
             URL = xmlBuildURI(href, base);
             if (URL != NULL) {
                 xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,

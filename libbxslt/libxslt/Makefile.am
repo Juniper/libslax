@@ -1,3 +1,11 @@
+if SLAX_WARNINGS_HIGH
+SLAX_WARNINGS = HIGH
+endif
+if HAVE_GCC
+GCC_WARNINGS = yes
+endif
+include ${top_srcdir}/warnings.mk
+
 include ${top_srcdir}/lto.mk
 
 AM_CPPFLAGS = \
@@ -12,6 +20,7 @@ AM_CPPFLAGS = \
 
 AM_CPPFLAGS += -DMODULE_EXTENSION='"@MODULE_EXTENSION@"'
 AM_CFLAGS = $(LTO_CFLAGS)
+AM_CFLAGS += ${WARNINGS}
 
 #
 # Accessor functions for libxslt's own internal structs, generated
@@ -115,7 +124,10 @@ else
 LIBXSLT_VERSION_SCRIPT =
 endif
 
-libbxslt_la_LIBADD = $(top_builddir)/libbxml/libbxml.la $(EXTRA_LIBS) $(LIBM)
+libbxslt_la_LIBADD = \
+    $(top_builddir)/libpsu/libpsu.la \
+    $(top_builddir)/libbxml/libbxml.la \
+    $(EXTRA_LIBS) $(LIBM)
 libbxslt_la_LDFLAGS =					\
 		$(AM_LDFLAGS) $(LTO_LDFLAGS) -no-undefined	\
 		$(LIBXSLT_VERSION_SCRIPT)		\

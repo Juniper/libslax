@@ -67,7 +67,7 @@ testXslt (void)
     if (result == NULL) {
         fprintf(stderr, "Result is NULL\n");
         ret = 1;
-    } else if (xmlStrcmp(result, BAD_CAST "<r>3</r>\n") != 0) {
+    } else if (xmlStrcmp(result, xmlCharConstFromChar("<r>3</r>\n")) != 0) {
         fprintf(stderr, "Stylesheet returned\n%sexpected \n%s\n", result,
                 "<r>3</r>");
         ret = 1;
