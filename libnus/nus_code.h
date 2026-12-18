@@ -140,7 +140,7 @@ typedef struct nus_apply_entry_s {
     nus_rule_id_t  nae_rule;         /* Rule to dispatch to via apply-templates */
     nus_apply_id_t nae_next;         /* Next entry in all-entries linked list */
     float          nae_priority;     /* Explicit or default priority (XSLT section 5.5) */
-    int16_t        nae_import_prec;  /* 0 = main; -1,-2,... = imported depth */
+    int16_t        nae_import_prec;  /* 0 = main; imports below; higher wins */
 } nus_apply_entry_t;
 
 /*

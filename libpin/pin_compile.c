@@ -1398,9 +1398,10 @@ pin_compile_body (xmlNodePtr body_node, pin_rulebook_t *rb)
 }
 
 /*
- * Return true if node's body holds an xsl:call-template outside any
- * xsl:for-each.  Such a call needs the whole context element, so the
- * template must buffer and run as ops at the element's close.
+ * Return true if node's body holds an xsl:call-template or an
+ * xsl:apply-imports outside any xsl:for-each.  Either needs the whole
+ * context element, so the template must buffer and run as ops at the
+ * element's close.
  */
 static bool
 pin_has_toplevel_call (xmlNodePtr node)
@@ -1410,7 +1411,8 @@ pin_has_toplevel_call (xmlNodePtr node)
 	    continue;
 	if (pin_is_xsl(child, "for-each"))
 	    continue;
-	if (pin_is_xsl(child, "call-template"))
+	if (pin_is_xsl(child, "call-template")
+		|| pin_is_xsl(child, "apply-imports"))
 	    return true;
 	if (pin_has_toplevel_call(child))
 	    return true;
@@ -1629,8 +1631,8 @@ pin_call_item_only (pin_rulebook_t *rb, xmlNodePtr call,
 
 /*
  * Return true if every node in node's subtree can run against one
- * streamed for-each item: see pin_expr_item_only().  apply-templates,
- * whose templates may look anywhere, or xsl:number (which counts
+ * streamed for-each item: see pin_expr_item_only().  apply-templates
+ * or apply-imports, whose templates may look anywhere, or xsl:number (which counts
  * preceding siblings) needs more than the item, so it disqualifies the
  * loop, as does a sort of the streamed items themselves.  A nested
  * for-each or a call is fine; where their paths go is checked by
@@ -1644,6 +1646,7 @@ pin_subtree_item_only_r (pin_rulebook_t *rb, xmlNodePtr node, bool top,
 	if (child->type != XML_ELEMENT_NODE)
 	    continue;
 	if (pin_is_xsl(child, "apply-templates")
+		|| pin_is_xsl(child, "apply-imports")
 		|| pin_is_xsl(child, "number")
 		|| (top && pin_is_xsl(child, "sort")))
 	    return false;
@@ -2148,6 +2151,8 @@ typedef struct pin_op_cursor_s {
     xmlNodePtr      poc_node;     /* current source node (for error messages) */
     int             poc_report;   /* report a sort key that won't compile */
     int             poc_global;   /* compiling a global's value */
+    int             poc_loop;     /* in a for-each body or a callee, where
+				     there's no current template rule */
 
     /*
      * Levels the context node lies below the template's (a for-each
@@ -3435,6 +3440,7 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
 	.poc_src_file = cur->poc_src_file,
 	.poc_node = tmpl,
 	.poc_report = 0,
+	.poc_loop = 1,
 	.poc_depth = cur->poc_depth,
 	.poc_doc_depth = cur->poc_doc_depth,
 	.poc_calls = cur->poc_calls,
@@ -3812,6 +3818,49 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	}
 
 	/*
+	 * xsl:apply-imports: run the context node's best rule below the
+	 * current template's import precedence, in its mode (nop_name;
+	 * nop_count holds the precedence).  As in libxslt, that's any
+	 * lower precedence, not just the template's own imports.  The
+	 * rule may read the node's subtree, so the template keeps it.
+	 * With no current template rule, xsltproc fails at run time;
+	 * here it's a compile error.
+	 */
+	if (pin_is_xsl(child, "apply-imports")) {
+	    pin_rulebook_t *rb = cur->poc_rb;
+
+	    if (!rb->prb_ai_ok || cur->poc_loop || cur->poc_global) {
+		if (cur->poc_report)
+		    pin_error(rb, child, "xsl:apply-imports: there's no "
+			      "current template rule here");
+		continue;
+	    }
+
+	    bool bad_child = false;
+	    for (xmlNodePtr gc = child->children; gc; gc = gc->next) {
+		if (gc->type == XML_ELEMENT_NODE) {
+		    if (cur->poc_report)
+			pin_error(rb, gc, "xsl:apply-imports: element %s "
+				  "isn't allowed here", (const char *) gc->name);
+		    bad_child = true;
+		}
+	    }
+	    if (bad_child)
+		continue;
+
+	    nus_op_t *ai = pin_op_new(cur, NULL);
+	    if (ai == NULL)
+		return;
+	    ai->nop_type = PIN_OP_APPLY_IMPORTS;
+	    ai->nop_name = rb->prb_ai_mode;
+	    ai->nop_count = (uint16_t) rb->prb_ai_prec;
+	    cur->poc_reach |= XO_REACH_SUBTREE;
+
+	    pin_compile_apply_builtin(rb);
+	    continue;
+	}
+
+	/*
 	 * xsl:if -> PUSH_* + PUSH_BOOL + IF + body + JUMP (join point).
 	 *
 	 *   IF  nop_next -> [first body op]   nop_alt -> JUMP
@@ -4092,6 +4141,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_complexity = 0,
 		.poc_report   = cur->poc_report,
 		.poc_global   = cur->poc_global,
+		.poc_loop     = 1,
 		.poc_depth    = item_depth,
 		.poc_doc_depth = cur->poc_doc_depth,
 		.poc_calls    = cur->poc_calls,
@@ -5315,6 +5365,7 @@ pin_ops_read_input (pin_rulebook_t *rb, nus_op_id_t head)
 
 	switch (opp->nop_type) {
 	case PIN_OP_APPLY:
+	case PIN_OP_APPLY_IMPORTS:
 	case PIN_OP_PUSH_NODE:
 	case PIN_OP_PUSH_TEXT:
 	case PIN_OP_PUSH_NODES:
@@ -5499,6 +5550,47 @@ pin_template_siblings (pin_rulebook_t *rb, xmlNodePtr tmpl,
 }
 
 /*
+ * Make rule "rid" the root rule (prb_root_rule), unless the one there
+ * has higher import precedence.  A "/" rule that isn't the root rule
+ * is kept for xsl:apply-imports.  "/name" needs no keeping, since
+ * it's a match pattern too.
+ */
+static void
+pin_compile_root_rule (pin_rulebook_t *rb, nus_rule_id_t rid,
+		       nus_name_id_t name_id, float priority,
+		       int16_t import_prec)
+{
+    nus_rule_id_t loser = rid;
+    nus_name_id_t loser_name = name_id;
+    float loser_pri = priority;
+    int16_t loser_prec = import_prec;
+
+    if (nus_rule_id_is_null(rb->prb_root_rule)
+	    || import_prec >= rb->prb_root_prec) {
+	loser = rb->prb_root_rule;
+	loser_name = rb->prb_root_name;
+	loser_pri = rb->prb_root_pri;
+	loser_prec = rb->prb_root_prec;
+
+	rb->prb_root_rule = rid;
+	rb->prb_root_name = name_id;
+	rb->prb_root_pri = priority;
+	rb->prb_root_prec = import_prec;
+    }
+
+    if (nus_rule_id_is_null(loser) || !nus_name_id_is_null(loser_name))
+	return;
+
+    nus_rule_t *prp = pin_rulebook_rule(rb, loser);
+    if (prp == NULL)
+	return;
+
+    if (pin_rulebook_shadow_add(rb, prp->nr_mode, nus_name_id_null_atom(),
+				loser, loser_pri, loser_prec) < 0)
+	pin_error(rb, NULL, "out of memory");
+}
+
+/*
  * Compile one xsl:template node (either named or match-based).
  * Returns 1 if a rule or named template was registered, 0 if the template
  * was skipped or rejected without error, or -1 on a fatal error.
@@ -5568,6 +5660,11 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 				   (const char *) tmode, TRUE);
     if (tmode)
 	xmlFree(tmode);
+
+    /* The body's xsl:apply-imports needs these; pin_compile_walk clears */
+    rb->prb_ai_ok = true;
+    rb->prb_ai_prec = import_prec;
+    rb->prb_ai_mode = mode_id;
 
     nus_rule_id_t rid;
     nus_rule_t *prp = pin_rule_alloc(rb, &rid);
@@ -5698,16 +5795,17 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
      * prb_root_rule/prb_root_name and fire it manually in pin_parse.
      */
     if (root_depth == 0) {
-	rb->prb_root_rule = rid;
-	rb->prb_root_name = nus_name_id_null_atom();
+	pin_compile_root_rule(rb, rid, nus_name_id_null_atom(),
+			      explicit_pri ? priority : -0.5f, import_prec);
 	xmlFree(match);
 	return 1;
     }
 
     if (root_depth == 1) {
-	rb->prb_root_rule = rid;
-	rb->prb_root_name = nus_namepool_atom(rb->prb_workspace, root_name,
-					      TRUE);
+	pin_compile_root_rule(rb, rid,
+			      nus_namepool_atom(rb->prb_workspace, root_name,
+						TRUE),
+			      explicit_pri ? priority : 0.5f, import_prec);
 
 	/*
 	 * When the whole input is kept (prb_retain_all), the root
@@ -5815,14 +5913,25 @@ pin_compile_include (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
 }
 
 /*
- * Compile an xsl:import: load the referenced document and compile it at
- * one lower import precedence than the importing stylesheet.
+ * Compile an xsl:import: load the referenced document and compile it
+ * at the next import precedence down.  XSLT orders modules by a
+ * post-order walk of the import tree, the main stylesheet highest.
+ * pin_compile_walk() gives each module's imports in reverse document
+ * order, so a pre-order walk handing out numbers downward from the
+ * main stylesheet's 0 gives the same order.  An import in an included
+ * stylesheet is numbered when the include is reached, below the
+ * includer's own imports; XSLT would put it above them.
  */
 static int
 pin_compile_import (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
-		    pin_rulebook_t *rb, nus_action_type_t action,
-		    int16_t import_prec)
+		    pin_rulebook_t *rb, nus_action_type_t action)
 {
+    if (rb->prb_prec_low == INT16_MIN) {
+	pin_error(rb, child, "xsl:import: too many imports");
+	return 0;
+    }
+
+
     xmlChar *href = xmlGetProp(child, (const xmlChar *) "href");
     if (href == NULL) {
 	pin_error(rb, child, "xsl:import: missing href attribute");
@@ -5845,7 +5954,8 @@ pin_compile_import (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
 	return 0;
     }
     xmlFree(url);
-    int count = pin_compile_walk(imp, xfp, rb, action, (int16_t)(import_prec - 1));
+    rb->prb_prec_low -= 1;
+    int count = pin_compile_walk(imp, xfp, rb, action, rb->prb_prec_low);
     xmlFreeDoc(imp);
     return (count > 0) ? count : 0;
 }
@@ -6159,6 +6269,27 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 
     int count = 0;
 
+    /*
+     * Imports come first, last to first, so they number as
+     * pin_compile_import() says.  Their rules are then in place when
+     * this module's templates are registered.
+     */
+    xmlNodePtr last_import = NULL;
+    for (xmlNodePtr child = root->children; child; child = child->next) {
+	if (pin_is_xsl(child, "import"))
+	    last_import = child;
+    }
+
+    for (xmlNodePtr child = last_import; child; child = child->prev) {
+	if (!pin_is_xsl(child, "import"))
+	    continue;
+
+	int rc = pin_compile_import(child, docp, xfp, rb, action);
+	if (rc < 0)
+	    return -1;
+	count += rc;
+    }
+
     /* Functions can be called before (or from inside) their definitions */
     for (xmlNodePtr child = root->children; child; child = child->next) {
 	if (pin_is_func(child, "function")
@@ -6176,12 +6307,11 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	int rc;
 	if (pin_is_xsl(child, "variable") || pin_is_xsl(child, "param"))
 	    rc = pin_compile_global_var(child, rb);
-	else if (pin_is_xsl(child, "template"))
+	else if (pin_is_xsl(child, "template")) {
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
-	else if (pin_is_xsl(child, "include"))
+	    rb->prb_ai_ok = false;
+	} else if (pin_is_xsl(child, "include"))
 	    rc = pin_compile_include(child, docp, xfp, rb, action, import_prec);
-	else if (pin_is_xsl(child, "import"))
-	    rc = pin_compile_import(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "output"))
 	    rc = pin_compile_output(child, rb);
 	else if (pin_is_xsl(child, "strip-space"))
@@ -6435,6 +6565,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     };
     xo_eval_reach_set_hook(eval_xdp, &hook);
 
+    rb->prb_prec_low = import_prec;
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);
     if (count < 0)

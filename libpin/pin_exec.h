@@ -112,7 +112,8 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_PUSH_NUMBER   (PIN_OP_MAX_COMPLEX + 43) /* Push number literal (nop_name = its string) -> PVT_NUMBER */
 #define PIN_OP_RESULT        (PIN_OP_MAX_COMPLEX + 44) /* Pop top; it's the running function's result */
 #define PIN_OP_NOP           (PIN_OP_MAX_COMPLEX + 45) /* Nothing: the body of a streaming loop that does nothing */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 46) /* Sentinel: number of defined op codes */
+#define PIN_OP_APPLY_IMPORTS (PIN_OP_MAX_COMPLEX + 46) /* xsl:apply-imports (nop_name = mode, nop_count = import precedence) */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 47) /* Sentinel: number of defined op codes */
 
 /*
  * ELEMENT_OPEN's and EMIT_ATTRIB's nop_count: a namespace= value was
@@ -186,6 +187,9 @@ typedef struct pin_exec_iter_s {
     uint32_t pei_pos;		/* PEIK_NODESET, PEIK_APPLY: next index in pei_ns */
     uint32_t pei_count;		/* Items given so far: the current position() */
     uint32_t pei_size;		/* Number of items: last() (0 = not counted yet) */
+    uint8_t pei_imports;	/* PEIK_APPLY: xsl:apply-imports, so only
+				   rules below pei_prec run */
+    int16_t pei_prec;		/* The apply-imports template's precedence */
 } pin_exec_iter_t;
 
 /* Values for pei_kind */

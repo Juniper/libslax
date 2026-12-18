@@ -179,6 +179,20 @@ typedef struct pin_match_pat_s {
 } pin_match_pat_t;
 
 /*
+ * A rule apply-templates can't reach, kept for xsl:apply-imports: a
+ * name rule that lost its (mode, name) slot in the apply table to one
+ * of higher import precedence or priority, or a match="/" rule that
+ * lost prb_root_rule.  psr_name is null for a "/" rule.
+ */
+typedef struct pin_shadow_rule_s {
+    nus_name_id_t psr_mode;	/* Mode atom (null = default mode) */
+    nus_name_id_t psr_name;	/* Element name, or null for "/" */
+    nus_rule_id_t psr_rule;	/* The rule */
+    float psr_priority;		/* Explicit or default priority */
+    int16_t psr_import_prec;	/* As nae_import_prec */
+} pin_shadow_rule_t;
+
+/*
  * A parsed XPath expression.  pin_xexpr_get() parses each distinct
  * text once, into the eval filter's parse data, and records here what
  * the parse tree says about it, so the compiler never scans the text.
@@ -247,7 +261,7 @@ typedef struct pin_mode_entry_s {
     ssize_t        pme_alt;        /* The alternative's node (eval filter) */
     nus_rule_id_t  pme_rule;       /* Rule to fire when this pattern matches */
     float          pme_priority;   /* Explicit or default priority (XSLT section 5.5) */
-    int16_t        pme_import_prec; /* 0 = main; -1,-2,... = imported depth */
+    int16_t        pme_import_prec; /* As nae_import_prec */
 } pin_mode_entry_t;
 
 /*
@@ -322,7 +336,21 @@ typedef struct pin_rulebook_s {
     nus_name_id_t prb_root_name;  /* Expected root element name for
 				     prb_root_rule; null means "any name"
 				     (plain match="/") */
+    float prb_root_pri;		  /* prb_root_rule's priority */
+    int16_t prb_root_prec;	  /* prb_root_rule's import precedence */
     nus_apply_id_t prb_apply_list; /* Head of all apply-entry linked list */
+    pin_shadow_rule_t *prb_shadows; /* Rules only apply-imports reaches */
+    uint32_t prb_shadow_count;
+    uint32_t prb_shadow_max;
+    int16_t prb_prec_low;	  /* Compile-time only: the lowest import
+				     precedence handed out (see
+				     pin_compile_import()) */
+    bool prb_ai_ok;		  /* Compile-time only: the body being
+				     compiled is a match template's, so
+				     xsl:apply-imports has a current rule */
+    int16_t prb_ai_prec;	  /* Compile-time only: that template's
+				     import precedence */
+    nus_name_id_t prb_ai_mode;	  /* Compile-time only: and its mode */
     void *prb_stream_fe;	  /* Compile-time only: the xsl:for-each (an
 				     xmlNodePtr) chosen to stream in the match
 				     template being compiled, or NULL */
@@ -464,6 +492,16 @@ pin_rulebook_apply_find (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 nus_apply_entry_t *
 pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 			       nus_name_id_t name_id);
+
+/*
+ * Add a rule apply-templates can't reach to prb_shadows, for
+ * xsl:apply-imports (see pin_shadow_rule_t).  Returns 0, or -1 if
+ * memory runs out.
+ */
+int
+pin_rulebook_shadow_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			 nus_name_id_t name_id, nus_rule_id_t rid,
+			 float priority, int16_t import_prec);
 
 /*
  * Add a name to the sibling name set (prb_sib_names).  Returns 0, or

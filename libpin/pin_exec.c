@@ -1357,20 +1357,49 @@ pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
 }
 
 /*
- * The rule apply-templates runs for "child" in "mode", or NULL if none
- * matches, as XSLT picks it: higher import precedence, then higher
- * priority, then later in the document.  The name table gives the
- * starting best; a pattern is run only when it could beat that.  Rule
- * ids are allocated in document order, so they give the order.
+ * Does a rule with import precedence "prec", priority "pri" and id
+ * "rid" beat the best so far?  XSLT picks the higher import
+ * precedence, then the higher priority, then the later in the
+ * document.  Rule ids are allocated in document order, so they give
+ * the order.
+ */
+static nus_boolean_t
+pin_exec_rule_beats (int16_t prec, float pri, nus_rule_id_t rid,
+                     int16_t best_prec, float best_pri, nus_rule_id_t best)
+{
+    if (nus_rule_id_is_null(best))
+        return TRUE;
+    if (prec != best_prec)
+        return prec > best_prec;
+    if (pri != best_pri)
+        return pri > best_pri;
+
+    return pa_fixed_atom_of(nus_rule_id_atom_of(rid))
+        > pa_fixed_atom_of(nus_rule_id_atom_of(best));
+}
+
+/*
+ * The rule apply-templates runs for "child" in the loop's mode, or
+ * NULL if none matches.  The name table gives the starting best; a
+ * pattern is run only when it could beat that.
+ *
+ * For xsl:apply-imports (pei_imports), only rules below pei_prec
+ * count.  The name table holds only each name's best rule, so the
+ * ones it dropped come from prb_shadows, as do the "/" rules the
+ * document node can get.
  *
  * *pcp gets the rule's nr_tree_ops.  A rule whose body the op engine
  * can't run gets a warning, and the child is skipped.
  */
 static nus_rule_t *
 pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
-                     pin_exec_state_t *esp, nus_name_id_t mode,
+                     pin_exec_state_t *esp, pin_exec_iter_t *iterp,
                      nus_node_id_t nid, nus_node_t *child, nus_op_id_t *pcp)
 {
+    nus_name_id_t mode = iterp->pei_name;
+    nus_boolean_t imports = iterp->pei_imports;
+    int16_t ceiling = iterp->pei_prec;
+
     *pcp = nus_op_id_null_atom();
 
     nus_rule_id_t best = nus_rule_id_null_atom();
@@ -1379,32 +1408,57 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
 
     /* A simple-name entry is unprefixed: it's in no namespace */
     nus_apply_entry_t *ep = NULL;
-    if (child->nn_ns_map == PA_NULL_ATOM)
-        ep = pin_rulebook_apply_find_entry(rb, mode, child->nn_name);
-    if (ep != NULL) {
+    nus_name_id_t name = nus_name_id_null_atom();
+    if (child->nn_type == NUS_TYPE_ELT && child->nn_ns_map == PA_NULL_ATOM) {
+        name = child->nn_name;
+        ep = pin_rulebook_apply_find_entry(rb, mode, name);
+    }
+    if (ep != NULL && (!imports || ep->nae_import_prec < ceiling)) {
         best = ep->nae_rule;
         best_pri = ep->nae_priority;
         best_prec = ep->nae_import_prec;
     }
 
-    for (uint32_t i = 0; i < rb->prb_match_pat_count; i++) {
-        pin_match_pat_t *pmp = &rb->prb_match_pats[i];
-        if (!nus_name_id_equal(pmp->pmp_mode, mode))
-            continue;
-
-        if (!nus_rule_id_is_null(best)) {
-            if (pmp->pmp_import_prec != best_prec) {
-                if (pmp->pmp_import_prec < best_prec)
-                    continue;
-            } else if (pmp->pmp_priority != best_pri) {
-                if (pmp->pmp_priority < best_pri)
-                    continue;
-            } else if (pa_fixed_atom_of(nus_rule_id_atom_of(pmp->pmp_rule))
-                       < pa_fixed_atom_of(nus_rule_id_atom_of(best))) {
-                continue;
+    /* A null name is the document node's: the "/" rules */
+    nus_boolean_t is_root = (child->nn_type == NUS_TYPE_ROOT);
+    if (imports && (is_root || !nus_name_id_is_null(name))) {
+        if (is_root && !nus_rule_id_is_null(rb->prb_root_rule)
+                && nus_name_id_is_null(rb->prb_root_name)
+                && rb->prb_root_prec < ceiling) {
+            nus_rule_t *root = pin_rulebook_rule(rb, rb->prb_root_rule);
+            if (root && nus_name_id_equal(root->nr_mode, mode)) {
+                best = rb->prb_root_rule;
+                best_pri = rb->prb_root_pri;
+                best_prec = rb->prb_root_prec;
             }
         }
 
+        for (uint32_t i = 0; i < rb->prb_shadow_count; i++) {
+            pin_shadow_rule_t *psrp = &rb->prb_shadows[i];
+            if (psrp->psr_import_prec >= ceiling
+                    || !nus_name_id_equal(psrp->psr_mode, mode)
+                    || !nus_name_id_equal(psrp->psr_name, name))
+                continue;
+
+            if (pin_exec_rule_beats(psrp->psr_import_prec,
+                                    psrp->psr_priority, psrp->psr_rule,
+                                    best_prec, best_pri, best)) {
+                best = psrp->psr_rule;
+                best_pri = psrp->psr_priority;
+                best_prec = psrp->psr_import_prec;
+            }
+        }
+    }
+
+    for (uint32_t i = 0; !is_root && i < rb->prb_match_pat_count; i++) {
+        pin_match_pat_t *pmp = &rb->prb_match_pats[i];
+        if (!nus_name_id_equal(pmp->pmp_mode, mode))
+            continue;
+        if (imports && pmp->pmp_import_prec >= ceiling)
+            continue;
+        if (!pin_exec_rule_beats(pmp->pmp_import_prec, pmp->pmp_priority,
+                                 pmp->pmp_rule, best_prec, best_pri, best))
+            continue;
         if (!pin_exec_match_pat(rb, esp, pmp, nid))
             continue;
 
@@ -1422,11 +1476,11 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
 
     *pcp = rule->nr_tree_ops;
     if (nus_op_id_is_null(*pcp)) {
-        const char *name = (child->nn_type == NUS_TYPE_ELT)
+        const char *cname = (child->nn_type == NUS_TYPE_ELT)
             ? nus_namepool_string(pwp, child->nn_name) : NULL;
         psu_log("pin_exec: apply-templates: the template for \"%s\" "
                 "can't run in a retained subtree; skipping",
-                name ?: "text()");
+                cname ?: "text()");
     }
 
     return rule;
@@ -1466,8 +1520,10 @@ pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         if (nodep == NULL)
             continue;
 
-        if (nodep->nn_type == NUS_TYPE_ELT) {
-            if (pin_exec_apply_rule(pwp, rb, esp, iterp->pei_name, nid,
+        /* Only apply-imports reaches the document node */
+        if (nodep->nn_type == NUS_TYPE_ELT
+                || (nodep->nn_type == NUS_TYPE_ROOT && iterp->pei_imports)) {
+            if (pin_exec_apply_rule(pwp, rb, esp, iterp, nid,
                                     nodep, pcp) == NULL)
                 *pcp = rb->prb_apply_builtin;
             if (!nus_op_id_is_null(*pcp))
@@ -1480,7 +1536,7 @@ pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
              * empty one (no ops) drops it.
              */
             if (rb->prb_node_pats
-                    && pin_exec_apply_rule(pwp, rb, esp, iterp->pei_name,
+                    && pin_exec_apply_rule(pwp, rb, esp, iterp,
                                            nid, nodep, pcp) != NULL) {
                 if (!nus_op_id_is_null(*pcp))
                     return nid;
@@ -1989,6 +2045,10 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
  * The loop's frame holds the staged with-params, so each template it
  * runs reads them as a called one does; they're dropped when the
  * loop ends.
+ *
+ * xsl:apply-imports comes here too: a one-node loop over the context
+ * node in the template's mode, with only rules below the template's
+ * import precedence (nop_count) in the running.
  */
 static pin_value_t
 pin_op_apply (PIN_OP_FUNC_ARGS)
@@ -1997,8 +2057,10 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     pin_exec_seq_frame_t *frame = &esp->pes_seq[esp->pes_seq_top - 1];
     nus_node_id_t parent_id = frame->psf_context;
     nus_name_id_t mode = opp->nop_name;
-    unsigned kind = opp->nop_count & PIN_APPLY_KIND_MASK;
-    uint32_t nparams = opp->nop_count >> PIN_APPLY_PARAM_SHIFT;
+    nus_boolean_t imports = (opp->nop_type == PIN_OP_APPLY_IMPORTS);
+    unsigned kind = imports ? PIN_APPLY_SELF
+        : opp->nop_count & PIN_APPLY_KIND_MASK;
+    uint32_t nparams = imports ? 0 : opp->nop_count >> PIN_APPLY_PARAM_SHIFT;
     uint32_t param_base = (esp->pes_pending_count >= nparams)
         ? esp->pes_pending_count - nparams : 0;
     uint32_t ns = UINT32_MAX;
@@ -2015,7 +2077,8 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
         }
 
     } else if (kind == PIN_APPLY_SELF) {
-        mode = pin_parse_current_mode(parsep);
+        if (!imports)
+            mode = pin_parse_current_mode(parsep);
 
         ns = pin_exec_nodeset_alloc(esp);
         if (ns == UINT32_MAX) {
@@ -2066,6 +2129,8 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
 
     iterp->pei_kind = PEIK_APPLY;
     iterp->pei_name = mode;
+    iterp->pei_imports = imports;
+    iterp->pei_prec = imports ? (int16_t) opp->nop_count : 0;
     iterp->pei_ns = ns;
     iterp->pei_size = esp->pes_nodesets[ns].pne_count;
 
@@ -2813,6 +2878,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_NUMBER]        = { "number",        pin_op_number,        0 },
     [PIN_OP_PUSH_AVT]      = { "push-avt",      pin_op_push_avt,      0 },
     [PIN_OP_NOP]           = { "nop",           pin_op_nop,           0 },
+    [PIN_OP_APPLY_IMPORTS] = { "apply-imports", pin_op_apply,         0 },
     [PIN_OP_EVAL]          = { "eval",          pin_op_eval,          0 },
     [PIN_OP_NS_PUSH]       = { "ns-push",       pin_op_ns_push,       0 },
     [PIN_OP_NS_POP]        = { "ns-pop",        pin_op_ns_pop,        0 },

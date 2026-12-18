@@ -92,7 +92,7 @@ pin_priority_inv_be (float priority)
 }
 
 /*
- * Fold an import_prec (0 = main; -1,-2,... = imported depth) into a 16-bit
+ * Fold an import_prec (0 = main; imports are negative) into a 16-bit
  * descending sort key, the same way pin_priority_inv_be does for priority.
  * Biasing into the full unsigned range before inverting avoids overflow for
  * any negative import_prec, since -INT16_MIN alone would already overflow
@@ -345,8 +345,15 @@ pin_rulebook_apply_add (pin_rulebook_t *prbp,
 	    new_wins = true;
 	}
 
+	/* The loser is still reachable by xsl:apply-imports */
 	if (!new_wins)
-	    return 0;	/* Discard new; keep existing (pa_fixed slot wasted) */
+	    return pin_rulebook_shadow_add(prbp, mode_id, name_id, rid,
+					   priority, import_prec);
+
+	if (pin_rulebook_shadow_add(prbp, mode_id, name_id, ep->nae_rule,
+				    ep->nae_priority,
+				    ep->nae_import_prec) < 0)
+	    return -1;
 
 	ep->nae_rule = rid;
 	ep->nae_priority = priority;
@@ -413,6 +420,33 @@ pin_rulebook_apply_find_entry (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 	return NULL;
 
     return pin_apply_addr(prbp, nus_apply_id(pa_pat_data_atom_of(datom)));
+}
+
+int
+pin_rulebook_shadow_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
+			 nus_name_id_t name_id, nus_rule_id_t rid,
+			 float priority, int16_t import_prec)
+{
+    if (prbp->prb_shadow_count >= prbp->prb_shadow_max) {
+        uint32_t max = prbp->prb_shadow_max
+            ? prbp->prb_shadow_max * 2 : 8;
+        pin_shadow_rule_t *shadows = realloc(prbp->prb_shadows,
+                                             max * sizeof(*shadows));
+        if (shadows == NULL)
+            return -1;
+        prbp->prb_shadows = shadows;
+        prbp->prb_shadow_max = max;
+    }
+
+    pin_shadow_rule_t *psrp = &prbp->prb_shadows[prbp->prb_shadow_count];
+    prbp->prb_shadow_count += 1;
+
+    psrp->psr_mode = mode_id;
+    psrp->psr_name = name_id;
+    psrp->psr_rule = rid;
+    psrp->psr_priority = priority;
+    psrp->psr_import_prec = import_prec;
+    return 0;
 }
 
 int
@@ -635,6 +669,10 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_match_pat_count = 0;
 	rules->prb_match_pat_size = 0;
     }
+    free(rules->prb_shadows);
+    rules->prb_shadows = NULL;
+    rules->prb_shadow_count = 0;
+    rules->prb_shadow_max = 0;
     free(rules->prb_sib_names);
     rules->prb_sib_names = NULL;
     rules->prb_sib_name_count = 0;
