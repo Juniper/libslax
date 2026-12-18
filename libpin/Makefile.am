@@ -65,6 +65,7 @@ libpin_la_SOURCES = \
 
 libpin_la_LIBADD = \
     $(top_builddir)/libnus/libnus.la \
+    $(top_builddir)/libback/libback.la \
     $(top_builddir)/libpsu/libpsu.la \
     $(top_builddir)/parrotdb/libparrotdb.la \
     ${LIBXO_LIBS} \
