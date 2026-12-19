@@ -179,10 +179,13 @@ slaxLoadBufferAt (const char *filename, char *input,
 /*
  * Callback for slaxDebugComplete(): invoked once per command name
  * matching the in-progress word.  "wordlen" is the number of bytes
- * of that in-progress word a completion should replace.
+ * of that in-progress word a completion should replace.  "is_value"
+ * is non-zero for a value placeholder entry (DC_VALUE or DC_EXPR),
+ * which stands for "a word goes here" rather than literal text the
+ * user could type.
  */
 typedef void (*slaxDebugCompleteFunc_t)(const char *name, const char *help,
-	size_t wordlen, void *arg);
+	size_t wordlen, int is_value, void *arg);
 
 /*
  * Find completions for sdb commands, given the input text up to the

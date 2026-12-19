@@ -47,13 +47,18 @@ extern FILE *rl_outstream;
 /*
  * Forward a completion match from slaxDebugComplete() to isocline,
  * replacing the "wordlen" bytes of the in-progress word already
- * typed.
+ * typed.  A value placeholder ("is_value") isn't real text the user
+ * could type, so it's added as a display-only live-list row instead
+ * of an ordinary completion candidate.
  */
 static void
 slaxIoCompleteEmit (const char *name, const char *help, size_t wordlen,
-	void *arg)
+	int is_value, void *arg)
 {
-    ic_add_completion_prim(arg, name, NULL, help, (long) wordlen, 0);
+    if (is_value)
+	ic_add_completion_info(arg, name, help);
+    else
+	ic_add_completion_prim(arg, name, NULL, help, (long) wordlen, 0);
 }
 
 /*
@@ -72,13 +77,20 @@ typedef struct slaxIoResolveState_s {
  * Callback for the honor_min=1 resolution pass in slaxIoCompleter():
  * records the first command's name and counts callbacks, so the caller
  * can tell "exactly one match" (count == 1) from "ambiguous" (count >=
- * 2), rather than just reacting to the latest callback.
+ * 2), rather than just reacting to the latest callback.  A value
+ * placeholder is skipped entirely: it must never become the lone
+ * resolved match that ic_set_preferred_completion() turns into a dim
+ * ghost hint, since its bracketed display text isn't something TAB
+ * should actually insert.
  */
 static void
 slaxIoResolveEmit (const char *name, const char *help UNUSED,
-	size_t wordlen UNUSED, void *arg)
+	size_t wordlen UNUSED, int is_value, void *arg)
 {
     slaxIoResolveState_t *irsp = arg;
+
+    if (is_value)
+	return;
 
     if (irsp->irs_count == 0)
 	irsp->irs_name = name;

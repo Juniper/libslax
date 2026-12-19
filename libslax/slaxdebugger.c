@@ -190,6 +190,17 @@ typedef struct slaxDebugCommand_s {
     struct slaxDebugCommand_s *dc_nested; /* Nested subcommand table */
 } slaxDebugCommand_t;
 
+/*
+ * dc_min sentinels for a value placeholder entry: a dc_nested entry
+ * that stands for "a word goes here" instead of a literal token, used
+ * only for completion/help (see slaxDebugFindCommand()).  No real
+ * command token's dc_min is ever negative, so "dc_min < 0" is the
+ * general test for "this entry is a placeholder".
+ */
+#define DC_VALUE  (-1)		/* Value placeholder; consumed after one word */
+#define DC_EXPR   (-2)		/* Value placeholder; keeps matching every
+				   word left, for an open-ended expression */
+
 static slaxDebugCommand_t slaxDebugCmdTable[];
 
 /*
@@ -1261,13 +1272,34 @@ slaxDebugSetAllowHidden (int value)
  * Find a command, descending through "dc_nested" tables one word at
  * a time.  Falls back to the deepest match found so far if a later
  * word doesn't match, so "watch badword" still resolves to "watch".
+ *
+ * A table entry with a negative "dc_min" (DC_VALUE or DC_EXPR) is a
+ * value placeholder, not a literal token; it never matches real
+ * dispatch input via slaxDebugCheckAbbrev(), so plain callers
+ * (for_complete == 0) simply never descend into one.  With
+ * "for_complete" set, a placeholder is instead remembered as a
+ * fallback and consumes the current word only if no literal entry in
+ * that table matched it, letting completion walk through a
+ * placeholder's dc_nested the same way it would a literal command's.
+ * A DC_EXPR placeholder, once matched, keeps matching every word left
+ * in "argv" instead of being consumed after one, since it stands for
+ * an open-ended expression.
+ *
  * @table command table to search; NULL means the top-level table
  * @argcp if non-NULL, set to the number of argv words consumed
  * @argv words to match, one per nesting level
+ * @for_complete if non-zero, let a value placeholder consume an
+ * otherwise-unmatched word (see above)
+ * @nextp if non-NULL, set to the table the next word (the one after
+ * everything in argv) should complete against -- the same as
+ * match->dc_nested, except after a DC_EXPR match, where it's the
+ * table the match itself was found in, since a DC_EXPR keeps
+ * matching rather than advancing to a new table
  * @return the command found, or NULL if the first word didn't match
  */
 static slaxDebugCommand_t *
-slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp, const char **argv)
+slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp,
+	const char **argv, int for_complete, slaxDebugCommand_t **nextp)
 {
     slaxDebugCommand_t *cmdp, *match = NULL;
     int i;
@@ -1282,11 +1314,17 @@ slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp, const char **argv)
     for (i = 0; argv[i]; i++) {
 	const char *name = argv[i];
 	slaxDebugCommand_t *found = NULL;
+	slaxDebugCommand_t *value = NULL;
 
 	for (cmdp = table; cmdp->dc_command; cmdp++) {
 	    /* All the hidden commands appear after the "?" command */
 	    if (!allow_hidden && *cmdp->dc_command == '?')
 		break;
+
+	    if (cmdp->dc_min < 0) {
+		value = cmdp;
+		continue;
+	    }
 
 	    if (slaxDebugCheckAbbrev(cmdp->dc_command, cmdp->dc_min,
 				      name, strlen(name))) {
@@ -1295,6 +1333,9 @@ slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp, const char **argv)
 	    }
 	}
 
+	if (found == NULL && for_complete)
+	    found = value;
+
 	if (found == NULL)
 	    break;
 
@@ -1302,10 +1343,21 @@ slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp, const char **argv)
 	if (argcp)
 	    *argcp = i + 1;
 
-	if (found->dc_nested == NULL)
+	if (found->dc_min == DC_EXPR) {
+	    if (nextp)
+		*nextp = table;		/* Same table matches every word left */
+	    continue;
+	}
+
+	if (found->dc_nested == NULL) {
+	    if (nextp)
+		*nextp = NULL;
 	    break;
+	}
 
 	table = found->dc_nested;
+	if (nextp)
+	    *nextp = table;
     }
 
     return match;
@@ -1314,24 +1366,24 @@ slaxDebugFindCommand (slaxDebugCommand_t *table, int *argcp, const char **argv)
 /*
  * Resolve the command table reached by consuming the "argc" complete
  * words in "argv", the same way slaxDebugFindCommand() descends
- * dc_nested tables.  Returns NULL if a word doesn't match, or if the
- * last word's command has no nested table to complete the next word
- * against.
+ * dc_nested tables, including through value placeholders.  Returns
+ * NULL if a word doesn't match, or if the last word's command has no
+ * nested table to complete the next word against.
  */
 static slaxDebugCommand_t *
 slaxDebugCompleteTable (int argc, const char **argv)
 {
-    slaxDebugCommand_t *match;
+    slaxDebugCommand_t *match, *next = NULL;
     int argcp = 0;
 
     if (argc == 0)
 	return slaxDebugCmdTable;
 
-    match = slaxDebugFindCommand(NULL, &argcp, argv);
+    match = slaxDebugFindCommand(NULL, &argcp, argv, 1, &next);
     if (match == NULL || argcp != argc)
 	return NULL;
 
-    return match->dc_nested;
+    return next;
 }
 
 void
@@ -1376,7 +1428,8 @@ slaxDebugComplete (const char *line, slaxDebugCompleteFunc_t emit, void *arg,
 		|| slaxDebugCheckAbbrev(cmdp->dc_command,
 					  honor_min ? cmdp->dc_min : 1,
 					  word, wordlen))
-	    emit(cmdp->dc_command, cmdp->dc_help, wordlen, arg);
+	    emit(cmdp->dc_command, cmdp->dc_help, wordlen,
+		  cmdp->dc_min < 0, arg);
     }
 }
 
@@ -1594,7 +1647,7 @@ slaxDebugCmdClear (DC_ARGS)
 
 static void
 slaxDebugCompleteEmitOutput (const char *name, const char *help UNUSED,
-	size_t wordlen UNUSED, void *arg UNUSED)
+	size_t wordlen UNUSED, int is_value UNUSED, void *arg UNUSED)
 {
     slaxOutput("%s", name);
 }
@@ -1946,7 +1999,7 @@ slaxDebugCmdHelp (DC_ARGS)
         return;
     }
 
-    cmdp = slaxDebugFindCommand(NULL, NULL, argv);
+    cmdp = slaxDebugFindCommand(NULL, NULL, argv, 0, NULL);
     if (cmdp == NULL) {
         slaxOutput("Unknown command \"%s\".  Try \"help\"", argv[0]);
         return;
@@ -3556,12 +3609,42 @@ slaxDebugCmdQuit (DC_ARGS)
 /* ---------------------------------------------------------------------- */
 
 /*
+ * Value placeholder for 'watch variable's argument
+ */
+static slaxDebugCommand_t slaxDebugWatchVarValueCmdTable[] = {
+    { "<$variable>", DC_VALUE, NULL,
+      "Variable to watch (e.g. $x)", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
  * Subcommands nested under 'watch'
  */
 static slaxDebugCommand_t slaxDebugWatchCmdTable[] = {
     { "variable",      1, slaxDebugCmdWatchVariable,
       "Set a watchpoint on a variable $var",
-      NULL, NULL,
+      NULL, slaxDebugWatchVarValueCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholders for 'dump expr'/'dump var's arguments
+ */
+static slaxDebugCommand_t slaxDebugDumpExprValueCmdTable[] = {
+    { "<expr>", DC_EXPR, NULL,
+      "Expression (nodeset) to dump", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugDumpVarValueCmdTable[] = {
+    { "<$variable>", DC_VALUE, NULL,
+      "Variable to dump", NULL, NULL,
     },
 
     { NULL, 0, NULL, NULL, NULL, NULL }
@@ -3573,12 +3656,23 @@ static slaxDebugCommand_t slaxDebugWatchCmdTable[] = {
 static slaxDebugCommand_t slaxDebugDumpCmdTable[] = {
     { "expr",	       1, slaxDebugCmdDumpExpr,
       "Dump an expression (nodeset) $expr",
-      NULL, NULL,
+      NULL, slaxDebugDumpExprValueCmdTable,
     },
 
     { "var",	       1, slaxDebugCmdDumpVar,
       "Dump information on a variable $var",
-      NULL, NULL,
+      NULL, slaxDebugDumpVarValueCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'clear watch variable's argument
+ */
+static slaxDebugCommand_t slaxDebugClearWatchVarValueCmdTable[] = {
+    { "<value>", DC_VALUE, NULL,
+      "Variable or breakpoint number to clear", NULL, NULL,
     },
 
     { NULL, 0, NULL, NULL, NULL, NULL }
@@ -3590,7 +3684,7 @@ static slaxDebugCommand_t slaxDebugDumpCmdTable[] = {
 static slaxDebugCommand_t slaxDebugClearWatchCmdTable[] = {
     { "variable",      1, slaxDebugCmdClearWatchVariable,
       "Clear a watchpoint [$var | num]",
-      NULL, NULL,
+      NULL, slaxDebugClearWatchVarValueCmdTable,
     },
 
     { NULL, 0, NULL, NULL, NULL, NULL }
@@ -3729,10 +3823,169 @@ static slaxDebugCommand_t slaxDebugProfileCmdTable[] = {
     { NULL, 0, NULL, NULL, NULL, NULL }
 };
 
+/*
+ * Subcommands nested under 'set'/'append', for the "set $<var> =
+ * <value>"/"append $<var> += <value>" grammar
+ */
+static slaxDebugCommand_t slaxDebugSetValueCmdTable[] = {
+    { "<value>", DC_EXPR, NULL,
+      "Value to be assigned to the variable", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugSetEqCmdTable[] = {
+    { "=", 1, NULL, "The assignment operator", NULL,
+      slaxDebugSetValueCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugSetVarCmdTable[] = {
+    { "<$variable>", DC_VALUE, NULL,
+      "Variable name to be set", NULL, slaxDebugSetEqCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugAppendEqCmdTable[] = {
+    { "+=", 2, NULL, "The append-assignment operator", NULL,
+      slaxDebugSetValueCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugAppendVarCmdTable[] = {
+    { "<$variable>", DC_VALUE, NULL,
+      "Variable name to append to", NULL, slaxDebugAppendEqCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'break'/'tbreak', for the "break <loc>
+ * [if <expr>]" grammar
+ */
+static slaxDebugCommand_t slaxDebugBreakExprCmdTable[] = {
+    { "<expr>", DC_EXPR, NULL,
+      "XPath condition expression for the breakpoint", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugBreakIfCmdTable[] = {
+    { "if", 2, NULL, "Add a condition to the breakpoint", NULL,
+      slaxDebugBreakExprCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugBreakCmdTable[] = {
+    { "<loc>", DC_VALUE, NULL,
+      "Breakpoint location (template name or file:line)", NULL,
+      slaxDebugBreakIfCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'print's argument
+ */
+static slaxDebugCommand_t slaxDebugPrintCmdTable[] = {
+    { "<expr>", DC_EXPR, NULL,
+      "XPath expression to be printed", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'continue's argument
+ */
+static slaxDebugCommand_t slaxDebugContinueCmdTable[] = {
+    { "<loc>", DC_VALUE, NULL,
+      "Location (template name or file:line) to continue to", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'list's argument
+ */
+static slaxDebugCommand_t slaxDebugListCmdTable[] = {
+    { "<loc>", DC_VALUE, NULL,
+      "Location (template name or file:line) to list", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'delete's argument
+ */
+static slaxDebugCommand_t slaxDebugDeleteCmdTable[] = {
+    { "<num>", DC_VALUE, NULL,
+      "Breakpoint number to delete", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'up's argument
+ */
+static slaxDebugCommand_t slaxDebugUpCmdTable[] = {
+    { "<n>", DC_VALUE, NULL,
+      "Number of frames to move up", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Value placeholder for 'down's argument
+ */
+static slaxDebugCommand_t slaxDebugDownCmdTable[] = {
+    { "<n>", DC_VALUE, NULL,
+      "Number of frames to move down", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+/*
+ * Subcommands nested under 'condition', for the "condition <num>
+ * [expr]" grammar
+ */
+static slaxDebugCommand_t slaxDebugConditionExprCmdTable[] = {
+    { "<expr>", DC_EXPR, NULL,
+      "XPath condition expression", NULL, NULL,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
+static slaxDebugCommand_t slaxDebugConditionCmdTable[] = {
+    { "<num>", DC_VALUE, NULL,
+      "Breakpoint number", NULL, slaxDebugConditionExprCmdTable,
+    },
+
+    { NULL, 0, NULL, NULL, NULL, NULL }
+};
+
 static slaxDebugCommand_t slaxDebugCmdTable[] = {
     { "append",        2, slaxDebugCmdAppend,
       "Append a value to a variable: append $<var> += <value>",
-      NULL, NULL,
+      NULL, slaxDebugAppendVarCmdTable,
     },
 
     { "backtrace",     2, slaxDebugCmdWhere,
@@ -3742,7 +3995,7 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
 
     { "break",	       1, slaxDebugCmdBreak,
       "Add a breakpoint, optionally conditional: break [loc] [if expr]",
-      NULL, NULL,
+      NULL, slaxDebugBreakCmdTable,
     },
 
     { "bt",	       1, slaxDebugCmdWhere, NULL, NULL, NULL }, /* Hidden */
@@ -3762,22 +4015,22 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
 
     { "condition",     4, slaxDebugCmdCondition,
       "Set, change, or clear a breakpoint's condition: condition <num> [expr]",
-      NULL, NULL,
+      NULL, slaxDebugConditionCmdTable,
     },
 
     { "continue",      1, slaxDebugCmdContinue,
       "Continue running the script: continue [loc]",
-      NULL, NULL,
+      NULL, slaxDebugContinueCmdTable,
     },
 
     { "delete",	       1, slaxDebugCmdDelete,
       "Delete all (or one) breakpoints: delete [num]",
-      NULL, NULL,
+      NULL, slaxDebugDeleteCmdTable,
     },
 
     { "down",	       1, slaxDebugCmdDown,
       "Move the selected frame toward the innermost frame: down [n]",
-      NULL, NULL,
+      NULL, slaxDebugDownCmdTable,
     },
 
     { "dump",	       1, slaxDebugCmdDump,
@@ -3802,7 +4055,7 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
 
     { "list",	       1, slaxDebugCmdList,
       "List contents of the current script: list [loc]",
-      NULL, NULL,
+      NULL, slaxDebugListCmdTable,
     },
 
     { "locals",	       2, slaxDebugCmdLocals,
@@ -3824,7 +4077,7 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
 
     { "print",	       1, slaxDebugCmdPrint,
       "Print the value of an XPath expression: print <xpath>",
-      NULL, NULL,
+      NULL, slaxDebugPrintCmdTable,
     },
 
     { "profile",       2, slaxDebugCmdProfiler,
@@ -3849,7 +4102,7 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
 
     { "set",	       2, slaxDebugCmdSet,
       "Set a variable to a new value: set $<var> = <value>",
-      NULL, NULL,
+      NULL, slaxDebugSetVarCmdTable,
     },
 
     { "step",	       1, slaxDebugCmdStep,
@@ -3859,12 +4112,12 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
 
     { "tbreak",	       2, slaxDebugCmdTbreak,
       "Add a temporary breakpoint, deleted when hit: tbreak [loc] [if expr]",
-      NULL, NULL,
+      NULL, slaxDebugBreakCmdTable,
     },
 
     { "up",	       1, slaxDebugCmdUp,
       "Move the selected frame toward the outermost frame: up [n]",
-      NULL, NULL,
+      NULL, slaxDebugUpCmdTable,
     },
 
     { "verbose",       1, slaxDebugCmdVerbose,
@@ -3901,7 +4154,7 @@ static slaxDebugCommand_t slaxDebugCmdTable[] = {
  */
 static void
 slaxDebugCountAmbig (const char *name UNUSED, const char *help UNUSED,
-	size_t wordlen UNUSED, void *arg)
+	size_t wordlen UNUSED, int is_value UNUSED, void *arg)
 {
     int *countp = arg;
 
@@ -3910,7 +4163,7 @@ slaxDebugCountAmbig (const char *name UNUSED, const char *help UNUSED,
 
 static void
 slaxDebugListAmbig (const char *name, const char *help,
-	size_t wordlen UNUSED, void *arg UNUSED)
+	size_t wordlen UNUSED, int is_value UNUSED, void *arg UNUSED)
 {
     slaxOutput("  %-15s %s", name, help ?: "");
 }
@@ -3966,7 +4219,7 @@ slaxDebugRunCommand (slaxDebugState_t *statep, char *input)
 	return;
     }	
 
-    cmdp = slaxDebugFindCommand(NULL, NULL, cmdv);
+    cmdp = slaxDebugFindCommand(NULL, NULL, cmdv, 0, NULL);
     if (cmdp == NULL) {
 	slaxOutput("Unknown command \"%s\".  Try \"help\"", cmdv[0] ?: "");
 	return;
