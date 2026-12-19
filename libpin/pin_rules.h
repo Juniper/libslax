@@ -384,9 +384,6 @@ typedef struct pin_rulebook_s {
     pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
 					     expressions, by text hash
 					     (PIN_XEXPR_HASH buckets) */
-    nus_ns_map_t         *prb_pattern_ns; /* Bindings for match patterns' function calls */
-    uint32_t              prb_pattern_ns_count;
-    uint32_t              prb_pattern_ns_size;
     pin_pending_call_t   *prb_pending_calls; /* call-template sites, pending validation */
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
@@ -672,16 +669,6 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
 pin_function_t *
 pin_rulebook_function_find (pin_rulebook_t *prbp, nus_name_id_t uri,
 			    nus_name_id_t local);
-
-/*
- * Add a binding that a match pattern's function calls may use.  The
- * pattern filters are shared by every template, so they see one map,
- * and a prefix bound to two URIs gets the later one.  Returns -1 on
- * allocation failure.
- */
-int
-pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, nus_name_id_t prefix,
-			     nus_name_id_t uri);
 
 /*
  * Record one xsl:call-template site for later validation, once the whole

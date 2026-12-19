@@ -696,10 +696,6 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_func_count = 0;
 	rules->prb_func_size = 0;
     }
-    free(rules->prb_pattern_ns);
-    rules->prb_pattern_ns = NULL;
-    rules->prb_pattern_ns_count = 0;
-    rules->prb_pattern_ns_size = 0;
     if (rules->prb_pending_calls) {
 	free(rules->prb_pending_calls);
 	rules->prb_pending_calls = NULL;
@@ -871,35 +867,6 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
     pfp->pf_ops = nus_op_id_null_atom();
     prbp->prb_func_count += 1;
     return pfp;
-}
-
-int
-pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, nus_name_id_t prefix,
-			     nus_name_id_t uri)
-{
-    for (uint32_t i = 0; i < prbp->prb_pattern_ns_count; i++) {
-	nus_ns_map_t *nsp = &prbp->prb_pattern_ns[i];
-	if (nus_name_id_equal(nsp->nnm_prefix, prefix)
-		&& nus_name_id_equal(nsp->nnm_uri, uri))
-	    return 0;
-    }
-
-    if (prbp->prb_pattern_ns_count >= prbp->prb_pattern_ns_size) {
-	uint32_t newsize = prbp->prb_pattern_ns_size
-	    ? prbp->prb_pattern_ns_size * 2 : 8;
-	nus_ns_map_t *np = realloc(prbp->prb_pattern_ns,
-				   newsize * sizeof(*np));
-	if (np == NULL)
-	    return -1;
-	prbp->prb_pattern_ns = np;
-	prbp->prb_pattern_ns_size = newsize;
-    }
-
-    nus_ns_map_t *nsp = &prbp->prb_pattern_ns[prbp->prb_pattern_ns_count];
-    nsp->nnm_prefix = prefix;
-    nsp->nnm_uri = uri;
-    prbp->prb_pattern_ns_count += 1;
-    return 0;
 }
 
 int

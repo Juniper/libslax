@@ -5177,26 +5177,123 @@ pin_match_reach (struct xo_xparse_data_s *xdp, ssize_t alt,
 }
 
 /*
- * Add the bindings in scope at 'np' to the map the pattern filters use
- * for function calls, outer ones first so inner ones win.
+ * The calls in a pattern whose prefix is bound at the template, with
+ * the "{uri}local" name each gets.
  */
-static void
-pin_compile_pattern_ns (pin_rulebook_t *rb, xmlNodePtr np)
+typedef struct pin_pattern_call_s {
+    ssize_t ppc_node;		/* The call's node */
+    char *ppc_name;		/* Its "{uri}local" name */
+} pin_pattern_call_t;
+
+typedef struct pin_pattern_calls_s {
+    xmlNodePtr ppcs_tmpl;	/* The template, for its bindings */
+    pin_pattern_call_t *ppcs_calls; /* Calls found */
+    uint32_t ppcs_calls_count;	/* Number in use */
+    uint32_t ppcs_calls_max;	/* Allocated size */
+} pin_pattern_calls_t;
+
+/* Callback for xo_eval_walk: record a call whose prefix is in scope */
+static int
+pin_compile_pattern_call (void *opaque, const xo_eval_walk_t *xewp)
 {
-    if (np == NULL || np->type != XML_ELEMENT_NODE)
-	return;
+    pin_pattern_calls_t *ppcsp = opaque;
 
-    pin_compile_pattern_ns(rb, np->parent);
+    if (xewp->xew_kind != XO_EVAL_WALK_CALL || xewp->xew_func == NULL)
+	return 0;
 
-    for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next) {
-	if (ns->prefix == NULL || ns->href == NULL)
-	    continue;
-	pin_rulebook_pattern_ns_add(rb,
-		nus_namepool_atom(rb->prb_workspace,
-				  (const char *) ns->prefix, TRUE),
-		nus_namepool_atom(rb->prb_workspace,
-				  (const char *) ns->href, TRUE));
+    const char *func = xewp->xew_func;
+    const char *colon = strchr(func, ':');
+    if (colon == NULL || colon == func)
+	return 0;
+
+    size_t plen = (size_t) (colon - func);
+    char *prefix = alloca(plen + 1);
+    memcpy(prefix, func, plen);
+    prefix[plen] = '\0';
+
+    xmlNsPtr ns = xmlSearchNs(ppcsp->ppcs_tmpl->doc, ppcsp->ppcs_tmpl,
+			      (const xmlChar *) prefix);
+    if (ns == NULL || ns->href == NULL)	/* Left for pdo_resolve_prefix */
+	return 0;
+
+    if (ppcsp->ppcs_calls_count >= ppcsp->ppcs_calls_max) {
+	uint32_t new_max = ppcsp->ppcs_calls_max
+	    ? ppcsp->ppcs_calls_max * 2 : 4;
+	pin_pattern_call_t *np = realloc(ppcsp->ppcs_calls,
+					 new_max * sizeof(*np));
+	if (np == NULL)
+	    return -1;
+
+	ppcsp->ppcs_calls = np;
+	ppcsp->ppcs_calls_max = new_max;
     }
+
+    char *name = NULL;
+    if (asprintf(&name, "{%s}%s", (const char *) ns->href, colon + 1) < 0)
+	return -1;
+
+    pin_pattern_call_t *ppcp = &ppcsp->ppcs_calls[ppcsp->ppcs_calls_count];
+    ppcp->ppc_node = xewp->xew_node;
+    ppcp->ppc_name = name;
+    ppcsp->ppcs_calls_count += 1;
+    return 0;
+}
+
+/* Free what pin_compile_pattern_call recorded */
+static void
+pin_compile_pattern_calls_clean (pin_pattern_calls_t *ppcsp)
+{
+    for (uint32_t i = 0; i < ppcsp->ppcs_calls_count; i++)
+	free(ppcsp->ppcs_calls[i].ppc_name);
+    free(ppcsp->ppcs_calls);
+    ppcsp->ppcs_calls = NULL;
+    ppcsp->ppcs_calls_count = ppcsp->ppcs_calls_max = 0;
+}
+
+/*
+ * Return the alternative 'alt' with each call whose prefix is bound
+ * at 'tmpl' named "{uri}local".  libxo compiles a pattern's predicate
+ * in its own filter, where only the name reaches pin, so the URI has
+ * to travel in the name.  The parse is shared by every template with
+ * the same text, so a pattern with such a call gets its own copy.
+ * Returns 'alt' itself when nothing needs it, or -1 on failure.
+ */
+static ssize_t
+pin_compile_pattern_calls (struct xo_xparse_data_s *xdp, xmlNodePtr tmpl,
+			   ssize_t alt)
+{
+    pin_pattern_calls_t calls = { .ppcs_tmpl = tmpl };
+
+    if (xo_eval_walk(xdp, alt, pin_compile_pattern_call, &calls) != 0) {
+	pin_compile_pattern_calls_clean(&calls);
+	return -1;
+    }
+
+    if (calls.ppcs_calls_count == 0)
+	return alt;
+
+    /* Walk the copy, so the nodes found are the copy's */
+    pin_compile_pattern_calls_clean(&calls);
+
+    ssize_t copy = xo_eval_copy_tree(xdp, alt);
+    if (copy < 0)
+	return -1;
+
+    if (xo_eval_walk(xdp, copy, pin_compile_pattern_call, &calls) != 0) {
+	pin_compile_pattern_calls_clean(&calls);
+	return -1;
+    }
+
+    /* Renaming can move the walk's strings, so it waits until now */
+    ssize_t rc = copy;
+    for (uint32_t i = 0; i < calls.ppcs_calls_count; i++) {
+	pin_pattern_call_t *ppcp = &calls.ppcs_calls[i];
+	if (xo_eval_set_func_name(xdp, ppcp->ppc_node, ppcp->ppc_name) < 0)
+	    rc = -1;
+    }
+
+    pin_compile_pattern_calls_clean(&calls);
+    return rc;
 }
 
 /*
@@ -5676,6 +5773,19 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	return 0;
     }
 
+    /* A predicate's prefixed call names its URI, from this template */
+    if (xexp->px_flags & PXF_CALLS) {
+	for (ssize_t i = 0; i < alt_count; i++) {
+	    alts[i] = pin_compile_pattern_calls(xdp, child, alts[i]);
+	    if (alts[i] < 0) {
+		pin_error(rb, child, "xsl:template match \"%s\": out of memory",
+			  match_str);
+		xmlFree(match);
+		return -1;
+	    }
+	}
+    }
+
     const char *root_name = NULL;
     int root_depth = -1;
     if (alt_count == 1)
@@ -5866,10 +5976,6 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	xmlFree(match);
 	return 1;
     }
-
-    /* A predicate's prefixed function resolves through the pattern map */
-    if (xexp->px_flags & PXF_CALLS)
-	pin_compile_pattern_ns(rb, child);
 
     for (ssize_t i = 0; i < alt_count; i++) {
 	ssize_t alt = alts[i];
@@ -6409,19 +6515,8 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, nus_workspace_t *pwp,
     struct xo_xparse_data_s *eval_xdp
 	= xo_filter_xparse_data(NULL, pin_rulebook_get_eval_filter(rb));
 
-    /*
-     * A pattern's predicate may call the stylesheet's func:functions,
-     * whose prefixes resolve through the rulebook's pattern map.
-     */
+    /* A pattern's predicate may call the stylesheet's func:functions */
     pin_filter_set_rulebook(default_xfp, rb);
-    pin_filter_set_compile_ns(default_xfp, rb->prb_pattern_ns,
-			      rb->prb_pattern_ns_count);
-
-    /* An earlier compile's filters may hold a map since reallocated */
-    for (uint32_t i = 0; i < rb->prb_mode_filters_len; i++)
-	pin_filter_set_compile_ns(rb->prb_mode_filters[i].pmf_xfp,
-				  rb->prb_pattern_ns,
-				  rb->prb_pattern_ns_count);
 
     while ((ep = pin_rulebook_mode_next(rb, ep)) != NULL) {
 	xo_filter_t *xfp;
@@ -6442,8 +6537,6 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, nus_workspace_t *pwp,
 		    return -1;
 		}
 		pin_filter_set_rulebook(xfp, rb);
-		pin_filter_set_compile_ns(xfp, rb->prb_pattern_ns,
-					  rb->prb_pattern_ns_count);
 	    }
 	}
 

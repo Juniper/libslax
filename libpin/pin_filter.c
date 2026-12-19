@@ -1042,14 +1042,12 @@ pin_split_qname (const char *name, char *prefix, size_t prefix_max,
  * ns_count) and pin_op_eval (pin_exec.c) reinstates that program's own
  * snapshot via pin_filter_set_compile_ns before every run.
  *
- * Note: this in-scope lookup only runs for call sites that record
- * bindings (currently pin_op_push_eval, for "real" XPath expressions
- * -- select=/test=/etc.). The match-pattern predicate compile path
- * (xo_filter_pred_prog, lazily compiling predicates found in
- * xsl:template match= patterns) does not yet thread a namespace stack
- * through to its compile call, so prefixed function calls inside
- * pattern predicates always fall straight through to
- * pdo_resolve_prefix -- a known, flagged gap, not an oversight.
+ * A match pattern's predicate is compiled inside libxo's filter
+ * (xo_filter_pred_prog), with no bindings of its own.  So the
+ * template compiler rewrites each call whose prefix is in scope as
+ * "{uri}local" (pin_compile_pattern_calls), which is taken as is.  A
+ * prefix that isn't in scope keeps its name and goes to
+ * pdo_resolve_prefix.
  */
 /*
  * Name/desc/arghelp of the most recent successful pdo_find_function
@@ -1100,6 +1098,23 @@ pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
 			 char *uri, size_t uri_max)
 {
     char prefix[64];
+
+    /* A pattern's call already names its URI (pin_compile_pattern_calls) */
+    if (name[0] == '{') {
+	const char *ep = strchr(name, '}');
+	if (ep == NULL)
+	    return FALSE;
+
+	size_t ulen = (size_t) (ep - name - 1);
+	size_t llen = strlen(ep + 1);
+	if (ulen == 0 || ulen >= uri_max || llen == 0 || llen >= local_max)
+	    return FALSE;
+
+	memcpy(uri, name + 1, ulen);
+	uri[ulen] = '\0';
+	memcpy(local, ep + 1, llen + 1);
+	return TRUE;
+    }
 
     if (!pin_split_qname(name, prefix, sizeof(prefix), local, local_max))
 	return FALSE;			/* no colon; not ours */
