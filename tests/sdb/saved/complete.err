@@ -21,4 +21,27 @@ continue
 (sdb) completeall s
 set
 step
+(sdb) completeall set 
+<$variable>
+(sdb) completeall set $x 
+=
+(sdb) completeall set $x = 
+<value>
+(sdb) completeall set $x = 5 
+<value>
+(sdb) completeall break 
+<loc>
+(sdb) completeall break 5 
+if
+(sdb) completeall break if 
+if
+(sdb) completeall continue 
+<loc>
+(sdb) completeall print 
+<expr>
+(sdb) completeall print $a 
+<expr>
+(sdb) completeall print $a + 
+<expr>
+(sdb) completeall delete 4 
 (sdb) quit
