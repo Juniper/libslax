@@ -1,0 +1,5 @@
+../../../tests/pin/pin_09.22.in:15:27: error: function 'xutil:set-node-type' requires 2 argument(s), got 1
+15 |     <xsl:value-of select="xutil:set-node-type(.)"/>
+   |                           ^
+consider: invoke as xutil:set-node-type(node, data-type) -- Sets the in-memory data-type tag on a node directly
+pin_09.test: pin_compile failed
