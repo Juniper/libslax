@@ -228,6 +228,8 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
     case NUS_TYPE_UNESC:
 	text = nus_textpool_string(pwp, pa_arb_atom_of(nus_node_text(np)));
 	nodep = xmlNewDocText(docp, (const xmlChar *) (text ?: ""));
+	if (nodep != NULL)
+	    xmlNodeSetDataType(nodep, nus_tree_text_data_type(pwp, id));
 	break;
 
     case NUS_TYPE_COMMENT:
@@ -475,7 +477,8 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
  * The BACK_TYPE_NUS update operation: a function changed a copy, so
  * make the same change to the store node it was copied from.  The
  * store keeps a data type on elements only (a text node's type is
- * its parent's), so that's all this updates.
+ * its parent's), so a text node's type goes on its parent element.
+ * Unlike core, node-type() on that element then reports it too.
  */
 static void
 pin_xml_update_node (BACK_OP_UPDATE_NODE_ARGS)
@@ -488,6 +491,10 @@ pin_xml_update_node (BACK_OP_UPDATE_NODE_ARGS)
 	return;
 
     nus_node_t *np = nus_node_addr(pwp, nus_node_id(node));
+    if (np != NULL && (np->nn_type == NUS_TYPE_TEXT
+            || np->nn_type == NUS_TYPE_UNESC))
+        np = nus_node_addr(pwp, np->nn_parent);
+
     if (np == NULL || np->nn_type != NUS_TYPE_ELT)
 	return;
 
