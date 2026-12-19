@@ -329,6 +329,9 @@ static slaxErrorCallback_t slaxErrorCallback;
 
 static int slaxIoNoReadline UNUSED; /* If set, don't use readline/libedit */
 static int slaxIoNoTty UNUSED;	/* If set, avoid isocline's raw tty mode */
+static int slaxIoQuotedLines UNUSED; /* If set, strip a line's matching
+					 first/last quote (hidden test-only
+					 option; see SIF_QUOTED_LINES) */
 
 static FILE *slaxIoTty;
 
@@ -585,8 +588,25 @@ slaxIoStdioInputCallback (const char *prompt, unsigned flags UNUSED)
 	    return NULL;
 
 	len = strlen(buf);
-	if (len > 1 && buf[len - 1] == '\n')
+	if (len > 1 && buf[len - 1] == '\n') {
 	    buf[len - 1] = '\0';
+	    len -= 1;
+	}
+
+	/*
+	 * With SIF_QUOTED_LINES (a hidden, test-only option; see
+	 * slaxproc's undocumented --quoted-lines), a line whose first
+	 * and last characters are the same quote has both discarded,
+	 * letting a .cmd test file spell out significant
+	 * leading/trailing whitespace ("complete clear ") that would
+	 * otherwise be fragile to editors and diffs.
+	 */
+	if (slaxIoQuotedLines && len >= 2
+		&& (buf[0] == '"' || buf[0] == '\'')
+		&& buf[len - 1] == buf[0]) {
+	    memmove(buf, buf + 1, len - 2);
+	    buf[len - 2] = '\0';
+	}
 
 	return (char *) xmlStrdup((xmlChar *) buf);
     }
@@ -627,6 +647,7 @@ slaxIoUseStdio (unsigned flags)
     FILE *inst UNUSED = slaxIoTty;
 
     slaxIoNoTty = (flags & SIF_NO_TTY) ? TRUE : FALSE;
+    slaxIoQuotedLines = (flags & SIF_QUOTED_LINES) ? TRUE : FALSE;
 
 #if defined(HAVE_READLINE) || defined(HAVE_LIBEDIT)
     inst = rl_instream;

@@ -117,6 +117,7 @@ static struct opts {
     int o_profile;
     int o_profile_fixed;
     int o_profile_mode;
+    int o_quoted_lines;
     int o_rtfs;
     int o_version_only;
     int o_want_parens;
@@ -236,6 +237,7 @@ static struct option long_opts[] = {
     { "profile", required_argument, &opts.o_profile, 1 },
     { "profile-fixed", no_argument, &opts.o_profile_fixed, 1 },
     { "profile-mode", required_argument, &opts.o_profile_mode, 1 },
+    { "quoted-lines", no_argument, &opts.o_quoted_lines, 1 }, /* Hidden */
     { "rtfs", no_argument, &opts.o_rtfs, 1 },
     { "slax-output", no_argument, NULL, 'S' },
     { "trace", required_argument, NULL, 't' },
@@ -1531,6 +1533,9 @@ main (int argc UNUSED, char **argv)
 
 	    } else if (opts.o_no_tty) {
 		ioflags |= SIF_NO_TTY;
+
+	    } else if (opts.o_quoted_lines) {
+		ioflags |= SIF_QUOTED_LINES;
 
 	    } else if (opts.o_rtfs) {
 		opt_rtfs = TRUE;

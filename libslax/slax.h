@@ -171,6 +171,8 @@ slaxEmitProgressMessages (int);
 #define SIF_HISTORY	(1<<0)	/* Add input line to history */
 #define SIF_SECRET	(1<<1)	/* Secret/password text (do not echo) */
 #define SIF_NO_TTY	(1<<2)	/* Avoid the real terminal tty (use stdin) */
+#define SIF_QUOTED_LINES (1<<3)	/* A quoted line has its matching first/last
+				   quote discarded (hidden test-only option) */
 
 /*
  * IO hooks
