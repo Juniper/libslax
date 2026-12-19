@@ -164,6 +164,22 @@ pin_warn (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
 }
 
 /*
+ * Record where eval program 'idx' came from, for a run-time error.
+ */
+static void
+pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, xmlNodePtr nodep)
+{
+    if (nodep == NULL || nodep->doc == NULL || nodep->doc->URL == NULL)
+	return;
+
+    nus_name_id_t file = nus_namepool_atom(rb->prb_workspace,
+					   (const char *) nodep->doc->URL,
+					   TRUE);
+    pin_rulebook_eval_prog_set_src(rb, idx, file,
+				   (uint32_t) xmlGetLineNo(nodep));
+}
+
+/*
  * Parsed expressions.  pin_xexpr_get() is the one place an XPath
  * expression is parsed: it parses each distinct text once, into the
  * eval filter's parse data, and fills in a pin_xexpr_t from libxo's
@@ -612,6 +628,7 @@ pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
 	xo_eval_prog_destroy(prog);
 	return 0;
     }
+    pin_eval_set_src(rb, idx, sp);
 
     return idx + 1;
 }
@@ -2802,6 +2819,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 		  "out of memory compiling XPath expression: %s", expr);
 	return -1;
     }
+    pin_eval_set_src(rb, idx, cur->poc_node);
 
     push->nop_type = PIN_OP_EVAL;
     push->nop_name = nus_name_id(idx);
@@ -5372,6 +5390,7 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 	xo_eval_prog_destroy(progp);
 	return;
     }
+    pin_eval_set_src(rb, idx, tmpl);
 
     const char *reach_why = NULL;
     xo_eval_reach_t reach = pin_match_reach(xdp, alt, &reach_why);

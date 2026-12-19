@@ -21,6 +21,7 @@
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
+#include <libpsu/psuerror.h>
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
@@ -1358,6 +1359,29 @@ pin_sort_parse_number (const char *val, double *dp)
 }
 
 /*
+ * An error reported while program 'idx' ran (e.g. an extension
+ * function that failed) is fatal, as it is for XSLT: report it at
+ * the expression's source line and stop, as xsl:message with
+ * terminate does.  Callers clear the error before the run.
+ */
+static void
+pin_exec_eval_check (pin_rulebook_t *rb, uint32_t idx)
+{
+    const char *msg = pin_filter_last_compile_error();
+    if (msg == NULL)
+	return;
+
+    uint32_t line = 0;
+    nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line);
+    const char *fn = nus_name_id_is_null(file) ? NULL
+	: nus_namepool_string(rb->prb_workspace, file);
+
+    fflush(stdout);
+    psu_error(fn, (int) line, "%s", msg);
+    exit(1);
+}
+
+/*
  * Does match pattern "pmp" match "node"?
  */
 static nus_boolean_t
@@ -1382,10 +1406,12 @@ pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
     };
     struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
     int is_boolean = 0, bool_value = 0, is_missing = 0;
+    pin_filter_clear_compile_error();
     char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp,
                                      rb->prb_eval_progs[pmp->pmp_prog],
                                      &ctx, &is_boolean, &bool_value,
                                      &is_missing);
+    pin_exec_eval_check(rb, pmp->pmp_prog);
     nus_boolean_t matched = is_boolean ? (bool_value != 0)
         : (str != NULL && strcmp(str, "true") == 0);
     free(str);
@@ -1836,9 +1862,11 @@ pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
         };
         struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
         int is_boolean = 0, bool_value = 0, is_missing = 0;
+        pin_filter_clear_compile_error();
         str = xo_eval_prog_run_ctx(NULL, xfp, xdp, rb->prb_eval_progs[idx],
                                    &ctx, &is_boolean, &bool_value,
                                    &is_missing);
+        pin_exec_eval_check(rb, idx);
         if (is_boolean && str == NULL)
             str = strdup(bool_value ? "true" : "false");
     }
@@ -2485,6 +2513,7 @@ pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     const nus_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
 								   &ns_count);
     pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
+    pin_filter_clear_compile_error();
 
     return prog;
 }
@@ -2517,6 +2546,8 @@ pin_op_eval (PIN_OP_FUNC_ARGS)
     int is_boolean = 0, bool_value = 0, is_missing = 0;
     char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp, prog, &ctx,
 				      &is_boolean, &bool_value, &is_missing);
+    pin_exec_eval_check(parsep->pp_rulebook,
+			nus_name_id_atom_of(opp->nop_name));
 
     if (is_missing) {
 	result = pin_value_null();
@@ -2554,6 +2585,8 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
     char *str = NULL;
     xo_eval_ext_value_t rv = xo_eval_prog_run_value(NULL, xfp, xdp, prog,
 						     &ctx, &str);
+    pin_exec_eval_check(parsep->pp_rulebook,
+			nus_name_id_atom_of(opp->nop_name));
 
     switch (rv.xee_type) {
     case XO_EVAL_EXT_NODESET:;
