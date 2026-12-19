@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.20.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    extension-element-prefixes="func">
+
+  <!--
+    Each template binds "p" to its own URI, and its streamed match
+    pattern's predicate must call that URI's f(), whatever the other
+    templates bind "p" to.  urn:one's f() is true and urn:two's is
+    false, so a and d match, and b and c fall to the "*" template.
+    Expected (as slaxproc): <A/>, other b, other c, <D/>.
+  -->
+  <func:function name="one:f" xmlns:one="urn:one">
+    <xsl:param name="n"/>
+    <func:result select="true()"/>
+  </func:function>
+
+  <func:function name="two:f" xmlns:two="urn:two">
+    <xsl:param name="n"/>
+    <func:result select="false()"/>
+  </func:function>
+
+  <xsl:template match="a[p:f(.)]" xmlns:p="urn:one">
+    <A/>
+  </xsl:template>
+
+  <xsl:template match="b[p:f(.)]" xmlns:p="urn:two">
+    <B/>
+  </xsl:template>
+
+  <xsl:template match="c[p:f(.)]" xmlns:p="urn:two">
+    <C/>
+  </xsl:template>
+
+  <xsl:template match="d[p:f(.)]" xmlns:p="urn:one">
+    <D/>
+  </xsl:template>
+
+  <xsl:template match="text()"/>
+
+  <xsl:template match="a|b|c|d">
+    <other name="{name()}"/>
+  </xsl:template>
+
+</xsl:stylesheet>
