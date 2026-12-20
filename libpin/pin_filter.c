@@ -29,6 +29,7 @@
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
+#include <libpsu/psuerror.h>
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
@@ -1515,12 +1516,40 @@ pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
 static char pin_filter_last_error[2048];
 static int pin_filter_last_error_set;
 
+/*
+ * An error from a streamed match pattern's predicate (e.g. a failed
+ * extension call) is fatal, as it is for a pin eval program
+ * (pin_exec_eval_check).  libxo runs those predicates inside the
+ * filter walk, which no caller checks, so report it here, at the
+ * template's line, and stop.
+ */
 static void
-pin_filter_data_error (xo_filter_data_t *dp UNUSED, const char *fmt,
-			va_list vap)
+pin_filter_pred_fail (xo_filter_data_t *dp)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    uint32_t action = xo_filter_pred_action(dp->xfd_filter);
+    if (rb == NULL || action == PA_NULL_ATOM)
+	return;
+
+    nus_rule_t *rulep = pin_rulebook_rule(rb, nus_rule_id(action));
+    if (rulep == NULL)
+	return;
+
+    const char *fn = nus_name_id_is_null(rulep->nr_src_file) ? NULL
+	: nus_namepool_string(rb->prb_workspace, rulep->nr_src_file);
+
+    fflush(stdout);
+    psu_error(fn, (int) rulep->nr_src_line, "%s", pin_filter_last_error);
+    exit(1);
+}
+
+static void
+pin_filter_data_error (xo_filter_data_t *dp, const char *fmt, va_list vap)
 {
     vsnprintf(pin_filter_last_error, sizeof(pin_filter_last_error), fmt, vap);
     pin_filter_last_error_set = 1;
+
+    pin_filter_pred_fail(dp);
 
     if (!pin_filter_miss_set)
 	return;
