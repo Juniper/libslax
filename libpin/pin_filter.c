@@ -1089,6 +1089,29 @@ pin_filter_last_function_help (const char **namep, const char **descp,
 }
 
 /*
+ * Why the most recent prefixed name failed to resolve, for
+ * pin_filter_data_error() to add to libxo's "unknown function"
+ * message.  pin_filter_function_uri() records each name it splits,
+ * with its URI, or with no URI when the prefix isn't declared.  A
+ * lookup that finds the name clears it.
+ */
+static char pin_filter_miss_name[128];
+static char pin_filter_miss_prefix[64];
+static char pin_filter_miss_uri[256];
+static int pin_filter_miss_set;
+
+static void
+pin_filter_note_miss (const char *name, const char *prefix, const char *uri)
+{
+    snprintf(pin_filter_miss_name, sizeof(pin_filter_miss_name), "%s", name);
+    snprintf(pin_filter_miss_prefix, sizeof(pin_filter_miss_prefix),
+	     "%s", prefix);
+    snprintf(pin_filter_miss_uri, sizeof(pin_filter_miss_uri),
+	     "%s", uri ?: "");
+    pin_filter_miss_set = 1;
+}
+
+/*
  * Split 'name' and find the URI for its prefix, as described above.
  * Returns FALSE when the name isn't ours or the prefix is unknown.
  */
@@ -1138,8 +1161,10 @@ pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
 	    return FALSE;		/* no provider registered */
 
 	found = pin_dyn_ops->pdo_resolve_prefix(prefix);
-	if (found == NULL)
+	if (found == NULL) {
+	    pin_filter_note_miss(name, prefix, NULL);
 	    return FALSE;		/* unknown prefix */
+	}
     }
 
     size_t ulen = strlen(found);
@@ -1147,6 +1172,7 @@ pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
 	return FALSE;
 
     memcpy(uri, found, ulen + 1);
+    pin_filter_note_miss(name, prefix, uri);
     return TRUE;
 }
 
@@ -1159,6 +1185,8 @@ pin_filter_note_function (const char *name, int found, const char *desc,
 	pin_filter_last_func_set = 0;
 	return;
     }
+
+    pin_filter_miss_set = 0;
 
     snprintf(pin_filter_last_func_name, sizeof(pin_filter_last_func_name),
 	     "%s", name);
@@ -1483,6 +1511,26 @@ pin_filter_data_error (xo_filter_data_t *dp UNUSED, const char *fmt,
 {
     vsnprintf(pin_filter_last_error, sizeof(pin_filter_last_error), fmt, vap);
     pin_filter_last_error_set = 1;
+
+    if (!pin_filter_miss_set)
+	return;
+
+    /* Say why a prefixed name didn't resolve */
+    char unknown[sizeof(pin_filter_miss_name) + 32];
+    snprintf(unknown, sizeof(unknown), "unknown function '%s'",
+	     pin_filter_miss_name);
+    if (strcmp(pin_filter_last_error, unknown) != 0)
+	return;
+
+    size_t len = strlen(pin_filter_last_error);
+    char *cp = pin_filter_last_error + len;
+    size_t left = sizeof(pin_filter_last_error) - len;
+
+    if (pin_filter_miss_uri[0] == '\0')
+	snprintf(cp, left, ": namespace prefix '%s' is not declared",
+		 pin_filter_miss_prefix);
+    else
+	snprintf(cp, left, " in namespace '%s'", pin_filter_miss_uri);
 }
 
 const char *
