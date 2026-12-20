@@ -1329,47 +1329,14 @@ xsltEvalVariable (xsltTransformContextPtr ctxt, xsltStackElemPtr variable,
         if (comp == NULL || comp->comp == NULL)
             xmlXPathFreeCompExpr(xpExpr);
         if (result == NULL) {
-            int handled = 0;
             const char *note = xsltLastXPathErrorMessage();
+            char errbuf[256];
 
-#ifdef WITH_XSLT_DEBUGGER
-            /*
-             * Give the error reporter (debugger-attached or not --
-             * see xslHandleDebuggerError(), which defaults to a
-             * compiler-style report when no debugger is attached) a
-             * chance to report this with real file/line/column, the
-             * source line, and a caret, before the transform unwinds
-             * due to this fatal error.  If it actually reports the
-             * error (returns non-zero), it does so with strictly more
-             * detail than our own message below, so skip ours to
-             * avoid reporting the same failure twice, once in uglier
-             * form; if it declines (e.g. it's mid-eval on its own
-             * behalf), fall through and report it ourselves, since
-             * otherwise this failure would go unreported.
-             */
-            {
-                char errbuf[256];
-
-                snprintf(errbuf, sizeof(errbuf),
-                    "expression for variable '$%s' failed to evaluate",
-                    variable->name);
-                handled = xslHandleDebuggerError(
-                    (comp != NULL) ? comp->inst : NULL, ctxt, errbuf, note);
-            }
-#endif /* WITH_XSLT_DEBUGGER */
-
-            if (!handled) {
-                if (note != NULL)
-                    xsltTransformError(
-                        ctxt, NULL, (comp != NULL) ? comp->inst : NULL,
-                        "Failed to evaluate the expression of variable "
-                        "'%s'.\nnote: %s\n", variable->name, note);
-                else
-                    xsltTransformError(
-                        ctxt, NULL, (comp != NULL) ? comp->inst : NULL,
-                        "Failed to evaluate the expression of variable "
-                        "'%s'.\n", variable->name);
-            }
+            snprintf(errbuf, sizeof(errbuf),
+                "expression for variable '$%s' failed to evaluate",
+                variable->name);
+            xslRuntimeError(
+                (comp != NULL) ? comp->inst : NULL, ctxt, errbuf, note);
 
             ctxt->state = XSLT_STATE_STOPPED;
 
@@ -1607,48 +1574,14 @@ xsltEvalGlobalVariable (xsltStackElemPtr elem, xsltTransformContextPtr ctxt)
         if (comp == NULL || comp->comp == NULL)
             xmlXPathFreeCompExpr(xpExpr);
         if (result == NULL) {
-            int handled = 0;
             const char *note = xsltLastXPathErrorMessage();
+            char errbuf[256];
 
-#ifdef WITH_XSLT_DEBUGGER
-            /*
-             * Give the error reporter (debugger-attached or not --
-             * see xslHandleDebuggerError(), which defaults to a
-             * compiler-style report when no debugger is attached) a
-             * chance to report this with real file/line/column, the
-             * source line, and a caret, before the transform unwinds
-             * due to this fatal error.  If it actually reports the
-             * error (returns non-zero), it does so with strictly more
-             * detail than our own message below, so skip ours to
-             * avoid reporting the same failure twice, once in uglier
-             * form; if it declines (e.g. it's mid-eval on its own
-             * behalf), fall through and report it ourselves, since
-             * otherwise this failure would go unreported.
-             */
-            {
-                char errbuf[256];
-
-                snprintf(errbuf, sizeof(errbuf),
-                    "expression for variable '$%s' failed to evaluate",
-                    elem->name);
-                handled = xslHandleDebuggerError(
-                    (comp != NULL) ? comp->inst : NULL, ctxt, errbuf, note);
-            }
-#endif /* WITH_XSLT_DEBUGGER */
-
-            if (!handled) {
-                xmlNodePtr errInst = (comp != NULL) ? comp->inst : NULL;
-
-                if (note != NULL)
-                    xsltTransformError(ctxt, NULL, errInst,
-                                       "Evaluating global variable %s "
-                                       "failed\nnote: %s\n",
-                                       elem->name, note);
-                else
-                    xsltTransformError(ctxt, NULL, errInst,
-                                       "Evaluating global variable %s failed\n",
-                                       elem->name);
-            }
+            snprintf(errbuf, sizeof(errbuf),
+                "expression for variable '$%s' failed to evaluate",
+                elem->name);
+            xslRuntimeError(
+                (comp != NULL) ? comp->inst : NULL, ctxt, errbuf, note);
 
             ctxt->state = XSLT_STATE_STOPPED;
             goto error;
@@ -2801,10 +2734,9 @@ xsltXPathVariableLookup (void *ctxt, const xmlChar *name, const xmlChar *ns_uri)
                    xsltVerbose(XSLT_VB_VARIABLE, xsltGenericDebugContext,
                                "variable not found '%s'\n", name));
 
-#ifdef WITH_XSLT_DEBUGGER
         /*
          * Give the error reporter (debugger-attached or not -- see
-         * xslHandleDebuggerError(), which defaults to a compiler-style
+         * xslRuntimeError(), which defaults to a compiler-style
          * report via xsltReportFatalError() when no debugger is
          * attached) a chance to report this with real
          * file/line/column, the source line, and a caret pointing at
@@ -2824,9 +2756,8 @@ xsltXPathVariableLookup (void *ctxt, const xmlChar *name, const xmlChar *ns_uri)
 
             snprintf(errbuf, sizeof(errbuf),
                 "the variable '$%s' is undefined", name);
-            xslHandleDebuggerError(tctxt->inst, tctxt, errbuf, NULL);
+            xslRuntimeError(tctxt->inst, tctxt, errbuf, NULL);
         }
-#endif /* WITH_XSLT_DEBUGGER */
 
         /*
          * Don't report the failure ourselves: libxml2's own XPath

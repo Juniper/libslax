@@ -827,7 +827,7 @@ struct _xsltTransformContext {
 
     /*
      * Avoid issuing multiple fatal errors; set by
-     * xslHandleDebuggerError()
+     * xslRuntimeError()
      */
     int fatalErrorReported;
 };

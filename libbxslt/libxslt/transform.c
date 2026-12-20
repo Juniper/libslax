@@ -776,7 +776,7 @@ xsltTransformCacheFree (xsltTransformCachePtr cache)
  * of arguments, an undefined variable) does not also print its own
  * raw, uncontextualized report straight to stderr. The instruction
  * handler that evaluated the expression already reports the failure
- * itself (via xsltTransformError() and/or xslHandleDebuggerError()),
+ * itself (via xsltTransformError() and/or xslRuntimeError()),
  * retrieving the underlying detail from xmlGetLastError() -- which
  * libxml2 populates regardless of whether a handler is registered
  * here, so this callback itself has nothing further to do.
@@ -3853,8 +3853,10 @@ error:
  * @inst:  the xslt sort node
  * @comp:  precomputed information
  *
- * function attached to xsl:sort nodes, but this should not be
- * called directly
+ * function attached to xsl:sort nodes; reached only when an xsl:sort
+ * is not a leading child of xsl:apply-templates/xsl:for-each, since
+ * a properly placed one is consumed by the parent instead of being
+ * dispatched on its own
  */
 void
 xsltSort (xsltTransformContextPtr ctxt, xmlNodePtr node UNUSED, xmlNodePtr inst,
@@ -3864,8 +3866,13 @@ xsltSort (xsltTransformContextPtr ctxt, xmlNodePtr node UNUSED, xmlNodePtr inst,
         xsltTransformError(ctxt, NULL, inst, "xsl:sort : compilation failed\n");
         return;
     }
-    xsltTransformError(ctxt, NULL, inst,
-                       "xsl:sort : improper use this should not be reached\n");
+
+    xslRuntimeError(
+        inst, ctxt, "xsl:sort must be a leading statement in the block",
+        NULL);
+
+    if (ctxt->state == XSLT_STATE_OK)
+        ctxt->state = XSLT_STATE_ERROR;
 }
 
 /**
@@ -4599,23 +4606,11 @@ xsltValueOf (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
                 ? XML_DATA_TYPE_STRING : xsltGetXPathDataType(res));
         }
     } else {
-        int handled = 0;
         const char *note = xsltLastXPathErrorMessage();
 
-#ifdef WITH_XSLT_DEBUGGER
-        handled = xslHandleDebuggerError(
+        xslRuntimeError(
             inst, ctxt, "XPath evaluation returned no result", note);
-#endif /* WITH_XSLT_DEBUGGER */
 
-        if (!handled) {
-            if (note != NULL)
-                xsltTransformError(ctxt, NULL, inst,
-                                   "XPath evaluation returned no "
-                                   "result.\nnote: %s\n", note);
-            else
-                xsltTransformError(ctxt, NULL, inst,
-                                   "XPath evaluation returned no result.\n");
-        }
         ctxt->state = XSLT_STATE_STOPPED;
         goto error;
     }

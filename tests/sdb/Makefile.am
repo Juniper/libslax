@@ -41,7 +41,7 @@ EXTRA_DIST = \
 SLAXPROC = ${top_builddir}/slaxproc/slaxproc
 S2O = | ${SED} '1,/@@/d'
 SDB = ${SLAXPROC} --debug --no-readline --no-tty --no-randomize --echo-input --allow-hidden \
-    --profile-fixed
+    --profile-fixed --quoted-lines
 
 # Each .cmd file issues its own explicit "run" command (after any "break"
 # setup lines), the same way a .cmd file would type it at the "(sdb)"

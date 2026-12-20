@@ -138,29 +138,22 @@ XSLTPUBFUN void XSLTCALL xslHandleDebugger (xmlNodePtr cur, xmlNodePtr node,
                                             xsltTransformContextPtr ctxt);
 
 /*
- * Hook for the debugger to stop (unconditionally, regardless of any
- * breakpoint or step/continue state) at the point where a runtime
- * error aborted the transform, so the current frame can still be
- * inspected before the transform unwinds.  If no debugger is
- * attached, this reports the error itself in compiler-style format
- * (see xsltReportFatalError() below) instead of declining outright.
+ * Report a fatal runtime error, giving an attached debugger first
+ * refusal so the current frame can be inspected (unconditionally,
+ * regardless of any breakpoint or step/continue state) before the
+ * transform unwinds.  If no debugger is attached, or it declines,
+ * this reports the error itself in compiler-style format (see
+ * xsltReportFatalError() below).  Callers just call this and
+ * continue -- there is nothing to check.
  *
  * "note" is an optional, more specific detail about the failure
  * (e.g. from xsltLastXPathErrorMessage()), or NULL if none is
- * available; the debugger reports it as a note following its own
- * report.
- *
- * Returns non-zero if the error was actually reported (so the caller
- * can skip its own, less informative error message), or zero if the
- * debugger declined to report it (e.g. it's mid-eval on its own
- * behalf, as when checking a breakpoint condition) -- in which case
- * the caller's own message is still the only report this failure
- * will get.
+ * available; it's reported as a note following the main message.
  */
-XSLTPUBFUN int XSLTCALL xslHandleDebuggerError (xmlNodePtr cur,
-                                            xsltTransformContextPtr ctxt,
-                                            const char *message,
-                                            const char *note);
+XSLTPUBFUN void XSLTCALL xslRuntimeError (xmlNodePtr cur,
+                                      xsltTransformContextPtr ctxt,
+                                      const char *message,
+                                      const char *note);
 
 /*
  * Report a fatal runtime error in a compiler-style format:
@@ -180,7 +173,7 @@ XSLTPUBFUN int XSLTCALL xslHandleDebuggerError (xmlNodePtr cur,
  * already have the script's text in memory and may not have a real,
  * re-readable file to read back from.
  *
- * This is the default error reporter used by xslHandleDebuggerError()
+ * This is the default error reporter used by xslRuntimeError()
  * when no debugger is attached; most callers go through that
  * function and never need to call this directly.
  */
