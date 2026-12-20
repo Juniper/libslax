@@ -1150,25 +1150,11 @@ xsltComputeSortResultInternal (xsltTransformContextPtr ctxt, xmlNodePtr sort,
                 }
             }
         } else {
-            int handled = 0;
             const char *note = xsltLastXPathErrorMessage();
 
-#ifdef WITH_XSLT_DEBUGGER
-            handled = xslHandleDebuggerError(
+            xslRuntimeError(
                 sort, ctxt, "expression for 'xsl:sort' failed to "
                 "evaluate", note);
-#endif /* WITH_XSLT_DEBUGGER */
-
-            if (!handled) {
-                if (note != NULL)
-                    xsltTransformError(ctxt, NULL, sort,
-                                       "Failed to evaluate the expression "
-                                       "of 'xsl:sort'.\nnote: %s\n", note);
-                else
-                    xsltTransformError(ctxt, NULL, sort,
-                                       "Failed to evaluate the expression "
-                                       "of 'xsl:sort'.\n");
-            }
 
             ctxt->state = XSLT_STATE_STOPPED;
             results[i] = NULL;
@@ -2828,88 +2814,6 @@ xsltLastXPathErrorMessage (void)
     return xsltLastXPathErrorBuf;
 }
 
-#ifdef WITH_XSLT_DEBUGGER
-
-/*
- * There is currently only 4 debugging callbacks defined
- * Debugger callbacks are disabled by default
- */
-#define XSLT_CALLBACK_NUMBER 4
-
-typedef struct _xsltDebuggerCallbacks xsltDebuggerCallbacks;
-typedef xsltDebuggerCallbacks *xsltDebuggerCallbacksPtr;
-struct _xsltDebuggerCallbacks {
-    xsltHandleDebuggerCallback handler;
-    xsltAddCallCallback add;
-    xsltDropCallCallback drop;
-    xsltHandleDebuggerErrorCallback errorHandler;
-};
-
-static xsltDebuggerCallbacks xsltDebuggerCurrentCallbacks = {
-    NULL, /* handler */
-    NULL, /* add */
-    NULL, /* drop */
-    NULL  /* errorHandler */
-};
-
-/**
- * xsltSetDebuggerStatus:
- * @value : the value to be set
- *
- * This function sets the value of xslDebugStatus.
- */
-void
-xsltSetDebuggerStatus (int value)
-{
-    xslDebugStatus = value;
-}
-
-/**
- * xsltSetDebuggerCallbacks:
- * @no : number of callbacks
- * @block : the block of callbacks
- *
- * This function allow to plug a debugger into the XSLT library
- * @block points to a block of memory containing the address of @no
- * callback routines.
- *
- * Returns 0 in case of success and -1 in case of error
- */
-int
-xsltSetDebuggerCallbacks (int no, void *block)
-{
-    xsltDebuggerCallbacksPtr callbacks;
-
-    if (block == NULL || no != XSLT_CALLBACK_NUMBER)
-        return -1;
-
-    callbacks = (xsltDebuggerCallbacksPtr) block;
-    xsltDebuggerCurrentCallbacks.handler = callbacks->handler;
-    xsltDebuggerCurrentCallbacks.add = callbacks->add;
-    xsltDebuggerCurrentCallbacks.drop = callbacks->drop;
-    xsltDebuggerCurrentCallbacks.errorHandler = callbacks->errorHandler;
-    return 0;
-}
-
-/**
- * xslHandleDebugger:
- * @cur : source node being executed
- * @node : data node being processed
- * @templ : temlate that applies to node
- * @ctxt : the xslt transform context
- *
- * If either cur or node are a breakpoint, or xslDebugStatus in state
- *   where debugging must occcur at this time then transfer control
- *   to the xslDebugBreak function
- */
-void
-xslHandleDebugger (xmlNodePtr cur, xmlNodePtr node, xsltTemplatePtr templ,
-                   xsltTransformContextPtr ctxt)
-{
-    if (xsltDebuggerCurrentCallbacks.handler != NULL)
-        xsltDebuggerCurrentCallbacks.handler(cur, node, templ, ctxt);
-}
-
 /*
  * Names of attributes that carry an XPath expression evaluated at
  * runtime, in the order we prefer to check them.  Used to locate the
@@ -3178,42 +3082,86 @@ xsltReportFatalError (xmlNodePtr cur, const char *message, const char *note,
     }
 }
 
+#ifdef WITH_XSLT_DEBUGGER
+
+/*
+ * There is currently only 4 debugging callbacks defined
+ * Debugger callbacks are disabled by default
+ */
+#define XSLT_CALLBACK_NUMBER 4
+
+typedef struct _xsltDebuggerCallbacks xsltDebuggerCallbacks;
+typedef xsltDebuggerCallbacks *xsltDebuggerCallbacksPtr;
+struct _xsltDebuggerCallbacks {
+    xsltHandleDebuggerCallback handler;
+    xsltAddCallCallback add;
+    xsltDropCallCallback drop;
+    xsltHandleDebuggerErrorCallback errorHandler;
+};
+
+static xsltDebuggerCallbacks xsltDebuggerCurrentCallbacks = {
+    NULL, /* handler */
+    NULL, /* add */
+    NULL, /* drop */
+    NULL  /* errorHandler */
+};
+
 /**
- * xslHandleDebuggerError:
- * @cur : source node where the error occurred
- * @ctxt : the xslt transform context
- * @message : the error message that was reported
- * @note : an optional, more specific detail about the failure (e.g.
- *         from xsltLastXPathErrorMessage()), or NULL if none is
- *         available
+ * xsltSetDebuggerStatus:
+ * @value : the value to be set
  *
- * Gives an attached debugger first chance to handle a fatal runtime
- * error, so the user can inspect the still-live transform context
- * before it unwinds.  If no debugger is attached, reports the error
- * itself via xsltReportFatalError(); ctxt->fatalErrorReported latches
- * after the first report so a failure that propagates through several
- * callers is only reported once.
+ * This function sets the value of xslDebugStatus.
+ */
+void
+xsltSetDebuggerStatus (int value)
+{
+    xslDebugStatus = value;
+}
+
+/**
+ * xsltSetDebuggerCallbacks:
+ * @no : number of callbacks
+ * @block : the block of callbacks
  *
- * Returns non-zero if the error was reported, zero if the debugger
- * declined -- callers use this to decide whether to print their own
- * fallback message.
+ * This function allow to plug a debugger into the XSLT library
+ * @block points to a block of memory containing the address of @no
+ * callback routines.
+ *
+ * Returns 0 in case of success and -1 in case of error
  */
 int
-xslHandleDebuggerError (xmlNodePtr cur, xsltTransformContextPtr ctxt,
-                        const char *message, const char *note)
+xsltSetDebuggerCallbacks (int no, void *block)
 {
-    if (xsltDebuggerCurrentCallbacks.errorHandler != NULL)
-        return xsltDebuggerCurrentCallbacks.errorHandler(cur, ctxt, message,
-                                                           note);
+    xsltDebuggerCallbacksPtr callbacks;
 
-    if (ctxt != NULL) {
-        if (ctxt->fatalErrorReported)
-            return 1;
-        ctxt->fatalErrorReported = 1;
-    }
+    if (block == NULL || no != XSLT_CALLBACK_NUMBER)
+        return -1;
 
-    xsltReportFatalError(cur, message, note, NULL);
-    return 1;
+    callbacks = (xsltDebuggerCallbacksPtr) block;
+    xsltDebuggerCurrentCallbacks.handler = callbacks->handler;
+    xsltDebuggerCurrentCallbacks.add = callbacks->add;
+    xsltDebuggerCurrentCallbacks.drop = callbacks->drop;
+    xsltDebuggerCurrentCallbacks.errorHandler = callbacks->errorHandler;
+    return 0;
+}
+
+/**
+ * xslHandleDebugger:
+ * @cur : source node being executed
+ * @node : data node being processed
+ * @templ : temlate that applies to node
+ * @ctxt : the xslt transform context
+ *
+ * If either cur or node are a breakpoint, or xslDebugStatus in state
+ *   where debugging must occcur at this time then transfer control
+ *   to the xslDebugBreak function
+ */
+void
+xslHandleDebugger (xmlNodePtr cur, xmlNodePtr node, xsltTemplatePtr templ,
+                   xsltTransformContextPtr ctxt)
+{
+    if (xsltDebuggerCurrentCallbacks.handler != NULL)
+        xsltDebuggerCurrentCallbacks.handler(cur, node, templ, ctxt);
 }
 
 /**
@@ -3246,3 +3194,44 @@ xslDropCall (void)
 }
 
 #endif /* WITH_XSLT_DEBUGGER */
+
+/**
+ * xslRuntimeError:
+ * @cur : source node where the error occurred
+ * @ctxt : the xslt transform context
+ * @message : the error message that was reported
+ * @note : an optional, more specific detail about the failure (e.g.
+ *         from xsltLastXPathErrorMessage()), or NULL if none is
+ *         available
+ *
+ * Report a fatal runtime error, giving an attached debugger first
+ * chance to handle it, so the user can inspect the still-live
+ * transform context before it unwinds.  If no debugger is attached,
+ * or it declines, reports the error itself via xsltReportFatalError();
+ * ctxt->fatalErrorReported latches after the first report so a
+ * failure that propagates through several callers is only reported
+ * once.
+ *
+ * Returns nothing -- this always reports the error, either via an
+ * attached debugger or via xsltReportFatalError(), except that
+ * ctxt->fatalErrorReported limits a single run to one report.
+ */
+void
+xslRuntimeError (xmlNodePtr cur, xsltTransformContextPtr ctxt,
+                 const char *message, const char *note)
+{
+#ifdef WITH_XSLT_DEBUGGER
+    if (xsltDebuggerCurrentCallbacks.errorHandler != NULL
+        && xsltDebuggerCurrentCallbacks.errorHandler(cur, ctxt, message,
+                                                      note))
+        return;
+#endif /* WITH_XSLT_DEBUGGER */
+
+    if (ctxt != NULL) {
+        if (ctxt->fatalErrorReported)
+            return;
+        ctxt->fatalErrorReported = 1;
+    }
+
+    xsltReportFatalError(cur, message, note, NULL);
+}

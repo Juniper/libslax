@@ -4564,13 +4564,14 @@ slaxDebugHandler (xmlNodePtr inst, xmlNodePtr node,
  * @note an optional, more specific detail about the failure (e.g.
  *       the underlying XPath error), or NULL if none is available
  *
- * Returns TRUE if we actually reported the error (via
- * xsltReportFatalError()), FALSE if we declined (e.g. we're
- * mid-eval on our own behalf, or already shutting down) -- our
- * caller (xslHandleDebuggerError(), and transitively the libxslt
- * code that calls it) uses this to decide whether its own, less
- * informative error message is still needed as the only report this
- * failure will get.
+ * Returns TRUE if the failure needs no further handling -- either
+ * because we reported it ourselves (via xsltReportFatalError()) or
+ * interactively, or because we declined for a reason that means no
+ * report is wanted at all (recursion, our own internal eval, or
+ * already shutting down).  FALSE is never returned: our caller,
+ * xslRuntimeError(), would treat it as "please report this via your
+ * own generic xsltReportFatalError() instead", which is only right
+ * when no debugger is attached at all.
  */
 static int
 slaxDebugErrorHandler (xmlNodePtr cur, xsltTransformContextPtr ctxt,
@@ -4589,24 +4590,33 @@ slaxDebugErrorHandler (xmlNodePtr cur, xsltTransformContextPtr ctxt,
     if (statep->ds_flags & DSF_ERRORSTOP)
 	return TRUE;
 
-    /* We don't want to be recursive (via the 'print' command) */
+    /*
+     * We don't want to be recursive (via the 'print' command).  TRUE,
+     * not FALSE: we're declining because recursing would be wrong,
+     * not because we want xslRuntimeError()'s generic fallback to
+     * run instead.
+     */
     if (statep->ds_flags & DSF_INSHELL)
-	return FALSE;
+	return TRUE;
 
     /*
      * A failure evaluating an expression on the debugger's own
      * behalf (print/set/breakpoint condition) is not a script
      * error -- slaxDebugCheckCondition() and friends already report
-     * and recover from these themselves.
+     * and recover from these themselves, so decline without asking
+     * for a second, generic report.
      */
     if (statep->ds_flags & DSF_INEVAL)
-	return FALSE;
+	return TRUE;
 
     status = xsltGetDebuggerStatus();
 
-    /* If we're already shutting down, there's nothing useful to do */
+    /*
+     * If we're already shutting down, there's nothing useful to do,
+     * and no reason to ask for a fallback report either.
+     */
     if (status == XSLT_DEBUG_DONE || status == XSLT_DEBUG_QUIT)
-	return FALSE;
+	return TRUE;
 
     statep->ds_flags |= DSF_ERRORSTOP;
 
