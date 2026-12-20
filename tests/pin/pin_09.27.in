@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.27.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:str="http://exslt.org/strings">
+
+  <!--
+    A failed call in a streamed match predicate must fail the run
+    at the template's line, as one in a select does (pin_09.21),
+    not just fail to match.
+    Expected: <before/>, then one error at the start template's line.
+  -->
+  <xsl:template match="top">
+    <before/>
+    <xsl:apply-templates/>
+  </xsl:template>
+
+  <xsl:template match="start[str:padding()]">
+    <hit/>
+  </xsl:template>
+
+</xsl:stylesheet>
