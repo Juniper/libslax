@@ -86,6 +86,7 @@ static int opt_width;		/* Output line width limit */
 static int opt_no_readline;	/* Don't use readline/libedit */
 static int opt_partial;		/* Parse partial contents */
 static int opt_slax_output;	/* Make output in SLAX format */
+static int opt_remove_unused;	/* Drop unused namespace declarations */
 static int opt_rtfs;	/* Restore the RTF/node-set type distinction */
 static int opt_verbose;		/* How verbose do you want it? */
 static int opt_want_parens;	/* They really want the parens */
@@ -118,6 +119,7 @@ static struct opts {
     int o_profile_fixed;
     int o_profile_mode;
     int o_quoted_lines;
+    int o_remove_unused;
     int o_rtfs;
     int o_version_only;
     int o_want_parens;
@@ -173,6 +175,8 @@ static const char slaxproc_help[] =
 "\t--profile-fixed: report profile timings as 42 (for testing)\n"
 "\t--profile-mode <mode>: enable profiler mode "
     "('brief', 'wall', 'callgraph', or 'flamegraph')\n"
+"\t--remove-unused: with --pin, drop namespace declarations that\n"
+"\t\tno element, attribute, or XPath expression needs\n"
 "\t--rtfs: keep result tree fragments distinct from node-sets, and\n"
 "\t\tcompile ':=' (and the with-param/var hoists) to exsl:node-set();\n"
 "\t\twith --xslt-to-slax, decompile node-set() wrap pairs as ':='\n"
@@ -238,6 +242,7 @@ static struct option long_opts[] = {
     { "profile-fixed", no_argument, &opts.o_profile_fixed, 1 },
     { "profile-mode", required_argument, &opts.o_profile_mode, 1 },
     { "quoted-lines", no_argument, &opts.o_quoted_lines, 1 }, /* Hidden */
+    { "remove-unused", no_argument, &opts.o_remove_unused, 1 },
     { "rtfs", no_argument, &opts.o_rtfs, 1 },
     { "slax-output", no_argument, NULL, 'S' },
     { "trace", required_argument, NULL, 't' },
@@ -810,6 +815,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
 
     /* "--rtfs" restores the refusal to step into a fragment */
     pin_rulebook_set_rtfs(rb, opt_rtfs);
+
+    /* "--remove-unused" prunes unused namespace declarations */
+    pin_rulebook_set_remove_unused(rb, opt_remove_unused);
 
     int count = pin_compile(docp, xfp, rb, PIA_DISCARD, 0);
 
@@ -1536,6 +1544,9 @@ main (int argc UNUSED, char **argv)
 
 	    } else if (opts.o_quoted_lines) {
 		ioflags |= SIF_QUOTED_LINES;
+
+	    } else if (opts.o_remove_unused) {
+		opt_remove_unused = TRUE;
 
 	    } else if (opts.o_rtfs) {
 		opt_rtfs = TRUE;

@@ -21,6 +21,7 @@
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
+#include <libpsu/psuerror.h>
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
@@ -37,6 +38,7 @@
 #include <libnus/nus_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
+#include <libpin/pin_alloc.h>
 #include <libnus/nus_output.h>
 #include <libnus/nus_output_store.h>
 #include <libxo/xo.h>
@@ -109,7 +111,7 @@ pin_exec_var_new (pin_exec_state_t *esp, uint32_t name_atom)
 
     if (esp->pes_var_count >= esp->pes_var_size) {
         int newsize = esp->pes_var_size ? esp->pes_var_size * 2 : 8;
-        vp = realloc(esp->pes_vars, newsize * sizeof(*vp));
+        vp = xo_realloc(esp->pes_vars, newsize * sizeof(*vp));
         if (vp == NULL)
             return NULL;
 
@@ -184,13 +186,13 @@ pin_op_emit_open (PIN_OP_FUNC_ARGS)
     const char *tag = nus_namepool_string(pwp, opp->nop_name);
     const char *prefix = nus_namepool_string(pwp, opp->nop_prefix);
     const char *astr = nus_namepool_string(pwp, opp->nop_name2);
-    char *attribs = astr ? strdup(astr) : NULL;
+    char *attribs = astr ? pin_strdup(astr) : NULL;
     pin_insert_t *pip = parsep->pp_insert;
     nus_action_type_t act = pin_insert_top_frame(pip)->ps_action;
     if (attribs || opp->nop_count)
 	act = PIA_SAVE_ATTRIB;
     pin_insert_open(parsep, opp->nop_name, prefix, tag, attribs, act);
-    free(attribs);
+    xo_free(attribs);
     return pin_value_null();
 }
 
@@ -619,7 +621,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
 	pin_exec_nodeset_free(esp, v.pv_atom);
 
     const char *spec = nus_namepool_string(pwp, opp->nop_name2);
-    char *copy = strdup(spec ? spec : "");
+    char *copy = pin_strdup(spec ? spec : "");
     if (copy == NULL)
 	return pin_value_null();
 
@@ -669,7 +671,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
 	pin_insert_text(parsep, out, strlen(out), NUS_TYPE_TEXT);
 
     xo_buf_cleanup(&xb);
-    free(copy);
+    xo_free(copy);
     return pin_value_null();
 }
 
@@ -1358,6 +1360,31 @@ pin_sort_parse_number (const char *val, double *dp)
 }
 
 /*
+ * An error reported while program 'idx' ran (e.g. an extension
+ * function that failed) is fatal, as it is for XSLT: report it at
+ * the expression's source line and stop, as xsl:message with
+ * terminate does.  Callers clear the error before the run.
+ */
+static void
+pin_exec_eval_check (pin_rulebook_t *rb, uint32_t idx)
+{
+    const char *msg = pin_filter_last_compile_error();
+    if (msg == NULL)
+	return;
+
+    uint32_t line = 0;
+    nus_name_id_t text = nus_name_id_null_atom();
+    nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
+    const char *fn = nus_name_id_is_null(file) ? NULL
+	: nus_namepool_string(rb->prb_workspace, file);
+    const char *expr = nus_name_id_is_null(text) ? NULL
+	: nus_namepool_string(rb->prb_workspace, text);
+
+    pin_report_run_fail(fn, (int) line, expr, msg);
+    exit(1);
+}
+
+/*
  * Does match pattern "pmp" match "node"?
  */
 static nus_boolean_t
@@ -1382,13 +1409,15 @@ pin_exec_match_pat (pin_rulebook_t *rb, pin_exec_state_t *esp,
     };
     struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
     int is_boolean = 0, bool_value = 0, is_missing = 0;
+    pin_filter_clear_compile_error();
     char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp,
                                      rb->prb_eval_progs[pmp->pmp_prog],
                                      &ctx, &is_boolean, &bool_value,
                                      &is_missing);
+    pin_exec_eval_check(rb, pmp->pmp_prog);
     nus_boolean_t matched = is_boolean ? (bool_value != 0)
         : (str != NULL && strcmp(str, "true") == 0);
-    free(str);
+    xo_free(str);
 
     return matched;
 }
@@ -1727,7 +1756,7 @@ pin_exec_iter_free (pin_exec_state_t *esp, pin_exec_iter_t *iterp)
     if (iterp->pei_kind == PEIK_NODESET || iterp->pei_kind == PEIK_APPLY)
         pin_exec_nodeset_free(esp, iterp->pei_ns);
 
-    free(iterp);
+    xo_free(iterp);
 }
 
 /*
@@ -1836,14 +1865,16 @@ pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
         };
         struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
         int is_boolean = 0, bool_value = 0, is_missing = 0;
+        pin_filter_clear_compile_error();
         str = xo_eval_prog_run_ctx(NULL, xfp, xdp, rb->prb_eval_progs[idx],
                                    &ctx, &is_boolean, &bool_value,
                                    &is_missing);
+        pin_exec_eval_check(rb, idx);
         if (is_boolean && str == NULL)
-            str = strdup(bool_value ? "true" : "false");
+            str = pin_strdup(bool_value ? "true" : "false");
     }
 
-    return str ?: strdup("");
+    return str ?: pin_strdup("");
 }
 
 /*
@@ -1884,10 +1915,10 @@ pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
     }
 
     size_t nvals = (size_t) count * nkeys;
-    char **text = calloc(nvals, sizeof(*text));
-    double *num = calloc(nvals, sizeof(*num));
-    uint32_t *order = calloc(count, sizeof(*order));
-    nus_node_id_t *sorted = calloc(count, sizeof(*sorted));
+    char **text = pin_calloc(nvals, sizeof(*text));
+    double *num = pin_calloc(nvals, sizeof(*num));
+    uint32_t *order = pin_calloc(count, sizeof(*order));
+    nus_node_id_t *sorted = pin_calloc(count, sizeof(*sorted));
     if (text == NULL || num == NULL || order == NULL || sorted == NULL)
         goto done;
 
@@ -1923,12 +1954,12 @@ pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
  done:
     if (text) {
         for (size_t i = 0; i < nvals; i++)
-            free(text[i]);
+            xo_free(text[i]);
     }
-    free(text);
-    free(num);
-    free(order);
-    free(sorted);
+    xo_free(text);
+    xo_free(num);
+    xo_free(order);
+    xo_free(sorted);
 }
 
 static pin_value_t
@@ -1961,7 +1992,7 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
     const char *spec = nus_namepool_string(pwp, opp->nop_name2);
     bool has_sort = (spec && *spec);
 
-    pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
+    pin_exec_iter_t *iterp = pin_calloc(1, sizeof(*iterp));
     if (iterp == NULL)
         return pin_value_null();
 
@@ -1980,7 +2011,7 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
     } else if (path && strchr(path, '/') != NULL) {
         iterp->pei_ns = pin_exec_nodeset_alloc(esp);
         if (iterp->pei_ns == UINT32_MAX) {
-            free(iterp);
+            xo_free(iterp);
             return pin_value_null();
         }
         pin_exec_collect_path(pwp, esp, parent_id, path, strlen(path),
@@ -2008,7 +2039,7 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
 
             if (count >= size) {
                 uint32_t newsize = size ? size * 2 : 16;
-                nus_node_id_t *np = realloc(items, newsize * sizeof(*np));
+                nus_node_id_t *np = xo_realloc(items, newsize * sizeof(*np));
                 if (np == NULL)
                     break;
                 items = np;
@@ -2025,14 +2056,14 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
 
         iterp->pei_ns = pin_exec_nodeset_alloc(esp);
         if (iterp->pei_ns == UINT32_MAX) {
-            free(items);
-            free(iterp);
+            xo_free(items);
+            xo_free(iterp);
             return pin_value_null();
         }
         for (uint32_t i = 0; i < count; i++)
             pin_exec_nodeset_append(esp, iterp->pei_ns,
                     pa_fixed_atom_of(nus_node_id_atom_of(items[i])));
-        free(items);
+        xo_free(items);
 
         iterp->pei_kind = PEIK_NODESET;
         iterp->pei_pos = 0;
@@ -2055,7 +2086,7 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     if (count < 2)
         return;
 
-    nus_node_id_t *items = calloc(count, sizeof(*items));
+    nus_node_id_t *items = pin_calloc(count, sizeof(*items));
     if (items == NULL)
         return;
 
@@ -2069,7 +2100,7 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     for (uint32_t i = 0; i < count; i++)
         nodes[i] = pa_fixed_atom_of(nus_node_id_atom_of(items[i]));
 
-    free(items);
+    xo_free(items);
 }
 
 /*
@@ -2157,7 +2188,7 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     if (spec && *spec)
         pin_exec_nodeset_sort(esp, parsep, ns, spec);
 
-    pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
+    pin_exec_iter_t *iterp = pin_calloc(1, sizeof(*iterp));
     if (iterp == NULL) {
         pin_exec_nodeset_free(esp, ns);
         esp->pes_pending_count = param_base;
@@ -2345,7 +2376,7 @@ pin_exec_stage_pending_param (pin_exec_state_t *esp, uint32_t name_atom,
 {
     if (esp->pes_pending_count >= esp->pes_pending_size) {
         uint32_t newsize = esp->pes_pending_size ? esp->pes_pending_size * 2 : 8;
-        pin_pending_param_t *np = realloc(esp->pes_pending,
+        pin_pending_param_t *np = xo_realloc(esp->pes_pending,
                                           newsize * sizeof(*np));
         if (np == NULL)
             return -1;
@@ -2485,6 +2516,7 @@ pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     const nus_ns_map_t *ns_bindings = pin_rulebook_eval_prog_ns(rb, idx,
 								   &ns_count);
     pin_filter_set_compile_ns(xfp, ns_bindings, ns_count);
+    pin_filter_clear_compile_error();
 
     return prog;
 }
@@ -2517,6 +2549,8 @@ pin_op_eval (PIN_OP_FUNC_ARGS)
     int is_boolean = 0, bool_value = 0, is_missing = 0;
     char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp, prog, &ctx,
 				      &is_boolean, &bool_value, &is_missing);
+    pin_exec_eval_check(parsep->pp_rulebook,
+			nus_name_id_atom_of(opp->nop_name));
 
     if (is_missing) {
 	result = pin_value_null();
@@ -2526,7 +2560,7 @@ pin_op_eval (PIN_OP_FUNC_ARGS)
 	result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
     }
     if (str != NULL)
-	free(str);
+	xo_free(str);
 
     pin_exec_push(esp, result);
     return pin_value_null();
@@ -2554,6 +2588,8 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
     char *str = NULL;
     xo_eval_ext_value_t rv = xo_eval_prog_run_value(NULL, xfp, xdp, prog,
 						     &ctx, &str);
+    pin_exec_eval_check(parsep->pp_rulebook,
+			nus_name_id_atom_of(opp->nop_name));
 
     switch (rv.xee_type) {
     case XO_EVAL_EXT_NODESET:;
@@ -2580,7 +2616,7 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
 	break;
     }
 
-    free(str);
+    xo_free(str);
     pin_exec_push(esp, result);
     return pin_value_null();
 }
@@ -2594,7 +2630,7 @@ pin_op_ns_push (PIN_OP_FUNC_ARGS)
 {
     if (esp->pes_ns_cur >= esp->pes_ns_max) {
         uint32_t newsize = esp->pes_ns_max ? esp->pes_ns_max * 2 : 8;
-        nus_ns_map_t *np = realloc(esp->pes_ns, newsize * sizeof(*np));
+        nus_ns_map_t *np = xo_realloc(esp->pes_ns, newsize * sizeof(*np));
         if (np == NULL)
             return pin_value_null();
 
@@ -2631,7 +2667,7 @@ pin_exec_frag_add (pin_exec_state_t *esp, nus_node_id_t root)
 {
     if (esp->pes_frag_count >= esp->pes_frag_size) {
         uint32_t newsize = esp->pes_frag_size ? esp->pes_frag_size * 2 : 8;
-        nus_node_id_t *np = realloc(esp->pes_frags, newsize * sizeof(*np));
+        nus_node_id_t *np = xo_realloc(esp->pes_frags, newsize * sizeof(*np));
         if (np == NULL)
             return;
 
@@ -2957,7 +2993,8 @@ pin_exec_seq_grow (pin_exec_state_t *esp)
     int newsize = esp->pes_seq_size ? esp->pes_seq_size * 2 : 8;
     if (newsize > PIN_EXEC_SEQ_MAX_DEPTH)
         newsize = PIN_EXEC_SEQ_MAX_DEPTH;
-    pin_exec_seq_frame_t *seq = realloc(esp->pes_seq, newsize * sizeof(*seq));
+    pin_exec_seq_frame_t *seq = xo_realloc(esp->pes_seq,
+					    newsize * sizeof(*seq));
     if (seq == NULL)
         return -1;
 
@@ -3230,7 +3267,7 @@ pin_exec_apply_nodes (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         cid = child->nn_next;
     }
 
-    pin_exec_iter_t *iterp = calloc(1, sizeof(*iterp));
+    pin_exec_iter_t *iterp = pin_calloc(1, sizeof(*iterp));
     if (iterp == NULL) {
         pin_exec_nodeset_free(esp, ns);
         return -1;
@@ -3316,7 +3353,7 @@ pin_exec_rb_grow (pin_exec_state_t *esp)
         return 0;
 
     int newsize = esp->pes_rb_size ? esp->pes_rb_size * 2 : 8;
-    pin_exec_rb_frame_t *rb = realloc(esp->pes_rb, newsize * sizeof(*rb));
+    pin_exec_rb_frame_t *rb = xo_realloc(esp->pes_rb, newsize * sizeof(*rb));
     if (rb == NULL)
         return -1;
 
@@ -3443,7 +3480,7 @@ pin_exec_val_grow (pin_exec_state_t *esp)
         return 0;
 
     int newsize = esp->pes_val_size ? esp->pes_val_size * 2 : 16;
-    pin_value_t *val = realloc(esp->pes_val, newsize * sizeof(*val));
+    pin_value_t *val = xo_realloc(esp->pes_val, newsize * sizeof(*val));
     if (val == NULL)
         return -1;
 
@@ -3485,7 +3522,8 @@ pin_exec_nodeset_alloc (pin_exec_state_t *esp)
 {
     if (esp->pes_nodeset_count >= esp->pes_nodeset_size) {
 	uint32_t newsize = esp->pes_nodeset_size ? esp->pes_nodeset_size * 2 : 8;
-	pin_ns_entry_t *nsp = realloc(esp->pes_nodesets, newsize * sizeof(*nsp));
+	pin_ns_entry_t *nsp = xo_realloc(esp->pes_nodesets,
+					  newsize * sizeof(*nsp));
 	if (nsp == NULL)
 	    return UINT32_MAX;
 
@@ -3516,7 +3554,7 @@ pin_exec_str_value (pin_exec_state_t *esp, pin_value_type_t type,
 
     if (esp->pes_str_count >= esp->pes_str_size) {
 	uint32_t newsize = esp->pes_str_size ? esp->pes_str_size * 2 : 16;
-	pin_str_entry_t *sp = realloc(esp->pes_strs, newsize * sizeof(*sp));
+	pin_str_entry_t *sp = xo_realloc(esp->pes_strs, newsize * sizeof(*sp));
 	if (sp == NULL)
 	    return v;
 
@@ -3524,7 +3562,7 @@ pin_exec_str_value (pin_exec_state_t *esp, pin_value_type_t type,
 	esp->pes_str_size = newsize;
     }
 
-    char *data = malloc(len + 1);
+    char *data = xo_realloc(NULL, len + 1);
     if (data == NULL)
         return v;
 
@@ -3569,7 +3607,7 @@ pin_exec_str_free (pin_exec_state_t *esp, uint32_t idx)
     if (idx >= esp->pes_str_count)
 	return;
 
-    free(esp->pes_strs[idx].pse_data);
+    xo_free(esp->pes_strs[idx].pse_data);
     esp->pes_strs[idx].pse_data = NULL;
     esp->pes_strs[idx].pse_freed = 1;
 
@@ -3596,23 +3634,23 @@ void
 pin_exec_state_cleanup (pin_exec_state_t *esp)
 {
     for (int i = 0; i < esp->pes_seq_top; i++)
-        free(esp->pes_seq[i].psf_iter);
+        xo_free(esp->pes_seq[i].psf_iter);
 
     for (uint32_t i = 0; i < esp->pes_nodeset_count; i++)
-        free(esp->pes_nodesets[i].pne_nodes);
+        xo_free(esp->pes_nodesets[i].pne_nodes);
 
     for (uint32_t i = 0; i < esp->pes_str_count; i++)
-        free(esp->pes_strs[i].pse_data);
+        xo_free(esp->pes_strs[i].pse_data);
 
-    free(esp->pes_rb);
-    free(esp->pes_val);
-    free(esp->pes_seq);
-    free(esp->pes_nodesets);
-    free(esp->pes_strs);
-    free(esp->pes_vars);
-    free(esp->pes_frags);
-    free(esp->pes_pending);
-    free(esp->pes_ns);
+    xo_free(esp->pes_rb);
+    xo_free(esp->pes_val);
+    xo_free(esp->pes_seq);
+    xo_free(esp->pes_nodesets);
+    xo_free(esp->pes_strs);
+    xo_free(esp->pes_vars);
+    xo_free(esp->pes_frags);
+    xo_free(esp->pes_pending);
+    xo_free(esp->pes_ns);
 
     memset(esp, 0, sizeof(*esp));
 }
@@ -3624,7 +3662,7 @@ pin_exec_nodeset_free (pin_exec_state_t *esp, uint32_t idx)
 	return;
 
     pin_ns_entry_t *nsp = &esp->pes_nodesets[idx];
-    free(nsp->pne_nodes);
+    xo_free(nsp->pne_nodes);
 
     nsp->pne_nodes = NULL;
     nsp->pne_count = 0;
@@ -3651,7 +3689,7 @@ pin_exec_nodeset_append (pin_exec_state_t *esp, uint32_t idx,
     pin_ns_entry_t *nsp = &esp->pes_nodesets[idx];
     if (nsp->pne_count >= nsp->pne_size) {
 	uint32_t newsize = nsp->pne_size ? nsp->pne_size * 2 : 8;
-	uint32_t *nodes = realloc(nsp->pne_nodes, newsize * sizeof(*nodes));
+	uint32_t *nodes = xo_realloc(nsp->pne_nodes, newsize * sizeof(*nodes));
 	if (nodes == NULL)
 	    return -1;
 

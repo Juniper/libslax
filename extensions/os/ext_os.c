@@ -1343,12 +1343,12 @@ slax_function_table_t slaxOsTable[] = {
     {
 	"exit-code", extOsExitCode,
 	"Specify an exit code for the process",
-	"(number)", XPATH_UNDEFINED, -1, -1,
+	"(number)", XPATH_UNDEFINED, 1, -1,
     },
     {
 	"mkdir", extOsMkdir,
 	"Create a directory",
-	"(path)", XPATH_UNDEFINED, -1, -1,
+	"(path)", XPATH_UNDEFINED, -1, 1,
     },
     {
 	"stat", extOsStat,
@@ -1370,17 +1370,17 @@ slax_function_table_t slaxOsTable[] = {
     {
 	"chmod", extOsChmod,
 	"Change the mode of a file",
-	"(permissions, filespec, ...)", XPATH_UNDEFINED, -1, -1,
+	"(permissions, filespec, ...)", XPATH_UNDEFINED, -1, 2,
     },
     {
 	"chown", extOsChown,
 	"Change ownership of a file",
-	"(ownership, file-spec, ...)", XPATH_UNDEFINED, -1, -1,
+	"(ownership, file-spec, ...)", XPATH_UNDEFINED, -1, 2,
     },
     {
 	"user-info", extUserInfo,
 	"Return information about user running the script",
-	"()", XPATH_UNDEFINED, -1, -1,
+	"()", XPATH_UNDEFINED, 0, -1,
     },
 
     { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 }

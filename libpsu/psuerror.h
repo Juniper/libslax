@@ -70,20 +70,29 @@ void psu_warning (const char *filename, int line, const char *fmt, ...);
  */
 void psu_warningv (const char *filename, int line, const char *fmt, va_list vap);
 
+/* Severity for psu_complain()'s 'is_warning' */
+#define PSU_COMPLAIN_ERROR	0
+#define PSU_COMPLAIN_WARNING	1
+#define PSU_COMPLAIN_FATAL	2	/* "fatal error": a run-time stop */
+
 /*
  * Clang-style diagnostics: location (filename:line[:col]), severity class,
  * message, an echoed source line, a '^' caret under the offending column,
- * and an optional trailing "consider: ..." hint (Rust-style), e.g.:
+ * an optional "note: ..." detail, and an optional trailing
+ * "consider: ..." hint (Rust-style), e.g.:
  *
  *     filename:line:col: error: <message>
  *        line | <source line text>
  *             |      ^
+ *             note: <detail>
  *     consider: <hint>
  *
  * col <= 0 omits the caret line (location unknown at that precision).
  * source_line == NULL omits the echoed source line (and thus the caret).
- * Any "consider" text previously recorded via psu_complain_consider() is
- * appended and then cleared, whether or not this call uses it.
+ * Any "note" or "consider" text previously recorded via
+ * psu_complain_note() or psu_complain_consider() is appended and then
+ * cleared, whether or not this call uses it.  'is_warning' is one of
+ * the PSU_COMPLAIN_* values.
  */
 PSU_PRINTFLIKE(6, 7)
 void psu_complain (const char *filename, int line, int col, int is_warning,
@@ -102,5 +111,14 @@ PSU_PRINTFLIKE(1, 2)
 void psu_complain_consider (const char *fmt, ...);
 
 void psu_complain_considerv (const char *fmt, va_list vap);
+
+/*
+ * Record a "note" (detail) for the next psu_complain(), as
+ * psu_complain_consider() does for a hint.
+ */
+PSU_PRINTFLIKE(1, 2)
+void psu_complain_note (const char *fmt, ...);
+
+void psu_complain_notev (const char *fmt, va_list vap);
 
 #endif /* LIBPSU_PSUERROR_H */

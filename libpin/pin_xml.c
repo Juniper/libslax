@@ -43,6 +43,7 @@
 #include <libpin/pin_filter_int.h>
 #include <libnus/nus_nav.h>
 #include <libpin/pin_dyn.h>
+#include <libpin/pin_alloc.h>
 #include <libnus/nus_output_store.h>
 
 #include <libxml/xpathInternals.h>
@@ -70,7 +71,7 @@ pin_xml_free_docs (xo_filter_data_t *dp)
 {
     for (uint32_t i = 0; i < dp->xfd_docs_count; i++)
 	xmlFreeDoc(dp->xfd_docs[i].pxd_doc);
-    free(dp->xfd_docs);
+    xo_free(dp->xfd_docs);
 }
 
 /*
@@ -128,7 +129,7 @@ pin_xml_copy_record (pin_xml_copy_t *pxcp, nus_node_id_t id,
 
     if (pxcp->pxc_count == pxcp->pxc_max) {
 	uint32_t newmax = pxcp->pxc_max ? pxcp->pxc_max * 2 : 32;
-	pin_xml_map_t *newp = realloc(pxcp->pxc_map,
+	pin_xml_map_t *newp = xo_realloc(pxcp->pxc_map,
 					 newmax * sizeof(*newp));
 	if (newp == NULL)
 	    return;
@@ -228,6 +229,8 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
     case NUS_TYPE_UNESC:
 	text = nus_textpool_string(pwp, pa_arb_atom_of(nus_node_text(np)));
 	nodep = xmlNewDocText(docp, (const xmlChar *) (text ?: ""));
+	if (nodep != NULL)
+	    xmlNodeSetDataType(nodep, nus_tree_text_data_type(pwp, id));
 	break;
 
     case NUS_TYPE_COMMENT:
@@ -257,7 +260,7 @@ pin_xml_doc_add (xo_filter_data_t *dp, xmlDocPtr docp)
 {
     if (dp->xfd_docs_count == dp->xfd_docs_max) {
 	uint32_t newmax = dp->xfd_docs_max ? dp->xfd_docs_max * 2 : 4;
-	pin_xml_doc_t *newp = realloc(dp->xfd_docs,
+	pin_xml_doc_t *newp = xo_realloc(dp->xfd_docs,
 					 newmax * sizeof(*newp));
 	if (newp == NULL)
 	    return NULL;
@@ -373,7 +376,7 @@ pin_xml_arg_nodes (xo_filter_data_t *dp, int argc,
 	if (argv[i].xee_type == XO_EVAL_EXT_NODESET)
 	    total += pin_filter_ns_count(dp, argv[i].xee_ns);
 
-    nus_node_id_t *nodes = malloc((total + 1) * sizeof(*nodes));
+    nus_node_id_t *nodes = xo_realloc(NULL, (total + 1) * sizeof(*nodes));
     if (nodes == NULL)
 	return -1;
 
@@ -411,7 +414,7 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
 {
     nus_workspace_t *pwp = dp->xfd_workspace;
     xmlDocPtr docp = pxdp->pxd_doc;
-    nus_node_id_t *tops = malloc(2 * (count + 1) * sizeof(*tops));
+    nus_node_id_t *tops = xo_realloc(NULL, 2 * (count + 1) * sizeof(*tops));
     uint32_t ntops = 0;
 
     if (tops == NULL)
@@ -467,7 +470,7 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
 	}
     }
 
-    free(tops);
+    xo_free(tops);
     return 0;
 }
 
@@ -475,7 +478,8 @@ pin_xml_copy_tops (xo_filter_data_t *dp, pin_xml_copy_t *pxcp,
  * The BACK_TYPE_NUS update operation: a function changed a copy, so
  * make the same change to the store node it was copied from.  The
  * store keeps a data type on elements only (a text node's type is
- * its parent's), so that's all this updates.
+ * its parent's), so a text node's type goes on its parent element.
+ * Unlike core, node-type() on that element then reports it too.
  */
 static void
 pin_xml_update_node (BACK_OP_UPDATE_NODE_ARGS)
@@ -488,6 +492,10 @@ pin_xml_update_node (BACK_OP_UPDATE_NODE_ARGS)
 	return;
 
     nus_node_t *np = nus_node_addr(pwp, nus_node_id(node));
+    if (np != NULL && (np->nn_type == NUS_TYPE_TEXT
+            || np->nn_type == NUS_TYPE_UNESC))
+        np = nus_node_addr(pwp, np->nn_parent);
+
     if (np == NULL || np->nn_type != NUS_TYPE_ELT)
 	return;
 
@@ -573,8 +581,8 @@ pin_dyn_copy_nodes (xo_filter_data_t *dp, int argc,
     }
 
  done:
-    free(copy.pxc_map);
-    free(nodes);
+    xo_free(copy.pxc_map);
+    xo_free(nodes);
     return docp;
 }
 

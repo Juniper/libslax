@@ -24,11 +24,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <ctype.h>
 #include <math.h>
 #include <sys/types.h>
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
+#include <libpsu/psuerror.h>
 #include <parrotdb/pacommon.h>
 #include <parrotdb/paconfig.h>
 #include <parrotdb/pammap.h>
@@ -49,6 +51,7 @@
 #include <libpin/pin_filter.h>
 #include <libpin/pin_filter_int.h>
 #include <libpin/pin_dyn.h>
+#include <libpin/pin_alloc.h>
 #include <libnus/nus_output_store.h>
 
 
@@ -59,13 +62,13 @@
 static void *
 pin_filter_data_realloc (xo_filter_data_t *dp UNUSED, void *ptr, size_t sz)
 {
-    return realloc(ptr, sz);
+    return xo_realloc(ptr, sz);
 }
 
 static void
 pin_filter_data_free (xo_filter_data_t *dp UNUSED, void *ptr)
 {
-    free(ptr);
+    xo_free(ptr);
 }
 
 /*
@@ -81,15 +84,15 @@ pin_filter_data_destroy (xo_filter_data_t *dp)
 	return;
 
     for (uint32_t i = 0; i < dp->xfd_sets_count; i++)
-	free(dp->xfd_sets[i].pfn_nodes);
-    free(dp->xfd_sets);
+	xo_free(dp->xfd_sets[i].pfn_nodes);
+    xo_free(dp->xfd_sets);
     pin_xml_free_docs(dp);
     xo_buf_cleanup(&dp->xfd_string_buf);
     xo_buf_cleanup(&dp->xfd_name_buf);
     xo_buf_cleanup(&dp->xfd_result_buf);
-    free(dp->xfd_value_buf);
-    free(dp->xfd_node_stack);
-    free(dp);
+    xo_free(dp->xfd_value_buf);
+    xo_free(dp->xfd_node_stack);
+    xo_free(dp);
 }
 
 static int pin_filter_data_value_buf_grow (xo_filter_data_t *dp, size_t need);
@@ -120,7 +123,7 @@ pin_filter_data_value_buf_grow (xo_filter_data_t *dp, size_t need)
     while (newsize < need)
         newsize *= 2;
 
-    char *newp = realloc(dp->xfd_value_buf, newsize);
+    char *newp = xo_realloc(dp->xfd_value_buf, newsize);
     if (newp == NULL)
         return -1;
 
@@ -145,7 +148,8 @@ pin_filter_data_node_stack_grow (xo_filter_data_t *dp, size_t need)
     while (newsize < need)
         newsize *= 2;
 
-    nus_node_id_t *newp = realloc(dp->xfd_node_stack, newsize * sizeof(*newp));
+    nus_node_id_t *newp = xo_realloc(dp->xfd_node_stack,
+				     newsize * sizeof(*newp));
     if (newp == NULL)
         return -1;
 
@@ -517,7 +521,7 @@ pin_filter_ns_alloc (xo_filter_data_t *dp)
     if (slot == dp->xfd_sets_count) {
 	if (dp->xfd_sets_count == dp->xfd_sets_max) {
 	    uint32_t newmax = dp->xfd_sets_max ? dp->xfd_sets_max * 2 : 8;
-	    pin_filter_ns_t *newp = realloc(dp->xfd_sets,
+	    pin_filter_ns_t *newp = xo_realloc(dp->xfd_sets,
 					     newmax * sizeof(*newp));
 	    if (newp == NULL)
 		return 0;
@@ -552,7 +556,8 @@ pin_filter_ns_append_id (pin_filter_ns_t *nsp, nus_node_id_t id)
 {
     if (nsp->pfn_count == nsp->pfn_max) {
 	uint32_t newmax = nsp->pfn_max ? nsp->pfn_max * 2 : 8;
-	nus_node_id_t *newp = realloc(nsp->pfn_nodes, newmax * sizeof(*newp));
+	nus_node_id_t *newp = xo_realloc(nsp->pfn_nodes,
+					 newmax * sizeof(*newp));
 	if (newp == NULL)
 	    return -1;
 
@@ -993,28 +998,36 @@ pin_dyn_free (char *str)
 /*
  * Split a possibly-prefixed XPath function name ("slax:printf") into
  * its prefix and local parts. Pure string work -- no namespace lookup.
- * Returns FALSE if 'name' has no ':', meaning it isn't a namespace-
- * prefixed call at all and so isn't ours to resolve, or if either part
- * doesn't fit in the caller's buffer.
+ * The prefix is copied into 'prefix', which must hold strlen(name)
+ * bytes; *localp points into 'name'.  Returns FALSE if 'name' has no
+ * ':', meaning it isn't a namespace-prefixed call at all and so isn't
+ * ours to resolve, or if either part is empty.
  */
 static int
-pin_split_qname (const char *name, char *prefix, size_t prefix_max,
-		  char *local, size_t local_max)
+pin_split_qname (const char *name, char *prefix, const char **localp)
 {
     const char *colon = strchr(name, ':');
     if (colon == NULL)
 	return FALSE;
 
     size_t plen = (size_t) (colon - name);
-    size_t llen = strlen(colon + 1);
-    if (plen == 0 || plen >= prefix_max || llen == 0 || llen >= local_max)
+    if (plen == 0 || colon[1] == '\0')
 	return FALSE;
 
     memcpy(prefix, name, plen);
     prefix[plen] = '\0';
-    memcpy(local, colon + 1, llen);
-    local[llen] = '\0';
+    *localp = colon + 1;
     return TRUE;
+}
+
+/* Replace *strp with a copy of 'str', or NULL for NULL or no memory */
+static void
+pin_filter_set_string (char **strp, const char *str)
+{
+    if (*strp != NULL)
+	xo_free(*strp);
+
+    *strp = str ? pin_strdup(str) : NULL;
 }
 
 /*
@@ -1042,14 +1055,12 @@ pin_split_qname (const char *name, char *prefix, size_t prefix_max,
  * ns_count) and pin_op_eval (pin_exec.c) reinstates that program's own
  * snapshot via pin_filter_set_compile_ns before every run.
  *
- * Note: this in-scope lookup only runs for call sites that record
- * bindings (currently pin_op_push_eval, for "real" XPath expressions
- * -- select=/test=/etc.). The match-pattern predicate compile path
- * (xo_filter_pred_prog, lazily compiling predicates found in
- * xsl:template match= patterns) does not yet thread a namespace stack
- * through to its compile call, so prefixed function calls inside
- * pattern predicates always fall straight through to
- * pdo_resolve_prefix -- a known, flagged gap, not an oversight.
+ * A match pattern's predicate is compiled inside libxo's filter
+ * (xo_filter_pred_prog), with no bindings of its own.  So the
+ * template compiler rewrites each call whose prefix is in scope as
+ * "{uri}local" (pin_compile_pattern_calls), which is taken as is.  A
+ * prefix that isn't in scope keeps its name and goes to
+ * pdo_resolve_prefix.
  */
 /*
  * Name/desc/arghelp of the most recent successful pdo_find_function
@@ -1063,7 +1074,7 @@ pin_split_qname (const char *name, char *prefix, size_t prefix_max,
  * doc comment) may silently overwrite it, but by then any diagnostic
  * for the earlier compile failure has already been reported.
  */
-static char pin_filter_last_func_name[128];
+static char *pin_filter_last_func_name;
 static const char *pin_filter_last_func_desc;
 static const char *pin_filter_last_func_arghelp;
 static int pin_filter_last_func_set;
@@ -1091,17 +1102,61 @@ pin_filter_last_function_help (const char **namep, const char **descp,
 }
 
 /*
- * Split 'name' and find the URI for its prefix, as described above.
- * Returns FALSE when the name isn't ours or the prefix is unknown.
+ * Why the most recent prefixed name failed to resolve, for
+ * pin_filter_data_error() to add to libxo's "unknown function"
+ * message.  pin_filter_function_uri() records each name it splits,
+ * with its URI, or with no URI when the prefix isn't declared.  A
+ * lookup that finds the name clears it.
  */
+static char *pin_filter_miss_name;
+static char *pin_filter_miss_prefix;
+static char *pin_filter_miss_uri;	/* NULL when not declared */
+static int pin_filter_miss_set;
+
+static void
+pin_filter_note_miss (const char *name, const char *prefix, const char *uri)
+{
+    pin_filter_set_string(&pin_filter_miss_name, name);
+    pin_filter_set_string(&pin_filter_miss_prefix, prefix);
+    pin_filter_set_string(&pin_filter_miss_uri, uri);
+    pin_filter_miss_set = (pin_filter_miss_name != NULL
+			   && pin_filter_miss_prefix != NULL
+			   && (uri == NULL || pin_filter_miss_uri != NULL));
+}
+
+/*
+ * Split 'name' and find the URI for its prefix, as described above.
+ * 'buf' is scratch space that must hold strlen(name) + 1 bytes; see
+ * PIN_QNAME_BUF.  *localp points into 'name'.  *urip points into
+ * 'buf', the namepool, or the provider's buffer, so it's good until
+ * the next call.  Returns FALSE when the name isn't ours or the
+ * prefix is unknown.
+ */
+#define PIN_QNAME_BUF(_name) ((char *) alloca(strlen(_name) + 1))
+
 static int
 pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
-			 char *local, size_t local_max,
-			 char *uri, size_t uri_max)
+			 char *buf, const char **localp, const char **urip)
 {
-    char prefix[64];
+    /* A pattern's call already names its URI (pin_compile_pattern_calls) */
+    if (name[0] == '{') {
+	const char *ep = strchr(name, '}');
+	if (ep == NULL)
+	    return FALSE;
 
-    if (!pin_split_qname(name, prefix, sizeof(prefix), local, local_max))
+	size_t ulen = (size_t) (ep - name - 1);
+	if (ulen == 0 || ep[1] == '\0')
+	    return FALSE;
+
+	memcpy(buf, name + 1, ulen);
+	buf[ulen] = '\0';
+	*urip = buf;
+	*localp = ep + 1;
+	return TRUE;
+    }
+
+    char *prefix = buf;
+    if (!pin_split_qname(name, prefix, localp))
 	return FALSE;			/* no colon; not ours */
 
     const char *found = NULL;
@@ -1123,15 +1178,14 @@ pin_filter_function_uri (xo_filter_data_t *dp, const char *name,
 	    return FALSE;		/* no provider registered */
 
 	found = pin_dyn_ops->pdo_resolve_prefix(prefix);
-	if (found == NULL)
+	if (found == NULL) {
+	    pin_filter_note_miss(name, prefix, NULL);
 	    return FALSE;		/* unknown prefix */
+	}
     }
 
-    size_t ulen = strlen(found);
-    if (ulen >= uri_max)
-	return FALSE;
-
-    memcpy(uri, found, ulen + 1);
+    pin_filter_note_miss(name, prefix, found);
+    *urip = found;
     return TRUE;
 }
 
@@ -1145,11 +1199,12 @@ pin_filter_note_function (const char *name, int found, const char *desc,
 	return;
     }
 
-    snprintf(pin_filter_last_func_name, sizeof(pin_filter_last_func_name),
-	     "%s", name);
+    pin_filter_miss_set = 0;
+
+    pin_filter_set_string(&pin_filter_last_func_name, name);
     pin_filter_last_func_desc = desc;
     pin_filter_last_func_arghelp = arghelp;
-    pin_filter_last_func_set = 1;
+    pin_filter_last_func_set = (pin_filter_last_func_name != NULL);
 }
 
 /*
@@ -1356,14 +1411,14 @@ int
 pin_filter_is_node_set (xo_filter_t *xfp, const nus_ns_map_t *bindings,
 			size_t count, const char *name)
 {
-    char local[64], uri[256];
+    const char *local, *uri;
     int nargs, min_args;
 
     pin_filter_set_compile_ns(xfp, bindings, count);
 
     xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
-    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
-				 uri, sizeof(uri)))
+    if (!pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
+				 &local, &uri))
 	return FALSE;
 
     return (pin_filter_find_node_set(local, uri, &nargs, &min_args) != NULL);
@@ -1373,11 +1428,11 @@ pin_function_t *
 pin_filter_function_lookup (xo_filter_t *xfp, pin_rulebook_t *rb,
 			    const char *name)
 {
-    char local[64], uri[256];
+    const char *local, *uri;
 
     xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
-    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
-				 uri, sizeof(uri)))
+    if (!pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
+				 &local, &uri))
 	return NULL;
 
     nus_workspace_t *pwp = rb->prb_workspace;
@@ -1393,10 +1448,10 @@ static xo_eval_ext_fn_t
 pin_filter_find_function (xo_filter_data_t *dp, const char *name,
 			   int *nargsp, int *min_argsp)
 {
-    char local[64], uri[256];
+    const char *local, *uri;
 
-    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
-				 uri, sizeof(uri)))
+    if (!pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
+				 &local, &uri))
 	return NULL;
 
     if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_find_function == NULL)
@@ -1418,10 +1473,10 @@ static xo_eval_ext_fn2_t
 pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
 			   int *nargsp, int *min_argsp)
 {
-    char local[64], uri[256];
+    const char *local, *uri;
 
-    if (!pin_filter_function_uri(dp, name, local, sizeof(local),
-				 uri, sizeof(uri)))
+    if (!pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
+				 &local, &uri))
 	return NULL;
 
     if (pin_filter_find_stylesheet_function(dp, local, uri, nargsp,
@@ -1462,12 +1517,293 @@ pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
 static char pin_filter_last_error[2048];
 static int pin_filter_last_error_set;
 
+/*
+ * Return a malloc'd copy of the 'lineno'-th (1-based) line of 'text'
+ * (no trailing newline), or NULL if 'text' has fewer lines than that.
+ * Used to echo the offending source line in a clang-style diagnostic.
+ */
+static char *
+pin_nth_line (const char *text, unsigned lineno)
+{
+    if (lineno == 0)
+	lineno = 1;
+
+    const char *start = text;
+    for (unsigned n = 1; n < lineno; n++) {
+	start = strchr(start, '\n');
+	if (start == NULL)
+	    return NULL;
+	start += 1;
+    }
+
+    const char *end = strchr(start, '\n');
+    size_t len = end ? (size_t) (end - start) : strlen(start);
+
+    char *copy = xo_realloc(NULL, len + 1);
+    if (copy == NULL)
+	return NULL;
+
+    memcpy(copy, start, len);
+    copy[len] = '\0';
+    return copy;
+}
+
+/*
+ * Return a malloc'd copy of the 'lineno'-th (1-based) line of the file
+ * named 'filename' (no trailing newline/CR), or NULL if the file can't
+ * be opened or has fewer lines than that.  Used to echo the *real*
+ * source line -- the whole statement, not just the XPath fragment
+ * being compiled -- in a clang-style diagnostic.  Freed with free(),
+ * not xo_free(), since it comes from getline().
+ */
+static char *
+pin_read_source_line (const char *filename, unsigned lineno)
+{
+    if (filename == NULL || lineno == 0)
+	return NULL;
+
+    FILE *fp = fopen(filename, "r");
+    if (fp == NULL)
+	return NULL;
+
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t len = -1;
+
+    for (unsigned n = 0; n < lineno; n++) {
+	len = getline(&line, &cap, fp);
+	if (len < 0)
+	    break;
+    }
+
+    fclose(fp);
+
+    if (len < 0) {
+	free(line);
+	return NULL;
+    }
+
+    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+	line[--len] = '\0';
+
+    return line;
+}
+
+/*
+ * Find what to show for a failure at line 'eline', column 'ecol'
+ * (1-based, relative to 'expr') of an expression whose element starts
+ * on 'node_line' of 'fn'.  Sets the file line, the display line and
+ * the caret column; the display line is the real source line when the
+ * expression's line appears in it (or in the next few lines, for a
+ * start tag that spans lines), else the expression's own line.  Free
+ * '*freep' with free() and '*xfreep' with xo_free().
+ */
 static void
-pin_filter_data_error (xo_filter_data_t *dp UNUSED, const char *fmt,
-			va_list vap)
+pin_report_locate (const char *fn, int node_line, const char *expr,
+		   unsigned eline, unsigned ecol, int *linep,
+		   const char **displayp, int *colp, char **freep,
+		   char **xfreep)
+{
+    int line = node_line + (eline > 1 ? (int) eline - 1 : 0);
+    char *source_line = expr ? pin_nth_line(expr, eline ? eline : 1) : NULL;
+
+    *linep = line;
+    *displayp = source_line;
+    *colp = (int) ecol;
+    *freep = NULL;
+    *xfreep = source_line;
+
+    if (source_line == NULL || *source_line == '\0' || line <= 0)
+	return;
+
+    for (int i = 0; i < 4; i++) {
+	char *real_line = pin_read_source_line(fn, (unsigned) (line + i));
+	if (real_line == NULL)
+	    return;
+
+	char *match = strstr(real_line, source_line);
+	if (match != NULL) {
+	    *linep = line + i;
+	    *displayp = real_line;
+	    *colp = (int) (match - real_line) + (int) ecol;
+	    *freep = real_line;
+	    return;
+	}
+	free(real_line);
+    }
+}
+
+void
+pin_report_expr (const char *fn, int node_line, const char *expr,
+		 unsigned eline, unsigned ecol, int severity,
+		 const char *fmt, ...)
+{
+    int line, col;
+    const char *display;
+    char *real_line, *source_line;
+
+    pin_report_locate(fn, node_line, expr, eline, ecol, &line, &display,
+		      &col, &real_line, &source_line);
+
+    va_list vap;
+    va_start(vap, fmt);
+    psu_complainv(fn, line, col, severity, display, fmt, vap);
+    va_end(vap);
+
+    if (source_line != NULL)
+	xo_free(source_line);
+    if (real_line != NULL)
+	free(real_line);
+}
+
+/*
+ * The qname at 'col' (1-based) of 'line', copied into 'buf'; NULL if
+ * there is none.
+ */
+static const char *
+pin_report_qname (const char *line, int col, char *buf, size_t bufsiz)
+{
+    if (line == NULL || col <= 0 || (size_t) col > strlen(line))
+	return NULL;
+
+    const char *cp = line + col - 1;
+    size_t len = 0;
+    while (cp[len] != '\0' && (isalnum((unsigned char) cp[len])
+			       || strchr("_.:-", cp[len]) != NULL))
+	len += 1;
+
+    if (len == 0 || len >= bufsiz)
+	return NULL;
+
+    memcpy(buf, cp, len);
+    buf[len] = '\0';
+    return buf;
+}
+
+void
+pin_report_run_fail (const char *fn, int node_line, const char *expr,
+		     const char *msg)
+{
+    unsigned eline = 0, ecol = 0;
+    const char *head = NULL, *note = NULL;
+    xo_eval_run_fail_info(&eline, &ecol, &head, &note);
+
+    fflush(stdout);
+
+    if (head == NULL || ecol == 0) {
+	psu_complain(fn, node_line, 0, PSU_COMPLAIN_FATAL, NULL, "%s",
+		     msg ? msg : "XPath evaluation failed");
+	return;
+    }
+
+    int line, col;
+    const char *display;
+    char *real_line, *source_line;
+
+    pin_report_locate(fn, node_line, expr, eline, ecol, &line, &display,
+		      &col, &real_line, &source_line);
+
+    /*
+     * The head names a function by its expanded "{uri}local" name;
+     * show the qname the script wrote instead.
+     */
+    char qbuf[256], *hbuf = NULL;
+    const char *lb = strstr(head, "'{");
+    const char *rb = lb ? strchr(lb, '}') : NULL;
+    const char *rq = rb ? strchr(rb, '\'') : NULL;
+    const char *qname = rq ? pin_report_qname(display, col, qbuf,
+					      sizeof(qbuf)) : NULL;
+    if (qname != NULL) {
+	size_t len = strlen(head) + strlen(qname) + 1;
+	hbuf = xo_realloc(NULL, len);
+	if (hbuf != NULL) {
+	    snprintf(hbuf, len, "%.*s'%s%s", (int) (lb - head), head, qname,
+		     rq);
+	    head = hbuf;
+	}
+    }
+
+    if (note != NULL)
+	psu_complain_note("%s", note);
+    psu_complain(fn, line, col, PSU_COMPLAIN_FATAL, display, "%s", head);
+
+    if (hbuf != NULL)
+	xo_free(hbuf);
+    if (source_line != NULL)
+	xo_free(source_line);
+    if (real_line != NULL)
+	free(real_line);
+}
+
+/*
+ * An error from a streamed match pattern's predicate (e.g. a failed
+ * extension call) is fatal, as it is for a pin eval program
+ * (pin_exec_eval_check).  libxo runs those predicates inside the
+ * filter walk, which no caller checks, so report it here, at the
+ * template's line, and stop.
+ */
+static void
+pin_filter_pred_fail (xo_filter_data_t *dp)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    uint32_t action = xo_filter_pred_action(dp->xfd_filter);
+    if (rb == NULL || action == PA_NULL_ATOM)
+	return;
+
+    nus_rule_t *rulep = pin_rulebook_rule(rb, nus_rule_id(action));
+    if (rulep == NULL)
+	return;
+
+    const char *fn = nus_name_id_is_null(rulep->nr_src_file) ? NULL
+	: nus_namepool_string(rb->prb_workspace, rulep->nr_src_file);
+
+    /* The rule's match pattern locates the caret */
+    const char *pattern = NULL;
+    pin_mode_entry_t *ep = NULL;
+    while ((ep = pin_rulebook_mode_next(rb, ep)) != NULL) {
+	if (pa_fixed_atom_of(nus_rule_id_atom_of(ep->pme_rule)) == action
+		&& ep->pme_xexpr != NULL) {
+	    pattern = ep->pme_xexpr->px_text;
+	    break;
+	}
+    }
+
+    pin_report_run_fail(fn, (int) rulep->nr_src_line, pattern,
+			pin_filter_last_error);
+    exit(1);
+}
+
+static void
+pin_filter_data_error (xo_filter_data_t *dp, const char *fmt, va_list vap)
 {
     vsnprintf(pin_filter_last_error, sizeof(pin_filter_last_error), fmt, vap);
     pin_filter_last_error_set = 1;
+
+    pin_filter_pred_fail(dp);
+
+    if (!pin_filter_miss_set)
+	return;
+
+    /* Say why a prefixed name didn't resolve */
+    static const char head[] = "unknown function '";
+    size_t hlen = sizeof(head) - 1;
+    size_t nlen = strlen(pin_filter_miss_name);
+    const char *ep = pin_filter_last_error + hlen;
+
+    if (strncmp(pin_filter_last_error, head, hlen) != 0
+	    || strncmp(ep, pin_filter_miss_name, nlen) != 0
+	    || strcmp(ep + nlen, "'") != 0)
+	return;
+
+    size_t len = strlen(pin_filter_last_error);
+    char *cp = pin_filter_last_error + len;
+    size_t left = sizeof(pin_filter_last_error) - len;
+
+    if (pin_filter_miss_uri == NULL)
+	snprintf(cp, left, ": namespace prefix '%s' is not declared",
+		 pin_filter_miss_prefix);
+    else
+	snprintf(cp, left, " in namespace '%s'", pin_filter_miss_uri);
 }
 
 const char *
@@ -1549,7 +1885,7 @@ static xo_filter_t *
 pin_filter_create_ops (xo_handle_t *xop, nus_workspace_t *pwp,
 		       xo_filter_data_ops_t *ops)
 {
-    xo_filter_data_t *dp = calloc(1, sizeof(*dp));
+    xo_filter_data_t *dp = pin_calloc(1, sizeof(*dp));
     if (dp == NULL)
 	return NULL;
 

@@ -1,0 +1,4 @@
+../../../tests/pin/pin_09.24.in:14:27: error: unknown function 'slax:no-such-fn' in namespace 'http://xml.libslax.org/slax'
+14 |     <xsl:value-of select="slax:no-such-fn(1)"/>
+   |                           ^
+pin_09.test: pin_compile failed

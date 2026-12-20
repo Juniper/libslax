@@ -1068,12 +1068,12 @@ slax_function_table_t slaxXutilTable[] = {
     {
 	"xml-to-json", extXutilXmlToJson,
 	"Encodes XML hierarchies as JSON data",
-	"(xml-data)", XPATH_STRING, -1, -1,
+	"(xml-data)", XPATH_STRING, -1, 1,
     },
     {
 	"json-to-xml", extXutilJsonToXml,
 	"Decodes data from JSON into XML nodes",
-	"(string)", XPATH_XSLT_TREE, -1, -1,
+	"(string)", XPATH_XSLT_TREE, -1, 1,
     },
     {
 	"max-call-depth", extXutilMaxCallDepth,
@@ -1083,32 +1083,32 @@ slax_function_table_t slaxXutilTable[] = {
     {
 	"xml-to-slax", extXutilXmlToSlax,
 	"Converts an XML hierarchy into a string of SLAX syntax",
-	"(data, version-string)", XPATH_STRING, -1, -1,
+	"(data, version-string)", XPATH_STRING, -1, 1,
     },
     {
 	"slax-to-xml", extXutilSlaxToXml,
 	"Converts a string containing a SLAX hierarchy into an XML hierarchy",
-	"(string)", XPATH_STRING, -1, -1,
+	"(string)", XPATH_STRING, 1, -1,
     },
     {
 	"common", extXutilCommon,
 	"Return the nodes in the first nodeset that appear in any others",
-	"(ns1, ns2, ...)", XPATH_NODESET, -1, -1,
+	"(ns1, ns2, ...)", XPATH_NODESET, -1, 2,
     },
     {
 	"distinct", extXutilDistinct,
 	"Return the nodes that appear only in the first nodeset",
-	"(ns1, ns2, ...)", XPATH_NODESET, -1, -1,
+	"(ns1, ns2, ...)", XPATH_NODESET, -1, 2,
     },
     {
 	"node-type", extXutilNodeType,
 	"Returns the in-memory data-type tag recorded for a node's value",
-	"(node)", XPATH_STRING, -1, -1,
+	"(node)", XPATH_STRING, 1, -1,
     },
     {
 	"set-node-type", extXutilSetNodeType,
 	"Sets the in-memory data-type tag on a node directly",
-	"(node, data-type)", XPATH_STRING, -1, -1,
+	"(node, data-type)", XPATH_STRING, 2, -1,
     },
     { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 }
 };

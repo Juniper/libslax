@@ -73,13 +73,6 @@ static slax_data_list_t slaxDynDirList;
 static slax_data_list_t slaxDynLoaded;
 static slax_dyn_list_t slaxDynLibraries;
 
-/*
- * The bit: extension's URI, duplicated here (rather than shared via a
- * header) because extensions/bit is a separately built module; keep
- * this in sync with ext_bit.c's private URI_BIT.
- */
-#define SLAXDYN_BIT_URI "http://xml.libslax.org/bit"
-
 static int slaxDynInited;
 
 void
@@ -446,11 +439,41 @@ slaxPinGetContext (void)
 }
 
 /*
+ * Message for an XPath error code a function sets.  libbxml's own
+ * table (xmlXPathErrorMessages) is static, so the few codes that
+ * functions use are repeated here.
+ */
+static const char *
+slaxPinErrorMessage (int code)
+{
+    switch (code) {
+    case XPATH_INVALID_ARITY:
+	return "Invalid number of arguments";
+    case XPATH_INVALID_TYPE:
+	return "Invalid type";
+    case XPATH_MEMORY_ERROR:
+	return "Memory allocation failed";
+    default:
+	return "call failed";
+    }
+}
+
+/*
+ * A failed call is reported by pin, at the call site, so libbxml's
+ * own "XPath error" line is not printed.
+ */
+static void
+slaxPinQuietError (void *data UNUSED, const xmlError *err UNUSED)
+{
+}
+
+/*
  * Call slaxPinScalarFunc with 'objs' as its arguments, taking them
  * over.  'docp', if set, is the doc the node-set arguments point
  * into, for functions that look at the context's doc.  A node-set or
  * RTF result goes into pin's store; it's made into a string only if
- * pin can't hold it.
+ * pin can't hold it.  A function that sets an XPath error gives
+ * XO_EVAL_EXT_ERROR, so pin fails the run.
  */
 static xo_eval_ext_value_t
 slaxPinCallObjects (xo_filter_data_t *dp, int argc, xmlXPathObjectPtr *objs,
@@ -474,6 +497,7 @@ slaxPinCallObjects (xo_filter_data_t *dp, int argc, xmlXPathObjectPtr *objs,
 
     /* xsltXPathGetTransformContext() finds it here */
     ctxt->extra = slaxPinGetContext();
+    ctxt->error = slaxPinQuietError;
 
     pctxt = xmlXPathNewParserContext(NULL, ctxt);
     if (pctxt == NULL)
@@ -505,7 +529,11 @@ slaxPinCallObjects (xo_filter_data_t *dp, int argc, xmlXPathObjectPtr *objs,
 
     (*slaxPinScalarFunc)(pctxt, argc);
 
-    if (pctxt->error == XPATH_EXPRESSION_OK) {
+    if (pctxt->error != XPATH_EXPRESSION_OK) {
+	rv.xee_type = XO_EVAL_EXT_ERROR;
+	rv.xee_str = slaxPinErrorMessage(pctxt->error);
+
+    } else {
 	obj = valuePop(pctxt);
 	if (obj) {
 	    switch (obj->type) {
@@ -663,12 +691,11 @@ slaxDynFindArity (const char *uri, const char *name,
 }
 
 /*
- * Look up the recorded arity for "local" under "uri", for the subset
- * of namespaces we have real arity data for (slax: and bit:).  Every
- * other namespace -- including the other dynamically loaded modules
- * (os:, db:, curl:, xutil:), whose tables don't yet carry real
- * ft_nargs/ft_min_args values -- falls through to "not found", which
- * slaxPinFindFunction() turns into the unchecked -1/-1.
+ * Look up the recorded arity for "local" under "uri": slax: from
+ * slaxext.c's tables, any other URI from its loaded module's table.
+ * A URI with no table (the libxslt and libexslt functions) gives
+ * "not found", which slaxPinFindFunction() turns into the unchecked
+ * -1/-1.
  */
 static int
 slaxPinFindArity (const char *local, const char *uri,
@@ -678,19 +705,15 @@ slaxPinFindArity (const char *local, const char *uri,
     if (streq(uri, SLAX_URI))
 	return slaxExtFindArity(local, nargsp, min_argsp, descp, arghelpp);
 
-    if (streq(uri, SLAXDYN_BIT_URI))
-	return slaxDynFindArity(uri, local, nargsp, min_argsp,
-				 descp, arghelpp);
-
-    return -1;
+    return slaxDynFindArity(uri, local, nargsp, min_argsp, descp, arghelpp);
 }
 
 /*
  * pdo_find_function: resolve "local" under "uri" to an xmlXPathFunction
  * (loading the extension module for "uri" if needed) and hand back the
- * scalar-call adapter in its place.  Arity is consulted for slax: and
- * bit:, via slaxPinFindArity(); every other namespace gets the
- * unchecked -1/-1 (not checked).
+ * scalar-call adapter in its place.  Arity comes from
+ * slaxPinFindArity(); a namespace with no table gets the unchecked
+ * -1/-1.
  */
 static xo_eval_ext_fn_t
 slaxPinFindFunction (const char *local, const char *uri,

@@ -284,6 +284,9 @@ typedef struct pin_mode_filter_s {
 typedef struct pin_eval_ns_s {
     nus_ns_map_t *pen_bindings; /* Owned copy; NULL if pen_count is 0 */
     uint32_t      pen_count;
+    nus_name_id_t pen_src_file; /* Source file atom, for run-time errors */
+    uint32_t      pen_src_line; /* Source line; 0 if unknown */
+    nus_name_id_t pen_src_text; /* Expression's text, to place a caret */
 } pin_eval_ns_t;
 
 /*
@@ -330,6 +333,10 @@ typedef struct pin_rulebook_s {
     bool prb_rtfs;		  /* Compile-time only: a variable with a
 				     body is a result tree fragment, so a
 				     path can't step into it ("--rtfs") */
+    bool prb_remove_unused;	  /* Compile-time only: a literal result
+				     element drops namespace declarations
+				     nothing in its subtree uses
+				     ("--remove-unused") */
     nus_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
 				     single-step path like match="/foo" (null
 				     if none) */
@@ -384,9 +391,6 @@ typedef struct pin_rulebook_s {
     pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
 					     expressions, by text hash
 					     (PIN_XEXPR_HASH buckets) */
-    nus_ns_map_t         *prb_pattern_ns; /* Bindings for match patterns' function calls */
-    uint32_t              prb_pattern_ns_count;
-    uint32_t              prb_pattern_ns_size;
     pin_pending_call_t   *prb_pending_calls; /* call-template sites, pending validation */
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
@@ -597,6 +601,19 @@ bool
 pin_rulebook_get_rtfs (pin_rulebook_t *prbp);
 
 /*
+ * Set or get the "remove-unused" mode.  By default a literal result
+ * element's copy gets the namespaces in its scope, used or not, as
+ * xsltproc does.  With "remove-unused" set, it gets only those that
+ * a literal element or attribute name, or an XPath expression, in
+ * its subtree uses.  Set it before pin_compile().
+ */
+void
+pin_rulebook_set_remove_unused (pin_rulebook_t *prbp, bool remove);
+
+bool
+pin_rulebook_get_remove_unused (pin_rulebook_t *prbp);
+
+/*
  * The output method the stylesheet names: slax:make, else xsl:output's
  * method, else NULL.  The string is the workspace's.
  */
@@ -631,6 +648,20 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
 const nus_ns_map_t *
 pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx,
 			     uint32_t *countp);
+
+/*
+ * Record and return the source file atom, line and expression text
+ * atom of the program at 'idx', so a run-time error can show its
+ * expression's location.
+ */
+void
+pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
+				nus_name_id_t src_file, uint32_t src_line,
+				nus_name_id_t src_text);
+
+nus_name_id_t
+pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
+			    uint32_t *linep, nus_name_id_t *textp);
 
 /*
  * Register a named template (xsl:template name="...") with the rulebook.
@@ -672,16 +703,6 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
 pin_function_t *
 pin_rulebook_function_find (pin_rulebook_t *prbp, nus_name_id_t uri,
 			    nus_name_id_t local);
-
-/*
- * Add a binding that a match pattern's function calls may use.  The
- * pattern filters are shared by every template, so they see one map,
- * and a prefix bound to two URIs gets the later one.  Returns -1 on
- * allocation failure.
- */
-int
-pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, nus_name_id_t prefix,
-			     nus_name_id_t uri);
 
 /*
  * Record one xsl:call-template site for later validation, once the whole

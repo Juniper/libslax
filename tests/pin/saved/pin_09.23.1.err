@@ -1,0 +1,5 @@
+../../../tests/pin/pin_09.23.in:15:27: error: function 'os:chmod' requires at least 2 arguments, got 1
+15 |     <xsl:value-of select="os:chmod('u+w')"/>
+   |                           ^
+consider: invoke as os:chmod(permissions, filespec, ...) -- Change the mode of a file
+pin_09.test: pin_compile failed

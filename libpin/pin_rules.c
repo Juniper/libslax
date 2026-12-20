@@ -45,6 +45,7 @@
 #include <libnus/nus_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
+#include <libpin/pin_alloc.h>
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
 
@@ -184,7 +185,7 @@ pin_rulebook_setup (nus_workspace_t *pwp,
 	return NULL;
 
 
-    pin_rulebook_t *prbp = calloc(1, sizeof(*prbp));
+    pin_rulebook_t *prbp = pin_calloc(1, sizeof(*prbp));
 
     if (prbp) {
 	prbp->prb_workspace = pwp;
@@ -430,7 +431,7 @@ pin_rulebook_shadow_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
     if (prbp->prb_shadow_count >= prbp->prb_shadow_max) {
         uint32_t max = prbp->prb_shadow_max
             ? prbp->prb_shadow_max * 2 : 8;
-        pin_shadow_rule_t *shadows = realloc(prbp->prb_shadows,
+        pin_shadow_rule_t *shadows = xo_realloc(prbp->prb_shadows,
                                              max * sizeof(*shadows));
         if (shadows == NULL)
             return -1;
@@ -458,7 +459,7 @@ pin_rulebook_sib_add (pin_rulebook_t *prbp, nus_name_id_t name_id)
     if (prbp->prb_sib_name_count >= prbp->prb_sib_name_max) {
         uint32_t max = prbp->prb_sib_name_max
             ? prbp->prb_sib_name_max * 2 : 8;
-        nus_name_id_t *names = realloc(prbp->prb_sib_names,
+        nus_name_id_t *names = xo_realloc(prbp->prb_sib_names,
                                        max * sizeof(*names));
         if (names == NULL)
             return -1;
@@ -501,7 +502,7 @@ pin_rulebook_match_pat_add (pin_rulebook_t *prbp, nus_name_id_t mode_id,
     if (prbp->prb_match_pat_count >= prbp->prb_match_pat_size) {
 	uint32_t size = prbp->prb_match_pat_size
 	    ? prbp->prb_match_pat_size * 2 : 16;
-	pin_match_pat_t *pats = realloc(prbp->prb_match_pats,
+	pin_match_pat_t *pats = xo_realloc(prbp->prb_match_pats,
 					size * sizeof(*pats));
 	if (pats == NULL)
 	    return -1;
@@ -603,7 +604,7 @@ pin_rulebook_set_mode_filter (pin_rulebook_t *prbp, nus_name_id_t mode_id,
     if (prbp->prb_mode_filters_len >= prbp->prb_mode_filters_cap) {
 	uint32_t newcap = prbp->prb_mode_filters_cap
 	    ? prbp->prb_mode_filters_cap * 2 : 8;
-	pin_mode_filter_t *np = realloc(prbp->prb_mode_filters,
+	pin_mode_filter_t *np = xo_realloc(prbp->prb_mode_filters,
 					newcap * sizeof(*np));
 	if (np == NULL)
 	    return -1;
@@ -631,7 +632,7 @@ pin_rulebook_close (pin_rulebook_t *rules)
     if (rules->prb_if_filters) {
 	for (uint32_t i = 0; i < rules->prb_if_filter_count; i++)
 	    xo_filter_destroy_standalone(rules->prb_if_filters[i]);
-	free(rules->prb_if_filters);
+	xo_free(rules->prb_if_filters);
 	rules->prb_if_filters = NULL;
 	rules->prb_if_filter_count = 0;
 	rules->prb_if_filter_size = 0;
@@ -639,21 +640,21 @@ pin_rulebook_close (pin_rulebook_t *rules)
     if (rules->prb_mode_filters) {
 	for (uint32_t i = 0; i < rules->prb_mode_filters_len; i++)
 	    xo_filter_destroy_standalone(rules->prb_mode_filters[i].pmf_xfp);
-	free(rules->prb_mode_filters);
+	xo_free(rules->prb_mode_filters);
 	rules->prb_mode_filters = NULL;
 	rules->prb_mode_filters_len = 0;
 	rules->prb_mode_filters_cap = 0;
     }
     if (rules->prb_eval_ns) {
 	for (uint32_t i = 0; i < rules->prb_eval_prog_count; i++)
-	    free(rules->prb_eval_ns[i].pen_bindings);
-	free(rules->prb_eval_ns);
+	    xo_free(rules->prb_eval_ns[i].pen_bindings);
+	xo_free(rules->prb_eval_ns);
 	rules->prb_eval_ns = NULL;
     }
     if (rules->prb_eval_progs) {
 	for (uint32_t i = 0; i < rules->prb_eval_prog_count; i++)
 	    xo_eval_prog_destroy(rules->prb_eval_progs[i]);
-	free(rules->prb_eval_progs);
+	xo_free(rules->prb_eval_progs);
 	rules->prb_eval_progs = NULL;
 	rules->prb_eval_prog_count = 0;
 	rules->prb_eval_prog_size = 0;
@@ -664,62 +665,58 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_eval_xfp = NULL;
     }
     if (rules->prb_match_pats) {
-	free(rules->prb_match_pats);
+	xo_free(rules->prb_match_pats);
 	rules->prb_match_pats = NULL;
 	rules->prb_match_pat_count = 0;
 	rules->prb_match_pat_size = 0;
     }
-    free(rules->prb_shadows);
+    xo_free(rules->prb_shadows);
     rules->prb_shadows = NULL;
     rules->prb_shadow_count = 0;
     rules->prb_shadow_max = 0;
-    free(rules->prb_sib_names);
+    xo_free(rules->prb_sib_names);
     rules->prb_sib_names = NULL;
     rules->prb_sib_name_count = 0;
     rules->prb_sib_name_max = 0;
-    free(rules->prb_keeps);
+    xo_free(rules->prb_keeps);
     rules->prb_keeps = NULL;
     rules->prb_keep_count = 0;
     rules->prb_keep_size = 0;
 
     if (rules->prb_named) {
-	free(rules->prb_named);
+	xo_free(rules->prb_named);
 	rules->prb_named = NULL;
 	rules->prb_named_count = 0;
 	rules->prb_named_size = 0;
     }
     if (rules->prb_funcs) {
 	for (uint32_t i = 0; i < rules->prb_func_count; i++)
-	    free(rules->prb_funcs[i].pf_params);
-	free(rules->prb_funcs);
+	    xo_free(rules->prb_funcs[i].pf_params);
+	xo_free(rules->prb_funcs);
 	rules->prb_funcs = NULL;
 	rules->prb_func_count = 0;
 	rules->prb_func_size = 0;
     }
-    free(rules->prb_pattern_ns);
-    rules->prb_pattern_ns = NULL;
-    rules->prb_pattern_ns_count = 0;
-    rules->prb_pattern_ns_size = 0;
     if (rules->prb_pending_calls) {
-	free(rules->prb_pending_calls);
+	xo_free(rules->prb_pending_calls);
 	rules->prb_pending_calls = NULL;
 	rules->prb_pending_call_count = 0;
 	rules->prb_pending_call_size = 0;
     }
     if (rules->prb_globals) {
-	free(rules->prb_globals);
+	xo_free(rules->prb_globals);
 	rules->prb_globals = NULL;
 	rules->prb_global_count = 0;
 	rules->prb_global_size = 0;
     }
     if (rules->prb_strip_names) {
-	free(rules->prb_strip_names);
+	xo_free(rules->prb_strip_names);
 	rules->prb_strip_names = NULL;
 	rules->prb_strip_name_count = 0;
 	rules->prb_strip_name_size = 0;
     }
     if (rules->prb_shallow_names) {
-	free(rules->prb_shallow_names);
+	xo_free(rules->prb_shallow_names);
 	rules->prb_shallow_names = NULL;
 	rules->prb_shallow_name_count = 0;
 	rules->prb_shallow_name_size = 0;
@@ -741,7 +738,7 @@ pin_rulebook_close (pin_rulebook_t *rules)
     if (rules->prb_bitmaps)
 	pa_bitmap_close(rules->prb_bitmaps);
 
-    free(rules);
+    xo_free(rules);
 }
 
 int
@@ -767,7 +764,7 @@ pin_rulebook_strip_name_add (pin_rulebook_t *prbp,
 
     if (*countp >= *sizep) {
 	uint32_t newsize = *sizep ? *sizep * 2 : 8;
-	nus_name_id_t *np = realloc(*listp, newsize * sizeof(*np));
+	nus_name_id_t *np = xo_realloc(*listp, newsize * sizeof(*np));
 	if (np == NULL)
 	    return -1;
 	*listp = np;
@@ -800,7 +797,7 @@ pin_rulebook_named_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
 {
     if (prbp->prb_named_count >= prbp->prb_named_size) {
 	uint32_t newsize = prbp->prb_named_size ? prbp->prb_named_size * 2 : 8;
-	pin_named_template_t *np = realloc(prbp->prb_named,
+	pin_named_template_t *np = xo_realloc(prbp->prb_named,
 	                                   newsize * sizeof(*np));
 	if (np == NULL)
 	    return -1;
@@ -857,7 +854,7 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
 
     if (prbp->prb_func_count >= prbp->prb_func_size) {
 	uint32_t newsize = prbp->prb_func_size ? prbp->prb_func_size * 2 : 8;
-	pfp = realloc(prbp->prb_funcs, newsize * sizeof(*pfp));
+	pfp = xo_realloc(prbp->prb_funcs, newsize * sizeof(*pfp));
 	if (pfp == NULL)
 	    return NULL;
 	prbp->prb_funcs = pfp;
@@ -874,42 +871,13 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
 }
 
 int
-pin_rulebook_pattern_ns_add (pin_rulebook_t *prbp, nus_name_id_t prefix,
-			     nus_name_id_t uri)
-{
-    for (uint32_t i = 0; i < prbp->prb_pattern_ns_count; i++) {
-	nus_ns_map_t *nsp = &prbp->prb_pattern_ns[i];
-	if (nus_name_id_equal(nsp->nnm_prefix, prefix)
-		&& nus_name_id_equal(nsp->nnm_uri, uri))
-	    return 0;
-    }
-
-    if (prbp->prb_pattern_ns_count >= prbp->prb_pattern_ns_size) {
-	uint32_t newsize = prbp->prb_pattern_ns_size
-	    ? prbp->prb_pattern_ns_size * 2 : 8;
-	nus_ns_map_t *np = realloc(prbp->prb_pattern_ns,
-				   newsize * sizeof(*np));
-	if (np == NULL)
-	    return -1;
-	prbp->prb_pattern_ns = np;
-	prbp->prb_pattern_ns_size = newsize;
-    }
-
-    nus_ns_map_t *nsp = &prbp->prb_pattern_ns[prbp->prb_pattern_ns_count];
-    nsp->nnm_prefix = prefix;
-    nsp->nnm_uri = uri;
-    prbp->prb_pattern_ns_count += 1;
-    return 0;
-}
-
-int
 pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
 			       nus_name_id_t src_file, uint32_t src_line)
 {
     if (prbp->prb_pending_call_count >= prbp->prb_pending_call_size) {
 	uint32_t newsize = prbp->prb_pending_call_size
 	    ? prbp->prb_pending_call_size * 2 : 8;
-	pin_pending_call_t *np = realloc(prbp->prb_pending_calls,
+	pin_pending_call_t *np = xo_realloc(prbp->prb_pending_calls,
 	                                 newsize * sizeof(*np));
 	if (np == NULL)
 	    return -1;
@@ -942,7 +910,7 @@ pin_rulebook_global_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
 	if (prbp->prb_global_count >= prbp->prb_global_size) {
 	    uint32_t newsize = prbp->prb_global_size
 		? prbp->prb_global_size * 2 : 8;
-	    pin_global_var_t *np = realloc(prbp->prb_globals,
+	    pin_global_var_t *np = xo_realloc(prbp->prb_globals,
 					   newsize * sizeof(*np));
 	    if (np == NULL)
 		return -1;
@@ -1003,7 +971,7 @@ pin_rulebook_if_filter_add (pin_rulebook_t *prbp, xo_filter_t *xfp)
     if (prbp->prb_if_filter_count >= prbp->prb_if_filter_size) {
 	uint32_t newsize = prbp->prb_if_filter_size
 			  ? prbp->prb_if_filter_size * 2 : 8;
-	xo_filter_t **newp = realloc(prbp->prb_if_filters,
+	xo_filter_t **newp = xo_realloc(prbp->prb_if_filters,
 				     newsize * sizeof(*newp));
 	if (newp == NULL)
 	    return UINT32_MAX;
@@ -1020,16 +988,16 @@ static void
 pin_xexpr_free (pin_xexpr_t *pxp)
 {
     for (int i = 0; i < pxp->px_step_count; i++)
-        free(pxp->px_steps[i]);
+        xo_free(pxp->px_steps[i]);
     for (int i = 0; i < pxp->px_path_var_count; i++)
-        free(pxp->px_path_vars[i]);
+        xo_free(pxp->px_path_vars[i]);
 
-    free(pxp->px_steps);
-    free(pxp->px_path_vars);
-    free(pxp->px_name);
-    free(pxp->px_func);
-    free(pxp->px_text);
-    free(pxp);
+    xo_free(pxp->px_steps);
+    xo_free(pxp->px_path_vars);
+    xo_free(pxp->px_name);
+    xo_free(pxp->px_func);
+    xo_free(pxp->px_text);
+    xo_free(pxp);
 }
 
 void
@@ -1048,7 +1016,7 @@ pin_rulebook_xexpr_free (pin_rulebook_t *prbp)
         }
     }
 
-    free(prbp->prb_xexprs);
+    xo_free(prbp->prb_xexprs);
     prbp->prb_xexprs = NULL;
 }
 
@@ -1076,6 +1044,18 @@ pin_rulebook_get_rtfs (pin_rulebook_t *prbp)
     return prbp->prb_rtfs;
 }
 
+void
+pin_rulebook_set_remove_unused (pin_rulebook_t *prbp, bool remove)
+{
+    prbp->prb_remove_unused = remove;
+}
+
+bool
+pin_rulebook_get_remove_unused (pin_rulebook_t *prbp)
+{
+    return prbp->prb_remove_unused;
+}
+
 const char *
 pin_rulebook_output_method_name (pin_rulebook_t *prbp)
 {
@@ -1098,13 +1078,13 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     if (prbp->prb_eval_prog_count >= prbp->prb_eval_prog_size) {
 	uint32_t newsize = prbp->prb_eval_prog_size
 			  ? prbp->prb_eval_prog_size * 2 : 8;
-	xo_eval_prog_t **newp = realloc(prbp->prb_eval_progs,
+	xo_eval_prog_t **newp = xo_realloc(prbp->prb_eval_progs,
 					 newsize * sizeof(*newp));
 	if (newp == NULL)
 	    return UINT32_MAX;
 	prbp->prb_eval_progs = newp;
 
-	pin_eval_ns_t *newns = realloc(prbp->prb_eval_ns,
+	pin_eval_ns_t *newns = xo_realloc(prbp->prb_eval_ns,
 					 newsize * sizeof(*newns));
 	if (newns == NULL)
 	    return UINT32_MAX;
@@ -1115,7 +1095,7 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
 
     nus_ns_map_t *snapshot = NULL;
     if (ns_count > 0) {
-	snapshot = malloc(ns_count * sizeof(*snapshot));
+	snapshot = xo_realloc(NULL, ns_count * sizeof(*snapshot));
 	if (snapshot == NULL)
 	    return UINT32_MAX;
 	memcpy(snapshot, ns_bindings, ns_count * sizeof(*snapshot));
@@ -1125,6 +1105,9 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     prbp->prb_eval_progs[idx] = prog;
     prbp->prb_eval_ns[idx].pen_bindings = snapshot;
     prbp->prb_eval_ns[idx].pen_count = ns_count;
+    prbp->prb_eval_ns[idx].pen_src_file = nus_name_id_null_atom();
+    prbp->prb_eval_ns[idx].pen_src_line = 0;
+    prbp->prb_eval_ns[idx].pen_src_text = nus_name_id_null_atom();
     return idx;
 }
 
@@ -1138,6 +1121,34 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx, uint32_t *countp)
 
     *countp = prbp->prb_eval_ns[idx].pen_count;
     return prbp->prb_eval_ns[idx].pen_bindings;
+}
+
+void
+pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
+				nus_name_id_t src_file, uint32_t src_line,
+				nus_name_id_t src_text)
+{
+    if (idx >= prbp->prb_eval_prog_count)
+	return;
+
+    prbp->prb_eval_ns[idx].pen_src_file = src_file;
+    prbp->prb_eval_ns[idx].pen_src_line = src_line;
+    prbp->prb_eval_ns[idx].pen_src_text = src_text;
+}
+
+nus_name_id_t
+pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
+			    uint32_t *linep, nus_name_id_t *textp)
+{
+    if (idx >= prbp->prb_eval_prog_count) {
+	*linep = 0;
+	*textp = nus_name_id_null_atom();
+	return nus_name_id_null_atom();
+    }
+
+    *linep = prbp->prb_eval_ns[idx].pen_src_line;
+    *textp = prbp->prb_eval_ns[idx].pen_src_text;
+    return prbp->prb_eval_ns[idx].pen_src_file;
 }
 
 /*

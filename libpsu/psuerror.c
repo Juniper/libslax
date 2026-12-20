@@ -109,6 +109,27 @@ psu_complain_consider (const char *fmt, ...)
     va_end(vap);
 }
 
+/* The pending "note" text, as for "consider" */
+static THREAD_GLOBAL(char) psu_complain_note_buf[2048];
+static THREAD_GLOBAL(int) psu_complain_note_set;
+
+void
+psu_complain_notev (const char *fmt, va_list vap)
+{
+    vsnprintf(psu_complain_note_buf, sizeof(psu_complain_note_buf),
+	       fmt, vap);
+    psu_complain_note_set = 1;
+}
+
+void
+psu_complain_note (const char *fmt, ...)
+{
+    va_list vap;
+    va_start(vap, fmt);
+    psu_complain_notev(fmt, vap);
+    va_end(vap);
+}
+
 void
 psu_complainv (const char *filename, int line, int col, int is_warning,
 	       const char *source_line, const char *fmt, va_list vap)
@@ -118,6 +139,7 @@ psu_complainv (const char *filename, int line, int col, int is_warning,
 
     const char *consider = psu_complain_consider_set
 	? psu_complain_consider_buf : NULL;
+    const char *note = psu_complain_note_set ? psu_complain_note_buf : NULL;
 
     if (psu_error_callback) {
 	/*
@@ -126,13 +148,16 @@ psu_complainv (const char *filename, int line, int col, int is_warning,
 	 * home in that older signature, so callers wanting them must use
 	 * psu_complain() without a callback installed (stderr output).
 	 */
-	psu_error_callback(psu_error_callback_data,
-			   filename, line, is_warning, msgbuf);
+	psu_error_callback(psu_error_callback_data, filename, line,
+			   is_warning == PSU_COMPLAIN_WARNING, msgbuf);
 	psu_complain_consider_set = 0;
+	psu_complain_note_set = 0;
 	return;
     }
 
-    const char *severity = is_warning ? "warning" : "error";
+    const char *severity = (is_warning == PSU_COMPLAIN_WARNING) ? "warning"
+	: (is_warning == PSU_COMPLAIN_FATAL) ? "fatal error" : "error";
+    int gutter = 0;
     if (filename && filename[0] != '\0' && line > 0) {
 	if (col > 0)
 	    fprintf(stderr, "%s:%d:%d: %s: %s\n",
@@ -148,7 +173,7 @@ psu_complainv (const char *filename, int line, int col, int is_warning,
     if (source_line != NULL) {
 	char linebuf[32];
 	snprintf(linebuf, sizeof(linebuf), "%d", line > 0 ? line : 0);
-	int gutter = (int) strlen(linebuf);
+	gutter = (int) strlen(linebuf);
 
 	fprintf(stderr, "%*s | %s\n", gutter, linebuf, source_line);
 
@@ -156,10 +181,15 @@ psu_complainv (const char *filename, int line, int col, int is_warning,
 	    fprintf(stderr, "%*s | %*s^\n", gutter, "", col - 1, "");
     }
 
+    /* A note sits under the gutter's bar, as xsltReportFatalError's */
+    if (note != NULL)
+	fprintf(stderr, "%*snote: %s\n", gutter ? gutter + 1 : 0, "", note);
+
     if (consider != NULL)
 	fprintf(stderr, "consider: %s\n", consider);
 
     psu_complain_consider_set = 0;
+    psu_complain_note_set = 0;
 }
 
 void

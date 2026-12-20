@@ -1,0 +1,4 @@
+../../../tests/pin/pin_09.21.in:17:27: fatal error: function 'str:padding' failed
+17 |     <xsl:value-of select="str:padding()"/>
+   |                           ^
+   note: Invalid number of arguments

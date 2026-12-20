@@ -51,6 +51,7 @@ libpininc_HEADERS = \
     pin_value.h
 
 noinst_HEADERS = \
+    pin_alloc.h \
     pin_filter_int.h
 
 libpin_la_SOURCES = \

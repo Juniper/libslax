@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.26.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:a-long-prefix-that-is-more-than-sixty-four-characters-in-length-abcde="http://example.com/long-uri-segment-01/long-uri-segment-02/long-uri-segment-03/long-uri-segment-04/long-uri-segment-05/long-uri-segment-06/long-uri-segment-07/long-uri-segment-08/long-uri-segment-09/long-uri-segment-10/long-uri-segment-11/long-uri-segment-12/long-uri-segment-13/long-uri-segment-14"
+    extension-element-prefixes="func">
+
+  <!--
+    A func:function whose local name (70 characters), prefix and URI
+    (over 256) are longer than any fixed buffer, called from a
+    pattern and from a select.  Expected, from xsltproc:
+      <out><hit n="5">two</hit><hit n="12">three</hit></out>
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:apply-templates select="item[a-long-prefix-that-is-more-than-sixty-four-characters-in-length-abcde:is-a-really-long-function-name-to-overflow-the-old-fixed-buffers-wxyz0(@n)]"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="item[a-long-prefix-that-is-more-than-sixty-four-characters-in-length-abcde:is-a-really-long-function-name-to-overflow-the-old-fixed-buffers-wxyz0(@n)]">
+    <hit n="{@n}"><xsl:value-of select="."/></hit>
+  </xsl:template>
+
+  <func:function name="a-long-prefix-that-is-more-than-sixty-four-characters-in-length-abcde:is-a-really-long-function-name-to-overflow-the-old-fixed-buffers-wxyz0">
+    <xsl:param name="n"/>
+    <func:result select="$n &gt; 2"/>
+  </func:function>
+
+</xsl:stylesheet>

@@ -1,0 +1,5 @@
+compiled 8 patterns
+<A xmlns:p="urn:one"/>
+<other name="b"/>
+<other name="c"/>
+<D xmlns:p="urn:one"/>

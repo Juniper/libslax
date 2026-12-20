@@ -28,6 +28,7 @@
 
 #include <libnus/nus_node.h>
 #include <libpin/pin_sort.h>
+#include <libpin/pin_alloc.h>
 
 /*
  * A sort can hold as many entries as a document has nodes.  Pages are
@@ -54,7 +55,7 @@ pin_stree_key_func (pa_pat_t *pp, pa_pat_data_atom_t datom)
 pin_stree_t *
 pin_stree_create (void)
 {
-    pin_stree_t *pst = calloc(1, sizeof(*pst));
+    pin_stree_t *pst = pin_calloc(1, sizeof(*pst));
     if (pst == NULL)
         return NULL;
 
@@ -111,7 +112,7 @@ pin_stree_free (pin_stree_t *pst)
         pa_fixed_close(pst->pst_entries);
     if (pst->pst_mmap)
         pa_mmap_close(pst->pst_mmap);
-    free(pst);
+    xo_free(pst);
 }
 
 int
