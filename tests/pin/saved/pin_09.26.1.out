@@ -1,0 +1,5 @@
+compiled 3 patterns
+<out xmlns:a-long-prefix-that-is-more-than-sixty-four-characters-in-length-abcde="http://example.com/long-uri-segment-01/long-uri-segment-02/long-uri-segment-03/long-uri-segment-04/long-uri-segment-05/long-uri-segment-06/long-uri-segment-07/long-uri-segment-08/long-uri-segment-09/long-uri-segment-10/long-uri-segment-11/long-uri-segment-12/long-uri-segment-13/long-uri-segment-14">
+   <hit n="5">two</hit>
+   <hit n="12">three</hit>
+</out>
