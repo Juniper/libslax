@@ -37,6 +37,7 @@
 #include <libnus/nus_output_method.h>
 #include <libpin/pin_rules.h>
 #include <libpin/pin_output_select.h>
+#include <libpin/pin_alloc.h>
 
 /*
  * The selector's state.  The method is chosen at init, so a bad name
@@ -208,8 +209,8 @@ pin_output_select_free (NUS_OUTPUT_FREE_ARGS)
         return;
 
     nus_output_free(&pselp->psel_sink);
-    free(pselp->psel_encoding);
-    free(pselp);
+    xo_free(pselp->psel_encoding);
+    xo_free(pselp);
 }
 
 static const nus_output_funcs_t pin_output_select_funcs = {
@@ -269,7 +270,7 @@ pin_output_select_init (nus_output_t *sinkp, pin_rulebook_t *rb,
     if (methodp == NULL)
         return -1;
 
-    pin_output_select_t *pselp = calloc(1, sizeof(*pselp));
+    pin_output_select_t *pselp = pin_calloc(1, sizeof(*pselp));
     if (pselp == NULL)
         return -1;
 
@@ -281,9 +282,9 @@ pin_output_select_init (nus_output_t *sinkp, pin_rulebook_t *rb,
 
     /* The namepool lives in an mmap that can move; keep our own copy */
     if (pselp->psel_args.noma_encoding) {
-        pselp->psel_encoding = strdup(pselp->psel_args.noma_encoding);
+        pselp->psel_encoding = pin_strdup(pselp->psel_args.noma_encoding);
         if (pselp->psel_encoding == NULL) {
-            free(pselp);
+            xo_free(pselp);
             return -1;
         }
 

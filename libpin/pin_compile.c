@@ -57,6 +57,7 @@
 #include <libpin/pin_rules.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_compile.h>
+#include <libpin/pin_alloc.h>
 #include <libnus/nus_output.h>
 
 /* Standard XSLT namespace URI */
@@ -241,12 +242,12 @@ pin_xexpr_hash (const char *text)
 static bool
 pin_xexpr_list_add (char ***listp, int *countp, const char *name)
 {
-    char **list = realloc(*listp, (*countp + 1) * sizeof(*list));
+    char **list = xo_realloc(*listp, (*countp + 1) * sizeof(*list));
     if (list == NULL)
         return false;
     *listp = list;
 
-    list[*countp] = strdup(name);
+    list[*countp] = pin_strdup(name);
     if (list[*countp] == NULL)
         return false;
 
@@ -288,8 +289,8 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
             if (colon && xewp->xew_node == pxwp->pxw_call
                     && xewp->xew_args == 1 && xewp->xew_var) {
                 xexp->px_kind = PXK_NODE_SET;
-                xexp->px_name = strdup(xewp->xew_var);
-                xexp->px_func = strdup(func);
+                xexp->px_name = pin_strdup(xewp->xew_var);
+                xexp->px_func = pin_strdup(func);
                 if (xexp->px_name == NULL || xexp->px_func == NULL)
                     return -1;
             }
@@ -361,7 +362,7 @@ pin_xexpr_path_kind (struct xo_xparse_data_s *xdp, ssize_t node,
                 && first->xes_ntest == XO_NTEST_NAME
                 && first->xes_prefix == NULL) {
             xexp->px_kind = PXK_ATTR;
-            xexp->px_name = strdup(first->xes_name);
+            xexp->px_name = pin_strdup(first->xes_name);
             return (xexp->px_name != NULL);
         }
     }
@@ -411,7 +412,7 @@ pin_xexpr_analyze (struct xo_xparse_data_s *xdp, pin_xexpr_t *xexp)
     switch (xex.xex_kind) {
     case XO_EKIND_LITERAL:
         xexp->px_kind = PXK_LITERAL;
-        xexp->px_name = strdup(xex.xex_name ? xex.xex_name : "");
+        xexp->px_name = pin_strdup(xex.xex_name ? xex.xex_name : "");
         if (xexp->px_name == NULL)
             return false;
         break;
@@ -422,7 +423,7 @@ pin_xexpr_analyze (struct xo_xparse_data_s *xdp, pin_xexpr_t *xexp)
 
     case XO_EKIND_VARIABLE:
         xexp->px_kind = PXK_VAR;
-        xexp->px_name = strdup(xex.xex_name);
+        xexp->px_name = pin_strdup(xex.xex_name);
         if (xexp->px_name == NULL)
             return false;
         break;
@@ -460,7 +461,7 @@ static pin_xexpr_t *
 pin_xexpr_get (pin_rulebook_t *rb, const char *text)
 {
     if (rb->prb_xexprs == NULL) {
-        rb->prb_xexprs = calloc(PIN_XEXPR_HASH, sizeof(*rb->prb_xexprs));
+        rb->prb_xexprs = pin_calloc(PIN_XEXPR_HASH, sizeof(*rb->prb_xexprs));
         if (rb->prb_xexprs == NULL)
             return NULL;
     }
@@ -473,13 +474,13 @@ pin_xexpr_get (pin_rulebook_t *rb, const char *text)
             return xexp;
     }
 
-    pin_xexpr_t *xexp = calloc(1, sizeof(*xexp));
+    pin_xexpr_t *xexp = pin_calloc(1, sizeof(*xexp));
     if (xexp == NULL)
         return NULL;
 
-    xexp->px_text = strdup(text);
+    xexp->px_text = pin_strdup(text);
     if (xexp->px_text == NULL) {
-        free(xexp);
+        xo_free(xexp);
         return NULL;
     }
 
@@ -529,7 +530,7 @@ pin_xexpr_down_path (const pin_xexpr_t *xexp)
     for (int i = 0; i < xexp->px_step_count; i++)
         len += strlen(xexp->px_steps[i]) + 1;
 
-    char *path = malloc(len);
+    char *path = xo_realloc(NULL, len);
     if (path == NULL)
         return NULL;
 
@@ -898,13 +899,13 @@ static uint32_t
 pin_compile_cond_filter (pin_rulebook_t *rb, const char *test)
 {
     size_t tlen = strlen(test);
-    char *xpath = malloc(tlen + 4);
+    char *xpath = xo_realloc(NULL, tlen + 4);
     if (xpath == NULL)
 	return UINT32_MAX;
 
     snprintf(xpath, tlen + 4, "*[%s]", test);
     pin_xexpr_t *xexp = pin_xexpr_get(rb, xpath);
-    free(xpath);
+    xo_free(xpath);
     if (xexp == NULL || xexp->px_root < 0)
 	return UINT32_MAX;
 
@@ -1477,12 +1478,12 @@ typedef bool (*pin_expr_check_func_t)(pin_rulebook_t *, const char *,
 static pin_xexpr_t *
 pin_xexpr_get_len (pin_rulebook_t *rb, const char *s, size_t len)
 {
-    char *text = strndup(s, len);
+    char *text = pin_strndup(s, len);
     if (text == NULL)
 	return NULL;
 
     pin_xexpr_t *xexp = pin_xexpr_get(rb, text);
-    free(text);
+    xo_free(text);
     return xexp;
 }
 
@@ -1971,7 +1972,7 @@ static void
 pin_keep_build_init (pin_keep_build_t *kbp)
 {
     bzero(kbp, sizeof(*kbp));
-    kbp->pkb_nodes = calloc(1, sizeof(*kbp->pkb_nodes));
+    kbp->pkb_nodes = pin_calloc(1, sizeof(*kbp->pkb_nodes));
     if (kbp->pkb_nodes == NULL) {
 	kbp->pkb_failed = true;
 	return;
@@ -1984,8 +1985,8 @@ static void
 pin_keep_build_clean (pin_keep_build_t *kbp)
 {
     for (uint32_t i = 0; i < kbp->pkb_count; i++)
-	free(kbp->pkb_nodes[i].pkn_name);
-    free(kbp->pkb_nodes);
+	xo_free(kbp->pkb_nodes[i].pkn_name);
+    xo_free(kbp->pkb_nodes);
     bzero(kbp, sizeof(*kbp));
 }
 
@@ -2003,7 +2004,7 @@ pin_keep_child (pin_keep_build_t *kbp, uint32_t parent, const char *name)
 
     if (kbp->pkb_count >= kbp->pkb_size) {
 	uint32_t size = kbp->pkb_size * 2;
-	pin_keep_bnode_t *nodes = realloc(kbp->pkb_nodes,
+	pin_keep_bnode_t *nodes = xo_realloc(kbp->pkb_nodes,
 					  size * sizeof(*nodes));
 	if (nodes == NULL)
 	    return 0;
@@ -2011,7 +2012,7 @@ pin_keep_child (pin_keep_build_t *kbp, uint32_t parent, const char *name)
 	kbp->pkb_size = size;
     }
 
-    char *copy = strdup(name);
+    char *copy = pin_strdup(name);
     if (copy == NULL)
 	return 0;
 
@@ -2097,7 +2098,7 @@ pin_keep_flatten_node (pin_rulebook_t *rb, pin_keep_build_t *kbp,
 {
     if (rb->prb_keep_count >= rb->prb_keep_size) {
 	uint32_t size = rb->prb_keep_size ? rb->prb_keep_size * 2 : 16;
-	pin_keep_t *keeps = realloc(rb->prb_keeps, size * sizeof(*keeps));
+	pin_keep_t *keeps = xo_realloc(rb->prb_keeps, size * sizeof(*keeps));
 	if (keeps == NULL)
 	    return 0;
 	rb->prb_keeps = keeps;
@@ -2298,7 +2299,7 @@ pin_compile_ns_push (pin_op_cursor_t *cur, nus_name_id_t prefix, nus_name_id_t u
 {
     if (cur->poc_ns_cur >= cur->poc_ns_max) {
 	uint32_t newsize = cur->poc_ns_max ? cur->poc_ns_max * 2 : 8;
-	nus_ns_map_t *np = realloc(cur->poc_ns_stack, newsize * sizeof(*np));
+	nus_ns_map_t *np = xo_realloc(cur->poc_ns_stack, newsize * sizeof(*np));
 	if (np == NULL)
 	    return -1;
 	cur->poc_ns_stack = np;
@@ -2361,7 +2362,7 @@ pin_compile_ns_clone (pin_op_cursor_t *dst, const pin_op_cursor_t *src)
     if (src->poc_ns_cur == 0)
 	return;
 
-    nus_ns_map_t *np = malloc(src->poc_ns_cur * sizeof(*np));
+    nus_ns_map_t *np = xo_realloc(NULL, src->poc_ns_cur * sizeof(*np));
     if (np == NULL)
 	return;
 
@@ -3038,7 +3039,7 @@ pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
 
 	push->nop_type = PIN_OP_PUSH_NODES;
 	push->nop_name = nus_namepool_atom(pwp, path, TRUE);
-	free(path);
+	xo_free(path);
 	break;
 
     case PXK_NUMBER:
@@ -3147,7 +3148,7 @@ pin_compile_mvar_init_arg (const char *sel)
     while (ep > arg && (ep[-1] == ' ' || ep[-1] == '\t' || ep[-1] == '\n'))
 	ep -= 1;
 
-    return (ep > arg) ? strndup(arg, ep - arg) : NULL;
+    return (ep > arg) ? pin_strndup(arg, ep - arg) : NULL;
 }
 
 /*
@@ -3164,7 +3165,7 @@ pin_compile_mvar_init (xmlNodePtr child, const char *sel)
 	return pin_compile_mvar_init_arg(sel);
 
     size_t len = strlen((const char *) ivar) + 2;
-    char *init = malloc(len);
+    char *init = xo_realloc(NULL, len);
     if (init)
 	snprintf(init, len, "$%s", (const char *) ivar);
     xmlFree(ivar);
@@ -3407,15 +3408,15 @@ pin_call_seen_add (pin_call_seen_t *pcsp, nus_name_id_t name, int depth,
 
     if (pcsp->pcs_count >= pcsp->pcs_max) {
 	int max = pcsp->pcs_max ? pcsp->pcs_max * 2 : 8;
-	nus_name_id_t *names = realloc(pcsp->pcs_name, max * sizeof(*names));
+	nus_name_id_t *names = xo_realloc(pcsp->pcs_name, max * sizeof(*names));
 	if (names == NULL)
 	    return false;
 	pcsp->pcs_name = names;
-	uint32_t *kidxs = realloc(pcsp->pcs_kidx, max * sizeof(*kidxs));
+	uint32_t *kidxs = xo_realloc(pcsp->pcs_kidx, max * sizeof(*kidxs));
 	if (kidxs == NULL)
 	    return false;
 	pcsp->pcs_kidx = kidxs;
-	int *depths = realloc(pcsp->pcs_depth, max * sizeof(*depths));
+	int *depths = xo_realloc(pcsp->pcs_depth, max * sizeof(*depths));
 	if (depths == NULL)
 	    return false;
 	pcsp->pcs_depth = depths;
@@ -3470,7 +3471,7 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
     pin_compile_ops_r(tmpl, &sub);
     if (seeded)
 	pin_compile_ns_pop(&sub, seeded);
-    free(sub.poc_ns_stack);
+    xo_free(sub.poc_ns_stack);
 
     cur->poc_reach |= sub.poc_reach;
     cur->poc_complexity |= sub.poc_complexity;
@@ -3662,7 +3663,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    if (kind == PXK_SELF) {
 		op->nop_name = nus_name_id_null_atom();
 	    } else if (kind == PXK_VAR) {
-		path = malloc(strlen(xexp->px_name) + 2);
+		path = xo_realloc(NULL, strlen(xexp->px_name) + 2);
 		if (path) {
 		    path[0] = '$';
 		    strcpy(path + 1, xexp->px_name);
@@ -3677,7 +3678,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    return;
 		}
 		op->nop_name = nus_namepool_atom(pwp, path, TRUE);
-		free(path);
+		xo_free(path);
 	    }
 
 	    if (sel)
@@ -3724,7 +3725,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		}
 		push->nop_type = PIN_OP_PUSH_TEXT;
 		push->nop_name = nus_namepool_atom(pwp, path, TRUE);
-		free(path);
+		xo_free(path);
 		break;
 
 	    case PXK_LITERAL:
@@ -3802,7 +3803,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		if (path) {
 		    push->nop_type = PIN_OP_PUSH_NODES;
 		    push->nop_name = nus_namepool_atom(pwp, path, TRUE);
-		    free(path);
+		    xo_free(path);
 		} else if (pin_op_push_eval(cur, push, s) < 0) {
 		    xo_buf_cleanup(&spec);
 		    xmlFree(sel);
@@ -4091,7 +4092,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    if (!sort_ok) {
 		cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
 		xo_buf_cleanup(&spec);
-		free(walk);
+		xo_free(walk);
 		xmlFree(sel);
 		continue;
 	    }
@@ -4139,7 +4140,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    nus_op_t *fe = pin_op_new(cur, NULL);
 	    if (fe == NULL) {
 		xo_buf_cleanup(&spec);
-		free(walk);
+		xo_free(walk);
 		xmlFree(sel);
 		continue;
 	    }
@@ -4148,7 +4149,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		fe->nop_name = nus_namepool_atom(pwp, walk, TRUE);
 	    else
 		fe->nop_count = 1;
-	    free(walk);
+	    xo_free(walk);
 	    if (!xo_buf_is_empty(&spec)) {
 		xo_buf_force_nul(&spec);
 		fe->nop_name2 = nus_namepool_atom(pwp, xo_buf_data(&spec, 0), TRUE);
@@ -4174,7 +4175,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    };
 	    pin_compile_ns_clone(&sub, cur);
 	    pin_compile_ops_r(child, &sub);
-	    free(sub.poc_ns_stack);
+	    xo_free(sub.poc_ns_stack);
 
 	    /* The body's reach is measured from the template's context */
 	    cur->poc_reach |= sub.poc_reach;
@@ -4250,7 +4251,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		rc = pin_compile_store_var(cur, (const char *) vname,
 					   PIN_OP_STORE_VAR);
 
-	    free(init);
+	    xo_free(init);
 	    if (sel)
 		xmlFree(sel);
 	    xmlFree(vname);
@@ -4399,7 +4400,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    }
 		    push_def->nop_type = PIN_OP_PUSH_NODES;
 		    push_def->nop_name = nus_namepool_atom(pwp, path, TRUE);
-		    free(path);
+		    xo_free(path);
 		    break;
 
 		case PXK_NUMBER:
@@ -4897,10 +4898,10 @@ pin_compile_ops_depth (xmlNodePtr body_node, pin_rulebook_t *rb,
     pin_compile_ops_r(body_node, &cur);
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
-    free(cur.poc_ns_stack);
-    free(calls.pcs_name);
-    free(calls.pcs_kidx);
-    free(calls.pcs_depth);
+    xo_free(cur.poc_ns_stack);
+    xo_free(calls.pcs_name);
+    xo_free(calls.pcs_kidx);
+    xo_free(calls.pcs_depth);
 
     if (complexity_out)
 	*complexity_out = cur.poc_complexity;
@@ -5237,7 +5238,7 @@ pin_compile_pattern_call (void *opaque, const xo_eval_walk_t *xewp)
     if (ppcsp->ppcs_calls_count >= ppcsp->ppcs_calls_max) {
 	uint32_t new_max = ppcsp->ppcs_calls_max
 	    ? ppcsp->ppcs_calls_max * 2 : 4;
-	pin_pattern_call_t *np = realloc(ppcsp->ppcs_calls,
+	pin_pattern_call_t *np = xo_realloc(ppcsp->ppcs_calls,
 					 new_max * sizeof(*np));
 	if (np == NULL)
 	    return -1;
@@ -5246,9 +5247,13 @@ pin_compile_pattern_call (void *opaque, const xo_eval_walk_t *xewp)
 	ppcsp->ppcs_calls_max = new_max;
     }
 
-    char *name = NULL;
-    if (asprintf(&name, "{%s}%s", (const char *) ns->href, colon + 1) < 0)
+    const char *href = (const char *) ns->href;
+    size_t len = strlen(href) + strlen(colon + 1) + 3;
+    char *name = xo_realloc(NULL, len);
+    if (name == NULL)
 	return -1;
+
+    snprintf(name, len, "{%s}%s", href, colon + 1);
 
     pin_pattern_call_t *ppcp = &ppcsp->ppcs_calls[ppcsp->ppcs_calls_count];
     ppcp->ppc_node = xewp->xew_node;
@@ -5262,8 +5267,8 @@ static void
 pin_compile_pattern_calls_clean (pin_pattern_calls_t *ppcsp)
 {
     for (uint32_t i = 0; i < ppcsp->ppcs_calls_count; i++)
-	free(ppcsp->ppcs_calls[i].ppc_name);
-    free(ppcsp->ppcs_calls);
+	xo_free(ppcsp->ppcs_calls[i].ppc_name);
+    xo_free(ppcsp->ppcs_calls);
     ppcsp->ppcs_calls = NULL;
     ppcsp->ppcs_calls_count = ppcsp->ppcs_calls_max = 0;
 }
@@ -5538,7 +5543,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
     }
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
-    free(cur.poc_ns_stack);
+    xo_free(cur.poc_ns_stack);
 
     if (nus_op_id_is_null(head))
 	return;
@@ -5611,7 +5616,7 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
     if (!nus_name_id_is_null(nid))
 	pin_rulebook_global_add(rb, nid, vid, FALSE);
 
-    free(init);
+    xo_free(init);
     if (vsel)
 	xmlFree(vsel);
     xmlFree(vname);
@@ -6280,10 +6285,10 @@ pin_compile_function_entry (xmlNodePtr fnode, pin_rulebook_t *rb, int add)
 	goto out;
     }
 
-    char *prefix = strndup((const char *) fname, cp - (const char *) fname);
+    char *prefix = pin_strndup((const char *) fname, cp - (const char *) fname);
     xmlNsPtr nsp = prefix
 	? xmlSearchNs(fnode->doc, fnode, (const xmlChar *) prefix) : NULL;
-    free(prefix);
+    xo_free(prefix);
     if (nsp == NULL || nsp->href == NULL) {
 	if (add)
 	    pin_error(rb, fnode, "func:function: unknown prefix in '%s'",
@@ -6319,13 +6324,13 @@ pin_compile_function_register (xmlNodePtr fnode, pin_rulebook_t *rb)
 	if (pin_is_xsl(cp, "param"))
 	    count += 1;
 
-    free(pfp->pf_params);
+    xo_free(pfp->pf_params);
     pfp->pf_params = NULL;
     pfp->pf_param_count = 0;
     if (count == 0)
 	return 0;
 
-    pfp->pf_params = calloc(count, sizeof(*pfp->pf_params));
+    pfp->pf_params = pin_calloc(count, sizeof(*pfp->pf_params));
     if (pfp->pf_params == NULL)
 	return -1;
 
@@ -6382,7 +6387,7 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
     }
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
-    free(cur.poc_ns_stack);
+    xo_free(cur.poc_ns_stack);
 
     /* Expressions give their reach; ops that walk nodes read the subtree */
     xo_eval_reach_t reach = cur.poc_reach;

@@ -78,6 +78,7 @@ static nus_ns_map_id_t pin_insert_find_ns(pin_parse_t *parsep,
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
 #include <libpin/pin_filter.h>
+#include <libpin/pin_alloc.h>
 
 
 /*
@@ -268,7 +269,7 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
 	goto fail;	/* nus_source_open already reported the error */
 
     /* The nus_tree_t is the tree we'll be inserting into */
-    ptp = calloc(1, sizeof(*ptp));
+    ptp = pin_calloc(1, sizeof(*ptp));
     if (ptp == NULL) {
 	psu_error(input, 0, "out of memory (nus_tree_t)");
 	goto fail;
@@ -280,7 +281,7 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
     ptp->nt_workspace = workp;
 
     /* The pin_insert_t is the point in the tree at which we are inserting */
-    pip = calloc(1, sizeof(*pip));
+    pip = pin_calloc(1, sizeof(*pip));
     if (pip == NULL) {
 	psu_error(input, 0, "out of memory (pin_insert_t)");
 	goto fail;
@@ -290,7 +291,7 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
     pip->pin_relation = PIR_CHILD;
 
     /* And finally, fill in the parse structure */
-    parsep = calloc(1, sizeof(*parsep));
+    parsep = pin_calloc(1, sizeof(*parsep));
     if (parsep == NULL) {
 	psu_error(input, 0, "out of memory (pin_parse_t)");
 	goto fail;
@@ -327,11 +328,11 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
 
  fail:
     if (pip)
-	free(pip);
+	xo_free(pip);
     if (ptp)
-	free(ptp);
+	xo_free(ptp);
     if (parsep)
-	free(parsep);
+	xo_free(parsep);
     if (srcp)
 	nus_source_destroy(srcp);
     return NULL;
@@ -362,34 +363,34 @@ pin_parse_destroy (pin_parse_t *parsep)
 	while (parsep->pp_builds->nos_depth > 0)
 	    pin_parse_build_pop(parsep);
 	nus_output_stack_cleanup(parsep->pp_builds);
-	free(parsep->pp_builds);
+	xo_free(parsep->pp_builds);
 	parsep->pp_builds = NULL;
     }
     if (parsep->pp_dests) {
 	nus_output_stack_cleanup(parsep->pp_dests);
-	free(parsep->pp_dests);
+	xo_free(parsep->pp_dests);
 	parsep->pp_dests = NULL;
     }
     if (parsep->pp_result) {
 	nus_output_free(parsep->pp_result);
-	free(parsep->pp_result);
+	xo_free(parsep->pp_result);
 	parsep->pp_result = NULL;
     }
 
     pin_exec_state_cleanup(&parsep->pp_exec);
     nus_source_destroy(parsep->pp_srcp);
     if (parsep->pp_ws_pending) {
-	free(parsep->pp_ws_pending);
+	xo_free(parsep->pp_ws_pending);
 	parsep->pp_ws_pending = NULL;
     }
     if (parsep->pp_strip_stack) {
-	free(parsep->pp_strip_stack);
+	xo_free(parsep->pp_strip_stack);
 	parsep->pp_strip_stack = NULL;
     }
-    free(parsep->pp_dns_stack);
+    xo_free(parsep->pp_dns_stack);
     parsep->pp_dns_stack = NULL;
 
-    free(parsep->pp_cap_data);
+    xo_free(parsep->pp_cap_data);
     parsep->pp_cap_data = NULL;
 
     pin_insert_t *pip = parsep->pp_insert;
@@ -400,10 +401,10 @@ pin_parse_destroy (pin_parse_t *parsep)
 	    pin_body_frame_cleanup(&body->pbe_stack[i]);
 	xo_free(body->pbe_stack);
 
-	free(pip->pin_tree);
-	free(pip);
+	xo_free(pip->pin_tree);
+	xo_free(pip);
     }
-    free(parsep);
+    xo_free(parsep);
 }
 
 nus_name_id_t
@@ -1303,7 +1304,7 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
     char *rest_attribs = NULL;
     if (!output && wrp && attribs && type != PIA_SAVE_ATTRIB
 	    && type != PIA_SAVE_ATSTR)
-	rest_attribs = strdup(attribs);
+	rest_attribs = pin_strdup(attribs);
 
     /* Push our node on the stack */
     pin_insert_push(pip, node_atom, nodep);
@@ -1324,7 +1325,7 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
     if (rest_attribs) {
 	pin_insert_attribs_extract(parsep, wrp, node_atom, nodep, rest_attribs,
 				   PIN_IAX_ATTRIB);
-	free(rest_attribs);
+	xo_free(rest_attribs);
     }
 
     if (!output) {
@@ -1451,10 +1452,10 @@ pin_insert_open_input (pin_parse_t *parsep, nus_name_id_t name_id,
     if (cur_filter)
 	pin_filter_set_cur_node(cur_filter, node_atom);
 
-    char *copy = attribs ? strdup(attribs) : NULL;
+    char *copy = attribs ? pin_strdup(attribs) : NULL;
     pin_insert_open_attribs(parsep, NULL, node_atom, nodep, prefix, name,
 			    copy, PIA_SAVE_ATTRIB, TRUE);
-    free(copy);
+    xo_free(copy);
 }
 
 /*
@@ -1991,7 +1992,7 @@ pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
 	    int newsize = parsep->pp_cap_size ? parsep->pp_cap_size * 2 : 64;
 	    while (newsize <= newlen)
 		newsize *= 2;
-	    char *nd = realloc(parsep->pp_cap_data, (size_t) newsize);
+	    char *nd = xo_realloc(parsep->pp_cap_data, (size_t) newsize);
 	    if (nd == NULL)
 		return;
 	    parsep->pp_cap_data = nd;
@@ -2069,14 +2070,14 @@ pin_capture_flush (pin_parse_t *parsep)
 	if (target) {
 	    size_t tlen = strlen(target);
 	    size_t total = tlen + 1 + (size_t) len;
-	    char *buf = malloc(total + 1);
+	    char *buf = xo_realloc(NULL, total + 1);
 	    if (buf) {
 		memcpy(buf, target, tlen);
 		buf[tlen] = '\n';
 		memcpy(buf + tlen + 1, data, (size_t) len);
 		buf[total] = '\0';
 		pin_insert_text(parsep, buf, total, NUS_TYPE_PI);
-		free(buf);
+		xo_free(buf);
 	    }
 	}
     }
@@ -2118,7 +2119,7 @@ pin_body_var_get (pin_parse_t *parsep, const char *name, size_t nlen)
 static void
 pin_body_frame_cleanup (pin_body_frame_t *bfp)
 {
-    free(bfp->pbf_attribs_owned);
+    xo_free(bfp->pbf_attribs_owned);
     bfp->pbf_attribs_owned = NULL;
 }
 
@@ -2170,19 +2171,19 @@ pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
 	     * {@name}: the matched element isn't retained (a streaming
 	     * for-each), but its attribute string is saved in the frame.
 	     */
-	    char *aname = strndup(expr + 1, elen - 1);
+	    char *aname = pin_strndup(expr + 1, elen - 1);
 	    size_t vlen = 0;
 	    const char *aval = aname
 		? pin_body_find_attrib(bfp->pbf_match_attribs, aname, &vlen)
 		: NULL;
 	    if (aval && vlen > 0)
 		xo_buf_append(&buf, aval, vlen);
-	    free(aname);
+	    xo_free(aname);
 	}
     }
 
     xo_buf_append(&buf, "", 1);
-    char *res = strdup(xo_buf_data(&buf, 0));
+    char *res = pin_strdup(xo_buf_data(&buf, 0));
     xo_buf_cleanup(&buf);
     return res;
 }
@@ -2207,8 +2208,8 @@ pin_body_emit_attrib (pin_parse_t *parsep, pin_body_frame_t *bfp,
     if (*aname != '\0')
 	pin_insert_attrib_pair(parsep, aname, xval ? xval : "");
 
-    free(xname);
-    free(xval);
+    xo_free(xname);
+    xo_free(xval);
 }
 
 /*
@@ -2366,7 +2367,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		    const char *astr = pin_parse_namepool_string(parsep,
 							    instr->nbi_select);
 		    if (astr && *astr) {
-			attribs = strdup(astr);
+			attribs = pin_strdup(astr);
 			act = PIA_SAVE_ATTRIB;
 		    }
 		}
@@ -2374,7 +2375,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 				pin_parse_namepool_string(parsep,
 							  instr->nbi_prefix),
 				tag, attribs, act);
-		free(attribs);
+		xo_free(attribs);
 	    }
 	    break;
 	}
@@ -2430,7 +2431,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		pin_body_frame_t *abfp = (body->pbe_depth > 0)
 					 ? &body->pbe_stack[body->pbe_depth - 1] : NULL;
 		char *tagname = abfp ? pin_body_avt_expand(parsep, abfp, name_expr)
-				     : strdup(name_expr);
+				     : pin_strdup(name_expr);
 		const char *tag = tagname ? tagname : name_expr;
 		nus_name_id_t tag_id = pin_parse_namepool_atom(parsep, tag);
 		char *attribs = NULL;
@@ -2443,8 +2444,8 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		    }
 		}
 		pin_insert_open(parsep, tag_id, NULL, tag, attribs, act);
-		free(attribs);
-		free(tagname);
+		xo_free(attribs);
+		xo_free(tagname);
 	    }
 	    break;
 	}
@@ -2497,7 +2498,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	     * close, when the parser's attribute string is long gone.
 	     */
 	    if (bfp->pbf_match_attribs && bfp->pbf_attribs_owned == NULL) {
-		bfp->pbf_attribs_owned = strdup(bfp->pbf_match_attribs);
+		bfp->pbf_attribs_owned = pin_strdup(bfp->pbf_match_attribs);
 		bfp->pbf_match_attribs = bfp->pbf_attribs_owned;
 	    }
 	    bfp->pbf_mode = PBMODE_FOR_EACH_STREAM;
@@ -2514,7 +2515,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	     * attribute string is long gone.
 	     */
 	    if (bfp->pbf_match_attribs && bfp->pbf_attribs_owned == NULL) {
-		bfp->pbf_attribs_owned = strdup(bfp->pbf_match_attribs);
+		bfp->pbf_attribs_owned = pin_strdup(bfp->pbf_match_attribs);
 		bfp->pbf_match_attribs = bfp->pbf_attribs_owned;
 	    }
 	    if (bfp->pbf_doc_context)
@@ -2893,8 +2894,8 @@ pin_parse (pin_parse_t *parsep)
 			    if (parsep->pp_last_structural == NUS_TYPE_CLOSE)
 				break;
 			    if (parsep->pp_last_structural == NUS_TYPE_OPEN) {
-				free(parsep->pp_ws_pending);
-				parsep->pp_ws_pending = malloc(len + 1);
+				xo_free(parsep->pp_ws_pending);
+				parsep->pp_ws_pending = xo_realloc(NULL, len + 1);
 				if (parsep->pp_ws_pending) {
 				    memcpy(parsep->pp_ws_pending, data, len);
 				    parsep->pp_ws_pending[len] = '\0';
@@ -2909,7 +2910,7 @@ pin_parse (pin_parse_t *parsep)
 					      (size_t) parsep->pp_ws_pending_len,
 					      NUS_TYPE_TEXT, PIN_IOF_INPUT,
 					      BACK_DATA_TYPE_NONE);
-			free(parsep->pp_ws_pending);
+			xo_free(parsep->pp_ws_pending);
 			parsep->pp_ws_pending = NULL;
 			parsep->pp_ws_pending_len = 0;
 		    }
@@ -2923,7 +2924,7 @@ pin_parse (pin_parse_t *parsep)
 	case NUS_TYPE_EMPTY:	/* Empty tag */
 	    {
 		if (parsep->pp_ws_pending) {
-		    free(parsep->pp_ws_pending);
+		    xo_free(parsep->pp_ws_pending);
 		    parsep->pp_ws_pending = NULL;
 		    parsep->pp_ws_pending_len = 0;
 		}
@@ -2954,11 +2955,11 @@ pin_parse (pin_parse_t *parsep)
 		if (parsep->pp_strip_len >= parsep->pp_strip_size) {
 		    uint32_t newsize = parsep->pp_strip_size
 			? parsep->pp_strip_size * 2 : 32;
-		    uint8_t *np = realloc(parsep->pp_strip_stack,
+		    uint8_t *np = xo_realloc(parsep->pp_strip_stack,
 					  newsize * sizeof(*np));
 		    if (np != NULL)
 			parsep->pp_strip_stack = np;
-		    uint8_t *dp = realloc(parsep->pp_dns_stack,
+		    uint8_t *dp = xo_realloc(parsep->pp_dns_stack,
 					  newsize * sizeof(*dp));
 		    if (dp != NULL)
 			parsep->pp_dns_stack = dp;
@@ -3227,7 +3228,7 @@ pin_parse (pin_parse_t *parsep)
 					  (size_t) parsep->pp_ws_pending_len,
 					  NUS_TYPE_TEXT, PIN_IOF_INPUT,
 					  BACK_DATA_TYPE_NONE);
-		    free(parsep->pp_ws_pending);
+		    xo_free(parsep->pp_ws_pending);
 		    parsep->pp_ws_pending = NULL;
 		    parsep->pp_ws_pending_len = 0;
 		}
@@ -3517,12 +3518,12 @@ pin_parse_emit_sink_cb (pin_parse_t *parsep UNUSED, nus_node_type_t type,
 	if (nl == NULL)
 	    return nus_output_pi(wrp, data, NULL);
 
-	char *target = strndup(data, nl - data);
+	char *target = pin_strndup(data, nl - data);
 	if (target == NULL)
 	    return -1;
 
 	int rc = nus_output_pi(wrp, target, nl + 1);
-	free(target);
+	xo_free(target);
 	return rc;
     }
 
@@ -3627,20 +3628,20 @@ pin_parse_add_output (pin_parse_t *parsep, const nus_output_funcs_t *funcs,
 	return -1;		/* Too late; output has started */
 
     if (parsep->pp_result == NULL) {
-	nus_output_t *resultp = calloc(1, sizeof(*resultp));
-	nus_output_stack_t *destp = calloc(1, sizeof(*destp));
+	nus_output_t *resultp = pin_calloc(1, sizeof(*resultp));
+	nus_output_stack_t *destp = pin_calloc(1, sizeof(*destp));
 	if (resultp == NULL || destp == NULL
 		|| nus_output_fanout_init(resultp) < 0) {
-	    free(resultp);
-	    free(destp);
+	    xo_free(resultp);
+	    xo_free(destp);
 	    return -1;
 	}
 
 	nus_output_stack_init(destp);
 	if (nus_output_stack_push(destp, resultp) == NULL) {
 	    nus_output_free(resultp);
-	    free(resultp);
-	    free(destp);
+	    xo_free(resultp);
+	    xo_free(destp);
 	    return -1;
 	}
 
@@ -3699,7 +3700,7 @@ pin_parse_build_push (pin_parse_t *parsep, nus_node_id_t root)
     nus_workspace_t *pwp = pin_parse_workspace(parsep);
 
     if (parsep->pp_builds == NULL) {
-	parsep->pp_builds = calloc(1, sizeof(*parsep->pp_builds));
+	parsep->pp_builds = pin_calloc(1, sizeof(*parsep->pp_builds));
 	if (parsep->pp_builds == NULL)
 	    return nus_node_id_null_atom();
 	nus_output_stack_init(parsep->pp_builds);
