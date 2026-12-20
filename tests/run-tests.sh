@@ -435,6 +435,14 @@ do_run_pin () {
             run_binary "${SLAXPROC}" "${SLAXOPTS} --pin $slaxfile $xmlfile > out/$base.pin.out 2> out/$base.pin.err"
             check_diff ${SRCDIR}/saved/$base.pin.out out/$base.pin.out
             check_diff ${SRCDIR}/saved/$base.pin.err out/$base.pin.err
+
+            # A "$base.pin-opts" file gives options for a second run
+            [ -f ${SRCDIR}/$base.pin-opts ] || continue
+            popts=`cat ${SRCDIR}/$base.pin-opts`
+            info "... $base (pin $popts) ..."
+            run_binary "${SLAXPROC}" "${SLAXOPTS} --pin $popts $slaxfile $xmlfile > out/$base.pin-opts.out 2> out/$base.pin-opts.err"
+            check_diff ${SRCDIR}/saved/$base.pin-opts.out out/$base.pin-opts.out
+            check_diff ${SRCDIR}/saved/$base.pin-opts.err out/$base.pin-opts.err
         done
     done
 }
@@ -450,6 +458,9 @@ do_accept_pin () {
             base=`basename "$slaxfile" .slax`
             accept_file out/$base.pin.out ${SRCDIR}/saved/$base.pin.out
             accept_file out/$base.pin.err ${SRCDIR}/saved/$base.pin.err
+            [ -f ${SRCDIR}/$base.pin-opts ] || continue
+            accept_file out/$base.pin-opts.out ${SRCDIR}/saved/$base.pin-opts.out
+            accept_file out/$base.pin-opts.err ${SRCDIR}/saved/$base.pin-opts.err
         done
     done
 }
