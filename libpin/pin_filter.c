@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <ctype.h>
 #include <math.h>
 #include <sys/types.h>
 
@@ -1517,6 +1518,224 @@ static char pin_filter_last_error[2048];
 static int pin_filter_last_error_set;
 
 /*
+ * Return a malloc'd copy of the 'lineno'-th (1-based) line of 'text'
+ * (no trailing newline), or NULL if 'text' has fewer lines than that.
+ * Used to echo the offending source line in a clang-style diagnostic.
+ */
+static char *
+pin_nth_line (const char *text, unsigned lineno)
+{
+    if (lineno == 0)
+	lineno = 1;
+
+    const char *start = text;
+    for (unsigned n = 1; n < lineno; n++) {
+	start = strchr(start, '\n');
+	if (start == NULL)
+	    return NULL;
+	start += 1;
+    }
+
+    const char *end = strchr(start, '\n');
+    size_t len = end ? (size_t) (end - start) : strlen(start);
+
+    char *copy = xo_realloc(NULL, len + 1);
+    if (copy == NULL)
+	return NULL;
+
+    memcpy(copy, start, len);
+    copy[len] = '\0';
+    return copy;
+}
+
+/*
+ * Return a malloc'd copy of the 'lineno'-th (1-based) line of the file
+ * named 'filename' (no trailing newline/CR), or NULL if the file can't
+ * be opened or has fewer lines than that.  Used to echo the *real*
+ * source line -- the whole statement, not just the XPath fragment
+ * being compiled -- in a clang-style diagnostic.  Freed with free(),
+ * not xo_free(), since it comes from getline().
+ */
+static char *
+pin_read_source_line (const char *filename, unsigned lineno)
+{
+    if (filename == NULL || lineno == 0)
+	return NULL;
+
+    FILE *fp = fopen(filename, "r");
+    if (fp == NULL)
+	return NULL;
+
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t len = -1;
+
+    for (unsigned n = 0; n < lineno; n++) {
+	len = getline(&line, &cap, fp);
+	if (len < 0)
+	    break;
+    }
+
+    fclose(fp);
+
+    if (len < 0) {
+	free(line);
+	return NULL;
+    }
+
+    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+	line[--len] = '\0';
+
+    return line;
+}
+
+/*
+ * Find what to show for a failure at line 'eline', column 'ecol'
+ * (1-based, relative to 'expr') of an expression whose element starts
+ * on 'node_line' of 'fn'.  Sets the file line, the display line and
+ * the caret column; the display line is the real source line when the
+ * expression's line appears in it (or in the next few lines, for a
+ * start tag that spans lines), else the expression's own line.  Free
+ * '*freep' with free() and '*xfreep' with xo_free().
+ */
+static void
+pin_report_locate (const char *fn, int node_line, const char *expr,
+		   unsigned eline, unsigned ecol, int *linep,
+		   const char **displayp, int *colp, char **freep,
+		   char **xfreep)
+{
+    int line = node_line + (eline > 1 ? (int) eline - 1 : 0);
+    char *source_line = expr ? pin_nth_line(expr, eline ? eline : 1) : NULL;
+
+    *linep = line;
+    *displayp = source_line;
+    *colp = (int) ecol;
+    *freep = NULL;
+    *xfreep = source_line;
+
+    if (source_line == NULL || *source_line == '\0' || line <= 0)
+	return;
+
+    for (int i = 0; i < 4; i++) {
+	char *real_line = pin_read_source_line(fn, (unsigned) (line + i));
+	if (real_line == NULL)
+	    return;
+
+	char *match = strstr(real_line, source_line);
+	if (match != NULL) {
+	    *linep = line + i;
+	    *displayp = real_line;
+	    *colp = (int) (match - real_line) + (int) ecol;
+	    *freep = real_line;
+	    return;
+	}
+	free(real_line);
+    }
+}
+
+void
+pin_report_expr (const char *fn, int node_line, const char *expr,
+		 unsigned eline, unsigned ecol, int severity,
+		 const char *fmt, ...)
+{
+    int line, col;
+    const char *display;
+    char *real_line, *source_line;
+
+    pin_report_locate(fn, node_line, expr, eline, ecol, &line, &display,
+		      &col, &real_line, &source_line);
+
+    va_list vap;
+    va_start(vap, fmt);
+    psu_complainv(fn, line, col, severity, display, fmt, vap);
+    va_end(vap);
+
+    if (source_line != NULL)
+	xo_free(source_line);
+    if (real_line != NULL)
+	free(real_line);
+}
+
+/*
+ * The qname at 'col' (1-based) of 'line', copied into 'buf'; NULL if
+ * there is none.
+ */
+static const char *
+pin_report_qname (const char *line, int col, char *buf, size_t bufsiz)
+{
+    if (line == NULL || col <= 0 || (size_t) col > strlen(line))
+	return NULL;
+
+    const char *cp = line + col - 1;
+    size_t len = 0;
+    while (cp[len] != '\0' && (isalnum((unsigned char) cp[len])
+			       || strchr("_.:-", cp[len]) != NULL))
+	len += 1;
+
+    if (len == 0 || len >= bufsiz)
+	return NULL;
+
+    memcpy(buf, cp, len);
+    buf[len] = '\0';
+    return buf;
+}
+
+void
+pin_report_run_fail (const char *fn, int node_line, const char *expr,
+		     const char *msg)
+{
+    unsigned eline = 0, ecol = 0;
+    const char *head = NULL, *note = NULL;
+    xo_eval_run_fail_info(&eline, &ecol, &head, &note);
+
+    fflush(stdout);
+
+    if (head == NULL || ecol == 0) {
+	psu_complain(fn, node_line, 0, PSU_COMPLAIN_FATAL, NULL, "%s",
+		     msg ? msg : "XPath evaluation failed");
+	return;
+    }
+
+    int line, col;
+    const char *display;
+    char *real_line, *source_line;
+
+    pin_report_locate(fn, node_line, expr, eline, ecol, &line, &display,
+		      &col, &real_line, &source_line);
+
+    /*
+     * The head names a function by its expanded "{uri}local" name;
+     * show the qname the script wrote instead.
+     */
+    char qbuf[256], *hbuf = NULL;
+    const char *lb = strstr(head, "'{");
+    const char *rb = lb ? strchr(lb, '}') : NULL;
+    const char *rq = rb ? strchr(rb, '\'') : NULL;
+    const char *qname = rq ? pin_report_qname(display, col, qbuf,
+					      sizeof(qbuf)) : NULL;
+    if (qname != NULL) {
+	size_t len = strlen(head) + strlen(qname) + 1;
+	hbuf = xo_realloc(NULL, len);
+	if (hbuf != NULL) {
+	    snprintf(hbuf, len, "%.*s'%s%s", (int) (lb - head), head, qname,
+		     rq);
+	    head = hbuf;
+	}
+    }
+
+    if (note != NULL)
+	psu_complain_note("%s", note);
+    psu_complain(fn, line, col, PSU_COMPLAIN_FATAL, display, "%s", head);
+
+    if (hbuf != NULL)
+	xo_free(hbuf);
+    if (source_line != NULL)
+	xo_free(source_line);
+    if (real_line != NULL)
+	free(real_line);
+}
+
+/*
  * An error from a streamed match pattern's predicate (e.g. a failed
  * extension call) is fatal, as it is for a pin eval program
  * (pin_exec_eval_check).  libxo runs those predicates inside the
@@ -1538,8 +1757,19 @@ pin_filter_pred_fail (xo_filter_data_t *dp)
     const char *fn = nus_name_id_is_null(rulep->nr_src_file) ? NULL
 	: nus_namepool_string(rb->prb_workspace, rulep->nr_src_file);
 
-    fflush(stdout);
-    psu_error(fn, (int) rulep->nr_src_line, "%s", pin_filter_last_error);
+    /* The rule's match pattern locates the caret */
+    const char *pattern = NULL;
+    pin_mode_entry_t *ep = NULL;
+    while ((ep = pin_rulebook_mode_next(rb, ep)) != NULL) {
+	if (pa_fixed_atom_of(nus_rule_id_atom_of(ep->pme_rule)) == action
+		&& ep->pme_xexpr != NULL) {
+	    pattern = ep->pme_xexpr->px_text;
+	    break;
+	}
+    }
+
+    pin_report_run_fail(fn, (int) rulep->nr_src_line, pattern,
+			pin_filter_last_error);
     exit(1);
 }
 

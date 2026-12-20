@@ -1373,12 +1373,14 @@ pin_exec_eval_check (pin_rulebook_t *rb, uint32_t idx)
 	return;
 
     uint32_t line = 0;
-    nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line);
+    nus_name_id_t text = nus_name_id_null_atom();
+    nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
     const char *fn = nus_name_id_is_null(file) ? NULL
 	: nus_namepool_string(rb->prb_workspace, file);
+    const char *expr = nus_name_id_is_null(text) ? NULL
+	: nus_namepool_string(rb->prb_workspace, text);
 
-    fflush(stdout);
-    psu_error(fn, (int) line, "%s", msg);
+    pin_report_run_fail(fn, (int) line, expr, msg);
     exit(1);
 }
 

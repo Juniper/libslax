@@ -1095,6 +1095,7 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     prbp->prb_eval_ns[idx].pen_count = ns_count;
     prbp->prb_eval_ns[idx].pen_src_file = nus_name_id_null_atom();
     prbp->prb_eval_ns[idx].pen_src_line = 0;
+    prbp->prb_eval_ns[idx].pen_src_text = nus_name_id_null_atom();
     return idx;
 }
 
@@ -1112,25 +1113,29 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx, uint32_t *countp)
 
 void
 pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
-				nus_name_id_t src_file, uint32_t src_line)
+				nus_name_id_t src_file, uint32_t src_line,
+				nus_name_id_t src_text)
 {
     if (idx >= prbp->prb_eval_prog_count)
 	return;
 
     prbp->prb_eval_ns[idx].pen_src_file = src_file;
     prbp->prb_eval_ns[idx].pen_src_line = src_line;
+    prbp->prb_eval_ns[idx].pen_src_text = src_text;
 }
 
 nus_name_id_t
 pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
-			    uint32_t *linep)
+			    uint32_t *linep, nus_name_id_t *textp)
 {
     if (idx >= prbp->prb_eval_prog_count) {
 	*linep = 0;
+	*textp = nus_name_id_null_atom();
 	return nus_name_id_null_atom();
     }
 
     *linep = prbp->prb_eval_ns[idx].pen_src_line;
+    *textp = prbp->prb_eval_ns[idx].pen_src_text;
     return prbp->prb_eval_ns[idx].pen_src_file;
 }
 

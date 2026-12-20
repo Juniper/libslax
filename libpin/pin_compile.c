@@ -165,10 +165,12 @@ pin_warn (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
 }
 
 /*
- * Record where eval program 'idx' came from, for a run-time error.
+ * Record where eval program 'idx' came from, and its text 'expr', for
+ * a run-time error.
  */
 static void
-pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, xmlNodePtr nodep)
+pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, xmlNodePtr nodep,
+		  const char *expr)
 {
     if (nodep == NULL || nodep->doc == NULL || nodep->doc->URL == NULL)
 	return;
@@ -176,8 +178,11 @@ pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, xmlNodePtr nodep)
     nus_name_id_t file = nus_namepool_atom(rb->prb_workspace,
 					   (const char *) nodep->doc->URL,
 					   TRUE);
+    nus_name_id_t text = expr ? nus_namepool_atom(rb->prb_workspace, expr,
+						  TRUE)
+	: nus_name_id_null_atom();
     pin_rulebook_eval_prog_set_src(rb, idx, file,
-				   (uint32_t) xmlGetLineNo(nodep));
+				   (uint32_t) xmlGetLineNo(nodep), text);
 }
 
 /*
@@ -629,7 +634,7 @@ pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
 	xo_eval_prog_destroy(prog);
 	return 0;
     }
-    pin_eval_set_src(rb, idx, sp);
+    pin_eval_set_src(rb, idx, sp, expr);
 
     return idx + 1;
 }
@@ -2459,78 +2464,6 @@ pin_keep_note (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
 }
 
 /*
- * Return a malloc'd copy of the 'lineno'-th (1-based) line of 'text'
- * (no trailing newline), or NULL if 'text' has fewer lines than that.
- * Used to echo the offending source line in a clang-style diagnostic.
- */
-static char *
-pin_nth_line (const char *text, unsigned lineno)
-{
-    if (lineno == 0)
-	lineno = 1;
-
-    const char *start = text;
-    for (unsigned n = 1; n < lineno; n++) {
-	start = strchr(start, '\n');
-	if (start == NULL)
-	    return NULL;
-	start += 1;
-    }
-
-    const char *end = strchr(start, '\n');
-    size_t len = end ? (size_t) (end - start) : strlen(start);
-
-    char *copy = xo_realloc(NULL, len + 1);
-    if (copy == NULL)
-	return NULL;
-
-    memcpy(copy, start, len);
-    copy[len] = '\0';
-    return copy;
-}
-
-/*
- * Return a malloc'd copy of the 'lineno'-th (1-based) line of the file
- * named 'filename' (no trailing newline/CR), or NULL if the file can't
- * be opened or has fewer lines than that.  Used to echo the *real*
- * source line -- the whole statement, not just the XPath fragment
- * being compiled -- in a clang-style diagnostic.  Freed with free(),
- * not xo_free(), since it comes from getline().
- */
-static char *
-pin_read_source_line (const char *filename, unsigned lineno)
-{
-    if (filename == NULL || lineno == 0)
-	return NULL;
-
-    FILE *fp = fopen(filename, "r");
-    if (fp == NULL)
-	return NULL;
-
-    char *line = NULL;
-    size_t cap = 0;
-    ssize_t len = -1;
-
-    for (unsigned n = 0; n < lineno; n++) {
-	len = getline(&line, &cap, fp);
-	if (len < 0)
-	    break;
-    }
-
-    fclose(fp);
-
-    if (len < 0) {
-	free(line);
-	return NULL;
-    }
-
-    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
-	line[--len] = '\0';
-
-    return line;
-}
-
-/*
  * Report a failed xo_eval_compile() (from pin_op_push_eval, below) as a
  * clang-style diagnostic: the detailed message xo_eval_compile_fail()
  * built (now retained, since pin's xfdo_error is wired up -- see
@@ -2574,25 +2507,6 @@ pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
     unsigned eline = 0, ecol = 0;
     xo_eval_compile_fail_location(&eline, &ecol);
 
-    int line = node_line + (eline > 1 ? (int) eline - 1 : 0);
-    int col = (int) ecol;
-
-    char *source_line = pin_nth_line(expr, eline ? eline : 1);
-    char *real_line = (line > 0) ? pin_read_source_line(fn, (unsigned) line)
-	: NULL;
-
-    const char *display_line = source_line;
-    int disp_col = col;
-
-    if (real_line != NULL) {
-	char *match = (source_line != NULL)
-	    ? strstr(real_line, source_line) : NULL;
-	if (match != NULL) {
-	    display_line = real_line;
-	    disp_col = (int) (match - real_line) + col;
-	}
-    }
-
     const char *msg = pin_filter_last_compile_error();
 
     const char *fname = NULL, *fdesc = NULL, *farghelp = NULL;
@@ -2603,15 +2517,11 @@ pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
 			       fdesc ? " -- " : "", fdesc ? fdesc : "", "");
 
     if (msg != NULL)
-	psu_complain(fn, line, disp_col, 0, display_line, "%s", msg);
+	pin_report_expr(fn, node_line, expr, eline, ecol,
+			PSU_COMPLAIN_ERROR, "%s", msg);
     else
-	psu_complain(fn, line, disp_col, 0, display_line,
-		     "unable to compile XPath expression: %s", expr);
-
-    if (source_line != NULL)
-	xo_free(source_line);
-    if (real_line != NULL)
-	free(real_line);
+	pin_report_expr(fn, node_line, expr, eline, ecol, PSU_COMPLAIN_ERROR,
+			"unable to compile XPath expression: %s", expr);
 
     if (cur->poc_rb)
         cur->poc_rb->prb_errors += 1;
@@ -2820,7 +2730,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 		  "out of memory compiling XPath expression: %s", expr);
 	return -1;
     }
-    pin_eval_set_src(rb, idx, cur->poc_node);
+    pin_eval_set_src(rb, idx, cur->poc_node, expr);
 
     push->nop_type = PIN_OP_EVAL;
     push->nop_name = nus_name_id(idx);
@@ -5395,7 +5305,7 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 	xo_eval_prog_destroy(progp);
 	return;
     }
-    pin_eval_set_src(rb, idx, tmpl);
+    pin_eval_set_src(rb, idx, tmpl, pattern);
 
     const char *reach_why = NULL;
     xo_eval_reach_t reach = pin_match_reach(xdp, alt, &reach_why);

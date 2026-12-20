@@ -286,6 +286,7 @@ typedef struct pin_eval_ns_s {
     uint32_t      pen_count;
     nus_name_id_t pen_src_file; /* Source file atom, for run-time errors */
     uint32_t      pen_src_line; /* Source line; 0 if unknown */
+    nus_name_id_t pen_src_text; /* Expression's text, to place a caret */
 } pin_eval_ns_t;
 
 /*
@@ -632,16 +633,18 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx,
 			     uint32_t *countp);
 
 /*
- * Record and return the source file atom and line of the program at
- * 'idx', so a run-time error can name its expression's location.
+ * Record and return the source file atom, line and expression text
+ * atom of the program at 'idx', so a run-time error can show its
+ * expression's location.
  */
 void
 pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
-				nus_name_id_t src_file, uint32_t src_line);
+				nus_name_id_t src_file, uint32_t src_line,
+				nus_name_id_t src_text);
 
 nus_name_id_t
 pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
-			    uint32_t *linep);
+			    uint32_t *linep, nus_name_id_t *textp);
 
 /*
  * Register a named template (xsl:template name="...") with the rulebook.

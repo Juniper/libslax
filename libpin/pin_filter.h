@@ -21,6 +21,7 @@
 
 #include <stddef.h>
 #include <libxo/xo.h>
+#include <libpsu/psuerror.h>
 #include <libnus/nus_workspace.h>
 #include <libpin/pin_rules.h>
 
@@ -179,6 +180,26 @@ pin_filter_function_lookup (xo_filter_t *xfp, pin_rulebook_t *rb,
  */
 const char *
 pin_filter_last_compile_error (void);
+
+/*
+ * Report an XPath failure clang-style: the location, the source line
+ * with a caret, and the message.  'expr' is the expression's text and
+ * 'node_line' the line of 'fn' its element starts on; 'eline'/'ecol'
+ * (1-based) place the caret within 'expr'.  'severity' is a
+ * PSU_COMPLAIN_* value.  pin_report_run_fail() does this as a "fatal
+ * error" for the most recent run-time failure (see
+ * xo_eval_run_fail_info()), falling back to 'msg' when libxo has no
+ * location for it.
+ */
+PSU_PRINTFLIKE(7, 8)
+void
+pin_report_expr (const char *fn, int node_line, const char *expr,
+		 unsigned eline, unsigned ecol, int severity,
+		 const char *fmt, ...);
+
+void
+pin_report_run_fail (const char *fn, int node_line, const char *expr,
+		     const char *msg);
 
 void
 pin_filter_clear_compile_error (void);
