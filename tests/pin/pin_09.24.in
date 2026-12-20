@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.24.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:slax="http://xml.libslax.org/slax">
+
+  <!--
+    A call to a function the module doesn't have must fail at compile
+    time.  The slax: module loads, but has no "no-such-fn".
+  -->
+  <xsl:template match="start">
+    <xsl:value-of select="slax:no-such-fn(1)"/>
+  </xsl:template>
+
+</xsl:stylesheet>

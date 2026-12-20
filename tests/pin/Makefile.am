@@ -616,6 +616,10 @@ EXTRA_DIST = \
     pin_09.22.xml \
     pin_09.23.in \
     pin_09.23.xml \
+    pin_09.24.in \
+    pin_09.24.xml \
+    pin_09.25.in \
+    pin_09.25.xml \
     ${SAVEDDATA}
 
 S2O = | ${SED} '1,/@@/d'
