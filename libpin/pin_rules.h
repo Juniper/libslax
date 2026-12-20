@@ -333,6 +333,10 @@ typedef struct pin_rulebook_s {
     bool prb_rtfs;		  /* Compile-time only: a variable with a
 				     body is a result tree fragment, so a
 				     path can't step into it ("--rtfs") */
+    bool prb_remove_unused;	  /* Compile-time only: a literal result
+				     element drops namespace declarations
+				     nothing in its subtree uses
+				     ("--remove-unused") */
     nus_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
 				     single-step path like match="/foo" (null
 				     if none) */
@@ -595,6 +599,19 @@ pin_rulebook_set_rtfs (pin_rulebook_t *prbp, bool rtfs);
 
 bool
 pin_rulebook_get_rtfs (pin_rulebook_t *prbp);
+
+/*
+ * Set or get the "remove-unused" mode.  By default a literal result
+ * element's copy gets the namespaces in its scope, used or not, as
+ * xsltproc does.  With "remove-unused" set, it gets only those that
+ * a literal element or attribute name, or an XPath expression, in
+ * its subtree uses.  Set it before pin_compile().
+ */
+void
+pin_rulebook_set_remove_unused (pin_rulebook_t *prbp, bool remove);
+
+bool
+pin_rulebook_get_remove_unused (pin_rulebook_t *prbp);
 
 /*
  * The output method the stylesheet names: slax:make, else xsl:output's

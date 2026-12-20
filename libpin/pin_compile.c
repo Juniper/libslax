@@ -833,27 +833,189 @@ pin_compile_lre_ns_add (xo_buffer_t *xbp, xmlNsPtr *seen, unsigned count,
 }
 
 /*
+ * Return true if "a" and "b" are the same namespace: the same prefix
+ * and URI.
+ */
+static bool
+pin_ns_same (xmlNsPtr a, xmlNsPtr b)
+{
+    return a && b && xmlStrEqual(a->prefix, b->prefix)
+	&& xmlStrEqual(a->href, b->href);
+}
+
+/*
+ * Return true if the XPath expression from "cp" to "ep" uses the
+ * prefix of "ns", resolved at "np" to ns's URI.  String literals are
+ * skipped, as is an axis name ("child::").
+ */
+static bool
+pin_xpath_uses_ns (const char *cp, const char *ep, xmlNodePtr np,
+		   xmlNsPtr ns)
+{
+    size_t plen = strlen((const char *) ns->prefix);
+
+    while (cp < ep) {
+	if (*cp == '"' || *cp == '\'') {
+	    const char *close = memchr(cp + 1, *cp, ep - cp - 1);
+	    if (close == NULL)
+		return false;
+	    cp = close + 1;
+	    continue;
+	}
+
+	if (!isalpha((unsigned char) *cp) && *cp != '_') {
+	    cp += 1;
+	    continue;
+	}
+
+	const char *start = cp;
+	while (cp < ep && (isalnum((unsigned char) *cp) || *cp == '_'
+			   || *cp == '-' || *cp == '.'))
+	    cp += 1;
+
+	if (cp + 1 >= ep || cp[0] != ':' || cp[1] == ':')
+	    continue;
+	if ((size_t) (cp - start) != plen
+		|| strncmp(start, (const char *) ns->prefix, plen) != 0)
+	    continue;
+
+	xmlNsPtr lns = xmlSearchNs(np->doc, np, ns->prefix);
+	if (lns && xmlStrEqual(lns->href, ns->href))
+	    return true;
+    }
+
+    return false;
+}
+
+/*
+ * Return true if the attribute value template "value" uses the prefix
+ * of "ns" in one of its "{...}" expressions.
+ */
+static bool
+pin_avt_uses_ns (const char *value, xmlNodePtr np, xmlNsPtr ns)
+{
+    const char *cp = value;
+
+    while ((cp = strchr(cp, '{')) != NULL) {
+	if (cp[1] == '{') {
+	    cp += 2;
+	    continue;
+	}
+
+	/* Find the closing brace, outside any string literal */
+	const char *ep = cp + 1;
+	char quote = '\0';
+	for (; *ep; ep++) {
+	    if (quote) {
+		if (*ep == quote)
+		    quote = '\0';
+	    } else if (*ep == '"' || *ep == '\'') {
+		quote = *ep;
+	    } else if (*ep == '}') {
+		break;
+	    }
+	}
+
+	if (pin_xpath_uses_ns(cp + 1, ep, np, ns))
+	    return true;
+	if (*ep == '\0')
+	    break;
+	cp = ep + 1;
+    }
+
+    return false;
+}
+
+/*
+ * Return true if "name" is an xsl: instruction's attribute holding an
+ * XPath expression; the others are attribute value templates or
+ * QNames.
+ */
+static bool
+pin_is_xpath_attrib (const char *name)
+{
+    static const char *names[] = {
+	"select", "test", "match", "use", "value", "count", "from", NULL
+    };
+
+    for (const char **np = names; *np; np++)
+	if (strcmp(name, *np) == 0)
+	    return true;
+
+    return false;
+}
+
+/*
+ * Return true if anything in the subtree at "node" needs the
+ * namespace "ns": a literal element's or attribute's name, or a
+ * prefix in an XPath expression.  A name built at run time (a
+ * computed xsl:element, xsl:attribute, or copy-of content) doesn't
+ * count, since the writer adds a missing declaration where the name
+ * is written.
+ */
+static bool
+pin_lre_ns_used (xmlNodePtr node, xmlNsPtr ns)
+{
+    if (node->type != XML_ELEMENT_NODE)
+	return false;
+
+    bool xsl = pin_is_xsl(node, NULL);
+    if (!xsl && !pin_is_extension_element(node) && pin_ns_same(node->ns, ns))
+	return true;
+
+    for (xmlAttrPtr ap = node->properties; ap; ap = ap->next) {
+	if (pin_is_xsl_attrib(ap))
+	    continue;
+	if (!xsl && pin_ns_same(ap->ns, ns))
+	    return true;
+	if (ns->prefix == NULL)
+	    continue;	/* XPath never uses the default namespace */
+
+	xmlChar *value = xmlNodeListGetString(node->doc, ap->children, 1);
+	if (value == NULL)
+	    continue;
+
+	const char *vp = (const char *) value;
+	bool used = (xsl && pin_is_xpath_attrib((const char *) ap->name))
+	    ? pin_xpath_uses_ns(vp, vp + strlen(vp), node, ns)
+	    : pin_avt_uses_ns(vp, node, ns);
+	xmlFree(value);
+	if (used)
+	    return true;
+    }
+
+    for (xmlNodePtr child = node->children; child; child = child->next)
+	if (pin_lre_ns_used(child, ns))
+	    return true;
+
+    return false;
+}
+
+/*
  * Add to "xbp" the namespace declarations that the literal result
  * element "node" puts on its copy, as xsltproc does: its own, then for
  * one directly in an xsl:template, those in scope there, each less the
- * excluded ones (pin_ns_excluded); then any its name or its
- * attributes' names use, which can't be left out.  The output drops
- * one already in scope there.
+ * excluded ones (pin_ns_excluded) and, with "remove_unused", those
+ * nothing in its subtree uses (pin_lre_ns_used); then any its name or
+ * its attributes' names use, which can't be left out.  The output
+ * drops one already in scope there.
  */
 static void
-pin_compile_lre_ns (xmlNodePtr node, xo_buffer_t *xbp)
+pin_compile_lre_ns (xmlNodePtr node, xo_buffer_t *xbp, bool remove_unused)
 {
     xmlNsPtr seen[PIN_LRE_NS_MAX];
     unsigned count = 0;
 
     for (xmlNsPtr ns = node->nsDef; ns; ns = ns->next)
-	if (!pin_ns_excluded(node, ns, false))
+	if (!pin_ns_excluded(node, ns, false)
+		&& (!remove_unused || pin_lre_ns_used(node, ns)))
 	    count = pin_compile_lre_ns_add(xbp, seen, count, ns);
 
     if (pin_is_xsl(node->parent, "template")) {
 	xmlNsPtr *list = xmlGetNsList(node->doc, node->parent);
 	for (unsigned i = 0; list && list[i]; i++)
-	    if (!pin_ns_excluded(node, list[i], true))
+	    if (!pin_ns_excluded(node, list[i], true)
+		    && (!remove_unused || pin_lre_ns_used(node, list[i])))
 		count = pin_compile_lre_ns_add(xbp, seen, count, list[i]);
 	xmlFree(list);
     }
@@ -1358,7 +1520,8 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		xo_buf_init(&avtbuf);
 		bool has_avt = false;
 
-		pin_compile_lre_ns(child, &abuf);
+		pin_compile_lre_ns(child, &abuf,
+				   pin_rulebook_get_remove_unused(rb));
 		if (!xo_buf_is_empty(&abuf))
 		    xo_buf_append_buf(&avtbuf, &abuf);
 
@@ -4681,7 +4844,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		bool has_avt = false;
 		xmlAttrPtr first_avt = NULL;
 
-		pin_compile_lre_ns(child, &abuf);
+		pin_compile_lre_ns(child, &abuf,
+		    pin_rulebook_get_remove_unused(cur->poc_rb));
 
 		for (xmlAttrPtr ap = child->properties; ap; ap = ap->next) {
 		    if (pin_is_xsl_attrib(ap))

@@ -1044,6 +1044,18 @@ pin_rulebook_get_rtfs (pin_rulebook_t *prbp)
     return prbp->prb_rtfs;
 }
 
+void
+pin_rulebook_set_remove_unused (pin_rulebook_t *prbp, bool remove)
+{
+    prbp->prb_remove_unused = remove;
+}
+
+bool
+pin_rulebook_get_remove_unused (pin_rulebook_t *prbp)
+{
+    return prbp->prb_remove_unused;
+}
+
 const char *
 pin_rulebook_output_method_name (pin_rulebook_t *prbp)
 {
