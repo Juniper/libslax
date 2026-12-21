@@ -569,6 +569,34 @@ xsltStackElemReplaceValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
 }
 
 /**
+ * xsltMvarCloneRVT:
+ * @ctxt: an XSLT transformation context (may be NULL)
+ *
+ * Allocates a fresh RVT, the same as xsltCreateRVT(), but works even
+ * without @ctxt. xsltStackElemReplaceMvarValue() needs one of these for
+ * its aliasing defense regardless of whether it's being called from a
+ * real transform or (as in a unit test) a bare xsltStackElem with no
+ * context -- @ctxt's cache isn't available to reuse from either way.
+ */
+static xmlDocPtr
+xsltMvarCloneRVT (xsltTransformContextPtr ctxt)
+{
+    xmlDocPtr container;
+
+    if (ctxt != NULL)
+        return xsltCreateRVT(ctxt);
+
+    container = xmlNewDoc(NULL);
+    if (container == NULL)
+        return NULL;
+
+    XSLT_MARK_RES_TREE_FRAG(container);
+    xmlDocSetDoc(container, container);
+
+    return container;
+}
+
+/**
  * xsltStackElemReplaceMvarValue:
  * @elem: an mvar's own XSLT stack element
  * @value: its new value (may be NULL)
@@ -577,27 +605,56 @@ xsltStackElemReplaceValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
  * mvar: any Result Tree Fragment doc (xsltIsResultTreeFragment(), i.e. one
  * created via xsltCreateRVT() -- never a node from the source document or
  * from document(), which must never be refcounted or freed by us) that
- * @value's nodeset touches and that is not yet mvar-owned (i.e.
- * xmlDocGetMvarRefcount() == 0) is promoted to mvar-owned here -- this is
- * the one place "an mvar-owned RVT is first created" (mvars-redo.md,
- * Section 4.2) actually happens. A freshly promoted doc is credited with
- * exactly the one reference @elem's new mvarDocsTab entry represents, not
- * two: xsltStackElemAttachMvarDocs() (driven by the xsltStackElemReplaceValue()
- * call below) only recognizes a doc once its refcount is already positive,
- * so it would otherwise double-count a doc we had simply set to 1
- * ourselves. We instead set it to 1, let that call attach and bump it to
- * 2, then immediately subtract the 1 we primed it with. Docs @value
- * touches that were already mvar-owned (e.g. "set $foo = $foo/node();")
- * are left alone here and counted normally by that same call. Every mvar
- * mutation site (initial value, set, append's new-container case) should
- * go through this function rather than touching xmlDocSetMvarRefcount()
- * directly. See mvars-redo.md, Section 6 step 4.
+ * @value's nodeset touches is handled according to its current
+ * mvarRefcount:
+ *
+ *   > 0: already mvar-owned (e.g. "set $foo = $foo/node();"); left alone
+ *        here and counted normally by the xsltStackElemReplaceValue()
+ *        call below.
+ *
+ *  == -1: a container some caller just created exclusively for this
+ *        assignment (slaxMvarEvalBlock() and slaxMvarAppendContainer()
+ *        flag their fresh xsltCreateRVT()s this way) -- nothing else can
+ *        reference it yet, so it's promoted to mvar-owned directly, via
+ *        the priming dance described below.
+ *
+ *  == 0: untracked, and -- unlike the -1 case -- not provably ours
+ *        alone. This doc may still be some other, non-mvar stack
+ *        element's live value, e.g. a plain "var" that this mvar's own
+ *        select expression just read ("var $g = <a/>; mvar $book =
+ *        $g;"); that plain var has no refcount of its own to protect
+ *        it. Promoting it directly, as the -1 case does, would free it
+ *        out from under that other binding the moment @elem is next
+ *        reassigned. Instead, every node @value's nodeset takes from
+ *        such a doc is copied into a new container of our own (one
+ *        container per source doc, shared across all of that source
+ *        doc's nodes within this @value), the nodeset entry is
+ *        repointed at the copy, and the new container is promoted in
+ *        the original doc's place. Namespace nodes are left as they
+ *        were in this case; aliasing through a namespace node's
+ *        defining element is rare enough not to be worth copying for.
+ *
+ * This is the one place "an mvar-owned RVT is first created"
+ * (mvars-redo.md, Section 4.2) happens, whether that RVT is adopted
+ * directly or is a clone made here. A freshly promoted doc is credited
+ * with exactly the one reference @elem's new mvarDocsTab entry
+ * represents, not two: xsltStackElemAttachMvarDocs() (driven by the
+ * xsltStackElemReplaceValue() call below) only recognizes a doc once its
+ * refcount is already positive, so it would otherwise double-count a doc
+ * we had simply set to 1 ourselves. We instead set it to 1, let that
+ * call attach and bump it to 2, then immediately subtract the 1 we
+ * primed it with. Every mvar mutation site (initial value, set,
+ * append's new-container case) should go through this function rather
+ * than touching xmlDocSetMvarRefcount() directly. See mvars-redo.md,
+ * Section 6 step 4.
  */
 void
 xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
 {
     xmlDocPtr *newDocs = NULL;
     int newNr = 0, newMax = 0;
+    xmlDocPtr *aliasTab = NULL;
+    int aliasNr = 0, aliasMax = 0;
     int i, j;
 
     if (value != NULL
@@ -609,7 +666,8 @@ xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
 
         for (i = 0; i < n; i++) {
             xmlNodePtr cur = xmlNodeSetGetNodeEntry(set, i);
-            xmlDocPtr doc;
+            xmlDocPtr doc, target;
+            int refs;
 
             if (xmlNodeGetType(cur) == XML_NAMESPACE_DECL) {
                 if (xmlNsGetNext(xmlNodeAsNs(cur)) != NULL
@@ -624,12 +682,75 @@ xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
                 doc = xmlNodeGetDoc(cur);
             }
 
-            if (doc == NULL || xmlDocGetMvarRefcount(doc) != 0
-                || !xsltIsResultTreeFragment(xmlDocAsNode(doc)))
+            if (doc == NULL || !xsltIsResultTreeFragment(xmlDocAsNode(doc)))
                 continue;
 
+            refs = xmlDocGetMvarRefcount(doc);
+            if (refs > 0)
+                continue;
+
+            if (refs == 0) {
+                if (xmlNodeGetType(cur) == XML_NAMESPACE_DECL)
+                    continue;
+
+                target = NULL;
+                for (j = 0; j < aliasNr; j++) {
+                    if (aliasTab[2 * j] == doc) {
+                        target = aliasTab[2 * j + 1];
+                        break;
+                    }
+                }
+
+                if (target == NULL) {
+                    target = xsltMvarCloneRVT(elem->context);
+                    if (target == NULL)
+                        continue;
+
+                    if (aliasNr >= aliasMax) {
+                        int grownMax = aliasMax ? aliasMax * 2 : 4;
+                        xmlDocPtr *grown = (xmlDocPtr *) xmlRealloc(
+                            aliasTab, grownMax * 2 * sizeof(xmlDocPtr));
+
+                        if (grown == NULL) {
+                            xsltTransformError(
+                                NULL, NULL, NULL,
+                                "xsltStackElemReplaceMvarValue: realloc failed\n");
+                            continue;
+                        }
+                        aliasTab = grown;
+                        aliasMax = grownMax;
+                    }
+
+                    aliasTab[2 * aliasNr] = doc;
+                    aliasTab[2 * aliasNr + 1] = target;
+                    aliasNr++;
+                }
+
+                if (xsltIsResultTreeFragment(cur)) {
+                    xmlNodePtr child, copy;
+
+                    for (child = xmlNodeGetChildren(cur); child != NULL;
+                            child = xmlNodeGetNext(child)) {
+                        copy = xmlDocCopyNode(child, target, 1);
+                        if (copy != NULL)
+                            xmlAddChild(xmlDocAsNode(target), copy);
+                    }
+                    xmlNodeSetSetNodeEntry(set, i, xmlDocAsNode(target));
+                } else {
+                    xmlNodePtr copy = xmlDocCopyNode(cur, target, 1);
+
+                    if (copy != NULL) {
+                        xmlAddChild(xmlDocAsNode(target), copy);
+                        xmlNodeSetSetNodeEntry(set, i, copy);
+                    }
+                }
+            } else {
+                /* refs == -1: exclusively ours already; adopt directly. */
+                target = doc;
+            }
+
             for (j = 0; j < newNr; j++)
-                if (newDocs[j] == doc)
+                if (newDocs[j] == target)
                     break;
             if (j < newNr)
                 continue;
@@ -649,8 +770,8 @@ xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
                 newMax = grownMax;
             }
 
-            xmlDocSetMvarRefcount(doc, 1);
-            newDocs[newNr++] = doc;
+            xmlDocSetMvarRefcount(target, 1);
+            newDocs[newNr++] = target;
         }
     }
 
@@ -662,6 +783,8 @@ xsltStackElemReplaceMvarValue (xsltStackElemPtr elem, xmlXPathObjectPtr value)
 
     if (newDocs != NULL)
         xmlFree(newDocs);
+    if (aliasTab != NULL)
+        xmlFree(aliasTab);
 }
 
 /**
