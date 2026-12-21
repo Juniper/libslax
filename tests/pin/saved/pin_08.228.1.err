@@ -1,0 +1,3 @@
+../../../tests/pin/pin_08.228.in:21: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('by-kk', 'x'))
+../../../tests/pin/pin_08.228.in:21: error: key(): no xsl:key named 'by-kk': count(key('by-kk', 'x'))
+pin_08.test: pin_compile failed

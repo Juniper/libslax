@@ -5,11 +5,10 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    Refused: key('k', 1) uses key(), which reaches outside the
-    context node's subtree and ancestors; the XPath parser rejects it.
-    xsltproc gives (one line):
+    key('k', 1) reaches outside the context node's subtree and
+    ancestors, so pin warns and keeps the whole input.
+    Expected (xsltproc, one line):
       <out><g>a1</g><g>a1</g></out>
-    pin reports a compile error instead.
   -->
 
   <xsl:template match="top">

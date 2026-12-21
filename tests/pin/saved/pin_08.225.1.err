@@ -1,0 +1,4 @@
+../../../tests/pin/pin_08.225.in:25: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('attr', 'x')
+../../../tests/pin/pin_08.225.in:26: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('text', 'two')
+../../../tests/pin/pin_08.225.in:27: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('any', 'id'))
+../../../tests/pin/pin_08.225.in:27: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('any', 'k'))

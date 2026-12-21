@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.228.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:m="urn:m" xmlns:o="urn:m"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:exsl="http://exslt.org/common"
+    extension-element-prefixes="func"
+    exclude-result-prefixes="m o func exsl">
+
+  <!--
+    A key() whose literal name no xsl:key defines is a compile
+    error.  xsltproc gives an empty node-set:
+      <out>0</out>
+  -->
+
+  <xsl:key name="by-k" match="a" use="@k"/>
+
+  <xsl:template match="/">
+    <out><xsl:value-of select="count(key('by-kk', 'x'))"/></out>
+  </xsl:template>
+</xsl:stylesheet>

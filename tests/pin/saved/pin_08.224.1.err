@@ -1,0 +1,7 @@
+../../../tests/pin/pin_08.224.in:32: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('by-k', 'x')
+../../../tests/pin/pin_08.224.in:33: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('by-n', 'two')
+../../../tests/pin/pin_08.224.in:34: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('by-k', 'nope'))
+../../../tests/pin/pin_08.224.in:35: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('o:both', 'two')
+../../../tests/pin/pin_08.224.in:36: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('m:both', top/want)
+../../../tests/pin/pin_08.224.in:37: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('by-k', //a/@k))
+../../../tests/pin/pin_08.224.in:38: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('by-n', 'one')/@k
