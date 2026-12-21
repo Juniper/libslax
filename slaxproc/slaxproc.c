@@ -712,7 +712,7 @@ buildEmptyFile (void)
 static xmlNodePtr
 get_output_method (xsltStylesheetPtr script)
 {
-    xmlNodePtr root = xmlDocGetRootElement(script->doc);
+    xmlNodePtr root = xmlDocGetRootElement(xsltStylesheetGetDoc(script));
 
     if (root == NULL)
 	return NULL;
