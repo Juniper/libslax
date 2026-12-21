@@ -5494,8 +5494,6 @@ xsltForEach (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
     ctxt->nodeList = list;
     /*
     * Handle xsl:sort instructions and skip them for further processing.
-    * BUG TODO: We are not using namespaced potentially defined on the
-    * xsl:sort element; XPath expression might fail.
     */
     curInst = xmlNodeGetChildren(inst);
     if (IS_XSLT_ELEM(curInst) && IS_XSLT_NAME(curInst, "sort")) {
