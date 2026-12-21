@@ -232,6 +232,29 @@ typedef struct pin_exec_seq_frame_s {
 #define PSF_CALL_TEMPLATE	1	/* call-template */
 #define PSF_CALL_FUNCTION	2	/* func:function */
 
+/*
+ * One key index entry: a node, and one of the values the key's use
+ * gives it.  pke_seq is the node's place in document order, which
+ * sorts a key() result.
+ */
+typedef struct pin_key_entry_s {
+    char *pke_value;		/* The value (owned) */
+    nus_node_id_t pke_node;	/* The node */
+    uint32_t pke_seq;		/* Its document order */
+} pin_key_entry_t;
+
+/*
+ * One key's index over one tree, built on the first key() call that
+ * needs it.  Entries are sorted by value, then document order.
+ */
+typedef struct pin_key_index_s {
+    uint32_t pki_key;		/* The key, by index in prb_keys */
+    nus_node_id_t pki_top;	/* Top of the tree it covers */
+    pin_key_entry_t *pki_entries; /* The entries */
+    uint32_t pki_entry_count;	/* Entries in use */
+    uint32_t pki_entry_max;	/* Allocated size of pki_entries */
+} pin_key_index_t;
+
 typedef struct pin_exec_state_s {
     /* Rulebook stack (growable; pes_rb may be reallocated) */
     pin_exec_rb_frame_t *pes_rb;
@@ -286,6 +309,11 @@ typedef struct pin_exec_state_s {
     uint32_t      pes_ns_max;
 
     pin_value_t   pes_result;	/* The running function's func:result */
+
+    /* key() indexes, by key and tree */
+    pin_key_index_t *pes_key_indexes;
+    uint32_t         pes_key_index_count;
+    uint32_t         pes_key_index_max;
 } pin_exec_state_t;
 
 /*
@@ -343,6 +371,13 @@ pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp);
 /* The context node of the innermost running frame, or the null atom */
 nus_node_id_t
 pin_exec_context (pin_exec_state_t *esp);
+
+/*
+ * Report a run-time error from eval program 'idx', if one was raised
+ * since pin_filter_clear_compile_error, and exit.
+ */
+void
+pin_exec_eval_check (struct pin_rulebook_s *rb, uint32_t idx);
 
 /*
  * Run the ops that bind global variables, with the document node as

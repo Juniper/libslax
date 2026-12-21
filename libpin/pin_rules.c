@@ -697,6 +697,12 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_func_count = 0;
 	rules->prb_func_size = 0;
     }
+    for (uint32_t i = 0; i < rules->prb_key_count; i++)
+	xo_free(rules->prb_keys[i].pk_defs);
+    xo_free(rules->prb_keys);
+    rules->prb_keys = NULL;
+    rules->prb_key_count = 0;
+    rules->prb_key_max = 0;
     if (rules->prb_pending_calls) {
 	xo_free(rules->prb_pending_calls);
 	rules->prb_pending_calls = NULL;
@@ -868,6 +874,65 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
     pfp->pf_ops = nus_op_id_null_atom();
     prbp->prb_func_count += 1;
     return pfp;
+}
+
+uint32_t
+pin_rulebook_key_find (pin_rulebook_t *prbp, nus_name_id_t uri,
+		       nus_name_id_t local)
+{
+    for (uint32_t i = 0; i < prbp->prb_key_count; i++) {
+	pin_key_t *pkp = &prbp->prb_keys[i];
+	if (nus_name_id_equal(pkp->pk_uri, uri)
+		&& nus_name_id_equal(pkp->pk_local, local))
+	    return i;
+    }
+
+    return UINT32_MAX;
+}
+
+uint32_t
+pin_rulebook_key_add (pin_rulebook_t *prbp, nus_name_id_t uri,
+		      nus_name_id_t local)
+{
+    uint32_t idx = pin_rulebook_key_find(prbp, uri, local);
+    if (idx != UINT32_MAX)
+	return idx;
+
+    if (prbp->prb_key_count >= prbp->prb_key_max) {
+	uint32_t newmax = prbp->prb_key_max ? prbp->prb_key_max * 2 : 4;
+	pin_key_t *newp = xo_realloc(prbp->prb_keys, newmax * sizeof(*newp));
+	if (newp == NULL)
+	    return UINT32_MAX;
+	prbp->prb_keys = newp;
+	prbp->prb_key_max = newmax;
+    }
+
+    idx = prbp->prb_key_count;
+    bzero(&prbp->prb_keys[idx], sizeof(prbp->prb_keys[idx]));
+    prbp->prb_keys[idx].pk_uri = uri;
+    prbp->prb_keys[idx].pk_local = local;
+    prbp->prb_key_count += 1;
+    return idx;
+}
+
+int
+pin_rulebook_key_def_add (pin_rulebook_t *prbp, uint32_t key,
+			  uint32_t match, uint32_t use)
+{
+    pin_key_t *pkp = &prbp->prb_keys[key];
+    if (pkp->pk_def_count >= pkp->pk_def_max) {
+	uint32_t newmax = pkp->pk_def_max ? pkp->pk_def_max * 2 : 4;
+	pin_key_def_t *newp = xo_realloc(pkp->pk_defs, newmax * sizeof(*newp));
+	if (newp == NULL)
+	    return -1;
+	pkp->pk_defs = newp;
+	pkp->pk_def_max = newmax;
+    }
+
+    pkp->pk_defs[pkp->pk_def_count].pkd_match = match;
+    pkp->pk_defs[pkp->pk_def_count].pkd_use = use;
+    pkp->pk_def_count += 1;
+    return 0;
 }
 
 int

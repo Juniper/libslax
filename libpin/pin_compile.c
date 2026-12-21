@@ -286,6 +286,8 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
             xexp->px_flags |= PXF_POSITION;
         else if (colon == NULL && strcmp(func, "document") == 0)
             xexp->px_flags |= PXF_DOCUMENT;
+        else if (colon == NULL && strcmp(func, "key") == 0)
+            xexp->px_flags |= PXF_KEY;
 
         if (strcmp(local, "node-set") == 0) {
             xexp->px_flags |= PXF_NODE_SET;
@@ -5118,6 +5120,24 @@ pin_match_last_name (struct xo_xparse_data_s *xdp, ssize_t alt)
     return stepp->xes_name;
 }
 
+/*
+ * Return TRUE when a pattern alternative's last step is on the
+ * attribute axis ("@k", "a/@*").
+ */
+static int
+pin_match_last_attrib (struct xo_xparse_data_s *xdp, ssize_t alt)
+{
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+    int abs = FALSE;
+    ssize_t count = xo_eval_path_steps(xdp, alt, steps,
+				       PIN_XEXPR_STEPS_MAX, &abs);
+
+    if (count <= 0 || count > PIN_XEXPR_STEPS_MAX)
+	return FALSE;
+
+    return (steps[count - 1].xes_axis == XO_AXIS_ATTRIBUTE);
+}
+
 /* xo_eval_walk callback: note a location path with a prefixed name */
 static int
 pin_match_prefix_fn (void *opaque, const xo_eval_walk_t *xewp)
@@ -5393,28 +5413,31 @@ pin_compile_pattern_calls (struct xo_xparse_data_s *xdp, xmlNodePtr tmpl,
     return rc;
 }
 
+/* Return the number of namespace bindings in scope at 'node' */
+static uint32_t
+pin_compile_ns_count (xmlNodePtr node)
+{
+    uint32_t count = 0;
+
+    for (xmlNodePtr np = node; np; np = np->parent)
+	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
+	    count += 1;
+
+    return count;
+}
+
 /*
- * Compile one alternative of a match pattern ('alt' in the eval
- * filter's parse data) into the rulebook's pattern list, so op
- * dispatch's apply-templates can find it.  One that can't be used
- * gets a warning; the filter still streams it.
+ * Fill 'ns_map' (pin_compile_ns_count() entries) with the bindings in
+ * scope at 'node', inner ones last, so a search from the end finds
+ * the nearest.
  */
 static void
-pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
-		       pin_xexpr_t *xexp, ssize_t alt, nus_name_id_t mode_id,
-		       nus_rule_id_t rid, float priority, int16_t import_prec)
+pin_compile_ns_fill (pin_rulebook_t *rb, xmlNodePtr node,
+		     nus_ns_map_t *ns_map, uint32_t ns_count)
 {
-    const char *pattern = xexp->px_text;
-
-    /* The bindings in scope at the template, inner ones last */
-    uint32_t ns_count = 0;
-    for (xmlNodePtr np = tmpl; np; np = np->parent)
-	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
-	    ns_count += 1;
-
-    nus_ns_map_t ns_map[ns_count ?: 1];
     uint32_t ns_cur = ns_count;
-    for (xmlNodePtr np = tmpl; np; np = np->parent) {
+
+    for (xmlNodePtr np = node; np; np = np->parent) {
 	uint32_t first = ns_cur;
 	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
 	    first -= 1;
@@ -5433,6 +5456,25 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 	}
 	ns_cur = first;
     }
+}
+
+/*
+ * Compile one alternative of a match pattern ('alt' in the eval
+ * filter's parse data) into the rulebook's pattern list, so op
+ * dispatch's apply-templates can find it.  One that can't be used
+ * gets a warning; the filter still streams it.
+ */
+static void
+pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
+		       pin_xexpr_t *xexp, ssize_t alt, nus_name_id_t mode_id,
+		       nus_rule_id_t rid, float priority, int16_t import_prec)
+{
+    const char *pattern = xexp->px_text;
+
+    /* The bindings in scope at the template, inner ones last */
+    uint32_t ns_count = pin_compile_ns_count(tmpl);
+    nus_ns_map_t ns_map[ns_count ?: 1];
+    pin_compile_ns_fill(rb, tmpl, ns_map, ns_count);
 
     xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
     struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
@@ -5450,11 +5492,16 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
     if (positional && !pin_match_positional(xdp, alt, true))
 	sib_name = pin_match_last_name(xdp, alt);
 
+    /* Templates aren't applied to attributes, so don't match them */
+    int attrib = pin_match_last_attrib(xdp, alt);
+
     pin_filter_set_compile_ns(xfp, ns_map, ns_count);
     pin_filter_clear_compile_error();
-    xo_eval_prog_t *progp = xo_eval_compile_pattern(xdp, alt, dp, ops);
+    xo_eval_prog_t *progp = attrib ? NULL
+	: xo_eval_compile_pattern(xdp, alt, dp, ops);
     if (progp == NULL) {
-	const char *why = pin_filter_last_compile_error();
+	const char *why = attrib ? "templates for attributes aren't supported"
+	    : pin_filter_last_compile_error();
 	pin_warn(rb, tmpl, "xsl:template match \"%s\": %s; apply-templates in "
 		 "a retained subtree won't find it", pattern,
 		 why ? why : "a pattern that doesn't compile");
@@ -5855,6 +5902,14 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     if (xexp == NULL) {
 	xmlFree(match);
 	return -1;
+    }
+
+    /* The pattern filter decides as the input arrives */
+    if (xexp->px_flags & PXF_KEY) {
+	pin_error(rb, child, "xsl:template match \"%s\": key() in a match "
+		  "pattern is not supported", match_str);
+	xmlFree(match);
+	return 0;
     }
 
     struct xo_xparse_data_s *xdp
@@ -6340,6 +6395,163 @@ pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb)
 }
 
 /*
+ * Compile an xsl:key's programs and add them to the key at 'key': the
+ * use expression, then each alternative of the match pattern.
+ * Returns 1, 0 when one doesn't compile (reported), or -1 when out of
+ * memory.
+ */
+static int
+pin_compile_key_progs (pin_rulebook_t *rb, xmlNodePtr knode,
+		       const char *name, uint32_t key, pin_xexpr_t *mxexp,
+		       pin_xexpr_t *uxexp)
+{
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+
+    ssize_t alts[PIN_MATCH_ALTS_MAX];
+    ssize_t alt_count = 0;
+    if (mxexp->px_root >= 0)
+	alt_count = xo_eval_union_alts(xdp, mxexp->px_root, alts,
+				       PIN_MATCH_ALTS_MAX);
+    if (alt_count <= 0 || alt_count > PIN_MATCH_ALTS_MAX) {
+	pin_error(rb, knode, "xsl:key '%s': unsupported match pattern: %s",
+		  name, mxexp->px_text);
+	return 0;
+    }
+
+    if (uxexp->px_root < 0) {
+	pin_error(rb, knode, "xsl:key '%s': unable to parse use \"%s\"",
+		  name, uxexp->px_text);
+	return 0;
+    }
+
+    /* A predicate's prefixed call names its URI, from this element */
+    if (mxexp->px_flags & PXF_CALLS) {
+	for (ssize_t i = 0; i < alt_count; i++) {
+	    alts[i] = pin_compile_pattern_calls(xdp, knode, alts[i]);
+	    if (alts[i] < 0)
+		return -1;
+	}
+    }
+
+    uint32_t ns_count = pin_compile_ns_count(knode);
+    nus_ns_map_t ns_map[ns_count ?: 1];
+    pin_compile_ns_fill(rb, knode, ns_map, ns_count);
+
+    pin_filter_set_compile_ns(xfp, ns_map, ns_count);
+    pin_filter_clear_compile_error();
+    xo_eval_prog_t *progp = xo_eval_compile(xdp, uxexp->px_root, dp, ops);
+    if (progp == NULL) {
+	pin_error(rb, knode, "xsl:key '%s': unable to compile use \"%s\"",
+		  name, uxexp->px_text);
+	return 0;
+    }
+
+    uint32_t use = pin_rulebook_eval_prog_add(rb, progp, ns_map, ns_count);
+    if (use == UINT32_MAX) {
+	xo_eval_prog_destroy(progp);
+	return -1;
+    }
+    pin_eval_set_src(rb, use, knode, uxexp->px_text);
+
+    for (ssize_t i = 0; i < alt_count; i++) {
+	pin_filter_set_compile_ns(xfp, ns_map, ns_count);
+	pin_filter_clear_compile_error();
+	progp = xo_eval_compile_pattern(xdp, alts[i], dp, ops);
+	if (progp == NULL) {
+	    const char *why = pin_filter_last_compile_error();
+	    pin_error(rb, knode, "xsl:key '%s': match \"%s\": %s", name,
+		      mxexp->px_text,
+		      why ? why : "a pattern that doesn't compile");
+	    return 0;
+	}
+
+	uint32_t match = pin_rulebook_eval_prog_add(rb, progp, ns_map,
+						    ns_count);
+	if (match == UINT32_MAX) {
+	    xo_eval_prog_destroy(progp);
+	    return -1;
+	}
+	pin_eval_set_src(rb, match, knode, mxexp->px_text);
+
+	if (pin_rulebook_key_def_add(rb, key, match, use) < 0)
+	    return -1;
+    }
+
+    return 1;
+}
+
+/*
+ * Compile a top-level xsl:key into the rulebook's key table.  The
+ * xsl:keys with one name make one key.  Returns 1 when it's added, 0
+ * when it's rejected (and reported), or -1 when out of memory.
+ */
+static int
+pin_compile_key (xmlNodePtr knode, pin_rulebook_t *rb)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    xmlChar *name = xmlGetProp(knode, (const xmlChar *) "name");
+    xmlChar *match = xmlGetProp(knode, (const xmlChar *) "match");
+    xmlChar *use = xmlGetProp(knode, (const xmlChar *) "use");
+    int rc = 0;
+
+    if (name == NULL || match == NULL || use == NULL) {
+	pin_error(rb, knode, "xsl:key: needs name, match and use attributes");
+	goto out;
+    }
+
+    /* The name's prefix is bound here, at the xsl:key */
+    const char *local = (const char *) name;
+    const char *colon = strchr(local, ':');
+    nus_name_id_t uri = nus_name_id_null_atom();
+    if (colon) {
+	char *prefix = pin_strndup(local, colon - local);
+	xmlNsPtr nsp = prefix
+	    ? xmlSearchNs(knode->doc, knode, (const xmlChar *) prefix) : NULL;
+	xo_free(prefix);
+	if (nsp == NULL || nsp->href == NULL) {
+	    pin_error(rb, knode, "xsl:key: unknown prefix in name '%s'",
+		      (const char *) name);
+	    goto out;
+	}
+
+	uri = nus_namepool_atom(pwp, (const char *) nsp->href, TRUE);
+	local = colon + 1;
+    }
+
+    /* The name is known even if the definition fails, for key() */
+    uint32_t key = pin_rulebook_key_add(rb, uri,
+					nus_namepool_atom(pwp, local, TRUE));
+    pin_xexpr_t *mxexp = pin_xexpr_get(rb, (const char *) match);
+    pin_xexpr_t *uxexp = pin_xexpr_get(rb, (const char *) use);
+    if (key == UINT32_MAX || mxexp == NULL || uxexp == NULL) {
+	rc = -1;
+	goto out;
+    }
+
+    /* XSLT forbids it, and building the index would recurse */
+    if ((mxexp->px_flags | uxexp->px_flags) & PXF_KEY) {
+	pin_error(rb, knode, "xsl:key '%s': key() can't be used in an "
+		  "xsl:key's match or use", (const char *) name);
+	goto out;
+    }
+
+    rc = pin_compile_key_progs(rb, knode, (const char *) name, key,
+			       mxexp, uxexp);
+
+ out:
+    if (name)
+	xmlFree(name);
+    if (match)
+	xmlFree(match);
+    if (use)
+	xmlFree(use);
+    return rc;
+}
+
+/*
  * The function a func:function element defines, found from its
  * name's prefix.  'add' makes the entry when it's not there, and
  * reports a bad name.
@@ -6490,6 +6702,10 @@ pin_compile_function_reach (void *opaque, const char *name,
 			    const char **whyp UNUSED)
 {
     pin_rulebook_t *rb = opaque;
+
+    if (strchr(name, ':') == NULL && name[0] != '{')
+	return (xo_eval_reach_t) pin_filter_unprefixed_reach(name);
+
     pin_function_t *pfp
 	= pin_filter_function_lookup(pin_rulebook_get_eval_filter(rb), rb,
 				     name);
@@ -6565,6 +6781,8 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	    rc = pin_compile_include(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "output"))
 	    rc = pin_compile_output(child, rb);
+	else if (pin_is_xsl(child, "key"))
+	    rc = pin_compile_key(child, rb);
 	else if (pin_is_xsl(child, "strip-space"))
 	    rc = pin_compile_strip_space(child, rb);
 	else if (pin_is_xsl(child, "preserve-space"))
@@ -6711,6 +6929,115 @@ pin_compile_validate_calls (pin_rulebook_t *rb)
     }
 }
 
+/* The program being checked by pin_compile_key_name_fn */
+typedef struct pin_key_check_s {
+    pin_rulebook_t *pkc_rb;	/* Rulebook, with its key table */
+    const nus_ns_map_t *pkc_ns;	/* The program's namespace bindings */
+    uint32_t pkc_ns_count;	/* Entries in pkc_ns */
+    const char *pkc_file;	/* Where the program came from */
+    uint32_t pkc_line;		/* Its line */
+    const char *pkc_text;	/* Its text */
+} pin_key_check_t;
+
+/*
+ * xo_eval_walk callback: report a key() call whose literal first
+ * argument names no xsl:key.  A prefix is resolved through the
+ * program's bindings, nearest last.
+ */
+static int
+pin_compile_key_name_fn (void *opaque, const xo_eval_walk_t *xewp)
+{
+    pin_key_check_t *pkcp = opaque;
+    if (xewp->xew_kind != XO_EVAL_WALK_CALL || xewp->xew_str == NULL
+	    || strcmp(xewp->xew_func, "key") != 0)
+	return 0;
+
+    pin_rulebook_t *rb = pkcp->pkc_rb;
+    nus_workspace_t *pwp = rb->prb_workspace;
+    const char *name = xewp->xew_str;
+    const char *local = name;
+    const char *colon = strchr(name, ':');
+    nus_name_id_t uri = nus_name_id_null_atom();
+    int bound = TRUE;
+
+    if (colon) {
+	size_t plen = (size_t) (colon - name);
+	char prefix[plen + 1];
+	memcpy(prefix, name, plen);
+	prefix[plen] = '\0';
+
+	nus_name_id_t pid = nus_namepool_atom(pwp, prefix, FALSE);
+	bound = FALSE;
+	for (uint32_t i = pkcp->pkc_ns_count; i > 0; i--) {
+	    if (!nus_name_id_is_null(pid)
+		    && nus_name_id_equal(pkcp->pkc_ns[i - 1].nnm_prefix, pid)) {
+		uri = pkcp->pkc_ns[i - 1].nnm_uri;
+		bound = TRUE;
+		break;
+	    }
+	}
+	local = colon + 1;
+    }
+
+    nus_name_id_t local_id = nus_namepool_atom(pwp, local, FALSE);
+    if (bound && !nus_name_id_is_null(local_id)
+	    && pin_rulebook_key_find(rb, uri, local_id) != UINT32_MAX)
+	return 0;
+
+    psu_error(pkcp->pkc_file, (int) pkcp->pkc_line,
+	      "key(): no xsl:key named '%s': %s", name, pkcp->pkc_text);
+    rb->prb_errors += 1;
+    return 0;
+}
+
+/*
+ * Check each key() call that names its key with a literal, now that
+ * every xsl:key (in includes and imports, too) is known.  An
+ * expression compiled more than once is checked once.
+ */
+static void
+pin_compile_validate_keys (pin_rulebook_t *rb)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    struct xo_xparse_data_s *xdp
+	= xo_filter_xparse_data(NULL, pin_rulebook_get_eval_filter(rb));
+
+    for (uint32_t i = 0; i < rb->prb_eval_prog_count; i++) {
+	uint32_t line = 0;
+	nus_name_id_t text = nus_name_id_null_atom();
+	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, i, &line, &text);
+	if (nus_name_id_is_null(text))
+	    continue;
+
+	const char *str = nus_namepool_string(pwp, text);
+	pin_xexpr_t *xexp = str ? pin_xexpr_get(rb, str) : NULL;
+	if (xexp == NULL || xexp->px_root < 0 || !(xexp->px_flags & PXF_KEY))
+	    continue;
+
+	int seen = FALSE;
+	for (uint32_t j = 0; j < i && !seen; j++) {
+	    uint32_t jline = 0;
+	    nus_name_id_t jtext = nus_name_id_null_atom();
+	    nus_name_id_t jfile = pin_rulebook_eval_prog_src(rb, j, &jline,
+							     &jtext);
+	    seen = (jline == line && nus_name_id_equal(jtext, text)
+		    && nus_name_id_equal(jfile, file));
+	}
+	if (seen)
+	    continue;
+
+	pin_key_check_t check = {
+	    .pkc_rb = rb,
+	    .pkc_file = nus_namepool_string(pwp, file),
+	    .pkc_line = line,
+	    .pkc_text = str,
+	};
+	check.pkc_ns = pin_rulebook_eval_prog_ns(rb, i, &check.pkc_ns_count);
+	(void) xo_eval_walk(xdp, xexp->px_root, pin_compile_key_name_fn,
+			    &check);
+    }
+}
+
 /*
  * Keep the whole input (prb_retain_all): globals that read it are
  * built when the root element closes, and an XPath that reads outside
@@ -6813,6 +7140,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	return -1;
 
     pin_compile_validate_calls(rb);
+    pin_compile_validate_keys(rb);
     pin_compile_apply_self(rb);
     rb->prb_builtin = true;
 

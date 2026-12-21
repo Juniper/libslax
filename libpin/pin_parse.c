@@ -1165,8 +1165,8 @@ static void pin_insert_text_flags(pin_parse_t *parsep, const char *data,
 
 /*
  * Find the namespace for an element's or attribute's prefix: in the
- * store (the
- * element and its stored ancestors), then in the scope of the output
+ * store (the element and its stored ancestors), then the implicit
+ * "xml" binding, then in the scope of the output
  * "wrp" it is sent to, since the declaration may be on an output
  * ancestor, which isn't in the store.
  */
@@ -1179,6 +1179,12 @@ pin_insert_find_ns (pin_parse_t *parsep, nus_output_writer_t *wrp,
 	return ns_id;
 
     pin_insert_t *pip = parsep->pp_insert;
+
+    /* "xml" is bound without a declaration (xml:lang, xml:space) */
+    if (strcmp(prefix, "xml") == 0)
+	return nus_ns_find(pip->pin_tree->nt_workspace, prefix,
+			   "http://www.w3.org/XML/1998/namespace", TRUE);
+
     if (wrp == NULL)
 	return ns_id;
 

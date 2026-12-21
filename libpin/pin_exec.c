@@ -1365,7 +1365,7 @@ pin_sort_parse_number (const char *val, double *dp)
  * the expression's source line and stop, as xsl:message with
  * terminate does.  Callers clear the error before the run.
  */
-static void
+void
 pin_exec_eval_check (pin_rulebook_t *rb, uint32_t idx)
 {
     const char *msg = pin_filter_last_compile_error();
@@ -3651,6 +3651,14 @@ pin_exec_state_cleanup (pin_exec_state_t *esp)
     xo_free(esp->pes_frags);
     xo_free(esp->pes_pending);
     xo_free(esp->pes_ns);
+
+    for (uint32_t i = 0; i < esp->pes_key_index_count; i++) {
+        pin_key_index_t *pkip = &esp->pes_key_indexes[i];
+        for (uint32_t j = 0; j < pkip->pki_entry_count; j++)
+            xo_free(pkip->pki_entries[j].pke_value);
+        xo_free(pkip->pki_entries);
+    }
+    xo_free(esp->pes_key_indexes);
 
     memset(esp, 0, sizeof(*esp));
 }

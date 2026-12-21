@@ -217,6 +217,14 @@ pin_filter_last_function_help (const char **namep, const char **descp,
 				const char **arghelpp);
 
 /*
+ * Return what a call of the XSLT function 'name' (unprefixed, one pin
+ * provides, such as lang()) reads beyond its arguments, as XO_REACH_*
+ * bits; XO_REACH_SELF for any other name.
+ */
+unsigned
+pin_filter_unprefixed_reach (const char *name);
+
+/*
  * Return true if the pin_dyn_ops_t provider runs the extension element
  * local@uri, so copying it as a literal would be wrong.  False when
  * there's no provider, as with libxslt, which copies an extension

@@ -113,6 +113,29 @@ typedef struct pin_function_s {
 #define PFS_DONE	2	/* Body compiled; pf_reach is set */
 
 /*
+ * One xsl:key definition, for one "|" alternative of its match
+ * pattern.  The alternatives of one xsl:key share its use program.
+ * Both are eval programs (pin_rulebook_eval_prog_add), with the
+ * xsl:key's namespace bindings.
+ */
+typedef struct pin_key_def_s {
+    uint32_t pkd_match;		/* Match alternative's program */
+    uint32_t pkd_use;		/* The use expression's program */
+} pin_key_def_t;
+
+/*
+ * One key: every xsl:key with the same expanded name.  The index is
+ * built at run time, on the first key() call (see pin_exec_key_find).
+ */
+typedef struct pin_key_s {
+    nus_name_id_t pk_uri;	/* Namespace URI; null for none */
+    nus_name_id_t pk_local;	/* Local name */
+    pin_key_def_t *pk_defs;	/* Definitions, in document order */
+    uint32_t pk_def_count;	/* Entries in pk_defs */
+    uint32_t pk_def_max;	/* Allocated size of pk_defs */
+} pin_key_t;
+
+/*
  * One recorded xsl:call-template site, awaiting validation once the whole
  * compilation unit (all includes/imports) has finished compiling.  A name
  * that still doesn't resolve to a registered named template at that point
@@ -225,6 +248,7 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_CALLS	(1<<8)	/* Calls a function that isn't a string op */
 #define PXF_SCALAR	(1<<9)	/* One call whose value is never a node-set */
 #define PXF_CHILD_STEPS	(1<<10)	/* Child steps, each a name or a star */
+#define PXF_KEY		(1<<11)	/* Calls key() */
 
 typedef struct pin_xexpr_s {
     char *px_text;		/* The expression, for messages */
@@ -388,6 +412,9 @@ typedef struct pin_rulebook_s {
     pin_function_t       *prb_funcs;      /* func:function definitions */
     uint32_t              prb_func_count;
     uint32_t              prb_func_size;
+    pin_key_t            *prb_keys;       /* xsl:key definitions, by name */
+    uint32_t              prb_key_count;
+    uint32_t              prb_key_max;
     pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
 					     expressions, by text hash
 					     (PIN_XEXPR_HASH buckets) */
@@ -703,6 +730,27 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
 pin_function_t *
 pin_rulebook_function_find (pin_rulebook_t *prbp, nus_name_id_t uri,
 			    nus_name_id_t local);
+
+/* The index in prb_keys of the key local@uri, or UINT32_MAX */
+uint32_t
+pin_rulebook_key_find (pin_rulebook_t *prbp, nus_name_id_t uri,
+		       nus_name_id_t local);
+
+/*
+ * Return the index of the key local@uri, making it the first time,
+ * or UINT32_MAX when out of memory.
+ */
+uint32_t
+pin_rulebook_key_add (pin_rulebook_t *prbp, nus_name_id_t uri,
+		      nus_name_id_t local);
+
+/*
+ * Add a definition (match and use programs) to the key at 'key'.
+ * Returns 0, or -1 when out of memory.
+ */
+int
+pin_rulebook_key_def_add (pin_rulebook_t *prbp, uint32_t key,
+			  uint32_t match, uint32_t use);
 
 /*
  * Record one xsl:call-template site for later validation, once the whole
