@@ -6699,18 +6699,17 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
  */
 static xo_eval_reach_t
 pin_compile_function_reach (void *opaque, const char *name,
-			    const char **whyp UNUSED)
+			    const char **whyp)
 {
     pin_rulebook_t *rb = opaque;
 
     if (strchr(name, ':') == NULL && name[0] != '{')
 	return (xo_eval_reach_t) pin_filter_unprefixed_reach(name);
 
-    pin_function_t *pfp
-	= pin_filter_function_lookup(pin_rulebook_get_eval_filter(rb), rb,
-				     name);
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    pin_function_t *pfp = pin_filter_function_lookup(xfp, rb, name);
     if (pfp == NULL)
-	return XO_REACH_SELF;
+	return (xo_eval_reach_t) pin_filter_prefixed_reach(xfp, name, whyp);
 
     switch (pfp->pf_state) {
     case PFS_BUSY:		/* A recursive call reads what the body does */

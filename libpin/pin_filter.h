@@ -225,6 +225,17 @@ unsigned
 pin_filter_unprefixed_reach (const char *name);
 
 /*
+ * The reach of a call to the prefixed function 'name' beyond its
+ * arguments, for a provider function pin knows about (slax:evaluate
+ * reaches anywhere); XO_REACH_SELF for any other name.  The prefix
+ * resolves through the bindings set by pin_filter_set_compile_ns.
+ * '*whyp' gets the function's name when the reach isn't SELF.
+ */
+unsigned
+pin_filter_prefixed_reach (xo_filter_t *xfp, const char *name,
+			   const char **whyp);
+
+/*
  * Return true if the pin_dyn_ops_t provider runs the extension element
  * local@uri, so copying it as a literal would be wrong.  False when
  * there's no provider, as with libxslt, which copies an extension

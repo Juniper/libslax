@@ -266,6 +266,21 @@ typedef struct pin_xexpr_s {
 
 #define PIN_XEXPR_HASH	256	/* Buckets in the record cache */
 
+/*
+ * An expression made at run time (slax:evaluate), compiled once per
+ * text, namespace bindings and nesting level.  The program is
+ * prb_eval_progs[pde_prog]; it was parsed into, and runs in,
+ * prb_dyn_xfps[pde_level].
+ */
+#define PIN_DYN_DEPTH_MAX 8	/* Nesting levels of slax:evaluate */
+
+typedef struct pin_dyn_expr_s {
+    char *pde_text;		/* The expression */
+    uint32_t pde_prog;		/* Index in prb_eval_progs */
+    uint32_t pde_level;		/* Its filter in prb_dyn_xfps */
+    struct pin_dyn_expr_s *pde_next; /* Next in the hash chain */
+} pin_dyn_expr_t;
+
 /* Fixed-point scale/clamp for folding a float priority into nmk_priority_inv_be */
 #define PIN_PRI_SCALE	100.0	/* two decimal digits of precision */
 #define PIN_PRI_MAX	300.0	/* clamp range: [-PIN_PRI_MAX, PIN_PRI_MAX] */
@@ -418,6 +433,14 @@ typedef struct pin_rulebook_s {
     pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
 					     expressions, by text hash
 					     (PIN_XEXPR_HASH buckets) */
+    xo_filter_t          *prb_dyn_xfps[PIN_DYN_DEPTH_MAX];
+					  /* Filters for expressions made at
+					     run time (pin_dyn_evaluate),
+					     one per nesting level */
+    struct pin_dyn_expr_s **prb_dyn_exprs; /* Their programs, by text
+					     hash (PIN_XEXPR_HASH) */
+    uint32_t              prb_dyn_depth;  /* Runs of those programs in
+					     progress */
     pin_pending_call_t   *prb_pending_calls; /* call-template sites, pending validation */
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;

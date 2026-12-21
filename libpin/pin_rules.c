@@ -664,6 +664,25 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	xo_filter_destroy_standalone(rules->prb_eval_xfp);
 	rules->prb_eval_xfp = NULL;
     }
+    if (rules->prb_dyn_exprs) {
+	for (int i = 0; i < PIN_XEXPR_HASH; i++) {
+	    pin_dyn_expr_t *pdep = rules->prb_dyn_exprs[i];
+	    while (pdep) {
+		pin_dyn_expr_t *next = pdep->pde_next;
+		xo_free(pdep->pde_text);
+		xo_free(pdep);
+		pdep = next;
+	    }
+	}
+	xo_free(rules->prb_dyn_exprs);
+	rules->prb_dyn_exprs = NULL;
+    }
+    for (int i = 0; i < PIN_DYN_DEPTH_MAX; i++) {
+	if (rules->prb_dyn_xfps[i]) {
+	    xo_filter_destroy_standalone(rules->prb_dyn_xfps[i]);
+	    rules->prb_dyn_xfps[i] = NULL;
+	}
+    }
     if (rules->prb_match_pats) {
 	xo_free(rules->prb_match_pats);
 	rules->prb_match_pats = NULL;

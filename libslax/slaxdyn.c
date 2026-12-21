@@ -752,12 +752,60 @@ slaxPinFindFunction (const char *local, const char *uri,
     return slaxPinScalarCall;
 }
 
+/*
+ * slax:evaluate under pin: libslax turns the SLAX expression into
+ * XPath, and pin evaluates it as the caller would, with its context
+ * node, namespaces and variables.  Errors give an empty node-set, as
+ * slaxExtEvaluate does.
+ */
+static xo_eval_ext_value_t
+slaxPinEvaluate (xo_filter_data_t *dp, int argc UNUSED,
+		 const xo_eval_ext_value_t *argv)
+{
+    char *str = pin_dyn_string(dp, &argv[0]);
+    const char *err = NULL;
+    int errors = 0;
+
+    if (str == NULL || *str == '\0') {
+	pin_dyn_free(str);
+	return pin_dyn_evaluate(dp, NULL, NULL);
+    }
+
+    char *sexpr = slaxSlaxToXpath("slax:evaluate", 1, str, &errors);
+    if (sexpr == NULL || errors > 0) {
+	xsltGenericError(xsltGenericErrorContext,
+			 "slax:evaluate: invalid expression: %s\n", str);
+	xmlFreeAndEasy(sexpr);
+	pin_dyn_free(str);
+	return pin_dyn_evaluate(dp, NULL, NULL);
+    }
+
+    pin_dyn_free(str);
+
+    xo_eval_ext_value_t rv = pin_dyn_evaluate(dp, sexpr, &err);
+    if (err)
+	xsltGenericError(xsltGenericErrorContext,
+			 "slax:evaluate: unable to evaluate expression "
+			 "'%s': %s\n", sexpr, err);
+
+    xmlFree(sexpr);
+    return rv;
+}
+
 /* pdo_find_function2: the same lookup, handing back the typed adapter */
 static xo_eval_ext_fn2_t
 slaxPinFindFunction2 (const char *local, const char *uri,
 		       int *nargsp, int *min_argsp,
 		       const char **descp, const char **arghelpp)
 {
+    if (uri && streq(uri, SLAX_URI) && streq(local, "evaluate")) {
+	if (slaxExtFindArity(local, nargsp, min_argsp, descp, arghelpp) < 0) {
+	    *nargsp = 1;
+	    *min_argsp = 1;
+	}
+	return slaxPinEvaluate;
+    }
+
     if (slaxPinFindFunction(local, uri, nargsp, min_argsp,
 			     descp, arghelpp) == NULL)
 	return NULL;

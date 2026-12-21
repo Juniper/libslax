@@ -125,4 +125,16 @@ pin_dyn_free_doc (xo_filter_data_t *dp, xmlDocPtr docp);
 xo_eval_ext_value_t
 pin_dyn_store_nodes (xo_filter_data_t *dp, xmlNodeSetPtr setp);
 
+/*
+ * Evaluate 'xpath', an expression made at run time (slax:evaluate),
+ * as the function call 'dp' is running would: with the call's
+ * context node, namespace bindings and variables.  Each distinct
+ * expression is compiled once.  The result is pin's own value, so a
+ * node-set is the input's nodes, not copies.  A NULL 'xpath' gives an
+ * empty node-set.  On failure the result is an empty node-set and
+ * '*errp' (when 'errp' isn't NULL) says why; it's NULL on success.
+ */
+xo_eval_ext_value_t
+pin_dyn_evaluate (xo_filter_data_t *dp, const char *xpath, const char **errp);
+
 #endif /* LIBSLAX_PIN_DYN_H */

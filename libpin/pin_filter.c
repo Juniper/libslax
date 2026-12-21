@@ -633,6 +633,7 @@ pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns)
 
 #define PIN_XSL_URI "http://www.w3.org/1999/XSL/Transform"
 #define PIN_XML_URI "http://www.w3.org/XML/1998/namespace"
+#define PIN_SLAX_URI "http://xml.libslax.org/slax"
 
 /*
  * Find the URI bound to "prefix" in the running expression's
@@ -2094,6 +2095,218 @@ pin_filter_key (xo_filter_data_t *dp, int argc UNUSED,
     return rv;
 }
 
+static unsigned
+pin_dyn_hash (const char *text)
+{
+    unsigned hash = 2166136261u;
+
+    for (const unsigned char *cp = (const unsigned char *) text; *cp; cp++)
+	hash = (hash ^ *cp) * 16777619u;
+
+    return hash % PIN_XEXPR_HASH;
+}
+
+/*
+ * Return the program for 'text', compiled with the bindings 'ns' into
+ * filter 'level' of prb_dyn_xfps, compiling it the first time.  libxo
+ * reads a program's names and literals from its filter's parse data,
+ * so the program runs in that filter too.  It's not the eval filter,
+ * and each nesting level has its own, because a parse may move the
+ * parse nodes that a running program is reading.  Returns UINT32_MAX
+ * on failure, with the reason in pin_filter_last_compile_error() or
+ * '*errp'.
+ */
+static uint32_t
+pin_dyn_compile (pin_rulebook_t *rb, uint32_t level, const char *text,
+		 const nus_ns_map_t *ns, uint32_t ns_count, const char **errp)
+{
+    if (rb->prb_dyn_exprs == NULL) {
+	rb->prb_dyn_exprs = pin_calloc(PIN_XEXPR_HASH,
+				       sizeof(*rb->prb_dyn_exprs));
+	if (rb->prb_dyn_exprs == NULL)
+	    return UINT32_MAX;
+    }
+
+    unsigned hash = pin_dyn_hash(text);
+    for (pin_dyn_expr_t *pdep = rb->prb_dyn_exprs[hash]; pdep;
+	    pdep = pdep->pde_next) {
+	if (pdep->pde_level != level || strcmp(pdep->pde_text, text) != 0)
+	    continue;
+
+	uint32_t count = 0;
+	const nus_ns_map_t *pns = pin_rulebook_eval_prog_ns(rb, pdep->pde_prog,
+							    &count);
+	if (count == ns_count
+		&& (count == 0 || memcmp(pns, ns, count * sizeof(*ns)) == 0))
+	    return pdep->pde_prog;
+    }
+
+    xo_filter_t *xfp = rb->prb_dyn_xfps[level];
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    ssize_t root = xo_filter_parse_expr(NULL, xfp, text);
+    if (root < 0) {
+	*errp = "syntax error";
+	return UINT32_MAX;
+    }
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+    xo_eval_prog_t *prog = xo_eval_compile(xdp, root, dp, ops);
+    if (prog == NULL)
+	return UINT32_MAX;
+
+    pin_dyn_expr_t *pdep = pin_calloc(1, sizeof(*pdep));
+    char *copy = pin_strdup(text);
+    uint32_t idx = (pdep && copy)
+	? pin_rulebook_eval_prog_add(rb, prog, ns, ns_count) : UINT32_MAX;
+    if (idx == UINT32_MAX) {
+	xo_free(copy);
+	xo_free(pdep);
+	xo_eval_prog_destroy(prog);
+	return UINT32_MAX;
+    }
+
+    pdep->pde_text = copy;
+    pdep->pde_prog = idx;
+    pdep->pde_level = level;
+    pdep->pde_next = rb->prb_dyn_exprs[hash];
+    rb->prb_dyn_exprs[hash] = pdep;
+    return idx;
+}
+
+/*
+ * Run 'xpath' in the dyn filter for this nesting level, with the
+ * caller's exec state, bindings and context.  The result's node-set
+ * belongs to that filter, which is returned in '*xfpp'; '*strp' is
+ * freed by the caller.
+ */
+static xo_eval_ext_value_t
+pin_dyn_run (xo_filter_data_t *dp, pin_rulebook_t *rb, const char *xpath,
+	     xo_filter_t **xfpp, char **strp, const char **errp)
+{
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_MISSING };
+    uint32_t level = rb->prb_dyn_depth;
+    const char *err = NULL;
+
+    if (level >= PIN_DYN_DEPTH_MAX) {
+	*errp = "slax:evaluate is nested too deeply";
+	return rv;
+    }
+
+    if (rb->prb_dyn_xfps[level] == NULL) {
+	rb->prb_dyn_xfps[level] = pin_filter_create_eval(NULL,
+							 dp->xfd_workspace);
+	if (rb->prb_dyn_xfps[level] == NULL) {
+	    *errp = "out of memory";
+	    return rv;
+	}
+	pin_filter_set_rulebook(rb->prb_dyn_xfps[level], rb);
+    }
+
+    xo_filter_t *xfp = rb->prb_dyn_xfps[level];
+    xo_filter_data_t *ddp = xo_filter_get_data_ptr(xfp);
+    const xo_eval_ctx_t *ctxp = xo_filter_eval_context(dp->xfd_filter);
+    xo_eval_ctx_t ctx = ctxp ? *ctxp : (xo_eval_ctx_t) { 0, 0, 0 };
+    const nus_ns_map_t *ns = dp->xfd_compile_ns;
+    uint32_t ns_count = (uint32_t) dp->xfd_compile_ns_count;
+
+    *xfpp = xfp;
+    ddp->xfd_esp = dp->xfd_esp;
+    ddp->xfd_parse = dp->xfd_parse;
+    pin_filter_set_compile_ns(xfp, ns, ns_count);
+
+    uint32_t idx = pin_dyn_compile(rb, level, xpath, ns, ns_count, &err);
+    if (idx == UINT32_MAX) {
+	const char *msg = pin_filter_last_compile_error();
+	*errp = err ? err : msg ? msg : "unable to compile";
+	return rv;
+    }
+
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+
+    rb->prb_dyn_depth += 1;
+    rv = xo_eval_prog_run_value(NULL, xfp, xdp, rb->prb_eval_progs[idx],
+				&ctx, strp);
+    rb->prb_dyn_depth -= 1;
+
+    *errp = pin_filter_last_compile_error();
+    return rv;
+}
+
+/*
+ * Evaluate 'xpath', an expression made at run time, as the function
+ * call that 'dp' is running would: with its context node, position
+ * and size, its namespace bindings, and the variables in scope.  The
+ * result is pin's own value, so a node-set is the input's nodes.  A
+ * NULL 'xpath' gives an empty node-set.  On failure, '*errp' (when
+ * 'errp' isn't NULL) gets the reason and the result is an empty
+ * node-set.
+ */
+xo_eval_ext_value_t
+pin_dyn_evaluate (xo_filter_data_t *dp, const char *xpath, const char **errp)
+{
+    xo_eval_ext_value_t rv = {
+	.xee_type = XO_EVAL_EXT_NODESET,
+	.xee_ns = pin_filter_ns_alloc(dp),
+    };
+    const char *err = NULL;
+    char *str = NULL;
+
+    if (errp)
+	*errp = NULL;
+
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    if (xpath == NULL || rb == NULL)
+	return rv;
+
+    /* The call's own failure is checked by its caller; keep ours apart */
+    pin_filter_clear_compile_error();
+
+    xo_filter_t *xfp = NULL;
+    xo_eval_ext_value_t val = pin_dyn_run(dp, rb, xpath, &xfp, &str, &err);
+    xo_filter_data_t *ddp = xfp ? xo_filter_get_data_ptr(xfp) : NULL;
+
+    if (err != NULL) {
+	if (errp)
+	    *errp = err;
+	pin_filter_clear_compile_error();
+	if (val.xee_type == XO_EVAL_EXT_NODESET)
+	    pin_filter_ns_free(ddp, val.xee_ns);
+	xo_free(str);
+	return rv;
+    }
+
+    switch (val.xee_type) {
+    case XO_EVAL_EXT_NODESET:;
+	/* Copy the nodes into the caller's pool */
+	pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+	pin_filter_ns_t *vnsp = pin_filter_ns_addr(ddp, val.xee_ns);
+	for (uint32_t i = 0; rnsp && vnsp && i < vnsp->pfn_count; i++) {
+	    if (pin_filter_ns_append_id(rnsp, vnsp->pfn_nodes[i]) < 0)
+		break;
+	}
+	pin_filter_ns_free(ddp, val.xee_ns);
+	break;
+
+    case XO_EVAL_EXT_STRING:
+	pin_filter_ns_free(dp, rv.xee_ns);
+	rv = pin_filter_result_string(dp, str ? str : "");
+	break;
+
+    case XO_EVAL_EXT_NUMBER:
+    case XO_EVAL_EXT_BOOLEAN:
+	pin_filter_ns_free(dp, rv.xee_ns);
+	rv = val;
+	break;
+
+    default:			/* Missing: an empty node-set */
+	break;
+    }
+
+    xo_free(str);
+    return rv;
+}
+
 /*
  * The functions above, by name.  'reach' is what a call reads beyond
  * its arguments, for pin_compile_function_reach().
@@ -2143,6 +2356,45 @@ pin_filter_unprefixed_reach (const char *name)
     const pin_filter_func_t *pffp = pin_filter_unprefixed_find(name);
 
     return pffp ? pffp->pff_reach : XO_REACH_SELF;
+}
+
+/*
+ * Provider functions whose call reads past its arguments.
+ * slax:evaluate runs an expression made at run time, which may read
+ * anything.
+ */
+static const struct pin_filter_reach_s {
+    const char *pfr_uri;		/* Namespace URI */
+    const char *pfr_local;		/* Local name */
+    const char *pfr_why;		/* For the "whole input" warning */
+    xo_eval_reach_t pfr_reach;		/* Reach of the call itself */
+} pin_filter_prefixed[] = {
+    { PIN_SLAX_URI, "evaluate", "slax:evaluate", XO_REACH_OTHER },
+    { NULL, NULL, NULL, 0 }
+};
+
+unsigned
+pin_filter_prefixed_reach (xo_filter_t *xfp, const char *name,
+			   const char **whyp)
+{
+    const char *local, *uri;
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    if (dp == NULL || !pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
+					       &local, &uri))
+	return XO_REACH_SELF;
+
+    for (const struct pin_filter_reach_s *pfrp = pin_filter_prefixed;
+	    pfrp->pfr_uri; pfrp++) {
+	if (strcmp(pfrp->pfr_uri, uri) == 0
+		&& strcmp(pfrp->pfr_local, local) == 0) {
+	    if (whyp)
+		*whyp = pfrp->pfr_why;
+	    return pfrp->pfr_reach;
+	}
+    }
+
+    return XO_REACH_SELF;
 }
 
 /*
