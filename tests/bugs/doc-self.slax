@@ -9,14 +9,17 @@ version 1.3;
 ns data exclude = "urn:inline-data";
 
 <data:months> {
+    /* Kept, as is the header comment */
     <month num="01"> "January";
     <month num="02"> "February";
 }
 
 main <top> {
+    /* Compiling the script strips this comment from its tree */
     var $self = document("");
 
     <first> document("")/*/data:months/month[@num == "01"];
     <count> count($self/*/data:months/month);
     <same> count(document("") | $self) == 1;
+    <pristine> count($self//comment()) == 3;
 }
