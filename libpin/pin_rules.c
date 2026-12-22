@@ -48,6 +48,7 @@
 #include <libpin/pin_alloc.h>
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
+#include <libxml/tree.h>
 
 static const psu_byte_t *pin_apply_key_func (pa_pat_t *, pa_pat_data_atom_t);
 static const psu_byte_t *pin_mode_key_func (pa_pat_t *, pa_pat_data_atom_t);
@@ -660,6 +661,12 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_eval_prog_size = 0;
     }
     pin_rulebook_xexpr_free(rules);
+    if (rules->prb_style_doc) {
+	xmlFreeDoc(rules->prb_style_doc);
+	rules->prb_style_doc = NULL;
+    }
+    xo_free(rules->prb_style_url);
+    rules->prb_style_url = NULL;
     if (rules->prb_eval_xfp) {
 	xo_filter_destroy_standalone(rules->prb_eval_xfp);
 	rules->prb_eval_xfp = NULL;
