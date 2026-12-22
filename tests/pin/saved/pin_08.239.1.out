@@ -1,0 +1,14 @@
+compiled 2 patterns
+<out>
+   <t1>two</t1>
+   <t2>2</t2>
+   <t3>1</t3>
+   <t4>true</t4>
+   <t5>0</t5>
+   <t6>
+      <a n="1">one</a>
+   </t6>
+   <t7>1</t7>
+   <item>1:one</item>
+   <item>2:two</item>
+</out>

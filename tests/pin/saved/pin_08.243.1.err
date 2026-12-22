@@ -1,0 +1,3 @@
+../../../tests/pin/pin_08.243.in:19:39: warning: document(): failed to load '../../../tests/pin/pin_08.docs/nope.xml'
+19 |       <t1><xsl:value-of select="count(document('pin_08.docs/nope.xml'))"/></t1>
+   |                                       ^

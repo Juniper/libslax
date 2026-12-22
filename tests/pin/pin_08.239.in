@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.239.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    document() with a string: the URI is resolved against the
+    stylesheet.  Two calls give the same nodes, its root has no
+    parent, and the input still streams.  xsltproc doesn't
+    normalize "./f.xml", so t7 is a second document there; pin
+    resolves both to one URI and gives 1.
+
+    xsltproc:
+
+      <out><t1>two</t1><t2>2</t2><t3>1</t3><t4>true</t4><t5>0</t5><t6><a n="1">one</a></t6><t7>2</t7><item>1:one</item><item>2:two</item></out>
+  -->
+
+  <xsl:variable name="g" select="document('pin_08.docs/f.xml')"/>
+
+  <xsl:template match="/">
+    <out>
+      <t1><xsl:value-of select="document('pin_08.docs/f.xml')/f/a[2]"/></t1>
+      <t2><xsl:value-of select="count($g/f/a)"/></t2>
+      <t3><xsl:value-of select="count(document('pin_08.docs/f.xml') | $g)"/></t3>
+      <t4>
+        <xsl:value-of select="generate-id(document('pin_08.docs/f.xml'))
+                              = generate-id($g)"/>
+      </t4>
+      <t5><xsl:value-of select="count(document('pin_08.docs/f.xml')/..)"/></t5>
+      <t6><xsl:copy-of select="$g/f/a[1]"/></t6>
+      <t7>
+        <xsl:value-of select="count(document('pin_08.docs/./f.xml') | $g)"/>
+      </t7>
+      <xsl:apply-templates select="doc/item"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="item">
+    <item>
+      <xsl:value-of select="concat(., ':',
+                            document('pin_08.docs/f.xml')/f/a[@n = current()])"/>
+    </item>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.243.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A document that can't be loaded is a warning and an empty
+    node-set.  pin warns once per URI; xsltproc warns at each call.
+
+    xsltproc (stderr has two "failed to load" warnings):
+
+      <out><t1>0</t1><t2>0</t2><t3>2</t3></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <t1><xsl:value-of select="count(document('pin_08.docs/nope.xml'))"/></t1>
+      <t2><xsl:value-of select="count(document('pin_08.docs/nope.xml')/*)"/></t2>
+      <t3>
+        <xsl:value-of select="count(document('pin_08.docs/f.xml')/f/a)"/>
+      </t3>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
