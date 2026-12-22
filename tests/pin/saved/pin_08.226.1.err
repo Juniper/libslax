@@ -1,3 +1,9 @@
-../../../tests/pin/pin_08.226.in:32: warning: XPath expression reaches outside the context node's subtree and ancestors (a step down from an ancestor); the whole input will be buffered: concat(string(count(../../descendant-or-self::a[@k = current()/@k])), '')
-../../../tests/pin/pin_08.226.in:32: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: concat(string(count(key('by-k', current()/@k))), '')
-../../../tests/pin/pin_08.226.in:32: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: concat(string(generate-id(key('by-k', @k)) = generate-id()), '')
+../../../tests/pin/pin_08.226.in:32:8: warning: XPath expression reaches outside the context node's subtree and ancestors (a step down from an ancestor); the whole input will be buffered: concat(string(count(../../descendant-or-self::a[@k = current()/@k])), '')
+32 |        empty="{generate-id(nothing) = ''}"/>
+   |        ^
+../../../tests/pin/pin_08.226.in:32:8: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: concat(string(count(key('by-k', current()/@k))), '')
+32 |        empty="{generate-id(nothing) = ''}"/>
+   |        ^
+../../../tests/pin/pin_08.226.in:32:8: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: concat(string(generate-id(key('by-k', @k)) = generate-id()), '')
+32 |        empty="{generate-id(nothing) = ''}"/>
+   |        ^

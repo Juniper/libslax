@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.235.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Formats with several tokens: each number takes the next token
+    (the last one once they run out) and the separator before it
+    (the last one, or "." when there are none).  The leading and
+    trailing punctuation wrap the whole list.
+
+    xsltproc:
+
+      <out>
+      m=2.2.3.1
+      f1=(2.2.3.1)
+      f2=2.b.c.a
+      f3=[B-ii-iii-i]
+      f4=II/02-c-a:
+      f5=- -2.2.3.1
+      f6=2.2.3.1
+      f7=2 b c a</out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="//p[. = 'h']"/></out>
+  </xsl:template>
+
+  <xsl:template match="p">
+    <xsl:text>&#10;m=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p"/>
+    <xsl:text>&#10;f1=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format="(1)"/>
+    <xsl:text>&#10;f2=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format="1.a"/>
+    <xsl:text>&#10;f3=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format="[A-i]"/>
+    <xsl:text>&#10;f4=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format="I/01-a:"/>
+    <xsl:text>&#10;f5=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format="--"/>
+    <xsl:text>&#10;f6=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format=""/>
+    <xsl:text>&#10;f7=</xsl:text>
+    <xsl:number level="multiple" count="ch|sec|p" format="1 a"/>
+  </xsl:template>
+</xsl:stylesheet>

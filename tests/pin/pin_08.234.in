@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.234.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    level="any" counts matches at or before the context, back to
+    the last from= match (which is counted if it matches count=).
+    It always writes a number, perhaps 0.
+
+    xsltproc:
+
+      <out>
+      H1: a=1 af=1 afc=1 afs=0 an=0
+      a: a=1 af=1 afc=2 afs=1 an=0
+      b: a=2 af=2 afc=3 afs=2 an=0
+      c: a=3 af=3 afc=4 afs=3 an=0
+      H2: a=2 af=1 afc=1 afs=1 an=0
+      d: a=4 af=1 afc=2 afs=2 an=0
+      e: a=5 af=2 afc=3 afs=3 an=0
+      f: a=6 af=3 afc=4 afs=2 an=0
+      H3: a=3 af=1 afc=1 afs=2 an=0
+      g: a=7 af=1 afc=2 afs=3 an=0
+      h: a=8 af=2 afc=3 afs=2 an=0</out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="//p|//h"/></out>
+  </xsl:template>
+
+  <xsl:template match="p|h">
+    <xsl:text>&#10;</xsl:text>
+    <xsl:value-of select="."/>
+    <xsl:text>: a=</xsl:text>
+    <xsl:number level="any"/>
+    <xsl:text> af=</xsl:text>
+    <xsl:number level="any" from="h"/>
+    <xsl:text> afc=</xsl:text>
+    <xsl:number level="any" from="h" count="p|h"/>
+    <xsl:text> afs=</xsl:text>
+    <xsl:number level="any" from="sec" count="p|sec"/>
+    <xsl:text> an=</xsl:text>
+    <xsl:number level="any" count="nope"/>
+  </xsl:template>
+</xsl:stylesheet>

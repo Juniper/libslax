@@ -1,1 +1,3 @@
-../../../tests/pin/pin_08.128.in:19: warning: xsl:sort: lang is ignored; text keys sort as bytes
+../../../tests/pin/pin_08.128.in:19:29: warning: xsl:sort: lang is ignored; text keys sort as bytes
+19 | <a><xsl:for-each select="w"><xsl:sort select="." lang="en"/>[<xsl:value-of select="."/>]</xsl:for-each></a>
+   |                             ^

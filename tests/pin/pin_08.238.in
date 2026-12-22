@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.238.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A count= pattern with more than one step is refused: pin
+    counts single steps (or a union of them).  xsltproc accepts
+    it and writes "1".
+
+    xsltproc:
+
+      <out>11</out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="//p[1]"/></out>
+  </xsl:template>
+
+  <xsl:template match="p">
+    <xsl:number count="ch/p"/>
+  </xsl:template>
+</xsl:stylesheet>

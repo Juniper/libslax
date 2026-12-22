@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.232.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    level="single" (the default) with count= and from=.  A count
+    that matches nothing writes nothing, not even the format's
+    prefix and suffix.
+
+    xsltproc:
+
+      <out>
+      H1: d=1 c=1 s= sf= e=
+      a: d=1 c=2 s= sf= e=
+      b: d=2 c=3 s= sf= e=
+      c: d=3 c=4 s= sf= e=
+      H2: d=1 c=1 s=1 sf=1 e=
+      d: d=1 c=2 s=1 sf=1 e=
+      e: d=1 c=1 s= sf= e=
+      f: d=1 c=1 s=1 sf=1 e=
+      H3: d=1 c=2 s=1 sf=1 e=
+      g: d=2 c=3 s=1 sf=1 e=
+      h: d=1 c=1 s=1 sf=1 e=</out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="//p|//h"/></out>
+  </xsl:template>
+
+  <xsl:template match="p|h">
+    <xsl:text>&#10;</xsl:text>
+    <xsl:value-of select="."/>
+    <xsl:text>: d=</xsl:text>
+    <xsl:number/>
+    <xsl:text> c=</xsl:text>
+    <xsl:number count="p|h"/>
+    <xsl:text> s=</xsl:text>
+    <xsl:number count="sec"/>
+    <xsl:text> sf=</xsl:text>
+    <xsl:number count="sec" from="ch"/>
+    <xsl:text> e=</xsl:text>
+    <xsl:number count="nope" format="(1)"/>
+  </xsl:template>
+</xsl:stylesheet>

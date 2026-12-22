@@ -1,4 +1,12 @@
-../../../tests/pin/pin_08.165.in:19: warning: xsl:template match "p:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
-../../../tests/pin/pin_08.165.in:20: warning: xsl:template match "q:*": a prefixed name test needs the node's namespace; the whole input will be buffered
-../../../tests/pin/pin_08.165.in:22: warning: xsl:template match "p:bar": a prefixed name test needs the node's namespace; the whole input will be buffered
-../../../tests/pin/pin_08.165.in:23: warning: xsl:template match "p:bar/p:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
+../../../tests/pin/pin_08.165.in:19:3: warning: xsl:template match "p:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
+19 |   <xsl:template match="p:foo">[p<xsl:value-of select="."/>]</xsl:template>
+   |   ^
+../../../tests/pin/pin_08.165.in:20:3: warning: xsl:template match "q:*": a prefixed name test needs the node's namespace; the whole input will be buffered
+20 |   <xsl:template match="q:*">[q*<xsl:value-of select="."/>]</xsl:template>
+   |   ^
+../../../tests/pin/pin_08.165.in:22:3: warning: xsl:template match "p:bar": a prefixed name test needs the node's namespace; the whole input will be buffered
+22 |   <xsl:template match="p:bar">[bar<xsl:apply-templates/>]</xsl:template>
+   |   ^
+../../../tests/pin/pin_08.165.in:23:3: warning: xsl:template match "p:bar/p:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
+23 |   <xsl:template match="p:bar/p:foo">[pp<xsl:value-of select="."/>]</xsl:template>
+   |   ^

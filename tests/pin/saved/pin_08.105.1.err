@@ -1,1 +1,3 @@
-../../../tests/pin/pin_08.105.in:21: warning: XPath expression reaches outside the context node's subtree and ancestors ("//" from the root); the whole input will be buffered: count(//t)
+../../../tests/pin/pin_08.105.in:21:8: warning: XPath expression reaches outside the context node's subtree and ancestors ("//" from the root); the whole input will be buffered: count(//t)
+21 |     <g><xsl:value-of select="count(//t)"/></g>
+   |        ^
