@@ -17,22 +17,22 @@
             <xsl:value-of select="."/>
           </input>
           <upper>
-            <xsl:value-of select="xutil:case(., &quot;upper&quot;)"/>
+            <xsl:value-of select="xutil:case(&quot;upper&quot;, .)"/>
           </upper>
           <lower>
-            <xsl:value-of select="xutil:case(., &quot;lower&quot;)"/>
+            <xsl:value-of select="xutil:case(&quot;lower&quot;, .)"/>
           </lower>
           <cap>
-            <xsl:value-of select="xutil:case(., &quot;cap&quot;)"/>
+            <xsl:value-of select="xutil:case(&quot;cap&quot;, .)"/>
           </cap>
           <caps>
-            <xsl:value-of select="xutil:case(., &quot;caps&quot;)"/>
+            <xsl:value-of select="xutil:case(&quot;caps&quot;, .)"/>
           </caps>
           <camel>
-            <xsl:value-of select="xutil:case(., &quot;camel&quot;)"/>
+            <xsl:value-of select="xutil:case(&quot;camel&quot;, .)"/>
           </camel>
           <snake>
-            <xsl:value-of select="xutil:case(., &quot;snake&quot;)"/>
+            <xsl:value-of select="xutil:case(&quot;snake&quot;, .)"/>
           </snake>
         </xsl:element>
       </xsl:for-each>

@@ -14,12 +14,12 @@ main <top> {
     for-each ($words/*) {
         element name() {
             <input> .;
-            <upper> xutil:case(., "upper");
-            <lower> xutil:case(., "lower");
-            <cap> xutil:case(., "cap");
-            <caps> xutil:case(., "caps");
-            <camel> xutil:case(., "camel");
-            <snake> xutil:case(., "snake");
+            <upper> xutil:case("upper", .);
+            <lower> xutil:case("lower", .);
+            <cap> xutil:case("cap", .);
+            <caps> xutil:case("caps", .);
+            <camel> xutil:case("camel", .);
+            <snake> xutil:case("snake", .);
         }
     }
 }
