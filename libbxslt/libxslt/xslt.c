@@ -711,6 +711,9 @@ xsltFreeStylesheet (xsltStylesheetPtr style)
     if (style->doc != NULL) {
         xmlFreeDoc(style->doc);
     }
+    if (style->pristine != NULL) {
+        xmlFreeDoc(style->pristine);
+    }
 
     xsltVerbose(XSLT_VB_GENERAL, xsltGenericDebugContext,
                 "freeing dictionary from stylesheet\n");
@@ -2562,6 +2565,7 @@ xsltParseStylesheetUser (xsltStylesheetPtr style, xmlDocPtr doc)
     * Old behaviour.
     */
     style->doc = doc;
+    style->pristine = xmlCopyDoc(doc, 1);
     if (xsltParseStylesheetProcess(style, doc) == NULL) {
         style->doc = NULL;
         return -1;

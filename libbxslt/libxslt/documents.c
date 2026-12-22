@@ -302,8 +302,25 @@ xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
         ret = ret->next;
     }
 
-    doc = xsltDocDefaultLoader(URI, ctxt->dict, ctxt->parserOptions,
-                               (void *) ctxt, XSLT_LOAD_DOCUMENT);
+    /*
+     * document() resolving to the stylesheet's own URI (e.g.
+     * document("")) names a tree we already have in memory, taken
+     * before compilation mutated the stylesheet's doc.  Hand back a
+     * copy of that instead of reloading the URI: for a stylesheet
+     * parsed from SLAX, there's no XML on disk to reload in the
+     * first place, and for one parsed from XML, reloading would
+     * only reproduce what xsltParseStylesheetUser() already saved.
+     * The copy then gets the same xinclude, strip-space, and
+     * ordering treatment as any loaded document.
+     */
+    if (ctxt->style != NULL && ctxt->style->doc != NULL
+            && ctxt->style->pristine != NULL
+            && xmlStrEqual(xmlDocGetURL(ctxt->style->doc), URI)) {
+        doc = xmlCopyDoc(ctxt->style->pristine, 1);
+    } else {
+        doc = xsltDocDefaultLoader(URI, ctxt->dict, ctxt->parserOptions,
+                                   (void *) ctxt, XSLT_LOAD_DOCUMENT);
+    }
 
     if (doc == NULL)
         return NULL;

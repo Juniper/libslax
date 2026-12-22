@@ -120,9 +120,11 @@ xsltDocumentFunctionLoadDocument (xmlXPathParserContextPtr ctxt,
             || (tctxt->style->doc != NULL
                 && xmlStrEqual(xmlDocGetURL(tctxt->style->doc), URI))) {
             /*
-	    * This selects the stylesheet's doc itself.
+	    * This selects the stylesheet's doc itself.  Prefer the
+	    * copy taken before compilation mutated style->doc.
 	    */
-            doc = xmlCopyDoc(tctxt->style->doc, 1);
+            doc = xmlCopyDoc(tctxt->style->pristine != NULL
+                             ? tctxt->style->pristine : tctxt->style->doc, 1);
             if (doc == NULL) {
                 xsltTransformError(tctxt, NULL, NULL,
                                    "document() : failed to copy style doc\n");
