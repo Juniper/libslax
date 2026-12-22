@@ -1,0 +1,7 @@
+compiled 3 patterns
+<out>
+   <a id="1" same="2" keyed="2" self="true" first="true" other="false" empty="true"/>
+   <a id="2" same="1" keyed="1" self="true" first="true" other="false" empty="true"/>
+   <a id="3" same="2" keyed="2" self="true" first="false" other="false" empty="true"/>
+   <a id="4" same="1" keyed="1" self="true" first="true" other="false" empty="true"/>
+</out>

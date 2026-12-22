@@ -2899,7 +2899,7 @@ slaxExtEvaluate (xmlXPathParserContext *ctxt, int nargs)
     if (nargs != 1) {
 	xsltPrintErrorContext(xsltXPathGetTransformContext(ctxt), NULL, NULL);
         xsltGenericError(xsltGenericErrorContext,
-			 "slax:evalute: invalid number of args %d\n", nargs);
+			 "slax:evaluate: invalid number of args %d\n", nargs);
 	xmlXPathParserContextSetError(ctxt, XPATH_INVALID_ARITY);
 	return;
     }
@@ -2917,7 +2917,7 @@ slaxExtEvaluate (xmlXPathParserContext *ctxt, int nargs)
     sexpr = slaxSlaxToXpath("slax:evaluate", 1, (const char *) str, &errors);
     if (sexpr == NULL || errors > 0) {
         xsltGenericError(xsltGenericErrorContext,
-			 "slax:evalute: invalid expression: %s\n", str);
+			 "slax:evaluate: invalid expression: %s\n", str);
 	valuePush(ctxt, xmlXPathNewNodeSet(NULL));
 	xmlFreeAndEasy(sexpr);
 	xmlFree(str);

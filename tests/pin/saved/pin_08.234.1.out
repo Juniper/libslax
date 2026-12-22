@@ -1,0 +1,13 @@
+compiled 2 patterns
+<out>
+H1: a=1 af=1 afc=1 afs=0 an=0
+a: a=1 af=1 afc=2 afs=1 an=0
+b: a=2 af=2 afc=3 afs=2 an=0
+c: a=3 af=3 afc=4 afs=3 an=0
+H2: a=2 af=1 afc=1 afs=1 an=0
+d: a=4 af=1 afc=2 afs=2 an=0
+e: a=5 af=2 afc=3 afs=3 an=0
+f: a=6 af=3 afc=4 afs=2 an=0
+H3: a=3 af=1 afc=1 afs=2 an=0
+g: a=7 af=1 afc=2 afs=3 an=0
+h: a=8 af=2 afc=3 afs=2 an=0</out>

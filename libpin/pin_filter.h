@@ -201,6 +201,15 @@ void
 pin_report_run_fail (const char *fn, int node_line, const char *expr,
 		     const char *msg);
 
+/*
+ * Report a diagnostic clang-style at the element named 'qname' (may be
+ * NULL) starting on 'line' of 'fn', echoing the source line with a
+ * caret under the start tag.  'severity' is a PSU_COMPLAIN_* value.
+ */
+void
+pin_report_nodev (const char *fn, int line, const char *qname,
+		  int severity, const char *fmt, va_list vap);
+
 void
 pin_filter_clear_compile_error (void);
 
@@ -215,6 +224,25 @@ pin_filter_clear_compile_error (void);
 void
 pin_filter_last_function_help (const char **namep, const char **descp,
 				const char **arghelpp);
+
+/*
+ * Return what a call of the XSLT function 'name' (unprefixed, one pin
+ * provides, such as lang()) reads beyond its arguments, as XO_REACH_*
+ * bits; XO_REACH_SELF for any other name.
+ */
+unsigned
+pin_filter_unprefixed_reach (const char *name);
+
+/*
+ * The reach of a call to the prefixed function 'name' beyond its
+ * arguments, for a provider function pin knows about (slax:evaluate
+ * reaches anywhere); XO_REACH_SELF for any other name.  The prefix
+ * resolves through the bindings set by pin_filter_set_compile_ns.
+ * '*whyp' gets the function's name when the reach isn't SELF.
+ */
+unsigned
+pin_filter_prefixed_reach (xo_filter_t *xfp, const char *name,
+			   const char **whyp);
 
 /*
  * Return true if the pin_dyn_ops_t provider runs the extension element

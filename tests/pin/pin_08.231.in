@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.231.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:number with no value= or count= numbers the context among
+    its like-named siblings.  The template names its element, so the
+    count streams (no warning).
+
+    xsltproc:
+
+      <out>
+      a: 1 (a)
+      b: 2 (b)
+      c: 3 (c)
+      d: 1 (a)
+      e: 1 (a)
+      f: 1 (a)
+      g: 2 (b)
+      h: 1 (a)</out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="//p"/></out>
+  </xsl:template>
+
+  <xsl:template match="p">
+    <xsl:text>&#10;</xsl:text>
+    <xsl:value-of select="."/>
+    <xsl:text>: </xsl:text>
+    <xsl:number/>
+    <xsl:text> </xsl:text>
+    <xsl:number format="(a)"/>
+  </xsl:template>
+</xsl:stylesheet>

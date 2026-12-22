@@ -522,10 +522,12 @@ pin_op_pi_close (PIN_OP_FUNC_ARGS)
 }
 
 /*
- * Append 'n' (a whole number, at least 1) to 'xbp' as format token
- * 'tok' (of length 'toklen') writes it: letters for "a" or "A", roman
- * numerals for "i" or "I", else decimal, zero-padded to the token's
- * length.  Grouping applies to decimal only.
+ * Append 'n' (a whole number) to 'xbp' as format token 'tok' (of
+ * length 'toklen') writes it.  As in libxslt, the token's first
+ * character picks the style: letters for "a" or "A", roman numerals
+ * for "i" or "I" (up to 5000), else decimal, zero-padded to the
+ * length of a token like "001".  Zero is always decimal, and
+ * grouping applies to decimal only.
  */
 static void
 pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
@@ -533,7 +535,7 @@ pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
 {
     char buf[400];
 
-    if (toklen == 1 && (*tok == 'a' || *tok == 'A') && n >= 1) {
+    if ((*tok == 'a' || *tok == 'A') && n >= 1) {
 	size_t len = 0;
 	char base = *tok;
 	for (double v = n; v >= 1 && len < sizeof(buf); ) {
@@ -547,7 +549,7 @@ pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
 	return;
     }
 
-    if (toklen == 1 && (*tok == 'i' || *tok == 'I') && n >= 1 && n < 4000) {
+    if ((*tok == 'i' || *tok == 'I') && n >= 1 && n <= 5000) {
 	static const char *lower[] = { "m", "cm", "d", "cd", "c", "xc", "l",
 				       "xl", "x", "ix", "v", "iv", "i" };
 	static const char *upper[] = { "M", "CM", "D", "CD", "C", "XC", "L",
@@ -586,18 +588,224 @@ pin_exec_number_token (xo_buffer_t *xbp, double n, const char *tok,
 }
 
 /*
- * xsl:number with a value: the popped value, as a number rounded to
- * an integer, written by the format.  nop_name2 holds the format, the
- * grouping-separator and the grouping-size, split by newlines.  The
- * format's leading and trailing punctuation is kept around the number.
- * A negative value is written as 0, and NaN and infinity by name, as
- * libxslt does.
+ * Append the numbers nums[0..count) to xbp, written by format "fmt"
+ * as XSLT says: the format alternates runs of letters and digits
+ * (tokens) with other runs (separators).  A leading and a trailing
+ * separator wrap the whole list.  Each number takes the next token,
+ * and the last one once they run out; each one after the first is
+ * preceded by the separator ahead of its token, or the last such
+ * separator, or "." when there are none.  NaN and infinity are
+ * written by name.  An empty list writes nothing.
  */
-static pin_value_t
-pin_op_number (PIN_OP_FUNC_ARGS)
+static void
+pin_exec_number_format (xo_buffer_t *xbp, const char *fmt,
+			const double *nums, uint32_t count,
+			const char *gsep, int gsize)
 {
-    nus_workspace_t *pwp = pin_parse_workspace(parsep);
-    pin_value_t v = pin_exec_pop(esp);
+    const char *tok = fmt;
+    while (*tok && !isalnum((unsigned char) *tok))
+	tok += 1;
+
+    if (count == 0)
+	return;
+
+    /* The prefix; with no token at all, the whole format is one */
+    xo_buf_append(xbp, fmt, tok - fmt);
+
+    const char *suffix = tok + strlen(tok);
+    while (suffix > tok && !isalnum((unsigned char) suffix[-1]))
+	suffix -= 1;
+
+    const char *sep = ".";
+    size_t seplen = 1;
+    size_t toklen = 0;
+    const char *cp = tok;
+
+    for (uint32_t i = 0; i < count; i++) {
+	/* Move to the next token, if there's one before the suffix */
+	if (i == 0 || cp < suffix) {
+	    if (i > 0) {
+		const char *sp = cp;
+		while (cp < suffix && !isalnum((unsigned char) *cp))
+		    cp += 1;
+		sep = sp;
+		seplen = cp - sp;
+		tok = cp;
+	    }
+
+	    cp = tok;
+	    while (cp < suffix && isalnum((unsigned char) *cp))
+		cp += 1;
+	    toklen = cp - tok;
+	}
+
+	if (i > 0)
+	    xo_buf_append(xbp, sep, seplen);
+
+	double n = nums[i];
+	if (isnan(n))
+	    xo_buf_append_str(xbp, "NaN");
+	else if (isinf(n) && n > 0)
+	    xo_buf_append_str(xbp, "Infinity");
+	else if (toklen == 0)
+	    pin_exec_number_token(xbp, n, "1", 1, gsep, gsize);
+	else
+	    pin_exec_number_token(xbp, n, tok, toklen, gsep, gsize);
+    }
+
+    xo_buf_append_str(xbp, suffix);
+}
+
+/*
+ * Return the nodes of value v, in document order, as a new array (to
+ * be freed by the caller), with their number in *countp.  The value
+ * is freed.
+ */
+static nus_node_id_t *
+pin_exec_number_nodes (pin_exec_state_t *esp, nus_workspace_t *pwp,
+		       pin_value_t v, uint32_t *countp)
+{
+    const uint32_t *atoms = NULL;
+    uint32_t count = 0;
+
+    if (v.pv_type == PVT_NODESET && v.pv_atom < esp->pes_nodeset_count) {
+	atoms = esp->pes_nodesets[v.pv_atom].pne_nodes;
+	count = esp->pes_nodesets[v.pv_atom].pne_count;
+    } else if (v.pv_type == PVT_NODE) {
+	atoms = &v.pv_atom;
+	count = 1;
+    }
+
+    nus_node_id_t *ids = xo_realloc(NULL, (count + 1) * sizeof(*ids) * 2);
+    if (ids) {
+	for (uint32_t i = 0; i < count; i++)
+	    ids[i] = nus_node_id(atoms[i]);
+	nus_nav_doc_sort(pwp, ids, ids + count + 1, count);
+    } else
+	count = 0;
+
+    if (v.pv_type == PVT_NODESET)
+	pin_exec_nodeset_free(esp, v.pv_atom);
+
+    *countp = count;
+    return ids;
+}
+
+/*
+ * Keep only the nodes of ids[0..*countp) that are like "like": the
+ * same type and expanded name, as xsl:number's default count wants.
+ */
+static void
+pin_exec_number_like (nus_workspace_t *pwp, nus_node_id_t like,
+		      nus_node_id_t *ids, uint32_t *countp)
+{
+    nus_node_t *lp = nus_node_addr(pwp, like);
+    uint32_t kept = 0;
+
+    for (uint32_t i = 0; i < *countp; i++) {
+	nus_node_t *np = nus_node_addr(pwp, ids[i]);
+	if (lp && np && np->nn_type == lp->nn_type
+		&& nus_name_id_equal(np->nn_name, lp->nn_name)
+		&& nus_name_id_equal(nus_nav_node_uri(pwp, np),
+				     nus_nav_node_uri(pwp, lp)))
+	    ids[kept++] = ids[i];
+    }
+
+    *countp = kept;
+}
+
+/*
+ * Fill nums with the numbers for xsl:number's position levels (see
+ * PIN_NUM_*), popping their nodes, and return how many there are, or
+ * -1 for none.
+ */
+static int
+pin_exec_number_count (pin_exec_state_t *esp, nus_workspace_t *pwp,
+		       unsigned flags, double **numsp)
+{
+    int lvl = flags & PIN_NUM_LEVEL_MASK;
+    nus_node_id_t *from = NULL, *sibs = NULL, *cands;
+    uint32_t from_count = 0, sib_count = 0, cand_count;
+    int top = esp->pes_seq_top;
+    nus_node_id_t ctx = (top > 0) ? esp->pes_seq[top - 1].psf_context
+	: nus_node_id_null_atom();
+    int count = 0;
+
+    if (flags & PIN_NUM_FROM)
+	from = pin_exec_number_nodes(esp, pwp, pin_exec_pop(esp), &from_count);
+    if (lvl != PIN_NUM_ANY)
+	sibs = pin_exec_number_nodes(esp, pwp, pin_exec_pop(esp), &sib_count);
+    cands = pin_exec_number_nodes(esp, pwp, pin_exec_pop(esp), &cand_count);
+
+    if (flags & PIN_NUM_DEFAULT) {
+	pin_exec_number_like(pwp, ctx, cands, &cand_count);
+	if (sibs)
+	    pin_exec_number_like(pwp, ctx, sibs, &sib_count);
+    }
+
+    /*
+     * The nodes counted come after the last from= match.  For
+     * level="any", that match is counted too; for the others, an
+     * ancestor that matches from= stops the search before it's
+     * counted.
+     */
+    uint32_t first = 0;
+    if (from_count > 0) {
+	nus_node_id_t last = from[from_count - 1];
+	while (first < cand_count) {
+	    int rc = nus_nav_doc_compare(pwp, cands[first], last);
+	    if (rc > 0 || (rc == 0 && lvl == PIN_NUM_ANY))
+		break;
+	    first += 1;
+	}
+    }
+
+    if (lvl == PIN_NUM_SINGLE && first < cand_count)
+	first = cand_count - 1;	/* The nearest one */
+
+    double *nums = xo_realloc(NULL, (cand_count + 1) * sizeof(*nums));
+    if (nums == NULL) {
+	count = -1;
+
+    } else if (lvl == PIN_NUM_ANY) {
+	nums[0] = cand_count - first;
+	count = 1;
+
+    } else {
+	/*
+	 * Each ancestor's number is one more than its counted preceding
+	 * siblings.  Ancestors have different parents, so the siblings
+	 * with its parent are its own.
+	 */
+	for (uint32_t i = first; i < cand_count; i++) {
+	    nus_node_t *np = nus_node_addr(pwp, cands[i]);
+	    nus_node_id_t parent = np ? np->nn_parent : nus_node_id_null_atom();
+	    double n = 1;
+	    for (uint32_t j = 0; j < sib_count; j++) {
+		nus_node_t *sp = nus_node_addr(pwp, sibs[j]);
+		if (sp && nus_node_id_equal(sp->nn_parent, parent))
+		    n += 1;
+	    }
+	    nums[count++] = n;
+	}
+    }
+
+    xo_free(from);
+    xo_free(sibs);
+    xo_free(cands);
+    *numsp = nums;
+    return count;
+}
+
+/*
+ * The number of value v for xsl:number's value=: the value as a
+ * number, rounded to an integer.  A negative value is 0, as libxslt
+ * makes it.  The value is freed.
+ */
+static double
+pin_exec_number_value (pin_exec_state_t *esp, nus_workspace_t *pwp,
+		       pin_value_t v)
+{
     double n;
 
     if (v.pv_type == PVT_BOOLEAN) {
@@ -620,10 +828,52 @@ pin_op_number (PIN_OP_FUNC_ARGS)
     if (v.pv_type == PVT_NODESET)
 	pin_exec_nodeset_free(esp, v.pv_atom);
 
-    const char *spec = nus_namepool_string(pwp, opp->nop_name2);
+    if (isnan(n) || isinf(n))
+	return n;
+
+    n = floor(n + 0.5);
+    return (n < 0) ? 0 : n;
+}
+
+/*
+ * xsl:number: write the numbers, by the format.  nop_count's PIN_NUM_*
+ * says what was pushed: a value, or the nodes to count by position.
+ * The spec, "format\ngrouping-separator\ngrouping-size", is nop_name2
+ * or was pushed (an AVT).
+ */
+static pin_value_t
+pin_op_number (PIN_OP_FUNC_ARGS)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    unsigned flags = opp->nop_count;
+    xo_buffer_t specbuf;
+    const char *spec;
+
+    xo_buf_init(&specbuf);
+    if (flags & PIN_NUM_SPEC) {
+	pin_value_t sv = pin_exec_pop(esp);
+	spec = pin_exec_value_string(esp, pwp, sv, &specbuf);
+	if (sv.pv_type == PVT_NODESET)
+	    pin_exec_nodeset_free(esp, sv.pv_atom);
+    } else
+	spec = nus_namepool_string(pwp, opp->nop_name2);
+
     char *copy = pin_strdup(spec ? spec : "");
-    if (copy == NULL)
+    xo_buf_cleanup(&specbuf);
+
+    double value, *nums = NULL;
+    int count;
+    if ((flags & PIN_NUM_LEVEL_MASK) == PIN_NUM_VALUE) {
+	value = pin_exec_number_value(esp, pwp, pin_exec_pop(esp));
+	count = 1;
+    } else
+	count = pin_exec_number_count(esp, pwp, flags, &nums);
+
+    if (copy == NULL || count < 0) {
+	xo_free(nums);
+	xo_free(copy);
 	return pin_value_null();
+    }
 
     char *gsep = strchr(copy, '\n');
     char *gsize = NULL;
@@ -637,33 +887,8 @@ pin_op_number (PIN_OP_FUNC_ARGS)
 
     xo_buffer_t xb;
     xo_buf_init(&xb);
-
-    if (isnan(n)) {
-	xo_buf_append_str(&xb, "NaN");
-    } else if (isinf(n) && n > 0) {
-	xo_buf_append_str(&xb, "Infinity");
-    } else {
-	n = floor(n + 0.5);
-	if (n < 0)
-	    n = 0;
-
-	/* The token is the first run of letters and digits */
-	const char *tok = fmt;
-	while (*tok && !isalnum((unsigned char) *tok))
-	    tok += 1;
-	const char *tend = tok;
-	while (*tend && isalnum((unsigned char) *tend))
-	    tend += 1;
-
-	xo_buf_append(&xb, fmt, tok - fmt);
-	if (tend > tok)
-	    pin_exec_number_token(&xb, n, tok, tend - tok, gsep,
-				  gsize ? atoi(gsize) : 0);
-	else
-	    pin_exec_number_token(&xb, n, "1", 1, gsep,
-				  gsize ? atoi(gsize) : 0);
-	xo_buf_append_str(&xb, tend);
-    }
+    pin_exec_number_format(&xb, fmt, nums ? nums : &value, count, gsep,
+			   gsize ? atoi(gsize) : 0);
 
     xo_buf_force_nul(&xb);
     const char *out = xo_buf_data(&xb, 0);
@@ -671,6 +896,7 @@ pin_op_number (PIN_OP_FUNC_ARGS)
 	pin_insert_text(parsep, out, strlen(out), NUS_TYPE_TEXT);
 
     xo_buf_cleanup(&xb);
+    xo_free(nums);
     xo_free(copy);
     return pin_value_null();
 }
@@ -1365,7 +1591,7 @@ pin_sort_parse_number (const char *val, double *dp)
  * the expression's source line and stop, as xsl:message with
  * terminate does.  Callers clear the error before the run.
  */
-static void
+void
 pin_exec_eval_check (pin_rulebook_t *rb, uint32_t idx)
 {
     const char *msg = pin_filter_last_compile_error();
@@ -3652,7 +3878,36 @@ pin_exec_state_cleanup (pin_exec_state_t *esp)
     xo_free(esp->pes_pending);
     xo_free(esp->pes_ns);
 
+    for (uint32_t i = 0; i < esp->pes_key_index_count; i++) {
+        pin_key_index_t *pkip = &esp->pes_key_indexes[i];
+        for (uint32_t j = 0; j < pkip->pki_entry_count; j++)
+            xo_free(pkip->pki_entries[j].pke_value);
+        xo_free(pkip->pki_entries);
+    }
+    xo_free(esp->pes_key_indexes);
+
+    for (uint32_t i = 0; i < esp->pes_doc_count; i++)
+        xo_free(esp->pes_docs[i].ped_url);
+    xo_free(esp->pes_docs);
+
     memset(esp, 0, sizeof(*esp));
+}
+
+void
+pin_exec_docs_free (pin_exec_state_t *esp, nus_workspace_t *pwp)
+{
+    for (uint32_t i = 0; i < esp->pes_doc_count; i++) {
+        pin_exec_doc_t *pedp = &esp->pes_docs[i];
+
+        if (!nus_node_id_is_null(pedp->ped_root))
+            nus_output_store_free_root(pwp, pedp->ped_root);
+        xo_free(pedp->ped_url);
+    }
+
+    xo_free(esp->pes_docs);
+    esp->pes_docs = NULL;
+    esp->pes_doc_count = 0;
+    esp->pes_doc_max = 0;
 }
 
 void

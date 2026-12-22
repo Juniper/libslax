@@ -71,6 +71,8 @@ typedef struct pin_parse_s {
     struct nus_output_stack_s *pp_dests; /* Output destinations; top is current */
     struct nus_output_stack_s *pp_builds; /* Fragments being built; top is current */
     int pp_output_state;	/* PIN_OUTPUT_STATE_* */
+    char *pp_input_url;		/* The input's name, a base for
+				 * document(); NULL for stdin */
 } pin_parse_t;
 
 /* Values for pp_output_state */

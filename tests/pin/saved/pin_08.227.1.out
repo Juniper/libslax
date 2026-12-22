@@ -1,0 +1,9 @@
+compiled 2 patterns
+<out>
+   <sp v="1.0" x=""/>
+   <ea each="true" foo="false"/>
+   <fa count="true" key="true" mine="true" node-set="true" nope="false" gid="true"/>
+   <ue v="[]"/>
+   <lang id="1" en="true" fr="false"/>
+   <lang id="2" en="true" fr="false"/>
+</out>

@@ -1,0 +1,13 @@
+compiled 2 patterns
+<out>
+H1: d=1 c=1 s= sf= e=
+a: d=1 c=2 s= sf= e=
+b: d=2 c=3 s= sf= e=
+c: d=3 c=4 s= sf= e=
+H2: d=1 c=1 s=1 sf=1 e=
+d: d=1 c=2 s=1 sf=1 e=
+e: d=1 c=1 s= sf= e=
+f: d=1 c=1 s=1 sf=1 e=
+H3: d=1 c=2 s=1 sf=1 e=
+g: d=2 c=3 s=1 sf=1 e=
+h: d=1 c=1 s=1 sf=1 e=</out>

@@ -631,6 +631,10 @@ pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns)
     return idx;
 }
 
+#define PIN_XSL_URI "http://www.w3.org/1999/XSL/Transform"
+#define PIN_XML_URI "http://www.w3.org/XML/1998/namespace"
+#define PIN_SLAX_URI "http://xml.libslax.org/slax"
+
 /*
  * Find the URI bound to "prefix" in the running expression's
  * namespace bindings, nearest first.  Returns FALSE when it's unbound,
@@ -653,6 +657,12 @@ pin_filter_prefix_uri (xo_filter_data_t *dp, const char *prefix,
 	if (uri == NULL)
 	    return FALSE;
 	*urip = nus_namepool_atom(dp->xfd_workspace, uri, FALSE);
+	return !nus_name_id_is_null(*urip);
+    }
+
+    /* "xml" is bound without a declaration */
+    if (strcmp(prefix, "xml") == 0) {
+	*urip = nus_namepool_atom(dp->xfd_workspace, PIN_XML_URI, FALSE);
 	return !nus_name_id_is_null(*urip);
     }
 
@@ -1466,6 +1476,1210 @@ pin_filter_find_function (xo_filter_data_t *dp, const char *name,
 }
 
 /*
+ * XSLT's own unprefixed functions that libxo leaves to the backend.
+ * Each argument comes as a string (pin_dyn_string), and a qname
+ * argument resolves its prefix through the call site's bindings
+ * (pin_filter_set_compile_ns), as a function name does.
+ */
+
+/* Return a string result, kept in xfd_result_buf until the next one */
+static xo_eval_ext_value_t
+pin_filter_result_string (xo_filter_data_t *dp, const char *str)
+{
+    xo_buffer_t *xbp = &dp->xfd_result_buf;
+
+    xo_buf_reset(xbp);
+    xo_buf_append(xbp, str, (ssize_t) strlen(str) + 1);
+
+    return (xo_eval_ext_value_t) {
+	.xee_type = XO_EVAL_EXT_STRING,
+	.xee_str = xo_buf_data(xbp, 0),
+    };
+}
+
+static xo_eval_ext_value_t
+pin_filter_result_bool (int val)
+{
+    return (xo_eval_ext_value_t) {
+	.xee_type = XO_EVAL_EXT_BOOLEAN,
+	.xee_bool = val ? TRUE : FALSE,
+    };
+}
+
+/*
+ * Split a qname argument into its local part and URI.  An unprefixed
+ * name has the URI "".  Returns FALSE when the prefix isn't bound.
+ * 'buf' must hold strlen(qname) + 1 bytes (PIN_QNAME_BUF).
+ */
+static int
+pin_filter_qname_arg (xo_filter_data_t *dp, const char *qname, char *buf,
+		      const char **localp, const char **urip)
+{
+    if (strchr(qname, ':') == NULL) {
+	*localp = qname;
+	*urip = "";
+	return TRUE;
+    }
+
+    return pin_filter_function_uri(dp, qname, buf, localp, urip);
+}
+
+/*
+ * system-property(qname): libxslt's strings, so output matches
+ * slaxproc without pin.
+ */
+static xo_eval_ext_value_t
+pin_filter_system_property (xo_filter_data_t *dp, int argc UNUSED,
+			    const xo_eval_ext_value_t *argv)
+{
+    char *qname = pin_dyn_string(dp, &argv[0]);
+    const char *local, *uri;
+    const char *val = "";
+
+    if (qname && pin_filter_qname_arg(dp, qname, PIN_QNAME_BUF(qname),
+				      &local, &uri)
+	    && strcmp(uri, PIN_XSL_URI) == 0) {
+	if (strcmp(local, "version") == 0)
+	    val = "1.0";
+	else if (strcmp(local, "vendor") == 0)
+	    val = "libxslt";
+	else if (strcmp(local, "vendor-url") == 0)
+	    val = "http://xmlsoft.org/XSLT/";
+    }
+
+    pin_dyn_free(qname);
+    return pin_filter_result_string(dp, val);
+}
+
+/*
+ * The XSLT instructions pin compiles, for element-available().
+ * Top-level elements aren't instructions, so they aren't here.
+ */
+static const char *const pin_filter_xsl_instructions[] = {
+    "apply-imports", "apply-templates", "attribute", "call-template",
+    "choose", "comment", "copy", "copy-of", "element", "for-each", "if",
+    "message", "number", "processing-instruction", "text", "value-of",
+    "variable", NULL
+};
+
+/*
+ * element-available(qname): an XSLT instruction pin compiles.  An
+ * extension element is one pin can't run (pin_filter_has_element
+ * says which ones the provider has), so it's false.
+ */
+static xo_eval_ext_value_t
+pin_filter_element_available (xo_filter_data_t *dp, int argc UNUSED,
+			      const xo_eval_ext_value_t *argv)
+{
+    char *qname = pin_dyn_string(dp, &argv[0]);
+    const char *local, *uri;
+    int found = FALSE;
+
+    if (qname && pin_filter_qname_arg(dp, qname, PIN_QNAME_BUF(qname),
+				      &local, &uri)
+	    && strcmp(uri, PIN_XSL_URI) == 0) {
+	for (int i = 0; pin_filter_xsl_instructions[i]; i++) {
+	    if (strcmp(local, pin_filter_xsl_instructions[i]) == 0) {
+		found = TRUE;
+		break;
+	    }
+	}
+    }
+
+    pin_dyn_free(qname);
+    return pin_filter_result_bool(found);
+}
+
+static int
+pin_filter_unprefixed_known (const char *name);
+
+/*
+ * function-available(qname): a libxo built-in, one of the functions
+ * in this table, a func:function in the stylesheet, a node-set()
+ * function, or one the provider has.  The lookups here leave
+ * xfd_func alone, since a call that's running may be using it.
+ */
+static xo_eval_ext_value_t
+pin_filter_function_available (xo_filter_data_t *dp, int argc UNUSED,
+			       const xo_eval_ext_value_t *argv)
+{
+    char *qname = pin_dyn_string(dp, &argv[0]);
+    const char *local, *uri;
+    int nargs, min_args;
+    int found = FALSE;
+
+    if (qname == NULL)
+	return pin_filter_result_bool(FALSE);
+
+    if (strchr(qname, ':') == NULL) {
+	found = xo_eval_func_is_builtin(&pin_filter_eval_ops, qname)
+	    || pin_filter_unprefixed_known(qname);
+
+    } else if (pin_filter_function_uri(dp, qname, PIN_QNAME_BUF(qname),
+				       &local, &uri)) {
+	nus_workspace_t *pwp = dp->xfd_workspace;
+	nus_name_id_t uri_id = nus_namepool_atom(pwp, uri, FALSE);
+	nus_name_id_t local_id = nus_namepool_atom(pwp, local, FALSE);
+
+	if (dp->xfd_rulebook && !nus_name_id_is_null(uri_id)
+		&& !nus_name_id_is_null(local_id)
+		&& pin_rulebook_function_find(dp->xfd_rulebook, uri_id,
+					      local_id) != NULL)
+	    found = TRUE;
+	else if (pin_filter_find_node_set(local, uri, &nargs,
+					  &min_args) != NULL)
+	    found = TRUE;
+	else if (pin_dyn_ops != NULL) {
+	    if (pin_dyn_ops->pdo_version >= 3
+		    && pin_dyn_ops->pdo_find_function2 != NULL
+		    && pin_dyn_ops->pdo_find_function2(local, uri, &nargs,
+						       &min_args, NULL,
+						       NULL) != NULL)
+		found = TRUE;
+	    else if (pin_dyn_ops->pdo_find_function != NULL
+		    && pin_dyn_ops->pdo_find_function(local, uri, &nargs,
+						      &min_args, NULL,
+						      NULL) != NULL)
+		found = TRUE;
+	}
+    }
+
+    pin_dyn_free(qname);
+    return pin_filter_result_bool(found);
+}
+
+/* unparsed-entity-uri(name): "", since the input keeps no DTD */
+static xo_eval_ext_value_t
+pin_filter_unparsed_entity_uri (xo_filter_data_t *dp, int argc UNUSED,
+				const xo_eval_ext_value_t *argv UNUSED)
+{
+    return pin_filter_result_string(dp, "");
+}
+
+/*
+ * Return TRUE if the xml:lang value 'val' is the language 'lang' or
+ * a sublanguage of it ("en" matches "en" and "en-US"), ignoring case.
+ */
+static int
+pin_filter_lang_match (const char *val, const char *lang)
+{
+    size_t len = strlen(lang);
+
+    if (strncasecmp(val, lang, len) != 0)
+	return FALSE;
+
+    return (val[len] == '\0' || val[len] == '-');
+}
+
+/* The value of the element's xml:lang attribute, or NULL */
+static const char *
+pin_filter_lang_attrib (xo_filter_data_t *dp, nus_node_t *np)
+{
+    nus_workspace_t *pwp = dp->xfd_workspace;
+
+    for (nus_node_id_t cid = nus_node_child(np); !nus_node_id_is_null(cid);
+	    cid = nus_node_addr(pwp, cid)->nn_next) {
+	nus_node_t *child = nus_node_addr(pwp, cid);
+	if (child == NULL || child->nn_depth <= np->nn_depth)
+	    break;
+
+	if (child->nn_type != NUS_TYPE_ATTRIB)
+	    continue;
+
+	const char *name = nus_namepool_string(pwp, child->nn_name);
+	if (name == NULL || strcmp(name, "lang") != 0)
+	    continue;
+
+	const char *prefix, *uri;
+	nus_nav_node_ns(pwp, child, &prefix, &uri);
+	if ((uri && strcmp(uri, PIN_XML_URI) == 0)
+		|| (prefix && strcmp(prefix, "xml") == 0))
+	    return nus_nav_string_value(pwp, child, &dp->xfd_string_buf);
+    }
+
+    return NULL;
+}
+
+/*
+ * lang(str): the xml:lang of the context node or its nearest
+ * ancestor that has one.  Ancestors are kept while their subtree
+ * streams (the spine), so this doesn't need the whole input.
+ */
+static xo_eval_ext_value_t
+pin_filter_lang (xo_filter_data_t *dp, int argc UNUSED,
+		 const xo_eval_ext_value_t *argv)
+{
+    const xo_eval_ctx_t *ctxp = xo_filter_eval_context(dp->xfd_filter);
+    if (ctxp == NULL || ctxp->xec_node == 0)
+	return pin_filter_result_bool(FALSE);
+
+    char *lang = pin_dyn_string(dp, &argv[0]);
+    if (lang == NULL)
+	return pin_filter_result_bool(FALSE);
+
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    nus_node_id_t id = nus_node_id(ctxp->xec_node);
+    int found = FALSE;
+
+    while (!nus_node_id_is_null(id)) {
+	nus_node_t *np = nus_node_addr(pwp, id);
+	if (np == NULL)
+	    break;
+
+	if (np->nn_type == NUS_TYPE_ELT) {
+	    const char *val = pin_filter_lang_attrib(dp, np);
+	    if (val != NULL) {
+		found = pin_filter_lang_match(val, lang);
+		break;
+	    }
+	}
+
+	id = np->nn_parent;
+    }
+
+    pin_dyn_free(lang);
+    return pin_filter_result_bool(found);
+}
+
+/*
+ * Add an entry to a key index, or to a list of hits when 'value' is
+ * NULL.  Returns -1 when out of memory.
+ */
+static int
+pin_filter_key_entry_add (pin_key_index_t *pkip, const char *value,
+			  nus_node_id_t node, uint32_t seq)
+{
+    if (pkip->pki_entry_count >= pkip->pki_entry_max) {
+	uint32_t newmax = pkip->pki_entry_max ? pkip->pki_entry_max * 2 : 16;
+	pin_key_entry_t *newp = xo_realloc(pkip->pki_entries,
+					   newmax * sizeof(*newp));
+	if (newp == NULL)
+	    return -1;
+	pkip->pki_entries = newp;
+	pkip->pki_entry_max = newmax;
+    }
+
+    char *copy = NULL;
+    if (value) {
+	copy = pin_strdup(value);
+	if (copy == NULL)
+	    return -1;
+    }
+
+    pin_key_entry_t *pkep = &pkip->pki_entries[pkip->pki_entry_count];
+    pkep->pke_value = copy;
+    pkep->pke_node = node;
+    pkep->pke_seq = seq;
+    pkip->pki_entry_count += 1;
+    return 0;
+}
+
+/* qsort() order for an index: by value, then document order */
+static int
+pin_filter_key_value_cmp (const void *one, const void *two)
+{
+    const pin_key_entry_t *pkep1 = one;
+    const pin_key_entry_t *pkep2 = two;
+    int rc = strcmp(pkep1->pke_value, pkep2->pke_value);
+    if (rc != 0)
+	return rc;
+
+    return (pkep1->pke_seq > pkep2->pke_seq)
+	- (pkep1->pke_seq < pkep2->pke_seq);
+}
+
+/* qsort() order for a key() result: document order */
+static int
+pin_filter_key_seq_cmp (const void *one, const void *two)
+{
+    const pin_key_entry_t *pkep1 = one;
+    const pin_key_entry_t *pkep2 = two;
+
+    return (pkep1->pke_seq > pkep2->pke_seq)
+	- (pkep1->pke_seq < pkep2->pke_seq);
+}
+
+/*
+ * Add the entries 'node' gets from key definition 'pkdp': none unless
+ * its match matches, then one for each value its use gives (each
+ * node's string value, for a node-set).  Returns -1 when out of
+ * memory.
+ */
+static int
+pin_filter_key_node (pin_rulebook_t *rb, const pin_key_def_t *pkdp,
+		     nus_node_id_t node, uint32_t seq, pin_key_index_t *pkip)
+{
+    xo_filter_t *xfp = rb->prb_eval_xfp;
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    xo_filter_data_t *edp = xo_filter_get_data_ptr(xfp);
+    xo_eval_ctx_t ctx = {
+	.xec_node = pin_filter_eval_node(node),
+	.xec_position = 1,
+	.xec_size = 1,
+    };
+
+    uint32_t ns_count = 0;
+    const nus_ns_map_t *ns = pin_rulebook_eval_prog_ns(rb, pkdp->pkd_match,
+						       &ns_count);
+    pin_filter_set_compile_ns(xfp, ns, ns_count);
+    pin_filter_clear_compile_error();
+
+    int is_boolean = 0, bool_value = 0, is_missing = 0;
+    char *str = xo_eval_prog_run_ctx(NULL, xfp, xdp,
+				     rb->prb_eval_progs[pkdp->pkd_match],
+				     &ctx, &is_boolean, &bool_value,
+				     &is_missing);
+    pin_exec_eval_check(rb, pkdp->pkd_match);
+    int matched = is_boolean ? (bool_value != 0)
+	: (str != NULL && strcmp(str, "true") == 0);
+    xo_free(str);
+    if (!matched)
+	return 0;
+
+    ns = pin_rulebook_eval_prog_ns(rb, pkdp->pkd_use, &ns_count);
+    pin_filter_set_compile_ns(xfp, ns, ns_count);
+    pin_filter_clear_compile_error();
+    xo_eval_ext_value_t rv = xo_eval_prog_run_value(NULL, xfp, xdp,
+				rb->prb_eval_progs[pkdp->pkd_use], &ctx, &str);
+    pin_exec_eval_check(rb, pkdp->pkd_use);
+
+    int rc = 0;
+    switch (rv.xee_type) {
+    case XO_EVAL_EXT_NODESET:;
+	nus_workspace_t *pwp = edp->xfd_workspace;
+	pin_filter_ns_t *nsp = pin_filter_ns_addr(edp, rv.xee_ns);
+	for (uint32_t i = 0; nsp && rc == 0 && i < nsp->pfn_count; i++) {
+	    nus_node_t *np = nus_node_addr(pwp, nsp->pfn_nodes[i]);
+	    const char *val = np
+		? nus_nav_string_value(pwp, np, &edp->xfd_string_buf) : NULL;
+	    if (val)
+		rc = pin_filter_key_entry_add(pkip, val, node, seq);
+	}
+	pin_filter_ns_free(edp, rv.xee_ns);
+	break;
+
+    case XO_EVAL_EXT_BOOLEAN:
+	rc = pin_filter_key_entry_add(pkip, rv.xee_bool ? "true" : "false",
+				      node, seq);
+	break;
+
+    case XO_EVAL_EXT_STRING:
+    case XO_EVAL_EXT_NUMBER:
+	if (str)
+	    rc = pin_filter_key_entry_add(pkip, str, node, seq);
+	break;
+
+    default:
+	break;
+    }
+
+    xo_free(str);
+    return rc;
+}
+
+/*
+ * Build key 'key''s index over the tree whose top is 'top'.  The walk
+ * is in document order (an element, then its attributes, then its
+ * children), and a node's place in it is its pke_seq.
+ */
+static int
+pin_filter_key_build (nus_workspace_t *pwp, pin_rulebook_t *rb, uint32_t key,
+		      nus_node_id_t top, pin_key_index_t *pkip)
+{
+    pin_filter_ns_t tree = { 0 };
+    pin_filter_ns_t nodes = { 0 };
+    nus_nav_test_t test = {
+	.nnvt_type = NUS_NAV_TEST_NODE,
+	.nnvt_principal = NUS_TYPE_ELT,
+	.nnvt_name = nus_name_id_null_atom(),
+	.nnvt_uri = nus_name_id_null_atom(),
+    };
+
+    int rc = nus_nav_step(pwp, top, NUS_NAV_AXIS_DESCENDANT_OR_SELF, &test,
+			  pin_filter_step_add, &tree);
+
+    test.nnvt_principal = NUS_TYPE_ATTRIB;
+    for (uint32_t i = 0; rc >= 0 && i < tree.pfn_count; i++) {
+	nus_node_id_t id = tree.pfn_nodes[i];
+	rc = pin_filter_ns_append_id(&nodes, id);
+
+	nus_node_t *np = nus_node_addr(pwp, id);
+	if (rc >= 0 && np && np->nn_type == NUS_TYPE_ELT)
+	    rc = nus_nav_step(pwp, id, NUS_NAV_AXIS_ATTRIBUTE, &test,
+			      pin_filter_step_add, &nodes);
+    }
+
+    pin_key_t *pkp = &rb->prb_keys[key];
+    for (uint32_t i = 0; rc >= 0 && i < nodes.pfn_count; i++)
+	for (uint32_t j = 0; rc >= 0 && j < pkp->pk_def_count; j++)
+	    rc = pin_filter_key_node(rb, &pkp->pk_defs[j],
+				     nodes.pfn_nodes[i], i, pkip);
+
+    xo_free(tree.pfn_nodes);
+    xo_free(nodes.pfn_nodes);
+    if (rc < 0)
+	return -1;
+
+    if (pkip->pki_entry_count > 1)
+	qsort(pkip->pki_entries, pkip->pki_entry_count,
+	      sizeof(*pkip->pki_entries), pin_filter_key_value_cmp);
+    return 0;
+}
+
+/*
+ * Return key 'key''s index over the tree whose top is 'top', building
+ * it the first time.  The index belongs to the exec state.  Returns
+ * NULL when out of memory.
+ */
+static pin_key_index_t *
+pin_filter_key_index (xo_filter_data_t *dp, pin_exec_state_t *esp,
+		      pin_rulebook_t *rb, uint32_t key, nus_node_id_t top)
+{
+    for (uint32_t i = 0; i < esp->pes_key_index_count; i++) {
+	pin_key_index_t *pkip = &esp->pes_key_indexes[i];
+	if (pkip->pki_key == key && nus_node_id_equal(pkip->pki_top, top))
+	    return pkip;
+    }
+
+    if (esp->pes_key_index_count >= esp->pes_key_index_max) {
+	uint32_t newmax = esp->pes_key_index_max
+	    ? esp->pes_key_index_max * 2 : 4;
+	pin_key_index_t *newp = xo_realloc(esp->pes_key_indexes,
+					   newmax * sizeof(*newp));
+	if (newp == NULL)
+	    return NULL;
+	esp->pes_key_indexes = newp;
+	esp->pes_key_index_max = newmax;
+    }
+
+    /* The match and use programs run in the eval filter */
+    xo_filter_t *xfp = rb->prb_eval_xfp;
+    xo_filter_data_t *edp = xo_filter_get_data_ptr(xfp);
+    pin_exec_state_t *saved_esp = edp->xfd_esp;
+    const nus_ns_map_t *saved_ns = edp->xfd_compile_ns;
+    size_t saved_ns_count = edp->xfd_compile_ns_count;
+
+    pin_key_index_t index = { .pki_key = key, .pki_top = top };
+    pin_filter_set_esp(xfp, esp);
+    int rc = pin_filter_key_build(dp->xfd_workspace, rb, key, top, &index);
+
+    edp->xfd_esp = saved_esp;
+    edp->xfd_compile_ns = saved_ns;
+    edp->xfd_compile_ns_count = saved_ns_count;
+
+    if (rc < 0) {
+	for (uint32_t i = 0; i < index.pki_entry_count; i++)
+	    xo_free(index.pki_entries[i].pke_value);
+	xo_free(index.pki_entries);
+	return NULL;
+    }
+
+    pin_key_index_t *pkip = &esp->pes_key_indexes[esp->pes_key_index_count];
+    *pkip = index;
+    esp->pes_key_index_count += 1;
+    return pkip;
+}
+
+/* Add the nodes the index gives 'value' to 'hits' */
+static int
+pin_filter_key_hits (const pin_key_index_t *pkip, const char *value,
+		     pin_key_index_t *hits)
+{
+    uint32_t lo = 0, hi = pkip->pki_entry_count;
+
+    while (lo < hi) {
+	uint32_t mid = lo + (hi - lo) / 2;
+	if (strcmp(pkip->pki_entries[mid].pke_value, value) < 0)
+	    lo = mid + 1;
+	else
+	    hi = mid;
+    }
+
+    for (uint32_t i = lo; i < pkip->pki_entry_count; i++) {
+	const pin_key_entry_t *pkep = &pkip->pki_entries[i];
+	if (strcmp(pkep->pke_value, value) != 0)
+	    break;
+	if (pin_filter_key_entry_add(hits, NULL, pkep->pke_node,
+				     pkep->pke_seq) < 0)
+	    return -1;
+    }
+
+    return 0;
+}
+
+/*
+ * key(name, value): the nodes in the context node's tree that key
+ * 'name' gives 'value'.  A node-set value gives the union over its
+ * nodes' string values.  The result is in document order, without
+ * duplicates.  A name no xsl:key has gives an empty node-set; a
+ * literal one was refused at compile time.
+ */
+static xo_eval_ext_value_t
+pin_filter_key (xo_filter_data_t *dp, int argc UNUSED,
+		const xo_eval_ext_value_t *argv)
+{
+    xo_eval_ext_value_t rv = {
+	.xee_type = XO_EVAL_EXT_NODESET,
+	.xee_ns = pin_filter_ns_alloc(dp),
+    };
+    if (rv.xee_ns == 0)
+	return pin_filter_result_string(dp, "");
+
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    pin_exec_state_t *esp = dp->xfd_esp;
+    const xo_eval_ctx_t *ctxp = xo_filter_eval_context(dp->xfd_filter);
+    if (rb == NULL || esp == NULL || ctxp == NULL || ctxp->xec_node == 0)
+	return rv;
+
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    char *qname = pin_dyn_string(dp, &argv[0]);
+    const char *local, *uri;
+    uint32_t key = UINT32_MAX;
+
+    if (qname && pin_filter_qname_arg(dp, qname, PIN_QNAME_BUF(qname),
+				      &local, &uri)) {
+	nus_name_id_t uri_id = uri[0]
+	    ? nus_namepool_atom(pwp, uri, FALSE) : nus_name_id_null_atom();
+	nus_name_id_t local_id = nus_namepool_atom(pwp, local, FALSE);
+	if (!nus_name_id_is_null(local_id)
+		&& (uri[0] == '\0' || !nus_name_id_is_null(uri_id)))
+	    key = pin_rulebook_key_find(rb, uri_id, local_id);
+    }
+    pin_dyn_free(qname);
+    if (key == UINT32_MAX)
+	return rv;
+
+    /* The key covers the tree the context node is in */
+    nus_node_id_t top = nus_node_id(ctxp->xec_node);
+    for (nus_node_id_t up = nus_nav_node_parent(pwp, top);
+	    !nus_node_id_is_null(up); up = nus_nav_node_parent(pwp, up))
+	top = up;
+
+    pin_key_index_t *pkip = pin_filter_key_index(dp, esp, rb, key, top);
+    if (pkip == NULL)
+	return rv;
+
+    pin_key_index_t hits = { 0 };
+    int rc = 0;
+
+    if (argv[1].xee_type == XO_EVAL_EXT_NODESET) {
+	pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, argv[1].xee_ns);
+	for (uint32_t i = 0; nsp && rc == 0 && i < nsp->pfn_count; i++) {
+	    nus_node_t *np = nus_node_addr(pwp, nsp->pfn_nodes[i]);
+	    const char *val = np
+		? nus_nav_string_value(pwp, np, &dp->xfd_string_buf) : NULL;
+	    if (val)
+		rc = pin_filter_key_hits(pkip, val, &hits);
+	}
+
+    } else {
+	char *val = pin_dyn_string(dp, &argv[1]);
+	if (val)
+	    rc = pin_filter_key_hits(pkip, val, &hits);
+	pin_dyn_free(val);
+    }
+
+    if (hits.pki_entry_count > 1)
+	qsort(hits.pki_entries, hits.pki_entry_count,
+	      sizeof(*hits.pki_entries), pin_filter_key_seq_cmp);
+
+    pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+    for (uint32_t i = 0; rc == 0 && rnsp && i < hits.pki_entry_count; i++) {
+	pin_key_entry_t *pkep = &hits.pki_entries[i];
+	if (i > 0 && pkep->pke_seq == pkep[-1].pke_seq)
+	    continue;		/* The same node, from another value */
+	rc = pin_filter_ns_append_id(rnsp, pkep->pke_node);
+    }
+
+    xo_free(hits.pki_entries);
+    return rv;
+}
+
+static unsigned
+pin_dyn_hash (const char *text)
+{
+    unsigned hash = 2166136261u;
+
+    for (const unsigned char *cp = (const unsigned char *) text; *cp; cp++)
+	hash = (hash ^ *cp) * 16777619u;
+
+    return hash % PIN_XEXPR_HASH;
+}
+
+/*
+ * Return the program for 'text', compiled with the bindings 'ns' into
+ * filter 'level' of prb_dyn_xfps, compiling it the first time.  libxo
+ * reads a program's names and literals from its filter's parse data,
+ * so the program runs in that filter too.  It's not the eval filter,
+ * and each nesting level has its own, because a parse may move the
+ * parse nodes that a running program is reading.  Returns UINT32_MAX
+ * on failure, with the reason in pin_filter_last_compile_error() or
+ * '*errp'.
+ */
+static uint32_t
+pin_dyn_compile (pin_rulebook_t *rb, uint32_t level, const char *text,
+		 const nus_ns_map_t *ns, uint32_t ns_count, const char **errp)
+{
+    if (rb->prb_dyn_exprs == NULL) {
+	rb->prb_dyn_exprs = pin_calloc(PIN_XEXPR_HASH,
+				       sizeof(*rb->prb_dyn_exprs));
+	if (rb->prb_dyn_exprs == NULL)
+	    return UINT32_MAX;
+    }
+
+    unsigned hash = pin_dyn_hash(text);
+    for (pin_dyn_expr_t *pdep = rb->prb_dyn_exprs[hash]; pdep;
+	    pdep = pdep->pde_next) {
+	if (pdep->pde_level != level || strcmp(pdep->pde_text, text) != 0)
+	    continue;
+
+	uint32_t count = 0;
+	const nus_ns_map_t *pns = pin_rulebook_eval_prog_ns(rb, pdep->pde_prog,
+							    &count);
+	if (count == ns_count
+		&& (count == 0 || memcmp(pns, ns, count * sizeof(*ns)) == 0))
+	    return pdep->pde_prog;
+    }
+
+    xo_filter_t *xfp = rb->prb_dyn_xfps[level];
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    ssize_t root = xo_filter_parse_expr(NULL, xfp, text);
+    if (root < 0) {
+	*errp = "syntax error";
+	return UINT32_MAX;
+    }
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+    xo_eval_prog_t *prog = xo_eval_compile(xdp, root, dp, ops);
+    if (prog == NULL)
+	return UINT32_MAX;
+
+    pin_dyn_expr_t *pdep = pin_calloc(1, sizeof(*pdep));
+    char *copy = pin_strdup(text);
+    uint32_t idx = (pdep && copy)
+	? pin_rulebook_eval_prog_add(rb, prog, ns, ns_count) : UINT32_MAX;
+    if (idx == UINT32_MAX) {
+	xo_free(copy);
+	xo_free(pdep);
+	xo_eval_prog_destroy(prog);
+	return UINT32_MAX;
+    }
+
+    pdep->pde_text = copy;
+    pdep->pde_prog = idx;
+    pdep->pde_level = level;
+    pdep->pde_next = rb->prb_dyn_exprs[hash];
+    rb->prb_dyn_exprs[hash] = pdep;
+    return idx;
+}
+
+/*
+ * Run 'xpath' in the dyn filter for this nesting level, with the
+ * caller's exec state, bindings and context.  The result's node-set
+ * belongs to that filter, which is returned in '*xfpp'; '*strp' is
+ * freed by the caller.
+ */
+static xo_eval_ext_value_t
+pin_dyn_run (xo_filter_data_t *dp, pin_rulebook_t *rb, const char *xpath,
+	     xo_filter_t **xfpp, char **strp, const char **errp)
+{
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_MISSING };
+    uint32_t level = rb->prb_dyn_depth;
+    const char *err = NULL;
+
+    if (level >= PIN_DYN_DEPTH_MAX) {
+	*errp = "slax:evaluate is nested too deeply";
+	return rv;
+    }
+
+    if (rb->prb_dyn_xfps[level] == NULL) {
+	rb->prb_dyn_xfps[level] = pin_filter_create_eval(NULL,
+							 dp->xfd_workspace);
+	if (rb->prb_dyn_xfps[level] == NULL) {
+	    *errp = "out of memory";
+	    return rv;
+	}
+	pin_filter_set_rulebook(rb->prb_dyn_xfps[level], rb);
+    }
+
+    xo_filter_t *xfp = rb->prb_dyn_xfps[level];
+    xo_filter_data_t *ddp = xo_filter_get_data_ptr(xfp);
+    const xo_eval_ctx_t *ctxp = xo_filter_eval_context(dp->xfd_filter);
+    xo_eval_ctx_t ctx = ctxp ? *ctxp : (xo_eval_ctx_t) { 0, 0, 0 };
+    const nus_ns_map_t *ns = dp->xfd_compile_ns;
+    uint32_t ns_count = (uint32_t) dp->xfd_compile_ns_count;
+
+    *xfpp = xfp;
+    ddp->xfd_esp = dp->xfd_esp;
+    ddp->xfd_parse = dp->xfd_parse;
+    pin_filter_set_compile_ns(xfp, ns, ns_count);
+
+    uint32_t idx = pin_dyn_compile(rb, level, xpath, ns, ns_count, &err);
+    if (idx == UINT32_MAX) {
+	const char *msg = pin_filter_last_compile_error();
+	*errp = err ? err : msg ? msg : "unable to compile";
+	return rv;
+    }
+
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+
+    rb->prb_dyn_depth += 1;
+    rv = xo_eval_prog_run_value(NULL, xfp, xdp, rb->prb_eval_progs[idx],
+				&ctx, strp);
+    rb->prb_dyn_depth -= 1;
+
+    *errp = pin_filter_last_compile_error();
+    return rv;
+}
+
+/*
+ * Evaluate 'xpath', an expression made at run time, as the function
+ * call that 'dp' is running would: with its context node, position
+ * and size, its namespace bindings, and the variables in scope.  The
+ * result is pin's own value, so a node-set is the input's nodes.  A
+ * NULL 'xpath' gives an empty node-set.  On failure, '*errp' (when
+ * 'errp' isn't NULL) gets the reason and the result is an empty
+ * node-set.
+ */
+xo_eval_ext_value_t
+pin_dyn_evaluate (xo_filter_data_t *dp, const char *xpath, const char **errp)
+{
+    xo_eval_ext_value_t rv = {
+	.xee_type = XO_EVAL_EXT_NODESET,
+	.xee_ns = pin_filter_ns_alloc(dp),
+    };
+    const char *err = NULL;
+    char *str = NULL;
+
+    if (errp)
+	*errp = NULL;
+
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    if (xpath == NULL || rb == NULL)
+	return rv;
+
+    /* The call's own failure is checked by its caller; keep ours apart */
+    pin_filter_clear_compile_error();
+
+    xo_filter_t *xfp = NULL;
+    xo_eval_ext_value_t val = pin_dyn_run(dp, rb, xpath, &xfp, &str, &err);
+    xo_filter_data_t *ddp = xfp ? xo_filter_get_data_ptr(xfp) : NULL;
+
+    if (err != NULL) {
+	if (errp)
+	    *errp = err;
+	pin_filter_clear_compile_error();
+	if (val.xee_type == XO_EVAL_EXT_NODESET)
+	    pin_filter_ns_free(ddp, val.xee_ns);
+	xo_free(str);
+	return rv;
+    }
+
+    switch (val.xee_type) {
+    case XO_EVAL_EXT_NODESET:;
+	/* Copy the nodes into the caller's pool */
+	pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+	pin_filter_ns_t *vnsp = pin_filter_ns_addr(ddp, val.xee_ns);
+	for (uint32_t i = 0; rnsp && vnsp && i < vnsp->pfn_count; i++) {
+	    if (pin_filter_ns_append_id(rnsp, vnsp->pfn_nodes[i]) < 0)
+		break;
+	}
+	pin_filter_ns_free(ddp, val.xee_ns);
+	break;
+
+    case XO_EVAL_EXT_STRING:
+	pin_filter_ns_free(dp, rv.xee_ns);
+	rv = pin_filter_result_string(dp, str ? str : "");
+	break;
+
+    case XO_EVAL_EXT_NUMBER:
+    case XO_EVAL_EXT_BOOLEAN:
+	pin_filter_ns_free(dp, rv.xee_ns);
+	rv = val;
+	break;
+
+    default:			/* Missing: an empty node-set */
+	break;
+    }
+
+    xo_free(str);
+    return rv;
+}
+
+/*
+ * The eval program running in dp, found by its bindings, or
+ * UINT32_MAX.  A program with no bindings can't be told apart.
+ */
+static uint32_t
+pin_filter_running_prog (xo_filter_data_t *dp)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    if (rb == NULL || dp->xfd_compile_ns == NULL)
+	return UINT32_MAX;
+
+    for (uint32_t i = 0; i < rb->prb_eval_prog_count; i++)
+	if (rb->prb_eval_ns[i].pen_bindings == dp->xfd_compile_ns)
+	    return i;
+
+    return UINT32_MAX;
+}
+
+/* The running program's module, as document()'s base for a string */
+static const char *
+pin_filter_doc_module (xo_filter_data_t *dp)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    uint32_t idx = pin_filter_running_prog(dp);
+    if (rb == NULL)
+	return NULL;
+
+    if (idx != UINT32_MAX) {
+	uint32_t line;
+	nus_name_id_t text;
+	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
+	if (!nus_name_id_is_null(file))
+	    return nus_namepool_string(rb->prb_workspace, file);
+    }
+
+    return rb->prb_style_url;
+}
+
+/*
+ * The URI of the document node 'id' is in, as document()'s base: a
+ * loaded document's own, the stylesheet's for a fragment, else the
+ * input's.
+ */
+static const char *
+pin_filter_doc_of_node (xo_filter_data_t *dp, nus_node_id_t id)
+{
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    pin_exec_state_t *esp = dp->xfd_esp;
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+
+    for (nus_node_id_t up = nus_nav_node_parent(pwp, id);
+	    !nus_node_id_is_null(up); up = nus_nav_node_parent(pwp, up))
+	id = up;
+
+    for (uint32_t i = 0; i < esp->pes_doc_count; i++)
+	if (nus_node_id_equal(esp->pes_docs[i].ped_root, id))
+	    return esp->pes_docs[i].ped_url;
+
+    for (uint32_t i = 0; i < esp->pes_frag_count; i++)
+	if (nus_node_id_equal(esp->pes_frags[i], id))
+	    return rb ? rb->prb_style_url : NULL;
+
+    if (dp->xfd_parse && dp->xfd_parse->pp_input_url)
+	return dp->xfd_parse->pp_input_url;
+    return rb ? rb->prb_style_url : NULL;
+}
+
+/*
+ * Warn about the running expression.  The caret goes at its first
+ * document() call, since a run doesn't know which call it's in.
+ */
+static void
+pin_filter_doc_warn (xo_filter_data_t *dp, const char *fmt, ...)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    uint32_t idx = pin_filter_running_prog(dp);
+    uint32_t line = 0;
+    const char *fn = NULL, *expr = NULL;
+
+    if (rb && idx != UINT32_MAX) {
+	nus_name_id_t text;
+	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
+	if (!nus_name_id_is_null(file))
+	    fn = nus_namepool_string(rb->prb_workspace, file);
+	if (!nus_name_id_is_null(text))
+	    expr = nus_namepool_string(rb->prb_workspace, text);
+    }
+
+    const char *hit = expr ? strstr(expr, "document") : NULL;
+    if (hit == NULL) {
+	va_list vap;
+	va_start(vap, fmt);
+	if (fn)
+	    pin_report_nodev(fn, (int) line, NULL, PSU_COMPLAIN_WARNING,
+			     fmt, vap);
+	else
+	    psu_complainv(NULL, 0, 0, PSU_COMPLAIN_WARNING, NULL, fmt, vap);
+	va_end(vap);
+	return;
+    }
+
+    /* The call's line and column in the expression, 1-based */
+    unsigned eline = 1, ecol = 1;
+    for (const char *cp = expr; cp < hit; cp++) {
+	if (*cp == '\n') {
+	    eline += 1;
+	    ecol = 1;
+	} else {
+	    ecol += 1;
+	}
+    }
+
+    char msg[BUFSIZ];
+    va_list vap;
+    va_start(vap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, vap);
+    va_end(vap);
+
+    pin_report_expr(fn, (int) line, expr, eline, ecol, PSU_COMPLAIN_WARNING,
+		    "%s", msg);
+}
+
+/*
+ * The store root of document 'uri' resolved against 'base'.  A file
+ * is stat'd at each call: while it's unchanged, the copy read last is
+ * returned; once it changes, a new copy is read and becomes the one
+ * returned, while older ones stay for nodes already handed out.  A
+ * load that failed is remembered with the file's state, so it warns
+ * once per state.  Returns the null atom when it can't be had.
+ */
+static nus_node_id_t
+pin_filter_doc_get (xo_filter_data_t *dp, const char *uri, const char *base)
+{
+    pin_exec_state_t *esp = dp->xfd_esp;
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    char *url = pin_xml_resolve_uri(uri, base);
+    if (url == NULL)
+	return nus_node_id_null_atom();
+
+    /* The newest copy is the last one in the map */
+    for (uint32_t i = esp->pes_doc_count; i > 0; i--) {
+	pin_exec_doc_t *pedp = &esp->pes_docs[i - 1];
+	if (strcmp(pedp->ped_url, url) != 0)
+	    continue;
+
+	if (pedp->ped_stamp.pds_kind != PDS_KIND_NONE) {
+	    pin_doc_stamp_t now;
+	    pin_xml_doc_stamp(url, &now);
+	    if (!pin_xml_doc_stamp_equal(&now, &pedp->ped_stamp))
+		break;		/* Changed; read it again */
+	}
+
+	xo_free(url);
+	return pedp->ped_root;
+    }
+
+    if (esp->pes_doc_count >= esp->pes_doc_max) {
+	uint32_t newmax = esp->pes_doc_max ? esp->pes_doc_max * 2 : 4;
+	pin_exec_doc_t *newp = xo_realloc(esp->pes_docs,
+					  newmax * sizeof(*newp));
+	if (newp == NULL) {
+	    xo_free(url);
+	    return nus_node_id_null_atom();
+	}
+	esp->pes_docs = newp;
+	esp->pes_doc_max = newmax;
+    }
+
+    /* The stylesheet itself may not be XML (SLAX): use its copy */
+    struct _xmlDoc *docp = NULL;
+    if (rb && rb->prb_style_doc && rb->prb_style_url
+	    && strcmp(rb->prb_style_url, url) == 0)
+	docp = rb->prb_style_doc;
+
+    pin_doc_stamp_t stamp;
+    nus_node_id_t root = pin_xml_store_document(dp->xfd_workspace, url,
+						docp, &stamp);
+    if (nus_node_id_is_null(root))
+	pin_filter_doc_warn(dp, "document(): failed to load '%s'", url);
+
+    pin_exec_doc_t *pedp = &esp->pes_docs[esp->pes_doc_count];
+    pedp->ped_url = url;
+    pedp->ped_root = root;
+    pedp->ped_stamp = stamp;
+    esp->pes_doc_count += 1;
+    return root;
+}
+
+/* Add 'root' to 'nsp', unless it's null or already there */
+static int
+pin_filter_doc_add (pin_filter_ns_t *nsp, nus_node_id_t root)
+{
+    if (nus_node_id_is_null(root))
+	return 0;
+
+    for (uint32_t i = 0; i < nsp->pfn_count; i++)
+	if (nus_node_id_equal(nsp->pfn_nodes[i], root))
+	    return 0;
+
+    return pin_filter_ns_append_id(nsp, root);
+}
+
+/*
+ * document(obj, base?): the document node of each URI.  A node-set
+ * 'obj' gives one URI per node, its string value, resolved against
+ * the node's own document; anything else is one URI, resolved against
+ * the stylesheet module.  A node-set 'base' gives the base from its
+ * first node instead.  Each document is loaded once per run, and
+ * kept for the run.  One that can't be loaded is a warning and adds
+ * nothing.  Documents are in the order they were first loaded.
+ */
+static xo_eval_ext_value_t
+pin_filter_document (xo_filter_data_t *dp, int argc,
+		     const xo_eval_ext_value_t *argv)
+{
+    xo_eval_ext_value_t rv = {
+	.xee_type = XO_EVAL_EXT_NODESET,
+	.xee_ns = pin_filter_ns_alloc(dp),
+    };
+    if (rv.xee_ns == 0)
+	return pin_filter_result_string(dp, "");
+    if (dp->xfd_esp == NULL)
+	return rv;
+
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    const char *base = NULL;
+    bool have_base = false;
+
+    if (argc > 1 && argv[1].xee_type == XO_EVAL_EXT_NODESET) {
+	pin_filter_ns_t *bnsp = pin_filter_ns_addr(dp, argv[1].xee_ns);
+	if (bnsp == NULL || bnsp->pfn_count == 0)
+	    return rv;		/* No base node: no documents */
+	base = pin_filter_doc_of_node(dp, bnsp->pfn_nodes[0]);
+	have_base = true;
+    }
+
+    int rc = 0;
+    if (argv[0].xee_type == XO_EVAL_EXT_NODESET) {
+	pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, argv[0].xee_ns);
+	uint32_t count = nsp ? nsp->pfn_count : 0;
+
+	for (uint32_t i = 0; rc >= 0 && i < count; i++) {
+	    /* Loading can grow the sets, so look the set up again */
+	    nsp = pin_filter_ns_addr(dp, argv[0].xee_ns);
+	    if (nsp == NULL)
+		break;
+
+	    nus_node_id_t id = nsp->pfn_nodes[i];
+	    nus_node_t *np = nus_node_addr(pwp, id);
+	    const char *val = np
+		? nus_nav_string_value(pwp, np, &dp->xfd_string_buf) : NULL;
+	    char *uri = val ? pin_strdup(val) : NULL;
+	    if (uri == NULL)
+		continue;
+
+	    const char *nbase = have_base ? base
+		: pin_filter_doc_of_node(dp, id);
+	    nus_node_id_t root = pin_filter_doc_get(dp, uri, nbase);
+	    xo_free(uri);
+
+	    pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+	    if (rnsp)
+		rc = pin_filter_doc_add(rnsp, root);
+	}
+
+    } else {
+	char *uri = pin_dyn_string(dp, &argv[0]);
+	if (uri) {
+	    nus_node_id_t root = pin_filter_doc_get(dp, uri, have_base
+						    ? base
+						    : pin_filter_doc_module(dp));
+	    pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+	    if (rnsp)
+		pin_filter_doc_add(rnsp, root);
+	}
+	pin_dyn_free(uri);
+    }
+
+    return rv;
+}
+
+/*
+ * The functions above, by name.  'reach' is what a call reads beyond
+ * its arguments, for pin_compile_function_reach().
+ */
+typedef struct pin_filter_func_s {
+    const char *pff_name;		/* Name, unprefixed */
+    xo_eval_ext_fn2_t pff_fn;		/* The function */
+    int pff_nargs;			/* Most arguments (-1: any) */
+    int pff_min_args;			/* Fewest arguments */
+    xo_eval_reach_t pff_reach;		/* Reach of the call itself */
+} pin_filter_func_t;
+
+static const pin_filter_func_t pin_filter_unprefixed[] = {
+    { "system-property", pin_filter_system_property, 1, 1, XO_REACH_SELF },
+    { "element-available", pin_filter_element_available, 1, 1,
+      XO_REACH_SELF },
+    { "function-available", pin_filter_function_available, 1, 1,
+      XO_REACH_SELF },
+    { "unparsed-entity-uri", pin_filter_unparsed_entity_uri, 1, 1,
+      XO_REACH_SELF },
+    { "lang", pin_filter_lang, 1, 1, XO_REACH_SPINE },
+    { "key", pin_filter_key, 2, 2, XO_REACH_OTHER },
+    { "document", pin_filter_document, -1, 1, XO_REACH_SELF },
+    { NULL, NULL, 0, 0, 0 }
+};
+
+static const pin_filter_func_t *
+pin_filter_unprefixed_find (const char *name)
+{
+    for (const pin_filter_func_t *pffp = pin_filter_unprefixed;
+	    pffp->pff_name; pffp++) {
+	if (strcmp(pffp->pff_name, name) == 0)
+	    return pffp;
+    }
+
+    return NULL;
+}
+
+static int
+pin_filter_unprefixed_known (const char *name)
+{
+    return (pin_filter_unprefixed_find(name) != NULL);
+}
+
+unsigned
+pin_filter_unprefixed_reach (const char *name)
+{
+    const pin_filter_func_t *pffp = pin_filter_unprefixed_find(name);
+
+    return pffp ? pffp->pff_reach : XO_REACH_SELF;
+}
+
+/*
+ * Provider functions whose call reads past its arguments.
+ * slax:evaluate runs an expression made at run time, which may read
+ * anything.
+ */
+static const struct pin_filter_reach_s {
+    const char *pfr_uri;		/* Namespace URI */
+    const char *pfr_local;		/* Local name */
+    const char *pfr_why;		/* For the "whole input" warning */
+    xo_eval_reach_t pfr_reach;		/* Reach of the call itself */
+} pin_filter_prefixed[] = {
+    { PIN_SLAX_URI, "evaluate", "slax:evaluate", XO_REACH_OTHER },
+    { NULL, NULL, NULL, 0 }
+};
+
+unsigned
+pin_filter_prefixed_reach (xo_filter_t *xfp, const char *name,
+			   const char **whyp)
+{
+    const char *local, *uri;
+
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    if (dp == NULL || !pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
+					       &local, &uri))
+	return XO_REACH_SELF;
+
+    for (const struct pin_filter_reach_s *pfrp = pin_filter_prefixed;
+	    pfrp->pfr_uri; pfrp++) {
+	if (strcmp(pfrp->pfr_uri, uri) == 0
+		&& strcmp(pfrp->pfr_local, local) == 0) {
+	    if (whyp)
+		*whyp = pfrp->pfr_why;
+	    return pfrp->pfr_reach;
+	}
+    }
+
+    return XO_REACH_SELF;
+}
+
+/*
  * xfdo_find_function2 hook: the same lookup, for a provider's typed
  * functions.  libxo tries this one first.
  */
@@ -1474,6 +2688,16 @@ pin_filter_find_function2 (xo_filter_data_t *dp, const char *name,
 			   int *nargsp, int *min_argsp)
 {
     const char *local, *uri;
+
+    if (strchr(name, ':') == NULL && name[0] != '{') {
+	const pin_filter_func_t *pffp = pin_filter_unprefixed_find(name);
+	if (pffp == NULL)
+	    return NULL;
+
+	*nargsp = pffp->pff_nargs;
+	*min_argsp = pffp->pff_min_args;
+	return pffp->pff_fn;
+    }
 
     if (!pin_filter_function_uri(dp, name, PIN_QNAME_BUF(name),
 				 &local, &uri))
@@ -1652,6 +2876,50 @@ pin_report_expr (const char *fn, int node_line, const char *expr,
 
     if (source_line != NULL)
 	xo_free(source_line);
+    if (real_line != NULL)
+	free(real_line);
+}
+
+/*
+ * Report a diagnostic clang-style at an element on 'line' of 'fn':
+ * echo the source line with a caret under the element's start tag
+ * ("<qname"), or under the line's first non-blank character if the
+ * tag isn't on that line (e.g. SLAX source).  Without a readable
+ * source line, just the location and message are reported.
+ */
+void
+pin_report_nodev (const char *fn, int line, const char *qname,
+		  int severity, const char *fmt, va_list vap)
+{
+    char *real_line = pin_read_source_line(fn, (unsigned) line);
+    int col = 0;
+
+    if (real_line != NULL) {
+	const char *hit = NULL;
+	size_t qlen = qname ? strlen(qname) : 0;
+
+	if (qlen > 0) {
+	    for (hit = strchr(real_line, '<'); hit;
+		 hit = strchr(hit + 1, '<')) {
+		const char *ep = hit + 1 + qlen;
+		if (strncmp(hit + 1, qname, qlen) == 0
+		    && (*ep == '\0' || *ep == '/' || *ep == '>'
+			|| isspace((unsigned char) *ep)))
+		    break;
+	    }
+	}
+
+	if (hit == NULL) {
+	    hit = real_line;
+	    while (*hit == ' ' || *hit == '\t')
+		hit += 1;
+	}
+
+	col = (*hit != '\0') ? (int) (hit - real_line) + 1 : 0;
+    }
+
+    psu_complainv(fn, line, col, severity, col ? real_line : NULL, fmt, vap);
+
     if (real_line != NULL)
 	free(real_line);
 }

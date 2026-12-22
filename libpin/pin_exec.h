@@ -97,7 +97,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_COMMENT_CLOSE (PIN_OP_MAX_COMPLEX + 28) /* xsl:comment: flush as XML comment */
 #define PIN_OP_PI_OPEN       (PIN_OP_MAX_COMPLEX + 29) /* xsl:processing-instruction: start capture; nop_name=target or null->pop */
 #define PIN_OP_PI_CLOSE      (PIN_OP_MAX_COMPLEX + 30) /* xsl:processing-instruction: flush as XML PI */
-#define PIN_OP_NUMBER        (PIN_OP_MAX_COMPLEX + 31) /* xsl:number: pops the value; nop_name2="format\nsep\nsize" */
+#define PIN_OP_NUMBER        (PIN_OP_MAX_COMPLEX + 31) /* xsl:number: pops per PIN_NUM_*; nop_name2="format\nsep\nsize" */
 #define PIN_OP_PUSH_AVT      (PIN_OP_MAX_COMPLEX + 32) /* Eval AVT in nop_name2 against context; push result string */
 #define PIN_OP_EVAL          (PIN_OP_MAX_COMPLEX + 33) /* Run compiled xo_eval_prog_t nop_name indexes; push PVT_BOOLEAN or PVT_STRING */
 #define PIN_OP_NS_PUSH       (PIN_OP_MAX_COMPLEX + 34) /* Push prefix/uri binding (nop_name=prefix atom, nop_name2=uri atom) */
@@ -129,6 +129,23 @@ typedef struct pin_exec_state_s pin_exec_state_t;
  */
 #define PIN_EMIT_DATA_TYPE_MASK 0x7 /* BACK_DATA_TYPE_* of literal text */
 #define PIN_EMIT_LITERAL (1<<3)	/* Literal text, not a computed value */
+
+/*
+ * PIN_OP_NUMBER's nop_count.  The level says what was pushed: for
+ * VALUE, the value; for SINGLE and MULTIPLE, the counted ancestors
+ * then their counted preceding siblings; for ANY, the counted nodes
+ * at or before the context node.  Then the from= matches (the
+ * ancestors, or for ANY the nodes at or before the context node),
+ * with PIN_NUM_FROM; then "format\nsep\nsize", with PIN_NUM_SPEC.
+ */
+#define PIN_NUM_VALUE      0	/* value= */
+#define PIN_NUM_SINGLE     1	/* level="single" */
+#define PIN_NUM_MULTIPLE   2	/* level="multiple" */
+#define PIN_NUM_ANY        3	/* level="any" */
+#define PIN_NUM_LEVEL_MASK 0x3
+#define PIN_NUM_FROM       (1<<2) /* from= matches were pushed */
+#define PIN_NUM_DEFAULT    (1<<3) /* No count=: keep nodes like the context */
+#define PIN_NUM_SPEC       (1<<4) /* The spec was pushed (an AVT) */
 
 /* Values for PIN_OP_APPLY's nop_count: where the nodes come from */
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */
@@ -232,6 +249,58 @@ typedef struct pin_exec_seq_frame_s {
 #define PSF_CALL_TEMPLATE	1	/* call-template */
 #define PSF_CALL_FUNCTION	2	/* func:function */
 
+/*
+ * One key index entry: a node, and one of the values the key's use
+ * gives it.  pke_seq is the node's place in document order, which
+ * sorts a key() result.
+ */
+typedef struct pin_key_entry_s {
+    char *pke_value;		/* The value (owned) */
+    nus_node_id_t pke_node;	/* The node */
+    uint32_t pke_seq;		/* Its document order */
+} pin_key_entry_t;
+
+/*
+ * One key's index over one tree, built on the first key() call that
+ * needs it.  Entries are sorted by value, then document order.
+ */
+typedef struct pin_key_index_s {
+    uint32_t pki_key;		/* The key, by index in prb_keys */
+    nus_node_id_t pki_top;	/* Top of the tree it covers */
+    pin_key_entry_t *pki_entries; /* The entries */
+    uint32_t pki_entry_count;	/* Entries in use */
+    uint32_t pki_entry_max;	/* Allocated size of pki_entries */
+} pin_key_index_t;
+
+/*
+ * A local file's state when document() read it, so a change can be
+ * seen.  A file isn't trusted to stay the same during a run.
+ */
+typedef struct pin_doc_stamp_s {
+    uint8_t pds_kind;		/* PDS_KIND_* */
+    int pds_errno;		/* Why it couldn't be opened (_ERROR) */
+    uint64_t pds_dev;		/* st_dev */
+    uint64_t pds_ino;		/* st_ino; a rename-over is a new file */
+    int64_t pds_size;		/* st_size */
+    int64_t pds_sec;		/* st_mtime */
+    long pds_nsec;		/* Its nanoseconds, when known */
+} pin_doc_stamp_t;
+
+#define PDS_KIND_NONE	0	/* Not a local file; never rechecked */
+#define PDS_KIND_FILE	1	/* A file, as stat'd */
+#define PDS_KIND_ERROR	2	/* Couldn't be stat'd or opened */
+
+/*
+ * A document that document() loaded; it lives for the whole run.
+ * A file that changes gets a new entry, and older ones stay, since
+ * nodes from them may still be held.
+ */
+typedef struct pin_exec_doc_s {
+    char *ped_url;		/* Absolute URI, the map's key */
+    nus_node_id_t ped_root;	/* Store root; null when it failed */
+    pin_doc_stamp_t ped_stamp;	/* The file's state when read */
+} pin_exec_doc_t;
+
 typedef struct pin_exec_state_s {
     /* Rulebook stack (growable; pes_rb may be reallocated) */
     pin_exec_rb_frame_t *pes_rb;
@@ -286,6 +355,16 @@ typedef struct pin_exec_state_s {
     uint32_t      pes_ns_max;
 
     pin_value_t   pes_result;	/* The running function's func:result */
+
+    /* key() indexes, by key and tree */
+    pin_key_index_t *pes_key_indexes;
+    uint32_t         pes_key_index_count;
+    uint32_t         pes_key_index_max;
+
+    /* document()'s documents, by URI, in load order */
+    pin_exec_doc_t *pes_docs;
+    uint32_t        pes_doc_count;
+    uint32_t        pes_doc_max;
 } pin_exec_state_t;
 
 /*
@@ -345,6 +424,13 @@ nus_node_id_t
 pin_exec_context (pin_exec_state_t *esp);
 
 /*
+ * Report a run-time error from eval program 'idx', if one was raised
+ * since pin_filter_clear_compile_error, and exit.
+ */
+void
+pin_exec_eval_check (struct pin_rulebook_s *rb, uint32_t idx);
+
+/*
  * Run the ops that bind global variables, with the document node as
  * their context (null when they read no input).  Unlike pin_exec_run,
  * the bindings and the fragments they hold are kept, for the whole run.
@@ -388,6 +474,12 @@ pin_var_binding_t *pin_exec_var_find (pin_exec_state_t *esp,
 uint32_t pin_exec_nodeset_alloc (pin_exec_state_t *esp);
 void pin_exec_nodeset_free (pin_exec_state_t *esp, uint32_t idx);
 void pin_exec_state_cleanup (pin_exec_state_t *esp);
+
+/*
+ * Free document()'s documents.  Call it before pin_exec_state_cleanup,
+ * while the workspace that holds them is open.
+ */
+void pin_exec_docs_free (pin_exec_state_t *esp, nus_workspace_t *pwp);
 int pin_exec_nodeset_append (pin_exec_state_t *esp, uint32_t idx,
 			     uint32_t node_atom);
 

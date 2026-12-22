@@ -113,6 +113,29 @@ typedef struct pin_function_s {
 #define PFS_DONE	2	/* Body compiled; pf_reach is set */
 
 /*
+ * One xsl:key definition, for one "|" alternative of its match
+ * pattern.  The alternatives of one xsl:key share its use program.
+ * Both are eval programs (pin_rulebook_eval_prog_add), with the
+ * xsl:key's namespace bindings.
+ */
+typedef struct pin_key_def_s {
+    uint32_t pkd_match;		/* Match alternative's program */
+    uint32_t pkd_use;		/* The use expression's program */
+} pin_key_def_t;
+
+/*
+ * One key: every xsl:key with the same expanded name.  The index is
+ * built at run time, on the first key() call (see pin_exec_key_find).
+ */
+typedef struct pin_key_s {
+    nus_name_id_t pk_uri;	/* Namespace URI; null for none */
+    nus_name_id_t pk_local;	/* Local name */
+    pin_key_def_t *pk_defs;	/* Definitions, in document order */
+    uint32_t pk_def_count;	/* Entries in pk_defs */
+    uint32_t pk_def_max;	/* Allocated size of pk_defs */
+} pin_key_t;
+
+/*
  * One recorded xsl:call-template site, awaiting validation once the whole
  * compilation unit (all includes/imports) has finished compiling.  A name
  * that still doesn't resolve to a registered named template at that point
@@ -225,6 +248,7 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_CALLS	(1<<8)	/* Calls a function that isn't a string op */
 #define PXF_SCALAR	(1<<9)	/* One call whose value is never a node-set */
 #define PXF_CHILD_STEPS	(1<<10)	/* Child steps, each a name or a star */
+#define PXF_KEY		(1<<11)	/* Calls key() */
 
 typedef struct pin_xexpr_s {
     char *px_text;		/* The expression, for messages */
@@ -241,6 +265,21 @@ typedef struct pin_xexpr_s {
 } pin_xexpr_t;
 
 #define PIN_XEXPR_HASH	256	/* Buckets in the record cache */
+
+/*
+ * An expression made at run time (slax:evaluate), compiled once per
+ * text, namespace bindings and nesting level.  The program is
+ * prb_eval_progs[pde_prog]; it was parsed into, and runs in,
+ * prb_dyn_xfps[pde_level].
+ */
+#define PIN_DYN_DEPTH_MAX 8	/* Nesting levels of slax:evaluate */
+
+typedef struct pin_dyn_expr_s {
+    char *pde_text;		/* The expression */
+    uint32_t pde_prog;		/* Index in prb_eval_progs */
+    uint32_t pde_level;		/* Its filter in prb_dyn_xfps */
+    struct pin_dyn_expr_s *pde_next; /* Next in the hash chain */
+} pin_dyn_expr_t;
 
 /* Fixed-point scale/clamp for folding a float priority into nmk_priority_inv_be */
 #define PIN_PRI_SCALE	100.0	/* two decimal digits of precision */
@@ -388,9 +427,20 @@ typedef struct pin_rulebook_s {
     pin_function_t       *prb_funcs;      /* func:function definitions */
     uint32_t              prb_func_count;
     uint32_t              prb_func_size;
+    pin_key_t            *prb_keys;       /* xsl:key definitions, by name */
+    uint32_t              prb_key_count;
+    uint32_t              prb_key_max;
     pin_xexpr_t         **prb_xexprs;     /* Compile-time only: parsed
 					     expressions, by text hash
 					     (PIN_XEXPR_HASH buckets) */
+    xo_filter_t          *prb_dyn_xfps[PIN_DYN_DEPTH_MAX];
+					  /* Filters for expressions made at
+					     run time (pin_dyn_evaluate),
+					     one per nesting level */
+    struct pin_dyn_expr_s **prb_dyn_exprs; /* Their programs, by text
+					     hash (PIN_XEXPR_HASH) */
+    uint32_t              prb_dyn_depth;  /* Runs of those programs in
+					     progress */
     pin_pending_call_t   *prb_pending_calls; /* call-template sites, pending validation */
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
@@ -415,6 +465,10 @@ typedef struct pin_rulebook_s {
 					     a node test (text(), node()),
 					     so apply-templates checks the
 					     patterns for text children */
+    struct _xmlDoc       *prb_style_doc; /* A copy of the main stylesheet,
+					     for document() */
+    char                 *prb_style_url; /* Its URL, document()'s base
+					     when none is known */
     uint32_t              prb_global_count;
     uint32_t              prb_global_size;
     pin_output_settings_t prb_output;    /* Settings from xsl:output */
@@ -703,6 +757,27 @@ pin_rulebook_function_add (pin_rulebook_t *prbp, nus_name_id_t uri,
 pin_function_t *
 pin_rulebook_function_find (pin_rulebook_t *prbp, nus_name_id_t uri,
 			    nus_name_id_t local);
+
+/* The index in prb_keys of the key local@uri, or UINT32_MAX */
+uint32_t
+pin_rulebook_key_find (pin_rulebook_t *prbp, nus_name_id_t uri,
+		       nus_name_id_t local);
+
+/*
+ * Return the index of the key local@uri, making it the first time,
+ * or UINT32_MAX when out of memory.
+ */
+uint32_t
+pin_rulebook_key_add (pin_rulebook_t *prbp, nus_name_id_t uri,
+		      nus_name_id_t local);
+
+/*
+ * Add a definition (match and use programs) to the key at 'key'.
+ * Returns 0, or -1 when out of memory.
+ */
+int
+pin_rulebook_key_def_add (pin_rulebook_t *prbp, uint32_t key,
+			  uint32_t match, uint32_t use);
 
 /*
  * Record one xsl:call-template site for later validation, once the whole

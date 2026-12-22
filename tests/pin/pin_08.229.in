@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.229.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:m="urn:m" xmlns:o="urn:m"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:exsl="http://exslt.org/common"
+    extension-element-prefixes="func"
+    exclude-result-prefixes="m o func exsl">
+
+  <!--
+    key() in a template's match pattern is refused: the pattern
+    filter can't wait for the whole input.  xsltproc matches
+    a[@id='1'] and a[@id='3'].
+  -->
+
+  <xsl:key name="by-k" match="a" use="@k"/>
+
+  <xsl:template match="key('by-k', 'x')">
+    <hit/>
+  </xsl:template>
+</xsl:stylesheet>

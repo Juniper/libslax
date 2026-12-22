@@ -1,0 +1,2 @@
+../../../tests/pin/pin_08.229.in:20: error: xsl:template match "key('by-k', 'x')": key() in a match pattern is not supported
+pin_08.test: pin_compile failed

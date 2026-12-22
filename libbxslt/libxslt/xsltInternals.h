@@ -504,6 +504,11 @@ struct _xsltStylesheet {
      * General data on the style sheet document.
      */
     xmlDocPtr doc;                /* the parsed XML stylesheet */
+    xmlDocPtr pristine;           /* copy of doc taken before compilation
+                                     mutates it (whitespace stripping, ...);
+                                     used by document("") to return the
+                                     stylesheet's own source tree without
+                                     reloading it from disk */
     xmlHashTablePtr stripSpaces;  /* the hash table of the strip-space and
 				   preserve space elements */
     int stripAll;                 /* strip-space * (1) preserve-space * (-1) */

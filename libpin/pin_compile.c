@@ -158,9 +158,22 @@ pin_warn (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
     const char *fn = (nodep && nodep->doc && nodep->doc->URL)
         ? (const char *) nodep->doc->URL : NULL;
     int line = nodep ? (int) xmlGetLineNo(nodep) : 0;
+    char qname[256];
+    const char *qp = NULL;
+
+    if (nodep && nodep->type == XML_ELEMENT_NODE && nodep->name) {
+	if (nodep->ns && nodep->ns->prefix)
+	    snprintf(qname, sizeof(qname), "%s:%s",
+		     (const char *) nodep->ns->prefix,
+		     (const char *) nodep->name);
+	else
+	    snprintf(qname, sizeof(qname), "%s", (const char *) nodep->name);
+	qp = qname;
+    }
+
     va_list vap;
     va_start(vap, fmt);
-    psu_warningv(fn, line, fmt, vap);
+    pin_report_nodev(fn, line, qp, PSU_COMPLAIN_WARNING, fmt, vap);
     va_end(vap);
 }
 
@@ -286,6 +299,8 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
             xexp->px_flags |= PXF_POSITION;
         else if (colon == NULL && strcmp(func, "document") == 0)
             xexp->px_flags |= PXF_DOCUMENT;
+        else if (colon == NULL && strcmp(func, "key") == 0)
+            xexp->px_flags |= PXF_KEY;
 
         if (strcmp(local, "node-set") == 0) {
             xexp->px_flags |= PXF_NODE_SET;
@@ -1816,11 +1831,30 @@ pin_call_item_only (pin_rulebook_t *rb, xmlNodePtr call,
 }
 
 /*
+ * Return true if xsl:number "node" can run against one streamed
+ * for-each item: it has a value= that can.  Without one, it counts
+ * nodes outside the item.
+ */
+static bool
+pin_number_value_ok (pin_rulebook_t *rb, xmlNodePtr node)
+{
+    xmlChar *val = xmlGetProp(node, (const xmlChar *) "value");
+    if (val == NULL)
+	return false;
+
+    bool ok = pin_expr_item_only(rb, (const char *) val,
+				 strlen((const char *) val));
+    xmlFree(val);
+    return ok;
+}
+
+/*
  * Return true if every node in node's subtree can run against one
  * streamed for-each item: see pin_expr_item_only().  apply-templates
- * or apply-imports, whose templates may look anywhere, or xsl:number (which counts
- * preceding siblings) needs more than the item, so it disqualifies the
- * loop, as does a sort of the streamed items themselves.  A nested
+ * or apply-imports, whose templates may look anywhere, or xsl:number
+ * without a value (which counts other nodes) needs more than the item,
+ * so it disqualifies the loop, as does a sort of the streamed items
+ * themselves.  A nested
  * for-each or a call is fine; where their paths go is checked by
  * their reach, once compiled.
  */
@@ -1833,8 +1867,9 @@ pin_subtree_item_only_r (pin_rulebook_t *rb, xmlNodePtr node, bool top,
 	    continue;
 	if (pin_is_xsl(child, "apply-templates")
 		|| pin_is_xsl(child, "apply-imports")
-		|| pin_is_xsl(child, "number")
 		|| (top && pin_is_xsl(child, "sort")))
+	    return false;
+	if (pin_is_xsl(child, "number") && !pin_number_value_ok(rb, child))
 	    return false;
 	if (pin_is_xsl(child, "call-template")
 		&& !pin_call_item_only(rb, child, pscp))
@@ -2339,6 +2374,9 @@ typedef struct pin_op_cursor_s {
     int             poc_global;   /* compiling a global's value */
     int             poc_loop;     /* in a for-each body or a callee, where
 				     there's no current template rule */
+    const char     *poc_what;     /* names generated XPath in warnings */
+    int             poc_nodes_only; /* pushed nodes are compared, not
+				     read, so their string values aren't kept */
 
     /*
      * Levels the context node lies below the template's (a for-each
@@ -2831,7 +2869,8 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 	.xrn_names = names,
 	.xrn_known = cur->poc_keep ? pin_keep_context(cur, names) : -1,
     };
-    xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root, TRUE,
+    xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root,
+						!cur->poc_nodes_only,
 						cur->poc_depth,
 						cur->poc_doc_depth,
 						&cur->poc_level,
@@ -2867,10 +2906,16 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 	    return -1;
 	}
 	/* The whole input is kept, so the read can be answered */
-	pin_warn(rb, cur->poc_node,
-		 "XPath expression reaches outside the context node's "
-		 "subtree and ancestors (%s); the whole input will be "
-		 "buffered: %s", why ? why : "unknown", expr);
+	if (cur->poc_what)
+	    pin_warn(rb, cur->poc_node,
+		     "%s reaches outside the context node's subtree and "
+		     "ancestors (%s); the whole input will be buffered",
+		     cur->poc_what, why ? why : "unknown");
+	else
+	    pin_warn(rb, cur->poc_node,
+		     "XPath expression reaches outside the context node's "
+		     "subtree and ancestors (%s); the whole input will be "
+		     "buffered: %s", why ? why : "unknown", expr);
 	rb->prb_retain_all = true;
     }
     cur->poc_reach |= reach;
@@ -3548,6 +3593,393 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
 
     cur->poc_reach |= sub.poc_reach;
     cur->poc_complexity |= sub.poc_complexity;
+}
+
+/*
+ * xsl:number without value= numbers the context node by its place in
+ * the input.  The counting is done by pin_op_number(), over node-sets
+ * built here as XPath, so their reach decides what's buffered.  A
+ * count= or from= pattern must be one step (a name or a node test,
+ * with predicates) or a union of them, so it can end a path.
+ */
+
+/*
+ * Return the first character of cp that's in "stops" and not inside
+ * brackets, parens or quotes, or the trailing NUL.
+ */
+static const char *
+pin_number_scan (const char *cp, const char *stops)
+{
+    int depth = 0;
+    char quote = 0;
+
+    for (; *cp; cp++) {
+	if (quote) {
+	    if (*cp == quote)
+		quote = 0;
+	    continue;
+	}
+
+	if (*cp == '\'' || *cp == '"')
+	    quote = *cp;
+	else if (*cp == '[' || *cp == '(')
+	    depth += 1;
+	else if (*cp == ']' || *cp == ')')
+	    depth -= 1;
+	else if (depth == 0 && strchr(stops, *cp))
+	    return cp;
+    }
+
+    return cp;
+}
+
+/*
+ * Find the next alternative of pattern cp: set *startp and *lenp to it,
+ * without its whitespace or a "child::", and return where the one
+ * after it starts, or NULL when there are no more.
+ */
+static const char *
+pin_number_alt (const char *cp, const char **startp, size_t *lenp)
+{
+    if (cp == NULL || *cp == '\0')
+	return NULL;
+
+    const char *ep = pin_number_scan(cp, "|");
+    const char *next = (*ep == '|') ? ep + 1 : ep;
+
+    while (cp < ep && isspace((unsigned char) *cp))
+	cp += 1;
+    while (ep > cp && isspace((unsigned char) ep[-1]))
+	ep -= 1;
+    if (ep - cp > 7 && strncmp(cp, "child::", 7) == 0)
+	cp += 7;
+
+    *startp = cp;
+    *lenp = ep - cp;
+    return next;
+}
+
+/*
+ * Return why pattern "pat" can't be used by xsl:number, or NULL if it
+ * can: each alternative must be a single step on the child axis.
+ */
+static const char *
+pin_number_pattern_bad (const char *pat)
+{
+    static const char *tests[] = { "node(", "text(", "comment(",
+				   "processing-instruction(", NULL };
+    const char *alt;
+    size_t len;
+    int count = 0;
+
+    for (const char *cp = pin_number_alt(pat, &alt, &len); cp;
+	    cp = pin_number_alt(cp, &alt, &len)) {
+	count += 1;
+	if (len == 0)
+	    return "has an empty alternative";
+	if (*alt == '@')
+	    return "matches attributes";
+
+	char *copy = alloca(len + 1);
+	memcpy(copy, alt, len);
+	copy[len] = '\0';
+
+	if (*pin_number_scan(copy, "/") != '\0')
+	    return "has more than one step";
+
+	/* The node test is what comes before the first predicate */
+	size_t tlen = pin_number_scan(copy, "[") - copy;
+	char *paren = memchr(copy, '(', tlen);
+	if (memmem(copy, tlen, "::", 2) != NULL)
+	    return "uses an axis other than child";
+
+	if (paren) {
+	    int i;
+	    for (i = 0; tests[i]; i++)
+		if (strncmp(copy, tests[i], strlen(tests[i])) == 0)
+		    break;
+	    if (tests[i] == NULL)
+		return "isn't a name or a node test";
+	}
+    }
+
+    return count ? NULL : "is empty";
+}
+
+/*
+ * Append to xbp, after a " | " if it isn't empty, the union of "axis"
+ * (a path ending in an axis and "::") followed by each alternative of
+ * pattern "pat".
+ */
+static void
+pin_number_union (xo_buffer_t *xbp, const char *axis, const char *pat)
+{
+    const char *alt;
+    size_t len;
+
+    for (const char *cp = pin_number_alt(pat, &alt, &len); cp;
+	    cp = pin_number_alt(cp, &alt, &len)) {
+	if (!xo_buf_is_empty(xbp))
+	    xo_buf_append_str(xbp, " | ");
+	xo_buf_append_str(xbp, axis);
+	xo_buf_append(xbp, alt, len);
+    }
+}
+
+/*
+ * Put in xbp the name of the nodes that xsl:number "node" runs on, if
+ * the enclosing for-each's select or template's match ends in a plain
+ * name step.  Returns false if it doesn't.
+ */
+static bool
+pin_number_context_name (xmlNodePtr node, xo_buffer_t *xbp)
+{
+    xmlChar *expr = NULL;
+
+    for (xmlNodePtr np = node->parent; np; np = np->parent) {
+	if (np->type != XML_ELEMENT_NODE)
+	    continue;
+
+	if (pin_is_xsl(np, "for-each")) {
+	    expr = xmlGetProp(np, (const xmlChar *) "select");
+	    break;
+	}
+
+	if (pin_is_xsl(np, "template")) {
+	    expr = xmlGetProp(np, (const xmlChar *) "match");
+	    break;
+	}
+    }
+
+    if (expr == NULL)
+	return false;
+
+    /* The last step, less its predicates; a union has no one name */
+    bool found = false;
+    const char *cp = (const char *) expr;
+    if (*pin_number_scan(cp, "|") == '\0') {
+	for (const char *sp = pin_number_scan(cp, "/"); *sp;
+		sp = pin_number_scan(cp, "/"))
+	    cp = sp + 1;
+
+	while (isspace((unsigned char) *cp))
+	    cp += 1;
+	if (strncmp(cp, "child::", 7) == 0)
+	    cp += 7;
+
+	const char *ep = pin_number_scan(cp, "[");
+	while (ep > cp && isspace((unsigned char) ep[-1]))
+	    ep -= 1;
+
+	found = (ep > cp && (isalpha((unsigned char) *cp) || *cp == '_'));
+	for (const char *sp = cp; found && sp < ep; sp++)
+	    if (!isalnum((unsigned char) *sp) && strchr("_-.:", *sp) == NULL)
+		found = false;
+
+	if (found) {
+	    xo_buf_reset(xbp);
+	    xo_buf_append(xbp, cp, ep - cp);
+	    xo_buf_force_nul(xbp);
+	}
+    }
+
+    xmlFree(expr);
+    return found;
+}
+
+/*
+ * Push the node-set XPath "expr" builds, for xsl:number.  Returns 0,
+ * or -1 if it won't compile (reported).
+ */
+static int
+pin_number_push (pin_op_cursor_t *cur, xo_buffer_t *xbp)
+{
+    xo_buf_force_nul(xbp);
+    nus_op_t *push = pin_op_push_for_select(cur, xo_buf_data(xbp, 0));
+    xo_buf_reset(xbp);
+
+    return push ? 0 : -1;
+}
+
+/*
+ * Compile xsl:number "node": push what PIN_OP_NUMBER pops (see
+ * PIN_NUM_*), then the op.  For level="single" with the default count,
+ * the counted node is the context node itself, so only its preceding
+ * siblings are read, which siblings.rst's hold can stream.  The other
+ * cases read other nodes' siblings (and level="any" reads everything
+ * before the context node), so the whole input is kept.  Returns 0,
+ * or -1 on failure (reported).
+ */
+static int
+pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
+{
+    static const char *props[] = { "format", "grouping-separator",
+				   "grouping-size" };
+    pin_rulebook_t *rb = cur->poc_rb;
+    nus_workspace_t *pwp = rb->prb_workspace;
+    xmlChar *val = xmlGetProp(node, (const xmlChar *) "value");
+    xmlChar *level = xmlGetProp(node, (const xmlChar *) "level");
+    xmlChar *count = xmlGetProp(node, (const xmlChar *) "count");
+    xmlChar *from = xmlGetProp(node, (const xmlChar *) "from");
+    uint16_t flags = PIN_NUM_VALUE;
+    xo_buffer_t xb, name;
+    int rc = -1;
+
+    xo_buf_init(&xb);
+    xo_buf_init(&name);
+
+    if (val) {
+	if (pin_op_push_for_select(cur, (const char *) val) == NULL)
+	    goto done;
+
+    } else {
+	if (level == NULL || strcmp((const char *) level, "single") == 0)
+	    flags = PIN_NUM_SINGLE;
+	else if (strcmp((const char *) level, "multiple") == 0)
+	    flags = PIN_NUM_MULTIPLE;
+	else if (strcmp((const char *) level, "any") == 0)
+	    flags = PIN_NUM_ANY;
+	else {
+	    pin_error(rb, node, "xsl:number: unknown level '%s'",
+		      (const char *) level);
+	    goto done;
+	}
+
+	static const char *pnames[] = { "count", "from" };
+	xmlChar *pats[] = { count, from };
+	for (int i = 0; i < 2; i++) {
+	    const char *why = pats[i]
+		? pin_number_pattern_bad((const char *) pats[i]) : NULL;
+	    if (why) {
+		pin_error(rb, node, "xsl:number: %s pattern '%s' %s; only "
+			  "a single step, or a union of them, is supported",
+			  pnames[i], (const char *) pats[i], why);
+		goto done;
+	    }
+	}
+
+	/*
+	 * The default count is nodes like the context node; the op
+	 * checks that, and a known name lets the paths name them.
+	 * "same" means the counted node is the context node.
+	 */
+	bool known = pin_number_context_name(node, &name);
+	const char *cpat = (const char *) count;
+	bool same = false;
+	if (cpat == NULL) {
+	    flags |= PIN_NUM_DEFAULT;
+	    cpat = known ? xo_buf_data(&name, 0) : "node()";
+	    same = true;
+	} else if (known) {
+	    const char *alt;
+	    size_t len;
+	    const char *next = pin_number_alt(cpat, &alt, &len);
+	    same = (next && *next == '\0' && len == strlen(xo_buf_data(&name, 0))
+		    && strncmp(alt, xo_buf_data(&name, 0), len) == 0);
+	}
+
+	static const char before[]
+	    = "ancestor-or-self::node()/preceding-sibling::node()"
+	      "/descendant-or-self::";
+	int lvl = flags & PIN_NUM_LEVEL_MASK;
+	cur->poc_what = "xsl:number";
+	cur->poc_nodes_only = TRUE;
+
+	if (lvl == PIN_NUM_ANY) {
+	    pin_number_union(&xb, before, cpat);
+	    pin_number_union(&xb, "ancestor-or-self::", cpat);
+	    if (pin_number_push(cur, &xb) < 0)
+		goto done;
+
+	} else if (lvl == PIN_NUM_SINGLE && same) {
+	    /*
+	     * The context matches, so it's the one numbered, and only
+	     * its own siblings count.  A sibling step that names the
+	     * element streams (see the siblings hold).
+	     */
+	    pin_number_union(&xb, "ancestor-or-self::", cpat);
+	    if (pin_number_push(cur, &xb) < 0)
+		goto done;
+	    pin_number_union(&xb, "preceding-sibling::", cpat);
+	    if (pin_number_push(cur, &xb) < 0)
+		goto done;
+
+	} else {
+	    pin_number_union(&xb, "ancestor-or-self::", cpat);
+	    if (pin_number_push(cur, &xb) < 0)
+		goto done;
+	    pin_number_union(&xb,
+			     "ancestor-or-self::node()/preceding-sibling::",
+			     cpat);
+	    if (pin_number_push(cur, &xb) < 0)
+		goto done;
+	}
+
+	if (from) {
+	    flags |= PIN_NUM_FROM;
+	    if (lvl == PIN_NUM_ANY)
+		pin_number_union(&xb, before, (const char *) from);
+	    pin_number_union(&xb, "ancestor-or-self::", (const char *) from);
+	    if (pin_number_push(cur, &xb) < 0)
+		goto done;
+	}
+
+	cur->poc_what = NULL;
+	cur->poc_nodes_only = FALSE;
+    }
+
+    /*
+     * The format, grouping-separator and grouping-size, split by
+     * newlines.  They're AVTs, so if one has an expression, the whole
+     * spec is pushed as one.  lang and letter-value are ignored, as
+     * libxslt does.
+     */
+    bool avt = false;
+    for (int i = 0; i < 3; i++) {
+	xmlChar *pval = xmlGetProp(node, (const xmlChar *) props[i]);
+	if (i > 0)
+	    xo_buf_append(&xb, "\n", 1);
+	if (pval) {
+	    if (strchr((const char *) pval, '{'))
+		avt = true;
+	    xo_buf_append_str(&xb, (const char *) pval);
+	    xmlFree(pval);
+	}
+    }
+    xo_buf_force_nul(&xb);
+
+    if (avt) {
+	nus_op_t *push = pin_op_new(cur, NULL);
+	if (push == NULL
+		|| pin_op_push_avt_value(cur, push, xo_buf_data(&xb, 0)) < 0)
+	    goto done;
+	flags |= PIN_NUM_SPEC;
+    }
+
+    nus_op_t *op = pin_op_new(cur, NULL);
+    if (op == NULL)
+	goto done;
+
+    op->nop_type = PIN_OP_NUMBER;
+    op->nop_count = flags;
+    if (!avt)
+	op->nop_name2 = nus_namepool_atom(pwp, xo_buf_data(&xb, 0), TRUE);
+    rc = 0;
+
+ done:
+    cur->poc_what = NULL;
+    cur->poc_nodes_only = FALSE;
+    xo_buf_cleanup(&xb);
+    xo_buf_cleanup(&name);
+    if (val)
+	xmlFree(val);
+    if (level)
+	xmlFree(level);
+    if (count)
+	xmlFree(count);
+    if (from)
+	xmlFree(from);
+    return rc;
 }
 
 static void
@@ -4743,49 +5175,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
-	/*
-	 * xsl:number value="expr" -> [push value] + PIN_OP_NUMBER.  The
-	 * format, grouping-separator and grouping-size go in nop_name2,
-	 * split by newlines.  Numbering by position (no value) isn't
-	 * supported.
-	 */
+	/* xsl:number: see pin_compile_number() */
 	if (pin_is_xsl(child, "number")) {
-	    xmlChar *val = xmlGetProp(child, (const xmlChar *) "value");
-	    if (val == NULL || val[0] == '\0') {
-		pin_warn(cur->poc_rb, child, "xsl:number: only value= is supported");
-		if (val)
-		    xmlFree(val);
-		continue;
-	    }
-
-	    nus_op_t *push = pin_op_push_for_select(cur, (const char *) val);
-	    xmlFree(val);
-	    if (push == NULL)
-		return;
-
-	    static const char *props[] = { "format", "grouping-separator",
-					   "grouping-size" };
-	    xo_buffer_t spec;
-	    xo_buf_init(&spec);
-	    for (int i = 0; i < 3; i++) {
-		xmlChar *pval = xmlGetProp(child, (const xmlChar *) props[i]);
-		if (i > 0)
-		    xo_buf_append(&spec, "\n", 1);
-		if (pval) {
-		    xo_buf_append_str(&spec, (const char *) pval);
-		    xmlFree(pval);
-		}
-	    }
-	    xo_buf_force_nul(&spec);
-
-	    nus_op_t *op = pin_op_new(cur, NULL);
-	    if (op != NULL) {
-		op->nop_type = PIN_OP_NUMBER;
-		op->nop_name2 = nus_namepool_atom(pwp, xo_buf_data(&spec, 0),
-						 TRUE);
-	    }
-	    xo_buf_cleanup(&spec);
-	    if (op == NULL)
+	    if (pin_compile_number(child, cur) < 0)
 		return;
 	    continue;
 	}
@@ -5118,6 +5510,24 @@ pin_match_last_name (struct xo_xparse_data_s *xdp, ssize_t alt)
     return stepp->xes_name;
 }
 
+/*
+ * Return TRUE when a pattern alternative's last step is on the
+ * attribute axis ("@k", "a/@*").
+ */
+static int
+pin_match_last_attrib (struct xo_xparse_data_s *xdp, ssize_t alt)
+{
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+    int abs = FALSE;
+    ssize_t count = xo_eval_path_steps(xdp, alt, steps,
+				       PIN_XEXPR_STEPS_MAX, &abs);
+
+    if (count <= 0 || count > PIN_XEXPR_STEPS_MAX)
+	return FALSE;
+
+    return (steps[count - 1].xes_axis == XO_AXIS_ATTRIBUTE);
+}
+
 /* xo_eval_walk callback: note a location path with a prefixed name */
 static int
 pin_match_prefix_fn (void *opaque, const xo_eval_walk_t *xewp)
@@ -5393,28 +5803,31 @@ pin_compile_pattern_calls (struct xo_xparse_data_s *xdp, xmlNodePtr tmpl,
     return rc;
 }
 
+/* Return the number of namespace bindings in scope at 'node' */
+static uint32_t
+pin_compile_ns_count (xmlNodePtr node)
+{
+    uint32_t count = 0;
+
+    for (xmlNodePtr np = node; np; np = np->parent)
+	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
+	    count += 1;
+
+    return count;
+}
+
 /*
- * Compile one alternative of a match pattern ('alt' in the eval
- * filter's parse data) into the rulebook's pattern list, so op
- * dispatch's apply-templates can find it.  One that can't be used
- * gets a warning; the filter still streams it.
+ * Fill 'ns_map' (pin_compile_ns_count() entries) with the bindings in
+ * scope at 'node', inner ones last, so a search from the end finds
+ * the nearest.
  */
 static void
-pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
-		       pin_xexpr_t *xexp, ssize_t alt, nus_name_id_t mode_id,
-		       nus_rule_id_t rid, float priority, int16_t import_prec)
+pin_compile_ns_fill (pin_rulebook_t *rb, xmlNodePtr node,
+		     nus_ns_map_t *ns_map, uint32_t ns_count)
 {
-    const char *pattern = xexp->px_text;
-
-    /* The bindings in scope at the template, inner ones last */
-    uint32_t ns_count = 0;
-    for (xmlNodePtr np = tmpl; np; np = np->parent)
-	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
-	    ns_count += 1;
-
-    nus_ns_map_t ns_map[ns_count ?: 1];
     uint32_t ns_cur = ns_count;
-    for (xmlNodePtr np = tmpl; np; np = np->parent) {
+
+    for (xmlNodePtr np = node; np; np = np->parent) {
 	uint32_t first = ns_cur;
 	for (xmlNsPtr ns = np->nsDef; ns; ns = ns->next)
 	    first -= 1;
@@ -5433,6 +5846,25 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 	}
 	ns_cur = first;
     }
+}
+
+/*
+ * Compile one alternative of a match pattern ('alt' in the eval
+ * filter's parse data) into the rulebook's pattern list, so op
+ * dispatch's apply-templates can find it.  One that can't be used
+ * gets a warning; the filter still streams it.
+ */
+static void
+pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
+		       pin_xexpr_t *xexp, ssize_t alt, nus_name_id_t mode_id,
+		       nus_rule_id_t rid, float priority, int16_t import_prec)
+{
+    const char *pattern = xexp->px_text;
+
+    /* The bindings in scope at the template, inner ones last */
+    uint32_t ns_count = pin_compile_ns_count(tmpl);
+    nus_ns_map_t ns_map[ns_count ?: 1];
+    pin_compile_ns_fill(rb, tmpl, ns_map, ns_count);
 
     xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
     struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
@@ -5450,11 +5882,16 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
     if (positional && !pin_match_positional(xdp, alt, true))
 	sib_name = pin_match_last_name(xdp, alt);
 
+    /* Templates aren't applied to attributes, so don't match them */
+    int attrib = pin_match_last_attrib(xdp, alt);
+
     pin_filter_set_compile_ns(xfp, ns_map, ns_count);
     pin_filter_clear_compile_error();
-    xo_eval_prog_t *progp = xo_eval_compile_pattern(xdp, alt, dp, ops);
+    xo_eval_prog_t *progp = attrib ? NULL
+	: xo_eval_compile_pattern(xdp, alt, dp, ops);
     if (progp == NULL) {
-	const char *why = pin_filter_last_compile_error();
+	const char *why = attrib ? "templates for attributes aren't supported"
+	    : pin_filter_last_compile_error();
 	pin_warn(rb, tmpl, "xsl:template match \"%s\": %s; apply-templates in "
 		 "a retained subtree won't find it", pattern,
 		 why ? why : "a pattern that doesn't compile");
@@ -5855,6 +6292,14 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
     if (xexp == NULL) {
 	xmlFree(match);
 	return -1;
+    }
+
+    /* The pattern filter decides as the input arrives */
+    if (xexp->px_flags & PXF_KEY) {
+	pin_error(rb, child, "xsl:template match \"%s\": key() in a match "
+		  "pattern is not supported", match_str);
+	xmlFree(match);
+	return 0;
     }
 
     struct xo_xparse_data_s *xdp
@@ -6340,6 +6785,163 @@ pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb)
 }
 
 /*
+ * Compile an xsl:key's programs and add them to the key at 'key': the
+ * use expression, then each alternative of the match pattern.
+ * Returns 1, 0 when one doesn't compile (reported), or -1 when out of
+ * memory.
+ */
+static int
+pin_compile_key_progs (pin_rulebook_t *rb, xmlNodePtr knode,
+		       const char *name, uint32_t key, pin_xexpr_t *mxexp,
+		       pin_xexpr_t *uxexp)
+{
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+
+    ssize_t alts[PIN_MATCH_ALTS_MAX];
+    ssize_t alt_count = 0;
+    if (mxexp->px_root >= 0)
+	alt_count = xo_eval_union_alts(xdp, mxexp->px_root, alts,
+				       PIN_MATCH_ALTS_MAX);
+    if (alt_count <= 0 || alt_count > PIN_MATCH_ALTS_MAX) {
+	pin_error(rb, knode, "xsl:key '%s': unsupported match pattern: %s",
+		  name, mxexp->px_text);
+	return 0;
+    }
+
+    if (uxexp->px_root < 0) {
+	pin_error(rb, knode, "xsl:key '%s': unable to parse use \"%s\"",
+		  name, uxexp->px_text);
+	return 0;
+    }
+
+    /* A predicate's prefixed call names its URI, from this element */
+    if (mxexp->px_flags & PXF_CALLS) {
+	for (ssize_t i = 0; i < alt_count; i++) {
+	    alts[i] = pin_compile_pattern_calls(xdp, knode, alts[i]);
+	    if (alts[i] < 0)
+		return -1;
+	}
+    }
+
+    uint32_t ns_count = pin_compile_ns_count(knode);
+    nus_ns_map_t ns_map[ns_count ?: 1];
+    pin_compile_ns_fill(rb, knode, ns_map, ns_count);
+
+    pin_filter_set_compile_ns(xfp, ns_map, ns_count);
+    pin_filter_clear_compile_error();
+    xo_eval_prog_t *progp = xo_eval_compile(xdp, uxexp->px_root, dp, ops);
+    if (progp == NULL) {
+	pin_error(rb, knode, "xsl:key '%s': unable to compile use \"%s\"",
+		  name, uxexp->px_text);
+	return 0;
+    }
+
+    uint32_t use = pin_rulebook_eval_prog_add(rb, progp, ns_map, ns_count);
+    if (use == UINT32_MAX) {
+	xo_eval_prog_destroy(progp);
+	return -1;
+    }
+    pin_eval_set_src(rb, use, knode, uxexp->px_text);
+
+    for (ssize_t i = 0; i < alt_count; i++) {
+	pin_filter_set_compile_ns(xfp, ns_map, ns_count);
+	pin_filter_clear_compile_error();
+	progp = xo_eval_compile_pattern(xdp, alts[i], dp, ops);
+	if (progp == NULL) {
+	    const char *why = pin_filter_last_compile_error();
+	    pin_error(rb, knode, "xsl:key '%s': match \"%s\": %s", name,
+		      mxexp->px_text,
+		      why ? why : "a pattern that doesn't compile");
+	    return 0;
+	}
+
+	uint32_t match = pin_rulebook_eval_prog_add(rb, progp, ns_map,
+						    ns_count);
+	if (match == UINT32_MAX) {
+	    xo_eval_prog_destroy(progp);
+	    return -1;
+	}
+	pin_eval_set_src(rb, match, knode, mxexp->px_text);
+
+	if (pin_rulebook_key_def_add(rb, key, match, use) < 0)
+	    return -1;
+    }
+
+    return 1;
+}
+
+/*
+ * Compile a top-level xsl:key into the rulebook's key table.  The
+ * xsl:keys with one name make one key.  Returns 1 when it's added, 0
+ * when it's rejected (and reported), or -1 when out of memory.
+ */
+static int
+pin_compile_key (xmlNodePtr knode, pin_rulebook_t *rb)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    xmlChar *name = xmlGetProp(knode, (const xmlChar *) "name");
+    xmlChar *match = xmlGetProp(knode, (const xmlChar *) "match");
+    xmlChar *use = xmlGetProp(knode, (const xmlChar *) "use");
+    int rc = 0;
+
+    if (name == NULL || match == NULL || use == NULL) {
+	pin_error(rb, knode, "xsl:key: needs name, match and use attributes");
+	goto out;
+    }
+
+    /* The name's prefix is bound here, at the xsl:key */
+    const char *local = (const char *) name;
+    const char *colon = strchr(local, ':');
+    nus_name_id_t uri = nus_name_id_null_atom();
+    if (colon) {
+	char *prefix = pin_strndup(local, colon - local);
+	xmlNsPtr nsp = prefix
+	    ? xmlSearchNs(knode->doc, knode, (const xmlChar *) prefix) : NULL;
+	xo_free(prefix);
+	if (nsp == NULL || nsp->href == NULL) {
+	    pin_error(rb, knode, "xsl:key: unknown prefix in name '%s'",
+		      (const char *) name);
+	    goto out;
+	}
+
+	uri = nus_namepool_atom(pwp, (const char *) nsp->href, TRUE);
+	local = colon + 1;
+    }
+
+    /* The name is known even if the definition fails, for key() */
+    uint32_t key = pin_rulebook_key_add(rb, uri,
+					nus_namepool_atom(pwp, local, TRUE));
+    pin_xexpr_t *mxexp = pin_xexpr_get(rb, (const char *) match);
+    pin_xexpr_t *uxexp = pin_xexpr_get(rb, (const char *) use);
+    if (key == UINT32_MAX || mxexp == NULL || uxexp == NULL) {
+	rc = -1;
+	goto out;
+    }
+
+    /* XSLT forbids it, and building the index would recurse */
+    if ((mxexp->px_flags | uxexp->px_flags) & PXF_KEY) {
+	pin_error(rb, knode, "xsl:key '%s': key() can't be used in an "
+		  "xsl:key's match or use", (const char *) name);
+	goto out;
+    }
+
+    rc = pin_compile_key_progs(rb, knode, (const char *) name, key,
+			       mxexp, uxexp);
+
+ out:
+    if (name)
+	xmlFree(name);
+    if (match)
+	xmlFree(match);
+    if (use)
+	xmlFree(use);
+    return rc;
+}
+
+/*
  * The function a func:function element defines, found from its
  * name's prefix.  'add' makes the entry when it's not there, and
  * reports a bad name.
@@ -6487,14 +7089,17 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
  */
 static xo_eval_reach_t
 pin_compile_function_reach (void *opaque, const char *name,
-			    const char **whyp UNUSED)
+			    const char **whyp)
 {
     pin_rulebook_t *rb = opaque;
-    pin_function_t *pfp
-	= pin_filter_function_lookup(pin_rulebook_get_eval_filter(rb), rb,
-				     name);
+
+    if (strchr(name, ':') == NULL && name[0] != '{')
+	return (xo_eval_reach_t) pin_filter_unprefixed_reach(name);
+
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    pin_function_t *pfp = pin_filter_function_lookup(xfp, rb, name);
     if (pfp == NULL)
-	return XO_REACH_SELF;
+	return (xo_eval_reach_t) pin_filter_prefixed_reach(xfp, name, whyp);
 
     switch (pfp->pf_state) {
     case PFS_BUSY:		/* A recursive call reads what the body does */
@@ -6565,6 +7170,8 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	    rc = pin_compile_include(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "output"))
 	    rc = pin_compile_output(child, rb);
+	else if (pin_is_xsl(child, "key"))
+	    rc = pin_compile_key(child, rb);
 	else if (pin_is_xsl(child, "strip-space"))
 	    rc = pin_compile_strip_space(child, rb);
 	else if (pin_is_xsl(child, "preserve-space"))
@@ -6711,6 +7318,115 @@ pin_compile_validate_calls (pin_rulebook_t *rb)
     }
 }
 
+/* The program being checked by pin_compile_key_name_fn */
+typedef struct pin_key_check_s {
+    pin_rulebook_t *pkc_rb;	/* Rulebook, with its key table */
+    const nus_ns_map_t *pkc_ns;	/* The program's namespace bindings */
+    uint32_t pkc_ns_count;	/* Entries in pkc_ns */
+    const char *pkc_file;	/* Where the program came from */
+    uint32_t pkc_line;		/* Its line */
+    const char *pkc_text;	/* Its text */
+} pin_key_check_t;
+
+/*
+ * xo_eval_walk callback: report a key() call whose literal first
+ * argument names no xsl:key.  A prefix is resolved through the
+ * program's bindings, nearest last.
+ */
+static int
+pin_compile_key_name_fn (void *opaque, const xo_eval_walk_t *xewp)
+{
+    pin_key_check_t *pkcp = opaque;
+    if (xewp->xew_kind != XO_EVAL_WALK_CALL || xewp->xew_str == NULL
+	    || strcmp(xewp->xew_func, "key") != 0)
+	return 0;
+
+    pin_rulebook_t *rb = pkcp->pkc_rb;
+    nus_workspace_t *pwp = rb->prb_workspace;
+    const char *name = xewp->xew_str;
+    const char *local = name;
+    const char *colon = strchr(name, ':');
+    nus_name_id_t uri = nus_name_id_null_atom();
+    int bound = TRUE;
+
+    if (colon) {
+	size_t plen = (size_t) (colon - name);
+	char prefix[plen + 1];
+	memcpy(prefix, name, plen);
+	prefix[plen] = '\0';
+
+	nus_name_id_t pid = nus_namepool_atom(pwp, prefix, FALSE);
+	bound = FALSE;
+	for (uint32_t i = pkcp->pkc_ns_count; i > 0; i--) {
+	    if (!nus_name_id_is_null(pid)
+		    && nus_name_id_equal(pkcp->pkc_ns[i - 1].nnm_prefix, pid)) {
+		uri = pkcp->pkc_ns[i - 1].nnm_uri;
+		bound = TRUE;
+		break;
+	    }
+	}
+	local = colon + 1;
+    }
+
+    nus_name_id_t local_id = nus_namepool_atom(pwp, local, FALSE);
+    if (bound && !nus_name_id_is_null(local_id)
+	    && pin_rulebook_key_find(rb, uri, local_id) != UINT32_MAX)
+	return 0;
+
+    psu_error(pkcp->pkc_file, (int) pkcp->pkc_line,
+	      "key(): no xsl:key named '%s': %s", name, pkcp->pkc_text);
+    rb->prb_errors += 1;
+    return 0;
+}
+
+/*
+ * Check each key() call that names its key with a literal, now that
+ * every xsl:key (in includes and imports, too) is known.  An
+ * expression compiled more than once is checked once.
+ */
+static void
+pin_compile_validate_keys (pin_rulebook_t *rb)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    struct xo_xparse_data_s *xdp
+	= xo_filter_xparse_data(NULL, pin_rulebook_get_eval_filter(rb));
+
+    for (uint32_t i = 0; i < rb->prb_eval_prog_count; i++) {
+	uint32_t line = 0;
+	nus_name_id_t text = nus_name_id_null_atom();
+	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, i, &line, &text);
+	if (nus_name_id_is_null(text))
+	    continue;
+
+	const char *str = nus_namepool_string(pwp, text);
+	pin_xexpr_t *xexp = str ? pin_xexpr_get(rb, str) : NULL;
+	if (xexp == NULL || xexp->px_root < 0 || !(xexp->px_flags & PXF_KEY))
+	    continue;
+
+	int seen = FALSE;
+	for (uint32_t j = 0; j < i && !seen; j++) {
+	    uint32_t jline = 0;
+	    nus_name_id_t jtext = nus_name_id_null_atom();
+	    nus_name_id_t jfile = pin_rulebook_eval_prog_src(rb, j, &jline,
+							     &jtext);
+	    seen = (jline == line && nus_name_id_equal(jtext, text)
+		    && nus_name_id_equal(jfile, file));
+	}
+	if (seen)
+	    continue;
+
+	pin_key_check_t check = {
+	    .pkc_rb = rb,
+	    .pkc_file = nus_namepool_string(pwp, file),
+	    .pkc_line = line,
+	    .pkc_text = str,
+	};
+	check.pkc_ns = pin_rulebook_eval_prog_ns(rb, i, &check.pkc_ns_count);
+	(void) xo_eval_walk(xdp, xexp->px_root, pin_compile_key_name_fn,
+			    &check);
+    }
+}
+
 /*
  * Keep the whole input (prb_retain_all): globals that read it are
  * built when the root element closes, and an XPath that reads outside
@@ -6803,6 +7519,16 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     };
     xo_eval_reach_set_hook(eval_xdp, &hook);
 
+    /*
+     * document('') is the stylesheet, and the caller may free docp,
+     * whose source may not be XML (SLAX), so keep a copy.
+     */
+    if (rb->prb_style_doc == NULL) {
+	rb->prb_style_doc = xmlCopyDoc(docp, 1);
+	if (docp->URL)
+	    rb->prb_style_url = pin_strdup((const char *) docp->URL);
+    }
+
     rb->prb_prec_low = import_prec;
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);
@@ -6813,6 +7539,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	return -1;
 
     pin_compile_validate_calls(rb);
+    pin_compile_validate_keys(rb);
     pin_compile_apply_self(rb);
     rb->prb_builtin = true;
 

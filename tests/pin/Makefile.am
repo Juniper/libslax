@@ -571,6 +571,50 @@ EXTRA_DIST = \
     pin_08.223.in \
     pin_08.223.xml \
     pin_08.223_imp.xsl \
+    pin_08.224.in \
+    pin_08.224.xml \
+    pin_08.225.in \
+    pin_08.225.xml \
+    pin_08.226.in \
+    pin_08.226.xml \
+    pin_08.227.in \
+    pin_08.227.xml \
+    pin_08.228.in \
+    pin_08.228.xml \
+    pin_08.229.in \
+    pin_08.229.xml \
+    pin_08.230.in \
+    pin_08.230.xml \
+    pin_08.231.in \
+    pin_08.231.xml \
+    pin_08.232.in \
+    pin_08.232.xml \
+    pin_08.233.in \
+    pin_08.233.xml \
+    pin_08.234.in \
+    pin_08.234.xml \
+    pin_08.235.in \
+    pin_08.235.xml \
+    pin_08.236.in \
+    pin_08.236.xml \
+    pin_08.237.in \
+    pin_08.237.xml \
+    pin_08.238.in \
+    pin_08.238.xml \
+    pin_08.239.in \
+    pin_08.239.xml \
+    pin_08.240.in \
+    pin_08.240.xml \
+    pin_08.241.in \
+    pin_08.241.xml \
+    pin_08.242.in \
+    pin_08.242.xml \
+    pin_08.243.in \
+    pin_08.243.xml \
+    pin_08.docs/f.xml \
+    pin_08.docs/g.xml \
+    pin_08.docs/files.xml \
+    pin_08.docs/sub/h.xml \
     pin_09.01.in \
     pin_09.01.xml \
     pin_09.02.in \

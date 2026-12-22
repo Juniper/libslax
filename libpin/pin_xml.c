@@ -20,6 +20,10 @@
 #include <stdarg.h>
 #include <math.h>
 #include <sys/types.h>
+#include <sys/stat.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
@@ -48,6 +52,7 @@
 
 #include <libxml/xpathInternals.h>
 #include <libxml/parserInternals.h>
+#include <libxml/uri.h>
 #include <libback/back.h>
 
 /*
@@ -605,31 +610,17 @@ pin_xml_origin (xo_filter_data_t *dp, xmlNodePtr nodep)
     return (xo_eval_node_t) (uintptr_t) xmlNodeGetBackReference(nodep);
 }
 
-/* The qualified name of a libxml2 element or attribute; free with xmlFree */
-static xmlChar *
-pin_xml_qname (xmlNodePtr nodep)
-{
-    const xmlChar *prefix = nodep->ns ? nodep->ns->prefix : NULL;
-
-    return xmlBuildQName(nodep->name, prefix, NULL, 0);
-}
-
+/* A sink takes the local name, with the prefix and URI apart */
 static int
 pin_xml_store_attrib (nus_output_t *sinkp, xmlAttrPtr attrp)
 {
-    xmlChar *qname = pin_xml_qname(xmlAttrAsNode(attrp));
     xmlChar *value = xmlNodeListGetString(attrp->doc, attrp->children, 1);
     const char *prefix = attrp->ns ? (const char *) attrp->ns->prefix : NULL;
     const char *uri = attrp->ns ? (const char *) attrp->ns->href : NULL;
-    int rc = -1;
 
-    if (qname != NULL)
-	rc = sinkp->no_funcs->nof_attrib(sinkp->no_opaque, prefix, uri,
-					 (const char *) qname,
+    int rc = sinkp->no_funcs->nof_attrib(sinkp->no_opaque, prefix, uri,
+					 (const char *) attrp->name,
 					 value ? (const char *) value : "");
-
-    if (qname != attrp->name)
-	xmlFree(qname);
     xmlFree(value);
     return rc;
 }
@@ -655,16 +646,10 @@ pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
 	break;
 
     case XML_ELEMENT_NODE:;
-	xmlChar *qname = pin_xml_qname(nodep);
-	if (qname == NULL)
-	    return -1;
-
 	const char *prefix = nodep->ns ? (const char *) nodep->ns->prefix
 	    : NULL;
 	const char *uri = nodep->ns ? (const char *) nodep->ns->href : NULL;
-	rc = funcs->nof_open(opaque, prefix, uri, (const char *) qname);
-	if (qname != nodep->name)
-	    xmlFree(qname);
+	rc = funcs->nof_open(opaque, prefix, uri, (const char *) nodep->name);
 
 	for (xmlAttrPtr ap = nodep->properties; ap && rc == 0; ap = ap->next)
 	    rc = pin_xml_store_attrib(sinkp, ap);
@@ -755,6 +740,193 @@ pin_xml_store_frag (xo_filter_data_t *dp, nus_output_t *sinkp)
     if (nus_output_store_init(sinkp, pwp, root) < 0)
 	return nus_node_id_null_atom();
 
+    return root;
+}
+
+char *
+pin_xml_resolve_uri (const char *uri, const char *base)
+{
+    /*
+     * xmlBuildURI() leaves the reference as-is (no "." or ".."
+     * removed) for a base with no "/", such as a bare file name,
+     * so one file could have two URIs; "./" fixes that.
+     */
+    char *dotted = NULL;
+    if (base == NULL || strpbrk(base, "/:") == NULL) {
+	size_t len = base ? strlen(base) : 0;
+	dotted = xo_realloc(NULL, len + 3);
+	if (dotted == NULL)
+	    return NULL;
+	memcpy(dotted, "./", 2);
+	memcpy(dotted + 2, base ? base : "", len + 1);
+	base = dotted;
+    }
+
+    xmlChar *full = xmlBuildURI((const xmlChar *) uri,
+				(const xmlChar *) base);
+    char *res = pin_strdup(full ? (const char *) full : uri);
+
+    if (full)
+	xmlFree(full);
+    xo_free(dotted);
+    return res;
+}
+
+/*
+ * The local path 'url' names, or NULL when it isn't a local file (a
+ * remote scheme or host).  The result is freed with xo_free.
+ */
+static char *
+pin_xml_doc_path (const char *url)
+{
+    xmlURIPtr up = xmlParseURI(url);
+    if (up == NULL)
+	return pin_strdup(url);	/* Not a URI; take it as a path */
+
+    char *path = NULL;
+    if (up->path && (up->scheme == NULL || strcmp(up->scheme, "file") == 0)
+	    && (up->server == NULL || *up->server == '\0'
+		|| strcmp(up->server, "localhost") == 0))
+	path = pin_strdup(up->path);
+
+    xmlFreeURI(up);
+    return path;
+}
+
+/* Fill '*stampp' from 'stp' */
+static void
+pin_xml_stamp_fill (pin_doc_stamp_t *stampp, const struct stat *stp)
+{
+    memset(stampp, 0, sizeof(*stampp));
+    stampp->pds_kind = PDS_KIND_FILE;
+    stampp->pds_dev = (uint64_t) stp->st_dev;
+    stampp->pds_ino = (uint64_t) stp->st_ino;
+    stampp->pds_size = (int64_t) stp->st_size;
+#if defined(HAVE_STRUCT_STAT_ST_MTIM)
+    stampp->pds_sec = (int64_t) stp->st_mtim.tv_sec;
+    stampp->pds_nsec = stp->st_mtim.tv_nsec;
+#elif defined(HAVE_STRUCT_STAT_ST_MTIMESPEC)
+    stampp->pds_sec = (int64_t) stp->st_mtimespec.tv_sec;
+    stampp->pds_nsec = stp->st_mtimespec.tv_nsec;
+#else /* HAVE_STRUCT_STAT_ST_MTIMESPEC */
+    stampp->pds_sec = (int64_t) stp->st_mtime;
+#endif /* HAVE_STRUCT_STAT_ST_MTIM */
+}
+
+/* Make '*stampp' an error stamp for 'err' */
+static void
+pin_xml_stamp_error (pin_doc_stamp_t *stampp, int err)
+{
+    memset(stampp, 0, sizeof(*stampp));
+    stampp->pds_kind = PDS_KIND_ERROR;
+    stampp->pds_errno = err;
+}
+
+void
+pin_xml_doc_stamp (const char *url, pin_doc_stamp_t *stampp)
+{
+    char *path = pin_xml_doc_path(url);
+    struct stat st;
+
+    if (path == NULL) {
+	memset(stampp, 0, sizeof(*stampp));
+	stampp->pds_kind = PDS_KIND_NONE;
+    } else if (stat(path, &st) < 0) {
+	pin_xml_stamp_error(stampp, errno);
+    } else {
+	pin_xml_stamp_fill(stampp, &st);
+    }
+
+    xo_free(path);
+}
+
+int
+pin_xml_doc_stamp_equal (const pin_doc_stamp_t *ap,
+			 const pin_doc_stamp_t *bp)
+{
+    if (ap->pds_kind != bp->pds_kind)
+	return FALSE;
+    if (ap->pds_kind == PDS_KIND_ERROR)
+	return ap->pds_errno == bp->pds_errno;
+    if (ap->pds_kind == PDS_KIND_NONE)
+	return TRUE;
+
+    return ap->pds_dev == bp->pds_dev && ap->pds_ino == bp->pds_ino
+	&& ap->pds_size == bp->pds_size && ap->pds_sec == bp->pds_sec
+	&& ap->pds_nsec == bp->pds_nsec;
+}
+
+/* libxslt's options; its own warning stands in for libxml2's */
+#define PIN_XML_DOC_OPTIONS (XML_PARSE_NOENT | XML_PARSE_DTDLOAD \
+	| XML_PARSE_DTDATTR | XML_PARSE_NOCDATA \
+	| XML_PARSE_NOERROR | XML_PARSE_NOWARNING)
+
+/*
+ * Read 'url', filling '*stampp'.  A local file is read from the
+ * descriptor it was fstat'd on, so the stamp is the state that was
+ * read.
+ */
+static xmlDocPtr
+pin_xml_read_document (const char *url, pin_doc_stamp_t *stampp)
+{
+    char *path = pin_xml_doc_path(url);
+    if (path == NULL) {
+	memset(stampp, 0, sizeof(*stampp));
+	stampp->pds_kind = PDS_KIND_NONE;
+	return xmlReadFile(url, NULL, PIN_XML_DOC_OPTIONS);
+    }
+
+    xmlDocPtr docp = NULL;
+    struct stat st;
+    int fd = open(path, O_RDONLY);
+
+    if (fd < 0) {
+	pin_xml_stamp_error(stampp, errno);
+    } else if (fstat(fd, &st) < 0) {
+	pin_xml_stamp_error(stampp, errno);
+    } else {
+	pin_xml_stamp_fill(stampp, &st);
+	docp = xmlReadFd(fd, url, NULL, PIN_XML_DOC_OPTIONS);
+    }
+
+    if (fd >= 0)
+	close(fd);
+    xo_free(path);
+    return docp;
+}
+
+nus_node_id_t
+pin_xml_store_document (nus_workspace_t *pwp, const char *url,
+			struct _xmlDoc *docp, pin_doc_stamp_t *stampp)
+{
+    xmlDocPtr readp = NULL;
+
+    if (docp == NULL) {
+	readp = pin_xml_read_document(url, stampp);
+	if (readp == NULL)
+	    return nus_node_id_null_atom();
+	docp = readp;
+    } else {
+	memset(stampp, 0, sizeof(*stampp));
+	stampp->pds_kind = PDS_KIND_NONE;
+    }
+
+    nus_output_t sink = { .no_funcs = NULL };
+    nus_node_id_t root = nus_output_store_root(pwp);
+
+    if (!nus_node_id_is_null(root)) {
+	if (nus_output_store_init(&sink, pwp, root) < 0) {
+	    nus_output_store_free_root(pwp, root);
+	    root = nus_node_id_null_atom();
+	} else {
+	    /* A failed copy can leave part of the document; keep it */
+	    pin_xml_store_copy(&sink, (xmlNodePtr) docp);
+	    nus_output_free(&sink);
+	}
+    }
+
+    if (readp)
+	xmlFreeDoc(readp);
     return root;
 }
 

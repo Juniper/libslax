@@ -1,0 +1,2 @@
+../../../tests/pin/pin_08.238.in:23: error: xsl:number: count pattern 'ch/p' has more than one step; only a single step, or a union of them, is supported
+pin_08.test: pin_compile failed

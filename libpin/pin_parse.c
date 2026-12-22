@@ -299,6 +299,10 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
     parsep->pp_srcp = srcp;
     parsep->pp_insert = pip;
 
+    /* A miss only costs document() its base, which falls back */
+    if (input && strcmp(input, "-") != 0)
+	parsep->pp_input_url = pin_strdup(input);
+
     /* Fill in the default default rule */
     parsep->pp_default_rule.nr_flags = PRF_MATCH_ALL;
     parsep->pp_default_rule.nr_action = PIA_SAVE;
@@ -377,8 +381,11 @@ pin_parse_destroy (pin_parse_t *parsep)
 	parsep->pp_result = NULL;
     }
 
+    pin_exec_docs_free(&parsep->pp_exec, pin_parse_workspace(parsep));
     pin_exec_state_cleanup(&parsep->pp_exec);
     nus_source_destroy(parsep->pp_srcp);
+    xo_free(parsep->pp_input_url);
+    parsep->pp_input_url = NULL;
     if (parsep->pp_ws_pending) {
 	xo_free(parsep->pp_ws_pending);
 	parsep->pp_ws_pending = NULL;
@@ -1165,8 +1172,8 @@ static void pin_insert_text_flags(pin_parse_t *parsep, const char *data,
 
 /*
  * Find the namespace for an element's or attribute's prefix: in the
- * store (the
- * element and its stored ancestors), then in the scope of the output
+ * store (the element and its stored ancestors), then the implicit
+ * "xml" binding, then in the scope of the output
  * "wrp" it is sent to, since the declaration may be on an output
  * ancestor, which isn't in the store.
  */
@@ -1179,6 +1186,12 @@ pin_insert_find_ns (pin_parse_t *parsep, nus_output_writer_t *wrp,
 	return ns_id;
 
     pin_insert_t *pip = parsep->pp_insert;
+
+    /* "xml" is bound without a declaration (xml:lang, xml:space) */
+    if (strcmp(prefix, "xml") == 0)
+	return nus_ns_find(pip->pin_tree->nt_workspace, prefix,
+			   "http://www.w3.org/XML/1998/namespace", TRUE);
+
     if (wrp == NULL)
 	return ns_id;
 

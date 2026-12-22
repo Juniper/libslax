@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.241.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A node's URI is resolved against the document the node is in;
+    a second argument gives the base from its first node, and an
+    empty one gives no documents.  xsltproc tries "g.xml" with no
+    base for t4, warning that it failed; pin loads nothing.
+
+    xsltproc:
+
+      <out><t1>sub-b</t1><t2>sub-b</t2><t3>sub-b</t3><t4>0</t4><t5>2</t5></out>
+  -->
+
+  <xsl:variable name="h" select="document('pin_08.docs/sub/h.xml')"/>
+  <xsl:variable name="files" select="document('pin_08.docs/files.xml')"/>
+
+  <xsl:template match="/">
+    <out>
+      <t1><xsl:value-of select="document($h/h/@ref)/g/b"/></t1>
+      <t2><xsl:value-of select="document('../g.xml', $h)/g/b"/></t2>
+      <t3><xsl:value-of select="document('g.xml', $files/files)/g/b"/></t3>
+      <t4><xsl:value-of select="count(document('g.xml', /nothing))"/></t4>
+      <t5><xsl:value-of select="count(document($files/files/file))"/></t5>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
