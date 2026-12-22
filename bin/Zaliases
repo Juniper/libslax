@@ -48,7 +48,7 @@ set mycflags="-O0 -g -DSLAX_DEBUG -DYYDEBUG -DSLAX_YYDEBUG -DLIBSLAX_DEBUG"
 echo "$conf" > $top_src/build/conf
 
 alias Zshow "$top_src/build/config.status --config"
-alias Zconfigure "(cd $top_src/build; $gmake_opts ../configure `Zshow`)"
+alias Zconfigure '(cd $top_src/build; $gmake_opts ../configure `Zshow`)'
 alias Zbuild "(cd $top_src/build; $zmake \!* )"
 alias mi "(cd $top_src/build; $zmake && $zmake install); ."
 
