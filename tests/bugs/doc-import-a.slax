@@ -1,0 +1,22 @@
+version 1.3;
+
+/*
+ * Module imported by doc-import.slax; imports doc-import-b.slax
+ */
+
+ns data exclude = "urn:inline-data";
+
+import "doc-import-b.slax";
+
+<data:owner> "a";
+
+var $a-self = document("");
+
+template report-a () {
+    /* Compiling the script strips this comment from its tree */
+    <a> {
+        <owner> document("")/*/data:owner;
+        <pristine> count(document("")//comment()) == 2;
+        <same> count(document("") | $a-self) == 1;
+    }
+}

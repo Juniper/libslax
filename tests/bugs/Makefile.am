@@ -18,7 +18,14 @@ OTHER_TEST_CASES = \
 
 # Scripts run from a copy whose name lacks the ".slax" suffix
 NOSUFFIX_TEST_CASES = \
-    doc-self.slax
+    doc-self.slax \
+    doc-import.slax
+
+# Modules imported by NOSUFFIX_TEST_CASES, copied (suffix intact)
+# next to them
+NOSUFFIX_MODULES = \
+    doc-import-a.slax \
+    doc-import-b.slax
 
 EXTRA_DIST = \
     ${TEST_CASES} \
@@ -28,7 +35,8 @@ EXTRA_DIST = \
     ${OTHER_TEST_CASES:.slax=.out} \
     ${NOSUFFIX_TEST_CASES} \
     ${NOSUFFIX_TEST_CASES:.slax=.xml} \
-    ${NOSUFFIX_TEST_CASES:.slax=.out}
+    ${NOSUFFIX_TEST_CASES:.slax=.out} \
+    ${NOSUFFIX_MODULES}
 
 WIDTH = 80
 WIDTH_ARG = --width ${WIDTH}
@@ -86,6 +94,9 @@ other-tests: ${SLAXPROC}
 
 nosuffix-tests: ${SLAXPROC}
 	@${MKDIR} -p out
+	@(for mod in ${NOSUFFIX_MODULES} ; do \
+	  ${CP} ${srcdir}/$$mod out/$$mod ; \
+	done)
 	-@(for test in ${NOSUFFIX_TEST_CASES} ; do \
 	  echo "... $$test ..."; \
 	  name=`${BASENAME} $$test .slax` ; \
