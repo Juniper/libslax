@@ -465,6 +465,10 @@ typedef struct pin_rulebook_s {
 					     a node test (text(), node()),
 					     so apply-templates checks the
 					     patterns for text children */
+    struct _xmlDoc       *prb_style_doc; /* A copy of the main stylesheet,
+					     for document() */
+    char                 *prb_style_url; /* Its URL, document()'s base
+					     when none is known */
     uint32_t              prb_global_count;
     uint32_t              prb_global_size;
     pin_output_settings_t prb_output;    /* Settings from xsl:output */
