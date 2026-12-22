@@ -336,6 +336,13 @@ slaxMvarAppendContainer (xsltTransformContextPtr ctxt, xsltStackElemPtr var)
 	return NULL;
 
     /*
+     * Nothing else can reach this doc yet, so flag it as such for
+     * xsltStackElemReplaceMvarValue() below -- see that function's
+     * comment for what the -1 means.
+     */
+    xmlDocSetMvarRefcount(container, -1);
+
+    /*
      * Deliberately not registered on ctxt's persist-RVT list: this
      * container's lifetime is governed entirely by mvar refcounting from
      * the moment xsltStackElemReplaceMvarValue() below attaches it, and
@@ -694,6 +701,13 @@ slaxMvarEvalBlock (xsltTransformContextPtr ctxt, xmlNodePtr node,
 	return NULL;
     }
 
+    /*
+     * Nothing else can reach this doc yet, so flag it as such for
+     * xsltStackElemReplaceMvarValue() -- see that function's comment
+     * for what the -1 means.
+     */
+    xmlDocSetMvarRefcount(container, -1);
+
     save_insert = xsltTransformContextGetInsert(ctxt);
     xsltTransformContextSetInsert(ctxt, xmlDocAsNode(container));
 
@@ -786,9 +800,12 @@ slaxMvarElement (xsltTransformContextPtr ctxt,
     /*
      * A block's RTF belongs to us alone.  Freeing "value" never frees
      * it, so if the mvar didn't adopt it (an append into a node-set
-     * copies its content instead), release it here.
+     * copies its content instead), release it here. "tree" was primed
+     * to -1 above and only ever moves up from there (to 1, once
+     * adopted), so anything at or below 0 here means it was never
+     * adopted.
      */
-    if (tree && xmlDocGetMvarRefcount(tree) == 0)
+    if (tree && xmlDocGetMvarRefcount(tree) <= 0)
 	xsltReleaseRVT(ctxt, tree);
 
     slaxDebugCheckWatchpoints((const char *) comp->mp_localname);

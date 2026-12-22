@@ -1,12 +1,13 @@
 /*
- * Standalone test for the mvar RVT refcounting primitives added to
- * libbxslt/libxslt/variables.c (build/plans/mvars-redo.md, Section 6
- * step 2): xsltStackElemReplaceValue() and the static helpers it drives
- * (xsltStackElemAttachMvarDocs / xsltMvarDocsRelease / Detach).
+ * Standalone test for the mvar RVT refcounting primitives in
+ * libbxslt/libxslt/variables.c (build/plans/mvars-redo.md, Section 6):
+ * xsltStackElemReplaceValue(), xsltStackElemReplaceMvarValue(), and the
+ * static helpers they drive (xsltStackElemAttachMvarDocs /
+ * xsltMvarDocsRelease / Detach).
  *
- * This is the verification tool called for by Section 6 step 3. It is
- * deliberately NOT wired into any Makefile.am -- it is a throwaway
- * diagnostic for this step, not a permanent regression test. Compile
+ * This is a hand-run regression suite, deliberately NOT wired into any
+ * Makefile.am -- new scenarios get added here as refcounting bugs are
+ * found and fixed, but it's run by hand, not under `make test`. Compile
  * and run it by hand from the build tree, e.g.:
  *
  *   cd build/tests/bxslt
@@ -61,7 +62,9 @@ static int failures;
     } while (0)
 
 /* A fresh RVT-like document with one element node, usable as an
-   mvar-owned container. */
+   mvar-owned container. Flagged as a Result Tree Fragment, same as a
+   real xsltCreateRVT() doc, since xsltStackElemReplaceMvarValue()'s
+   promotion scan requires that to even look at a doc. */
 static xmlDocPtr
 mkDoc (void)
 {
@@ -69,6 +72,7 @@ mkDoc (void)
     xmlNodePtr root = xmlNewDocNode(doc, NULL, xmlCharConstFromChar("r"), NULL);
 
     xmlDocSetRootElement(doc, root);
+    XSLT_MARK_RES_TREE_FRAG(doc);
     return doc;
 }
 
@@ -266,6 +270,56 @@ test_multi_doc_union (void)
     freeElem(elem);
 }
 
+/* ---- Scenario 5: a plain variable's value is captured by an mvar,
+   then the mvar is reassigned away from it ---- */
+static void
+test_plain_captured_by_mvar (void)
+{
+    xmlDocPtr d = mkDoc();
+    xsltStackElemPtr plainElem = newElem();
+    xsltStackElemPtr mvarElem = newElem();
+    xmlXPathObjectPtr copy;
+    xmlNodePtr captured;
+
+    printf("-- plain variable captured by an mvar, mvar later reassigned --\n");
+
+    /* var $g = <d's content>; -- d is not mvar-owned, so this plain
+       assignment holds an uncounted reference to it, same as real
+       xsltEvalVariable()'s literal-content path would. */
+    xsltStackElemReplaceValue(plainElem, valOf(d));
+    CHECK(xmlDocGetMvarRefcount(d) == 0, "d refcount 0 before any mvar touches it");
+
+    /* mvar $book = $g; -- the real promotion path. d's refcount is 0
+       and not the -1 "just created, exclusively ours" state, so this
+       must copy $g's content into a container of its own rather than
+       adopting d directly. */
+    copy = xmlXPathObjectCopy(plainElem->value);
+    xsltStackElemReplaceMvarValue(mvarElem, copy);
+    CHECK(xmlDocGetMvarRefcount(d) == 0,
+          "d itself is still untouched -- $book got a copy, not d");
+
+    captured = xmlNodeSetGetNodeEntry(
+        xmlXPathObjectGetNodesetval(mvarElem->value), 0);
+    CHECK(captured != xmlDocGetRootElement(d)
+              && xmlStrEqual(captured->name, xmlCharConstFromChar("r")),
+          "$book's value is a distinct copy with d's content");
+
+    /* set $book = 5; -- $book moves away from the clone entirely,
+       releasing and freeing it. d itself was never involved. */
+    xsltStackElemReplaceMvarValue(mvarElem, xmlXPathNewFloat(5));
+
+    /* plainElem->value still points into d; if the fix above didn't
+       work and d had been adopted (and then freed) instead of copied,
+       this would be a use-after-free. */
+    CHECK(xmlDocGetRootElement(d) != NULL
+              && xmlStrEqual(xmlDocGetRootElement(d)->name, xmlCharConstFromChar("r")),
+          "d's content still intact through plainElem (no use-after-free)");
+
+    freeElem(mvarElem);
+    freeElem(plainElem);
+    xmlFreeDoc(d);
+}
+
 int
 main (void)
 {
@@ -275,6 +329,7 @@ main (void)
     test_self_assignment();
     test_captured_reference_survives();
     test_multi_doc_union();
+    test_plain_captured_by_mvar();
 
     xmlCleanupParser();
 

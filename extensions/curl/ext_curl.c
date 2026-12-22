@@ -211,7 +211,8 @@ extCurlHandleFind (const char *name)
 static int
 strceq (const char *red, const char *blue)
 {
-    return (red && blue && tolower((int) *red) == tolower((int) *blue)
+    return (red && blue
+	    && tolower((unsigned char) *red) == tolower((unsigned char) *blue)
 	    && strcasecmp(red + 1, blue + 1) == 0);
 }
 

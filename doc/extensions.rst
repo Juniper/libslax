@@ -1414,6 +1414,47 @@ This function uses the same criteria as `xutil:common`.
         }
         var $no-small-odds = xutil:distinct($list/*, 1, 3, 5, 7, 9);
 
+xutil:case()
+~~~~~~~~~~~~
+
+The `xutil:case` function converts the letter case and word
+separators of a string.  A word is a run of alphanumeric characters;
+anything else is a separator::
+
+    SYNTAX::
+        string xutil:case(case, string)
+
+The first argument selects the conversion:
+
+========= ========================================================
+ Value     Description
+========= ========================================================
+ upper     Uppercase every letter
+ lower     Lowercase every letter
+ cap       Lowercase every letter except the first
+ caps      Lowercase every letter except the first of each word
+ camel     Join words with no separator, capitalizing every word
+           but the first ("camelCase")
+ snake     Join words with "_", all lowercase ("snake_case")
+========= ========================================================
+
+"upper", "lower", "cap", and "caps" leave separators untouched;
+"camel" and "snake" collapse each run of separators between two
+words into nothing or a single "_"::
+
+    EXAMPLE::
+        var $x = "the end";
+        expr xutil:case("upper", $x); /* "THE END" */
+        expr xutil:case("lower", $x); /* "the end" */
+        expr xutil:case("cap", $x);   /* "The end" */
+        expr xutil:case("caps", $x);  /* "The End" */
+        expr xutil:case("camel", $x); /* "theEnd" */
+        expr xutil:case("snake", $x); /* "the_end" */
+
+Only ASCII letters are cased; a non-ASCII (multi-byte UTF-8)
+character is passed through unchanged but still counts as part of a
+word, so it isn't treated as a separator.
+
 The "os" Extension Library
 --------------------------
 

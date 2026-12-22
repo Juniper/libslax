@@ -1,0 +1,25 @@
+version 1.2;
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+var $words := {
+    <one> "the end";
+    <two> "the-great escape";
+    <three> "  leading and trailing  ";
+    <four> "ALREADY UPPER";
+    <five> "single";
+}
+
+main <top> {
+    for-each ($words/*) {
+        element name() {
+            <input> .;
+            <upper> xutil:case(., "upper");
+            <lower> xutil:case(., "lower");
+            <cap> xutil:case(., "cap");
+            <caps> xutil:case(., "caps");
+            <camel> xutil:case(., "camel");
+            <snake> xutil:case(., "snake");
+        }
+    }
+}

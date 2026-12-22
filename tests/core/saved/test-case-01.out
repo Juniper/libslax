@@ -1,0 +1,48 @@
+<?xml version="1.0"?>
+<top>
+  <one>
+    <input>the end</input>
+    <upper>THE END</upper>
+    <lower>the end</lower>
+    <cap>The end</cap>
+    <caps>The End</caps>
+    <camel>theEnd</camel>
+    <snake>the_end</snake>
+  </one>
+  <two>
+    <input>the-great escape</input>
+    <upper>THE-GREAT ESCAPE</upper>
+    <lower>the-great escape</lower>
+    <cap>The-great escape</cap>
+    <caps>The-Great Escape</caps>
+    <camel>theGreatEscape</camel>
+    <snake>the_great_escape</snake>
+  </two>
+  <three>
+    <input>  leading and trailing  </input>
+    <upper>  LEADING AND TRAILING  </upper>
+    <lower>  leading and trailing  </lower>
+    <cap>  Leading and trailing  </cap>
+    <caps>  Leading And Trailing  </caps>
+    <camel>leadingAndTrailing</camel>
+    <snake>leading_and_trailing</snake>
+  </three>
+  <four>
+    <input>ALREADY UPPER</input>
+    <upper>ALREADY UPPER</upper>
+    <lower>already upper</lower>
+    <cap>Already upper</cap>
+    <caps>Already Upper</caps>
+    <camel>alreadyUpper</camel>
+    <snake>already_upper</snake>
+  </four>
+  <five>
+    <input>single</input>
+    <upper>SINGLE</upper>
+    <lower>single</lower>
+    <cap>Single</cap>
+    <caps>Single</caps>
+    <camel>single</camel>
+    <snake>single</snake>
+  </five>
+</top>

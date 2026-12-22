@@ -2729,14 +2729,16 @@ number_conversion_stmt :
 	| K_LANGUAGE xpath_value L_EOS
 		{
 		    /*
-		     * As of libxslt 1.1.26, the "lang" attribute is
-		     * not implemented.
+		     * "lang" is honored by xsltNewLocale() unless
+		     * XSLT_LOCALE_NONE is the active locale backend
+		     * (xsltlocale.c); on a platform with that backend,
+		     * the attribute is accepted but has no effect.
 		     */
 		    slaxAttribAddValue(slax_data, ATT_LANG, $2);
 		    $$ = STACK_CLEAR($1);
 		}
 	;
-      
+
 processing_instruction_stmt :
 	K_PROCESSING_INSTRUCTION xpath_value L_EOS
 		{

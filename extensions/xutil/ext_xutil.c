@@ -48,6 +48,13 @@
 #define VAL_NO		"no"
 #define VAL_YES		"yes"
 
+#define VAL_CASE_UPPER	"upper"
+#define VAL_CASE_LOWER	"lower"
+#define VAL_CASE_CAP	"cap"
+#define VAL_CASE_CAPS	"caps"
+#define VAL_CASE_CAMEL	"camel"
+#define VAL_CASE_SNAKE	"snake"
+
 /*
  * Parse a string into an XML hierarchy:
  *     var $xml = xutil:string-to-xml($string);
@@ -708,7 +715,7 @@ extXutilIsWsNode (xmlNodePtr nop)
 	return FALSE;
 
     for ( ; *cp; cp++)
-	if (!isspace((int) *cp))
+	if (!isspace((unsigned char) *cp))
 	    return FALSE;	/* Found a non-whitespace character */
 
     return TRUE;		/* Meets all our criteria */
@@ -1054,6 +1061,217 @@ extXutilSetNodeType (xmlXPathParserContext *ctxt, int nargs)
     xmlXPathReturnEmptyString(ctxt);
 }
 
+/*
+ * Decode the UTF-8 character at *cpp and advance *cpp past it,
+ * returning its codepoint.  A byte sequence that fails to decode is
+ * treated as a single opaque byte, so callers always advance.
+ */
+static int
+extXutilCaseNextChar (const char **cpp)
+{
+    const unsigned char *up = (const unsigned char *) *cpp;
+    int len = 4;		/* Longest possible UTF-8 sequence */
+    int c = xmlGetUTF8Char(up, &len);
+
+    if (c < 0) {
+	c = *up;
+	len = 1;
+    }
+
+    *cpp += len;
+    return c;
+}
+
+/*
+ * case: convert the case and word separators of a string:
+ *     var $title = xutil:case("caps", $x);
+ * where the first argument selects the conversion:
+ *     "upper"  uppercase every letter
+ *     "lower"  lowercase every letter
+ *     "cap"    lowercase every letter except the first
+ *     "caps"   lowercase every letter except the first of each word
+ *     "camel"  join words with no separator, capitalizing every
+ *              word but the first ("camelCase")
+ *     "snake"  join words with "_", all lowercase ("snake_case")
+ * A word is a run of alphanumeric characters; anything else is a
+ * separator.  "upper", "lower", "cap", and "caps" leave separators
+ * untouched; "camel" and "snake" collapse each run of separators
+ * between two words into nothing or a single "_".
+ *
+ * This library has no Unicode case-folding tables, so only ASCII
+ * letters are actually cased; a non-ASCII (multi-byte UTF-8)
+ * character is copied through unchanged but still counts as part of
+ * a word, so it doesn't get treated as a separator.
+ */
+static void
+extXutilCase (xmlXPathParserContext *ctxt, int nargs)
+{
+    char *mode, *value;
+    const char *cp;
+    char *buf, *op;
+
+    if (nargs != 2) {
+	xmlXPathSetArityError(ctxt);
+	return;
+    }
+
+    value = (char *) xmlXPathPopString(ctxt);
+    mode = (char *) xmlXPathPopString(ctxt);
+    cp = value ? value : "";
+
+    if (!streq(mode, VAL_CASE_UPPER) && !streq(mode, VAL_CASE_LOWER)
+	    && !streq(mode, VAL_CASE_CAP) && !streq(mode, VAL_CASE_CAPS)
+	    && !streq(mode, VAL_CASE_CAMEL) && !streq(mode, VAL_CASE_SNAKE)) {
+	LX_ERR("xutil:case: invalid case parameter '%s'\n", mode ? mode : "");
+	xmlFreeAndEasy(value);
+	xmlFreeAndEasy(mode);
+	xmlXPathReturnEmptyString(ctxt);
+	return;
+    }
+
+    buf = xmlMalloc(strlen(cp) + 1);
+    if (buf == NULL) {
+	xmlFreeAndEasy(value);
+	xmlFreeAndEasy(mode);
+	xmlXPathReturnEmptyString(ctxt);
+	return;
+    }
+
+    op = buf;
+
+    if (streq(mode, VAL_CASE_UPPER)) {
+	while (*cp) {
+	    const char *start = cp;
+	    int c = extXutilCaseNextChar(&cp);
+
+	    if (c >= 0x80) {
+		memcpy(op, start, cp - start);
+		op += cp - start;
+	    } else
+		*op++ = toupper(c);
+	}
+
+    } else if (streq(mode, VAL_CASE_LOWER)) {
+	while (*cp) {
+	    const char *start = cp;
+	    int c = extXutilCaseNextChar(&cp);
+
+	    if (c >= 0x80) {
+		memcpy(op, start, cp - start);
+		op += cp - start;
+	    } else
+		*op++ = tolower(c);
+	}
+
+    } else if (streq(mode, VAL_CASE_CAP)) {
+	int first = TRUE;	/* Still looking for the first letter */
+
+	while (*cp) {
+	    const char *start = cp;
+	    int c = extXutilCaseNextChar(&cp);
+
+	    if (c >= 0x80) {
+		memcpy(op, start, cp - start);
+		op += cp - start;
+		first = FALSE;	/* A letter, even if we can't case it */
+		continue;
+	    }
+
+	    if (isalnum(c) && first) {
+		*op++ = toupper(c);
+		first = FALSE;
+	    } else
+		*op++ = tolower(c);
+	}
+
+    } else if (streq(mode, VAL_CASE_CAPS)) {
+	int word_start = TRUE;	/* At the start of a word */
+
+	while (*cp) {
+	    const char *start = cp;
+	    int c = extXutilCaseNextChar(&cp);
+
+	    if (c >= 0x80) {
+		memcpy(op, start, cp - start);
+		op += cp - start;
+		word_start = FALSE;
+		continue;
+	    }
+
+	    if (!isalnum(c)) {
+		*op++ = c;
+		word_start = TRUE;
+	    } else {
+		*op++ = word_start ? toupper(c) : tolower(c);
+		word_start = FALSE;
+	    }
+	}
+
+    } else if (streq(mode, VAL_CASE_CAMEL)) {
+	int word_start = TRUE;	/* At the start of a word */
+	int have_word = FALSE;	/* Emitted at least one word so far */
+
+	while (*cp) {
+	    const char *start = cp;
+	    int c = extXutilCaseNextChar(&cp);
+
+	    if (c >= 0x80) {
+		memcpy(op, start, cp - start);
+		op += cp - start;
+		word_start = FALSE;
+		have_word = TRUE;
+		continue;
+	    }
+
+	    if (!isalnum(c)) {
+		word_start = TRUE;
+		continue;
+	    }
+
+	    *op++ = (word_start && have_word) ? toupper(c) : tolower(c);
+	    word_start = FALSE;
+	    have_word = TRUE;
+	}
+
+    } else if (streq(mode, VAL_CASE_SNAKE)) {
+	int word_start = TRUE;	/* At the start of a word */
+	int have_word = FALSE;	/* Emitted at least one word so far */
+
+	while (*cp) {
+	    const char *start = cp;
+	    int c = extXutilCaseNextChar(&cp);
+
+	    if (c >= 0x80) {
+		if (word_start && have_word)
+		    *op++ = '_';
+		memcpy(op, start, cp - start);
+		op += cp - start;
+		word_start = FALSE;
+		have_word = TRUE;
+		continue;
+	    }
+
+	    if (!isalnum(c)) {
+		word_start = TRUE;
+		continue;
+	    }
+
+	    if (word_start && have_word)
+		*op++ = '_';
+	    *op++ = tolower(c);
+	    word_start = FALSE;
+	    have_word = TRUE;
+	}
+    }
+
+    *op = '\0';
+
+    xmlFreeAndEasy(value);
+    xmlFreeAndEasy(mode);
+
+    valuePush(ctxt, xmlXPathWrapCString(buf));
+}
+
 slax_function_table_t slaxXutilTable[] = {
     {
 	"xml-to-string", extXutilXmlToString,
@@ -1109,6 +1327,11 @@ slax_function_table_t slaxXutilTable[] = {
 	"set-node-type", extXutilSetNodeType,
 	"Sets the in-memory data-type tag on a node directly",
 	"(node, data-type)", XPATH_STRING, 2, -1,
+    },
+    {
+	"case", extXutilCase,
+	"Converts the case and word separators of a string",
+	"(case, string)", XPATH_STRING, 2, -1,
     },
     { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 }
 };

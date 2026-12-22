@@ -36,6 +36,7 @@
 #include <libxml/schematron.h>
 
 #include "private/error.h"
+#include "private/memory.h"
 
 #define SCHEMATRON_PARSE_OPTIONS XML_PARSE_NOENT
 
@@ -770,15 +771,14 @@ xmlSchematronAddNamespace (xmlSchematronParserCtxtPtr ctxt,
     } else if (ctxt->nbNamespaces + 2 >= ctxt->maxNamespaces) {
         const xmlChar **tmp;
 
-        tmp = (const xmlChar **) xmlRealloc((xmlChar **) ctxt->namespaces,
-                                            ctxt->maxNamespaces * 4
-                                                * sizeof(const xmlChar *));
+        tmp = (const xmlChar **) xmlGrowArray((xmlChar **) ctxt->namespaces,
+                2 * sizeof(const xmlChar *), &ctxt->maxNamespaces,
+                10, XML_MAX_ITEMS);
         if (tmp == NULL) {
             xmlSchematronPErrMemory(NULL);
             return;
         }
         ctxt->namespaces = tmp;
-        ctxt->maxNamespaces *= 2;
     }
     ctxt->namespaces[2 * ctxt->nbNamespaces]
         = xmlDictLookup(ctxt->dict, ns, -1);
