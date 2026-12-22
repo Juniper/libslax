@@ -1,0 +1,22 @@
+version 1.3;
+
+/*
+ * document("") must return the running script itself.  The test
+ * harness runs a copy of this file with no ".slax" suffix, which
+ * once made document("") reparse the script as XML and fail.
+ */
+
+ns data exclude = "urn:inline-data";
+
+<data:months> {
+    <month num="01"> "January";
+    <month num="02"> "February";
+}
+
+main <top> {
+    var $self = document("");
+
+    <first> document("")/*/data:months/month[@num == "01"];
+    <count> count($self/*/data:months/month);
+    <same> count(document("") | $self) == 1;
+}

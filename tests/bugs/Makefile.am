@@ -16,12 +16,19 @@ TEST_CASES = \
 OTHER_TEST_CASES = \
     pr1486566.slax
 
+# Scripts run from a copy whose name lacks the ".slax" suffix
+NOSUFFIX_TEST_CASES = \
+    doc-self.slax
+
 EXTRA_DIST = \
     ${TEST_CASES} \
     ${TEST_CASES:.slax=.xsl} \
     ${TEST_CASES:.slax=.slax2} \
     ${OTHER_TEST_CASES} \
-    ${OTHER_TEST_CASES:.slax=.out}
+    ${OTHER_TEST_CASES:.slax=.out} \
+    ${NOSUFFIX_TEST_CASES} \
+    ${NOSUFFIX_TEST_CASES:.slax=.xml} \
+    ${NOSUFFIX_TEST_CASES:.slax=.out}
 
 WIDTH = 80
 WIDTH_ARG = --width ${WIDTH}
@@ -37,6 +44,7 @@ SPDEBUG=
 S2X = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt
 X2S = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --xslt-to-slax ${VERSION_ARG12}
 SRUN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --run
+SRUN_PIN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --pin
 SDUMP = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --format --dump-tree ${VERSION_ARG12}
 
 all:
@@ -54,7 +62,7 @@ scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
 
-tests-run: ${SLAXPROC} main-tests other-tests
+tests-run: ${SLAXPROC} main-tests other-tests nosuffix-tests
 
 main-tests:
 	@${MKDIR} -p out
@@ -76,13 +84,27 @@ other-tests: ${SLAXPROC}
 	  ${CHECK_DIFF} ${srcdir}/$$name.out out/$$name.out ; \
 	done)
 
+nosuffix-tests: ${SLAXPROC}
+	@${MKDIR} -p out
+	-@(for test in ${NOSUFFIX_TEST_CASES} ; do \
+	  echo "... $$test ..."; \
+	  name=`${BASENAME} $$test .slax` ; \
+	  ${CP} ${srcdir}/$$test out/$$name ; \
+	  (echo "== run" ; \
+	   ${SRUN} out/$$name ${srcdir}/$$name.xml ; \
+	   echo "" ; echo "== pin" ; \
+	   ${SRUN_PIN} out/$$name ${srcdir}/$$name.xml ; \
+	   echo "") > out/$$name.out 2>&1 ; \
+	  ${CHECK_DIFF} ${srcdir}/$$name.out out/$$name.out ; \
+	done)
+
 accept:
 	-@(for test in ${TEST_CASES} ; do \
 	  name=`${BASENAME} $$test .slax` ; \
 	  ${CP} out/$$name.xsl ${srcdir}/$$name.xsl ; \
 	  ${CP} out/$$name.slax2 ${srcdir}/$$name.slax2 ; \
 	done)
-	-@(for test in ${OTHER_TEST_CASES} ; do \
+	-@(for test in ${OTHER_TEST_CASES} ${NOSUFFIX_TEST_CASES} ; do \
 	  name=`${BASENAME} $$test .slax` ; \
 	  ${CP} out/$$name.out ${srcdir}/$$name.out ; \
 	done)
