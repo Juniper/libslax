@@ -2308,6 +2308,287 @@ pin_dyn_evaluate (xo_filter_data_t *dp, const char *xpath, const char **errp)
 }
 
 /*
+ * The eval program running in dp, found by its bindings, or
+ * UINT32_MAX.  A program with no bindings can't be told apart.
+ */
+static uint32_t
+pin_filter_running_prog (xo_filter_data_t *dp)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    if (rb == NULL || dp->xfd_compile_ns == NULL)
+	return UINT32_MAX;
+
+    for (uint32_t i = 0; i < rb->prb_eval_prog_count; i++)
+	if (rb->prb_eval_ns[i].pen_bindings == dp->xfd_compile_ns)
+	    return i;
+
+    return UINT32_MAX;
+}
+
+/* The running program's module, as document()'s base for a string */
+static const char *
+pin_filter_doc_module (xo_filter_data_t *dp)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    uint32_t idx = pin_filter_running_prog(dp);
+    if (rb == NULL)
+	return NULL;
+
+    if (idx != UINT32_MAX) {
+	uint32_t line;
+	nus_name_id_t text;
+	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
+	if (!nus_name_id_is_null(file))
+	    return nus_namepool_string(rb->prb_workspace, file);
+    }
+
+    return rb->prb_style_url;
+}
+
+/*
+ * The URI of the document node 'id' is in, as document()'s base: a
+ * loaded document's own, the stylesheet's for a fragment, else the
+ * input's.
+ */
+static const char *
+pin_filter_doc_of_node (xo_filter_data_t *dp, nus_node_id_t id)
+{
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    pin_exec_state_t *esp = dp->xfd_esp;
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+
+    for (nus_node_id_t up = nus_nav_node_parent(pwp, id);
+	    !nus_node_id_is_null(up); up = nus_nav_node_parent(pwp, up))
+	id = up;
+
+    for (uint32_t i = 0; i < esp->pes_doc_count; i++)
+	if (nus_node_id_equal(esp->pes_docs[i].ped_root, id))
+	    return esp->pes_docs[i].ped_url;
+
+    for (uint32_t i = 0; i < esp->pes_frag_count; i++)
+	if (nus_node_id_equal(esp->pes_frags[i], id))
+	    return rb ? rb->prb_style_url : NULL;
+
+    if (dp->xfd_parse && dp->xfd_parse->pp_input_url)
+	return dp->xfd_parse->pp_input_url;
+    return rb ? rb->prb_style_url : NULL;
+}
+
+/*
+ * Warn about the running expression.  The caret goes at its first
+ * document() call, since a run doesn't know which call it's in.
+ */
+static void
+pin_filter_doc_warn (xo_filter_data_t *dp, const char *fmt, ...)
+{
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    uint32_t idx = pin_filter_running_prog(dp);
+    uint32_t line = 0;
+    const char *fn = NULL, *expr = NULL;
+
+    if (rb && idx != UINT32_MAX) {
+	nus_name_id_t text;
+	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
+	if (!nus_name_id_is_null(file))
+	    fn = nus_namepool_string(rb->prb_workspace, file);
+	if (!nus_name_id_is_null(text))
+	    expr = nus_namepool_string(rb->prb_workspace, text);
+    }
+
+    const char *hit = expr ? strstr(expr, "document") : NULL;
+    if (hit == NULL) {
+	va_list vap;
+	va_start(vap, fmt);
+	if (fn)
+	    pin_report_nodev(fn, (int) line, NULL, PSU_COMPLAIN_WARNING,
+			     fmt, vap);
+	else
+	    psu_complainv(NULL, 0, 0, PSU_COMPLAIN_WARNING, NULL, fmt, vap);
+	va_end(vap);
+	return;
+    }
+
+    /* The call's line and column in the expression, 1-based */
+    unsigned eline = 1, ecol = 1;
+    for (const char *cp = expr; cp < hit; cp++) {
+	if (*cp == '\n') {
+	    eline += 1;
+	    ecol = 1;
+	} else {
+	    ecol += 1;
+	}
+    }
+
+    char msg[BUFSIZ];
+    va_list vap;
+    va_start(vap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, vap);
+    va_end(vap);
+
+    pin_report_expr(fn, (int) line, expr, eline, ecol, PSU_COMPLAIN_WARNING,
+		    "%s", msg);
+}
+
+/*
+ * The store root of document 'uri' resolved against 'base'.  A file
+ * is stat'd at each call: while it's unchanged, the copy read last is
+ * returned; once it changes, a new copy is read and becomes the one
+ * returned, while older ones stay for nodes already handed out.  A
+ * load that failed is remembered with the file's state, so it warns
+ * once per state.  Returns the null atom when it can't be had.
+ */
+static nus_node_id_t
+pin_filter_doc_get (xo_filter_data_t *dp, const char *uri, const char *base)
+{
+    pin_exec_state_t *esp = dp->xfd_esp;
+    pin_rulebook_t *rb = dp->xfd_rulebook;
+    char *url = pin_xml_resolve_uri(uri, base);
+    if (url == NULL)
+	return nus_node_id_null_atom();
+
+    /* The newest copy is the last one in the map */
+    for (uint32_t i = esp->pes_doc_count; i > 0; i--) {
+	pin_exec_doc_t *pedp = &esp->pes_docs[i - 1];
+	if (strcmp(pedp->ped_url, url) != 0)
+	    continue;
+
+	if (pedp->ped_stamp.pds_kind != PDS_KIND_NONE) {
+	    pin_doc_stamp_t now;
+	    pin_xml_doc_stamp(url, &now);
+	    if (!pin_xml_doc_stamp_equal(&now, &pedp->ped_stamp))
+		break;		/* Changed; read it again */
+	}
+
+	xo_free(url);
+	return pedp->ped_root;
+    }
+
+    if (esp->pes_doc_count >= esp->pes_doc_max) {
+	uint32_t newmax = esp->pes_doc_max ? esp->pes_doc_max * 2 : 4;
+	pin_exec_doc_t *newp = xo_realloc(esp->pes_docs,
+					  newmax * sizeof(*newp));
+	if (newp == NULL) {
+	    xo_free(url);
+	    return nus_node_id_null_atom();
+	}
+	esp->pes_docs = newp;
+	esp->pes_doc_max = newmax;
+    }
+
+    /* The stylesheet itself may not be XML (SLAX): use its copy */
+    struct _xmlDoc *docp = NULL;
+    if (rb && rb->prb_style_doc && rb->prb_style_url
+	    && strcmp(rb->prb_style_url, url) == 0)
+	docp = rb->prb_style_doc;
+
+    pin_doc_stamp_t stamp;
+    nus_node_id_t root = pin_xml_store_document(dp->xfd_workspace, url,
+						docp, &stamp);
+    if (nus_node_id_is_null(root))
+	pin_filter_doc_warn(dp, "document(): failed to load '%s'", url);
+
+    pin_exec_doc_t *pedp = &esp->pes_docs[esp->pes_doc_count];
+    pedp->ped_url = url;
+    pedp->ped_root = root;
+    pedp->ped_stamp = stamp;
+    esp->pes_doc_count += 1;
+    return root;
+}
+
+/* Add 'root' to 'nsp', unless it's null or already there */
+static int
+pin_filter_doc_add (pin_filter_ns_t *nsp, nus_node_id_t root)
+{
+    if (nus_node_id_is_null(root))
+	return 0;
+
+    for (uint32_t i = 0; i < nsp->pfn_count; i++)
+	if (nus_node_id_equal(nsp->pfn_nodes[i], root))
+	    return 0;
+
+    return pin_filter_ns_append_id(nsp, root);
+}
+
+/*
+ * document(obj, base?): the document node of each URI.  A node-set
+ * 'obj' gives one URI per node, its string value, resolved against
+ * the node's own document; anything else is one URI, resolved against
+ * the stylesheet module.  A node-set 'base' gives the base from its
+ * first node instead.  Each document is loaded once per run, and
+ * kept for the run.  One that can't be loaded is a warning and adds
+ * nothing.  Documents are in the order they were first loaded.
+ */
+static xo_eval_ext_value_t
+pin_filter_document (xo_filter_data_t *dp, int argc,
+		     const xo_eval_ext_value_t *argv)
+{
+    xo_eval_ext_value_t rv = {
+	.xee_type = XO_EVAL_EXT_NODESET,
+	.xee_ns = pin_filter_ns_alloc(dp),
+    };
+    if (rv.xee_ns == 0)
+	return pin_filter_result_string(dp, "");
+    if (dp->xfd_esp == NULL)
+	return rv;
+
+    nus_workspace_t *pwp = dp->xfd_workspace;
+    const char *base = NULL;
+    bool have_base = false;
+
+    if (argc > 1 && argv[1].xee_type == XO_EVAL_EXT_NODESET) {
+	pin_filter_ns_t *bnsp = pin_filter_ns_addr(dp, argv[1].xee_ns);
+	if (bnsp == NULL || bnsp->pfn_count == 0)
+	    return rv;		/* No base node: no documents */
+	base = pin_filter_doc_of_node(dp, bnsp->pfn_nodes[0]);
+	have_base = true;
+    }
+
+    int rc = 0;
+    if (argv[0].xee_type == XO_EVAL_EXT_NODESET) {
+	pin_filter_ns_t *nsp = pin_filter_ns_addr(dp, argv[0].xee_ns);
+	uint32_t count = nsp ? nsp->pfn_count : 0;
+
+	for (uint32_t i = 0; rc >= 0 && i < count; i++) {
+	    /* Loading can grow the sets, so look the set up again */
+	    nsp = pin_filter_ns_addr(dp, argv[0].xee_ns);
+	    if (nsp == NULL)
+		break;
+
+	    nus_node_id_t id = nsp->pfn_nodes[i];
+	    nus_node_t *np = nus_node_addr(pwp, id);
+	    const char *val = np
+		? nus_nav_string_value(pwp, np, &dp->xfd_string_buf) : NULL;
+	    char *uri = val ? pin_strdup(val) : NULL;
+	    if (uri == NULL)
+		continue;
+
+	    const char *nbase = have_base ? base
+		: pin_filter_doc_of_node(dp, id);
+	    nus_node_id_t root = pin_filter_doc_get(dp, uri, nbase);
+	    xo_free(uri);
+
+	    pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+	    if (rnsp)
+		rc = pin_filter_doc_add(rnsp, root);
+	}
+
+    } else {
+	char *uri = pin_dyn_string(dp, &argv[0]);
+	if (uri) {
+	    nus_node_id_t root = pin_filter_doc_get(dp, uri, have_base
+						    ? base
+						    : pin_filter_doc_module(dp));
+	    pin_filter_ns_t *rnsp = pin_filter_ns_addr(dp, rv.xee_ns);
+	    if (rnsp)
+		pin_filter_doc_add(rnsp, root);
+	}
+	pin_dyn_free(uri);
+    }
+
+    return rv;
+}
+
+/*
  * The functions above, by name.  'reach' is what a call reads beyond
  * its arguments, for pin_compile_function_reach().
  */
@@ -2329,6 +2610,7 @@ static const pin_filter_func_t pin_filter_unprefixed[] = {
       XO_REACH_SELF },
     { "lang", pin_filter_lang, 1, 1, XO_REACH_SPINE },
     { "key", pin_filter_key, 2, 2, XO_REACH_OTHER },
+    { "document", pin_filter_document, -1, 1, XO_REACH_SELF },
     { NULL, NULL, 0, 0, 0 }
 };
 
