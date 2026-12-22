@@ -764,7 +764,17 @@ pin_xml_resolve_uri (const char *uri, const char *base)
 
     xmlChar *full = xmlBuildURI((const xmlChar *) uri,
 				(const xmlChar *) base);
-    char *res = pin_strdup(full ? (const char *) full : uri);
+    const char *cp = full ? (const char *) full : uri;
+
+    /*
+     * An empty reference gives back the dotted base itself, while
+     * any other reference loses the "./" when xmlBuildURI() removes
+     * dot segments.  Drop ours, so "" and the file's name agree.
+     */
+    if (dotted && strncmp(cp, "./", 2) == 0)
+        cp += 2;
+
+    char *res = pin_strdup(cp);
 
     if (full)
 	xmlFree(full);

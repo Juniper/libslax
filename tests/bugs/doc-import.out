@@ -1,0 +1,24 @@
+== run
+<?xml version="1.0"?>
+<top><main><owner>main</owner><pristine>true</pristine></main><a><owner>a</owner><pristine>true</pristine><same>true</same></a><b><owner>b</owner><pristine>true</pristine><same>true</same></b><same-a>true</same-a><same-b>true</same-b></top>
+
+== pin
+<top>
+   <main>
+      <owner>main</owner>
+      <pristine>true</pristine>
+   </main>
+   <a>
+      <owner>a</owner>
+      <pristine>true</pristine>
+      <same>true</same>
+   </a>
+   <b>
+      <owner>b</owner>
+      <pristine>true</pristine>
+      <same>true</same>
+   </b>
+   <same-a>true</same-a>
+   <same-b>true</same-b>
+</top>
+

@@ -2475,11 +2475,8 @@ pin_filter_doc_get (xo_filter_data_t *dp, const char *uri, const char *base)
 	esp->pes_doc_max = newmax;
     }
 
-    /* The stylesheet itself may not be XML (SLAX): use its copy */
-    struct _xmlDoc *docp = NULL;
-    if (rb && rb->prb_style_doc && rb->prb_style_url
-	    && strcmp(rb->prb_style_url, url) == 0)
-	docp = rb->prb_style_doc;
+    /* A stylesheet module may not be XML (SLAX): use its kept tree */
+    struct _xmlDoc *docp = rb ? pin_rulebook_style_doc_find(rb, url) : NULL;
 
     pin_doc_stamp_t stamp;
     nus_node_id_t root = pin_xml_store_document(dp->xfd_workspace, url,

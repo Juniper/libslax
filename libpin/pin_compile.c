@@ -6573,6 +6573,22 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 		  nus_action_type_t action, int16_t import_prec);
 
 /*
+ * Read the xsl:include or xsl:import module at "url", using the
+ * rulebook's module loader if it has one.
+ */
+static xmlDocPtr
+pin_compile_load_module (pin_rulebook_t *rb, const char *url)
+{
+    int options = XML_PARSE_NOENT | XML_PARSE_NONET;
+
+    if (rb->prb_module_loader)
+	return rb->prb_module_loader(url, options,
+				     rb->prb_module_loader_opaque);
+
+    return xmlReadFile(url, NULL, options);
+}
+
+/*
  * Compile an xsl:include: load the referenced document and compile it at
  * the same import precedence as the including stylesheet.
  */
@@ -6594,8 +6610,7 @@ pin_compile_include (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
 	return 0;
     }
     xmlFree(href);
-    xmlDocPtr inc = xmlReadFile((const char *) url, NULL,
-				XML_PARSE_NOENT | XML_PARSE_NONET);
+    xmlDocPtr inc = pin_compile_load_module(rb, (const char *) url);
     if (inc == NULL) {
 	pin_error(rb, child, "xsl:include: unable to load '%s'",
 		  (const char *) url);
@@ -6641,8 +6656,7 @@ pin_compile_import (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
 	return 0;
     }
     xmlFree(href);
-    xmlDocPtr imp = xmlReadFile((const char *) url, NULL,
-				XML_PARSE_NOENT | XML_PARSE_NONET);
+    xmlDocPtr imp = pin_compile_load_module(rb, (const char *) url);
     if (imp == NULL) {
 	pin_error(rb, child, "xsl:import: unable to load '%s'",
 		  (const char *) url);
@@ -6652,7 +6666,10 @@ pin_compile_import (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
     xmlFree(url);
     rb->prb_prec_low -= 1;
     int count = pin_compile_walk(imp, xfp, rb, action, rb->prb_prec_low);
-    xmlFreeDoc(imp);
+
+    /* Compiling leaves imp untouched, so keep it for document("") */
+    if (pin_rulebook_style_doc_add(rb, imp) < 0)
+        xmlFreeDoc(imp);
     return (count > 0) ? count : 0;
 }
 
@@ -7523,10 +7540,12 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
      * document('') is the stylesheet, and the caller may free docp,
      * whose source may not be XML (SLAX), so keep a copy.
      */
-    if (rb->prb_style_doc == NULL) {
-	rb->prb_style_doc = xmlCopyDoc(docp, 1);
-	if (docp->URL)
-	    rb->prb_style_url = pin_strdup((const char *) docp->URL);
+    if (rb->prb_style_url == NULL && docp->URL) {
+	rb->prb_style_url = pin_strdup((const char *) docp->URL);
+
+        xmlDocPtr copyp = xmlCopyDoc(docp, 1);
+        if (copyp && pin_rulebook_style_doc_add(rb, copyp) < 0)
+            xmlFreeDoc(copyp);
     }
 
     rb->prb_prec_low = import_prec;

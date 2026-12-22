@@ -15,6 +15,7 @@
 #include <sys/queue.h>
 
 #include <libxslt/transform.h>
+#include <libxslt/documents.h>
 #include <libxml/HTMLparser.h>
 #include <libxslt/xsltutils.h>
 #include <libxml/globals.h>
@@ -766,6 +767,18 @@ write_json (FILE *outfile, xmlDocPtr docp, xmlNodePtr output_method)
     return slaxJsonWriteDoc((slaxWriterFunc_t) fprintf, outfile, docp, flags);
 }
 
+/*
+ * Read an xsl:include or xsl:import module for libpin through the
+ * stylesheet loader libslax installed, so a ".slax" module is parsed
+ * as SLAX and -I directories are searched, as they are for --run.
+ */
+static xmlDocPtr
+pin_load_module (const char *url, int parse_options, void *opaque UNUSED)
+{
+    return xsltDocDefaultLoader((const xmlChar *) url, NULL, parse_options,
+				NULL, XSLT_LOAD_STYLESHEET);
+}
+
 static int
 do_pin (const char *name, const char *output, const char *input, char **argv)
 {
@@ -812,6 +825,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
 
     xo_filter_t *xfp = pin_filter_create(NULL, workp);
     pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "slaxproc");
+
+    /* Modules may be SLAX, which only libslax can read */
+    pin_rulebook_set_module_loader(rb, pin_load_module, NULL);
 
     /* "--rtfs" restores the refusal to step into a fragment */
     pin_rulebook_set_rtfs(rb, opt_rtfs);
