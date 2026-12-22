@@ -97,7 +97,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_COMMENT_CLOSE (PIN_OP_MAX_COMPLEX + 28) /* xsl:comment: flush as XML comment */
 #define PIN_OP_PI_OPEN       (PIN_OP_MAX_COMPLEX + 29) /* xsl:processing-instruction: start capture; nop_name=target or null->pop */
 #define PIN_OP_PI_CLOSE      (PIN_OP_MAX_COMPLEX + 30) /* xsl:processing-instruction: flush as XML PI */
-#define PIN_OP_NUMBER        (PIN_OP_MAX_COMPLEX + 31) /* xsl:number: pops the value; nop_name2="format\nsep\nsize" */
+#define PIN_OP_NUMBER        (PIN_OP_MAX_COMPLEX + 31) /* xsl:number: pops per PIN_NUM_*; nop_name2="format\nsep\nsize" */
 #define PIN_OP_PUSH_AVT      (PIN_OP_MAX_COMPLEX + 32) /* Eval AVT in nop_name2 against context; push result string */
 #define PIN_OP_EVAL          (PIN_OP_MAX_COMPLEX + 33) /* Run compiled xo_eval_prog_t nop_name indexes; push PVT_BOOLEAN or PVT_STRING */
 #define PIN_OP_NS_PUSH       (PIN_OP_MAX_COMPLEX + 34) /* Push prefix/uri binding (nop_name=prefix atom, nop_name2=uri atom) */
@@ -129,6 +129,23 @@ typedef struct pin_exec_state_s pin_exec_state_t;
  */
 #define PIN_EMIT_DATA_TYPE_MASK 0x7 /* BACK_DATA_TYPE_* of literal text */
 #define PIN_EMIT_LITERAL (1<<3)	/* Literal text, not a computed value */
+
+/*
+ * PIN_OP_NUMBER's nop_count.  The level says what was pushed: for
+ * VALUE, the value; for SINGLE and MULTIPLE, the counted ancestors
+ * then their counted preceding siblings; for ANY, the counted nodes
+ * at or before the context node.  Then the from= matches (the
+ * ancestors, or for ANY the nodes at or before the context node),
+ * with PIN_NUM_FROM; then "format\nsep\nsize", with PIN_NUM_SPEC.
+ */
+#define PIN_NUM_VALUE      0	/* value= */
+#define PIN_NUM_SINGLE     1	/* level="single" */
+#define PIN_NUM_MULTIPLE   2	/* level="multiple" */
+#define PIN_NUM_ANY        3	/* level="any" */
+#define PIN_NUM_LEVEL_MASK 0x3
+#define PIN_NUM_FROM       (1<<2) /* from= matches were pushed */
+#define PIN_NUM_DEFAULT    (1<<3) /* No count=: keep nodes like the context */
+#define PIN_NUM_SPEC       (1<<4) /* The spec was pushed (an AVT) */
 
 /* Values for PIN_OP_APPLY's nop_count: where the nodes come from */
 #define PIN_APPLY_CHILDREN  0   /* The context node's children */

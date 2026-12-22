@@ -2599,6 +2599,50 @@ pin_report_expr (const char *fn, int node_line, const char *expr,
 }
 
 /*
+ * Report a diagnostic clang-style at an element on 'line' of 'fn':
+ * echo the source line with a caret under the element's start tag
+ * ("<qname"), or under the line's first non-blank character if the
+ * tag isn't on that line (e.g. SLAX source).  Without a readable
+ * source line, just the location and message are reported.
+ */
+void
+pin_report_nodev (const char *fn, int line, const char *qname,
+		  int severity, const char *fmt, va_list vap)
+{
+    char *real_line = pin_read_source_line(fn, (unsigned) line);
+    int col = 0;
+
+    if (real_line != NULL) {
+	const char *hit = NULL;
+	size_t qlen = qname ? strlen(qname) : 0;
+
+	if (qlen > 0) {
+	    for (hit = strchr(real_line, '<'); hit;
+		 hit = strchr(hit + 1, '<')) {
+		const char *ep = hit + 1 + qlen;
+		if (strncmp(hit + 1, qname, qlen) == 0
+		    && (*ep == '\0' || *ep == '/' || *ep == '>'
+			|| isspace((unsigned char) *ep)))
+		    break;
+	    }
+	}
+
+	if (hit == NULL) {
+	    hit = real_line;
+	    while (*hit == ' ' || *hit == '\t')
+		hit += 1;
+	}
+
+	col = (*hit != '\0') ? (int) (hit - real_line) + 1 : 0;
+    }
+
+    psu_complainv(fn, line, col, severity, col ? real_line : NULL, fmt, vap);
+
+    if (real_line != NULL)
+	free(real_line);
+}
+
+/*
  * The qname at 'col' (1-based) of 'line', copied into 'buf'; NULL if
  * there is none.
  */

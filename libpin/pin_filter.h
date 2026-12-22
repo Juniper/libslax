@@ -201,6 +201,15 @@ void
 pin_report_run_fail (const char *fn, int node_line, const char *expr,
 		     const char *msg);
 
+/*
+ * Report a diagnostic clang-style at the element named 'qname' (may be
+ * NULL) starting on 'line' of 'fn', echoing the source line with a
+ * caret under the start tag.  'severity' is a PSU_COMPLAIN_* value.
+ */
+void
+pin_report_nodev (const char *fn, int line, const char *qname,
+		  int severity, const char *fmt, va_list vap);
+
 void
 pin_filter_clear_compile_error (void);
 
