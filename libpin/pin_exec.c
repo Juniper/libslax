@@ -3886,7 +3886,28 @@ pin_exec_state_cleanup (pin_exec_state_t *esp)
     }
     xo_free(esp->pes_key_indexes);
 
+    for (uint32_t i = 0; i < esp->pes_doc_count; i++)
+        xo_free(esp->pes_docs[i].ped_url);
+    xo_free(esp->pes_docs);
+
     memset(esp, 0, sizeof(*esp));
+}
+
+void
+pin_exec_docs_free (pin_exec_state_t *esp, nus_workspace_t *pwp)
+{
+    for (uint32_t i = 0; i < esp->pes_doc_count; i++) {
+        pin_exec_doc_t *pedp = &esp->pes_docs[i];
+
+        if (!nus_node_id_is_null(pedp->ped_root))
+            nus_output_store_free_root(pwp, pedp->ped_root);
+        xo_free(pedp->ped_url);
+    }
+
+    xo_free(esp->pes_docs);
+    esp->pes_docs = NULL;
+    esp->pes_doc_count = 0;
+    esp->pes_doc_max = 0;
 }
 
 void
