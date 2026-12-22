@@ -299,6 +299,10 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
     parsep->pp_srcp = srcp;
     parsep->pp_insert = pip;
 
+    /* A miss only costs document() its base, which falls back */
+    if (input && strcmp(input, "-") != 0)
+	parsep->pp_input_url = pin_strdup(input);
+
     /* Fill in the default default rule */
     parsep->pp_default_rule.nr_flags = PRF_MATCH_ALL;
     parsep->pp_default_rule.nr_action = PIA_SAVE;
@@ -377,8 +381,11 @@ pin_parse_destroy (pin_parse_t *parsep)
 	parsep->pp_result = NULL;
     }
 
+    pin_exec_docs_free(&parsep->pp_exec, pin_parse_workspace(parsep));
     pin_exec_state_cleanup(&parsep->pp_exec);
     nus_source_destroy(parsep->pp_srcp);
+    xo_free(parsep->pp_input_url);
+    parsep->pp_input_url = NULL;
     if (parsep->pp_ws_pending) {
 	xo_free(parsep->pp_ws_pending);
 	parsep->pp_ws_pending = NULL;
