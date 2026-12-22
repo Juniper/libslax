@@ -46,6 +46,7 @@
 #include <libpin/pin_parse.h>
 #include <libpin/pin_filter.h>
 #include <libpin/pin_alloc.h>
+#include <libpin/pin_filter_int.h>
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
 #include <libxml/tree.h>
@@ -661,10 +662,14 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_eval_prog_size = 0;
     }
     pin_rulebook_xexpr_free(rules);
-    if (rules->prb_style_doc) {
-	xmlFreeDoc(rules->prb_style_doc);
-	rules->prb_style_doc = NULL;
+    for (uint32_t i = 0; i < rules->prb_style_docs_count; i++) {
+	xmlFreeDoc(rules->prb_style_docs[i].psd_doc);
+	xo_free(rules->prb_style_docs[i].psd_url);
     }
+    xo_free(rules->prb_style_docs);
+    rules->prb_style_docs = NULL;
+    rules->prb_style_docs_count = 0;
+    rules->prb_style_docs_max = 0;
     xo_free(rules->prb_style_url);
     rules->prb_style_url = NULL;
     if (rules->prb_eval_xfp) {
@@ -985,6 +990,54 @@ pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
 }
 
 int
+pin_rulebook_style_doc_add (pin_rulebook_t *prbp, struct _xmlDoc *docp)
+{
+    if (docp->URL == NULL)
+        return -1;
+
+    /* Keep the form document("") resolves to, so lookups match */
+    char *url = pin_xml_resolve_uri("", (const char *) docp->URL);
+    if (url == NULL)
+        return -1;
+
+    if (pin_rulebook_style_doc_find(prbp, url) != NULL) {
+        xo_free(url);
+        return -1;
+    }
+
+    if (prbp->prb_style_docs_count >= prbp->prb_style_docs_max) {
+        uint32_t newmax = prbp->prb_style_docs_max
+            ? prbp->prb_style_docs_max * 2 : 4;
+        pin_style_doc_t *newp = xo_realloc(prbp->prb_style_docs,
+                                           newmax * sizeof(*newp));
+        if (newp == NULL) {
+            xo_free(url);
+            return -1;
+        }
+
+        prbp->prb_style_docs = newp;
+        prbp->prb_style_docs_max = newmax;
+    }
+
+    pin_style_doc_t *psdp = &prbp->prb_style_docs[prbp->prb_style_docs_count];
+    psdp->psd_url = url;
+    psdp->psd_doc = docp;
+    prbp->prb_style_docs_count += 1;
+    return 0;
+}
+
+struct _xmlDoc *
+pin_rulebook_style_doc_find (pin_rulebook_t *prbp, const char *url)
+{
+    for (uint32_t i = 0; i < prbp->prb_style_docs_count; i++) {
+        if (strcmp(prbp->prb_style_docs[i].psd_url, url) == 0)
+            return prbp->prb_style_docs[i].psd_doc;
+    }
+
+    return NULL;
+}
+
+int
 pin_rulebook_global_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
                          nus_name_id_t value_id, nus_boolean_t override)
 {
@@ -1121,6 +1174,14 @@ pin_rulebook_get_eval_filter (pin_rulebook_t *prbp)
 	    pin_filter_set_rulebook(prbp->prb_eval_xfp, prbp);
     }
     return prbp->prb_eval_xfp;
+}
+
+void
+pin_rulebook_set_module_loader (pin_rulebook_t *prbp,
+				pin_module_loader_func_t func, void *opaque)
+{
+    prbp->prb_module_loader = func;
+    prbp->prb_module_loader_opaque = opaque;
 }
 
 void

@@ -256,6 +256,22 @@ xsltFreeDocuments (xsltTransformContextPtr ctxt)
     }
 }
 
+/*
+ * Return the pristine tree of the stylesheet module (the main one or
+ * any it imports, at any depth) whose URL is URI, or NULL if none.
+ */
+static xmlDocPtr
+xsltFindPristine (xsltStylesheetPtr style, const xmlChar *URI)
+{
+    for (; style != NULL; style = xsltNextImport(style)) {
+        if (style->pristine != NULL && style->doc != NULL
+                && xmlStrEqual(xmlDocGetURL(style->doc), URI))
+            return style->pristine;
+    }
+
+    return NULL;
+}
+
 /**
  * xsltLoadDocument:
  * @ctxt: an XSLT transformation context
@@ -270,7 +286,7 @@ xsltDocumentPtr
 xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
 {
     xsltDocumentPtr ret;
-    xmlDocPtr doc;
+    xmlDocPtr doc, pristine;
 
     if (ctxt == NULL || URI == NULL)
         return NULL;
@@ -303,20 +319,20 @@ xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
     }
 
     /*
-     * document() resolving to the stylesheet's own URI (e.g.
-     * document("")) names a tree we already have in memory, taken
-     * before compilation mutated the stylesheet's doc.  Hand back a
-     * copy of that instead of reloading the URI: for a stylesheet
-     * parsed from SLAX, there's no XML on disk to reload in the
-     * first place, and for one parsed from XML, reloading would
-     * only reproduce what xsltParseStylesheetUser() already saved.
-     * The copy then gets the same xinclude, strip-space, and
-     * ordering treatment as any loaded document.
+     * document() resolving to a stylesheet module's own URI (e.g.
+     * document("") in the main stylesheet or in an imported one)
+     * names a tree we already have in memory, taken before
+     * compilation mutated the module's doc.  Hand back a copy of
+     * that instead of reloading the URI: for a module parsed from
+     * SLAX, there's no XML on disk to reload in the first place,
+     * and for one parsed from XML, reloading would only reproduce
+     * what xsltParseStylesheetUser() already saved.  The copy then
+     * gets the same xinclude, strip-space, and ordering treatment
+     * as any loaded document.
      */
-    if (ctxt->style != NULL && ctxt->style->doc != NULL
-            && ctxt->style->pristine != NULL
-            && xmlStrEqual(xmlDocGetURL(ctxt->style->doc), URI)) {
-        doc = xmlCopyDoc(ctxt->style->pristine, 1);
+    pristine = xsltFindPristine(ctxt->style, URI);
+    if (pristine != NULL) {
+        doc = xmlCopyDoc(pristine, 1);
     } else {
         doc = xsltDocDefaultLoader(URI, ctxt->dict, ctxt->parserOptions,
                                    (void *) ctxt, XSLT_LOAD_DOCUMENT);

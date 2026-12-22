@@ -35,6 +35,13 @@
 typedef struct xo_filter_s xo_filter_t;
 typedef struct xo_eval_prog_s xo_eval_prog_t;
 
+/*
+ * Reads a stylesheet module; see pin_rulebook_set_module_loader()
+ */
+struct _xmlDoc;
+typedef struct _xmlDoc *(*pin_module_loader_func_t)(const char *url,
+						   int options, void *opaque);
+
 /* Values for nus_action_type_t */
 #define PIA_NONE	0
 #define PIA_DISCARD	1	/* Discard with all due haste */
@@ -161,6 +168,15 @@ typedef struct pin_global_var_s {
     nus_name_id_t pgv_value;	/* string value atom */
     nus_boolean_t pgv_override;	/* pgv_value came from pin_parse_set_param */
 } pin_global_var_t;
+
+/*
+ * A stylesheet module's tree, as parsed, for document("") calls made
+ * in that module.  The rulebook owns psd_doc.
+ */
+typedef struct pin_style_doc_s {
+    char *psd_url;		/* The module's URL */
+    struct _xmlDoc *psd_doc;	/* Its tree */
+} pin_style_doc_t;
 
 /*
  * Settings from xsl:output.  Stored in the rulebook; read by the
@@ -376,6 +392,10 @@ typedef struct pin_rulebook_s {
 				     element drops namespace declarations
 				     nothing in its subtree uses
 				     ("--remove-unused") */
+    pin_module_loader_func_t prb_module_loader; /* Compile-time only:
+				     reads an xsl:include or xsl:import
+				     module (NULL means xmlReadFile()) */
+    void *prb_module_loader_opaque; /* Passed to prb_module_loader */
     nus_rule_id_t prb_root_rule;  /* Rule for match="/" or a simple absolute
 				     single-step path like match="/foo" (null
 				     if none) */
@@ -465,8 +485,11 @@ typedef struct pin_rulebook_s {
 					     a node test (text(), node()),
 					     so apply-templates checks the
 					     patterns for text children */
-    struct _xmlDoc       *prb_style_doc; /* A copy of the main stylesheet,
-					     for document() */
+    pin_style_doc_t      *prb_style_docs; /* Each stylesheet module (the
+					     main one first, then imports),
+					     for document("") */
+    uint32_t              prb_style_docs_count;
+    uint32_t              prb_style_docs_max;
     char                 *prb_style_url; /* Its URL, document()'s base
 					     when none is known */
     uint32_t              prb_global_count;
@@ -641,6 +664,33 @@ pin_rulebook_if_filter_add (pin_rulebook_t *prbp, xo_filter_t *xfp);
  */
 xo_filter_t *
 pin_rulebook_get_eval_filter (pin_rulebook_t *prbp);
+
+/*
+ * Keep "docp", a stylesheet module's tree, for document("") calls
+ * that name its URL.  The rulebook takes ownership on success.
+ * Returns -1 (leaving "docp" to the caller) if it has no URL, its
+ * URL is already kept, or allocation fails.
+ */
+int
+pin_rulebook_style_doc_add (pin_rulebook_t *prbp, struct _xmlDoc *docp);
+
+/*
+ * Return the kept tree of the stylesheet module whose URL is "url"
+ * (as resolved by document()), or NULL if there isn't one.
+ */
+struct _xmlDoc *
+pin_rulebook_style_doc_find (pin_rulebook_t *prbp, const char *url);
+
+/*
+ * Set the function that reads an xsl:include or xsl:import module,
+ * so the caller can read modules libpin can't, such as SLAX ones.
+ * It returns the module's tree, with its URL set to "url", or NULL
+ * on failure.  "options" are libxml2 parser options.  By default
+ * (func NULL), modules are read as XML.  Set it before pin_compile().
+ */
+void
+pin_rulebook_set_module_loader (pin_rulebook_t *prbp,
+				pin_module_loader_func_t func, void *opaque);
 
 /*
  * Set or get the "rtfs" mode.  By default a variable with a body is
