@@ -7519,6 +7519,16 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     };
     xo_eval_reach_set_hook(eval_xdp, &hook);
 
+    /*
+     * document('') is the stylesheet, and the caller may free docp,
+     * whose source may not be XML (SLAX), so keep a copy.
+     */
+    if (rb->prb_style_doc == NULL) {
+	rb->prb_style_doc = xmlCopyDoc(docp, 1);
+	if (docp->URL)
+	    rb->prb_style_url = pin_strdup((const char *) docp->URL);
+    }
+
     rb->prb_prec_low = import_prec;
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);
