@@ -24,6 +24,8 @@
 #include <libpsu/psustring.h>
 #include <libxslt/extensions.h>
 #include <libxslt/documents.h>
+#include <libxslt/xsltInternals.h>
+#include <libxslt/transformInternals.h>
 #include <libexslt/exslt.h>
 #include <libslax/slaxdata.h>
 #include <libslax/slaxdyn.h>
@@ -1256,6 +1258,40 @@ slaxLoadEntity (const char *url, const char *id,
 }
 
 /*
+ * document("") (or document() of the stylesheet's own URL) wants the
+ * stylesheet itself.  We already have it in memory, so hand back a
+ * copy rather than reparsing it, which fails when the script is SLAX
+ * but its filename doesn't say so.  Returns NULL if url isn't the
+ * running stylesheet.
+ */
+static xmlDocPtr
+slaxLoaderStyleDoc (const xmlChar *url, void *callerCtxt)
+{
+    xsltTransformContextPtr tctxt = callerCtxt;
+    xmlDocPtr styledoc, docp;
+    const xmlChar *styleurl;
+
+    if (tctxt == NULL || tctxt->style == NULL)
+	return NULL;
+
+    styledoc = tctxt->style->doc;
+    if (styledoc == NULL)
+	return NULL;
+
+    styleurl = xmlDocGetURL(styledoc);
+    if (styleurl == NULL || !xmlStrEqual(styleurl, url))
+	return NULL;
+
+    docp = xmlCopyDoc(styledoc, 1);
+    if (docp == NULL)
+	return NULL;
+
+    xsltCleanupSourceDoc(docp); /* Drop the stylesheet's psvi data */
+
+    return docp;
+}
+
+/*
  * A hook into the XSLT parsing mechanism, that gives us first
  * crack at parsing a stylesheet.
  */
@@ -1266,6 +1302,12 @@ slaxLoader (const xmlChar *url, xmlDictPtr dict, int options,
     FILE *file;
     xmlDocPtr docp;
     char buf[BUFSIZ];
+
+    if (type == XSLT_LOAD_DOCUMENT) {
+	docp = slaxLoaderStyleDoc(url, callerCtxt);
+	if (docp)
+	    return docp;
+    }
 
     if (!slaxIsSlaxFile((const char *) url))
 	return slaxOriginalXsltDocDefaultLoader(url, dict, options,
