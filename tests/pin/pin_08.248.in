@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.248.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    Set an mvar from another mvar, then append to it: the other mvar
+    is unchanged.
+    Matches slaxproc.  Expected (one line):
+
+      <out><k><k/></k><m><k/><z/></m></out>
+  -->
+
+  <xsl:template match="/">
+    <xsl:variable name="k" mutable="yes">
+      <k/>
+    </xsl:variable>
+    <xsl:variable name="m" mutable="yes">
+      <m/>
+    </xsl:variable>
+    <slax:set-variable name="m" select="$k"/>
+    <slax:append-to-variable name="m">
+      <z/>
+    </slax:append-to-variable>
+    <out>
+      <k>
+        <xsl:copy-of select="$k"/>
+      </k>
+      <m>
+        <xsl:copy-of select="$m"/>
+      </m>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

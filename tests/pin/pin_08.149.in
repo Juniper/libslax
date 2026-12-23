@@ -14,13 +14,11 @@
   -->
 
   <xsl:template match="top">
-    <xsl:variable name="slax-m" mvarname="m"/>
-    <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-m" mvarname="m">
+    <xsl:variable name="m" mutable="yes">
       <a>start</a>
     </xsl:variable>
-    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="m" mutable="yes" select="slax:mvar-init(&quot;m&quot;, &quot;slax-m&quot;, $slax-init-m)" svarname="slax-m" ivarname="slax-init-m"/>
     <xsl:for-each select="item">
-      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="m" svarname="slax-m">
+      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="m">
         <b>
           <xsl:value-of select="."/>
         </b>

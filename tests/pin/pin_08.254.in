@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.254.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    Global mvars, one empty and one a string literal, appended and set
+    in another template and read after apply-templates.
+    Matches slaxproc.  Expected (one line):
+
+      <top><errors><error>Smith</error><error>Jones</error></errors><g>xSmithJones</g></top>
+  -->
+
+  <xsl:variable name="e" mutable="yes"/>
+  <xsl:variable name="g" select="&quot;x&quot;" mutable="yes"/>
+  <xsl:template match="/">
+    <top>
+      <xsl:apply-templates/>
+      <xsl:if test="$e">
+        <errors>
+          <xsl:copy-of select="$e"/>
+        </errors>
+      </xsl:if>
+      <g>
+        <xsl:value-of select="$g"/>
+      </g>
+    </top>
+  </xsl:template>
+  <xsl:template match="author">
+    <slax:append-to-variable name="e">
+      <error>
+        <xsl:value-of select="name/last"/>
+      </error>
+    </slax:append-to-variable>
+    <slax:set-variable name="g" select="concat($g, name/last)"/>
+  </xsl:template>
+</xsl:stylesheet>

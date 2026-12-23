@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.246.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://example.com/my" xmlns:slax-func="http://exslt.org/functions" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-func slax">
+
+  <!--
+    A function's mvar set from a param is a copy: appending to it
+    leaves the caller's variable unchanged.
+    Matches slaxproc.  Expected (one line):
+
+      <out xmlns:my="http://example.com/my"><n>2</n><a><a/></a></out>
+  -->
+
+  <slax-func:function xmlns:slax-func="http://exslt.org/functions" name="my:f">
+    <xsl:param name="p"/>
+    <xsl:variable name="q" select="$p" mutable="yes"/>
+    <slax:append-to-variable name="q">
+      <fq/>
+    </slax:append-to-variable>
+    <slax-func:result xmlns:slax-func="http://exslt.org/functions" select="count($q/*)"/>
+  </slax-func:function>
+  <xsl:template match="/">
+    <xsl:variable name="a">
+      <a/>
+    </xsl:variable>
+    <xsl:variable name="n" select="my:f($a)"/>
+    <out>
+      <n>
+        <xsl:value-of select="$n"/>
+      </n>
+      <a>
+        <xsl:copy-of select="$a"/>
+      </a>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

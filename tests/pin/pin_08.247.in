@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.247.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A call-template param holds the mvar's value at the call; a later
+    append doesn't reach it.
+    Matches slaxproc.  Expected (one line):
+
+      <show><a/></show><show><a/><b/></show><out><a/><b/></out>
+  -->
+
+  <xsl:template name="show">
+    <xsl:param name="p"/>
+    <show>
+      <xsl:copy-of select="$p"/>
+    </show>
+  </xsl:template>
+  <xsl:template match="/">
+    <xsl:variable name="m" mutable="yes">
+      <a/>
+    </xsl:variable>
+    <xsl:call-template name="show">
+      <xsl:with-param name="p" select="$m"/>
+    </xsl:call-template>
+    <slax:append-to-variable name="m">
+      <b/>
+    </slax:append-to-variable>
+    <xsl:call-template name="show">
+      <xsl:with-param name="p" select="$m"/>
+    </xsl:call-template>
+    <out>
+      <xsl:copy-of select="$m"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

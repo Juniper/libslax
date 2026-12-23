@@ -19,13 +19,11 @@
     </a>
   </xsl:variable>
   <xsl:template match="top">
-    <xsl:variable name="slax-m" mvarname="m"/>
-    <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-m" mvarname="m">
+    <xsl:variable name="m" mutable="yes">
       <a>
         <b>mb</b>
       </a>
     </xsl:variable>
-    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="m" mutable="yes" select="slax:mvar-init(&quot;m&quot;, &quot;slax-m&quot;, $slax-init-m)" svarname="slax-m" ivarname="slax-init-m"/>
     <xsl:variable name="v">
       <a>
         <b>vb</b>
