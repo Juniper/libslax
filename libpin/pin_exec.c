@@ -49,7 +49,6 @@
  */
 
 static void pin_exec_str_free (pin_exec_state_t *esp, uint32_t idx);
-static void pin_exec_strs_free (pin_exec_state_t *esp, uint32_t count);
 
 /*
  * Check whether a node is truly a boolean-true nodeset value
@@ -121,9 +120,68 @@ pin_exec_var_new (pin_exec_state_t *esp, uint32_t name_atom)
 
     vp = &esp->pes_vars[esp->pes_var_count];
     vp->pvb_name = name_atom;
+    vp->pvb_flags = 0;
+    vp->pvb_own = 0;
     vp->pvb_value = pin_value_null();
     esp->pes_var_count += 1;
     return vp;
+}
+
+/*
+ * Mark each owned fragment that value "v" holds as shared, since v
+ * is being bound to another variable or param, which must keep
+ * seeing what it holds now.  Only the fragment root counts: a node
+ * inside the fragment isn't a snapshot in libslax either.
+ */
+static void
+pin_exec_value_capture (pin_exec_state_t *esp, pin_value_t v)
+{
+    if (!esp->pes_owned)        /* No append has owned anything */
+        return;
+
+    uint32_t count = 1;
+    const uint32_t *nodes = &v.pv_atom;
+
+    if (v.pv_type == PVT_NODESET) {
+        if (v.pv_atom >= esp->pes_nodeset_count)
+            return;
+        count = esp->pes_nodesets[v.pv_atom].pne_count;
+        nodes = esp->pes_nodesets[v.pv_atom].pne_nodes;
+
+    } else if (v.pv_type != PVT_NODE)
+        return;
+
+    for (uint32_t i = 0; i < esp->pes_var_count; i++) {
+        pin_var_binding_t *vp = &esp->pes_vars[i];
+        if (vp->pvb_own == 0 || (vp->pvb_flags & PVBF_SHARED))
+            continue;
+
+        for (uint32_t j = 0; j < count; j++) {
+            if (nodes[j] == vp->pvb_own) {
+                vp->pvb_flags |= PVBF_SHARED;
+                break;
+            }
+        }
+    }
+}
+
+/*
+ * Give binding "vp" the value "v".  With "own", v is a fragment just
+ * built for it, which it alone holds.
+ */
+static void
+pin_exec_var_assign (pin_exec_state_t *esp, pin_var_binding_t *vp,
+                     pin_value_t v, int own)
+{
+    vp->pvb_value = v;
+    vp->pvb_flags = 0;
+    vp->pvb_own = 0;
+
+    if (own && v.pv_type == PVT_NODESET && v.pv_atom < esp->pes_nodeset_count
+            && esp->pes_nodesets[v.pv_atom].pne_count == 1) {
+        vp->pvb_own = esp->pes_nodesets[v.pv_atom].pne_nodes[0];
+        esp->pes_owned = 1;
+    }
 }
 
 /* The visible binding for an assignment, made if there is none */
@@ -1202,17 +1260,21 @@ pin_op_store_var (PIN_OP_FUNC_ARGS)
     pin_value_t v = pin_exec_pop(esp);
 
     /* A global parameter given a value at run time takes that value */
-    if (opp->nop_count) {
+    if (opp->nop_count & PIN_STORE_OVERRIDE) {
         nus_name_id_t ov = pin_rulebook_global_override_find(
                 parsep->pp_rulebook, opp->nop_name);
         if (!nus_name_id_is_null(ov))
             v = pin_value_string(nus_name_id_atom_of(ov));
     }
 
+    int own = (opp->nop_count & PIN_STORE_OWN) ? 1 : 0;
+    if (!own)
+        pin_exec_value_capture(esp, v);
+
     pin_var_binding_t *vp = pin_exec_var_bind(esp,
             nus_name_id_atom_of(opp->nop_name));
     if (vp)
-        vp->pvb_value = v;
+        pin_exec_var_assign(esp, vp, v, own);
     return pin_value_null();
 }
 
@@ -1220,10 +1282,15 @@ static pin_value_t
 pin_op_set_var (PIN_OP_FUNC_ARGS)
 {
     pin_value_t v = pin_exec_pop(esp);
+
+    int own = (opp->nop_count & PIN_STORE_OWN) ? 1 : 0;
+    if (!own)
+        pin_exec_value_capture(esp, v);
+
     pin_var_binding_t *vp = pin_exec_var_alloc(esp,
             nus_name_id_atom_of(opp->nop_name));
     if (vp)
-        vp->pvb_value = v;
+        pin_exec_var_assign(esp, vp, v, own);
     return pin_value_null();
 }
 
@@ -2609,6 +2676,7 @@ pin_exec_stage_pending_param (pin_exec_state_t *esp, uint32_t name_atom,
         esp->pes_pending = np;
         esp->pes_pending_size = newsize;
     }
+    pin_exec_value_capture(esp, v);
     esp->pes_pending[esp->pes_pending_count].ppp_name  = name_atom;
     esp->pes_pending[esp->pes_pending_count].ppp_value = v;
     esp->pes_pending_count += 1;
@@ -2907,18 +2975,6 @@ pin_exec_frag_add (pin_exec_state_t *esp, nus_node_id_t root)
         esp->pes_frag_max = esp->pes_frag_count;
 }
 
-static void
-pin_exec_frags_free (pin_exec_state_t *esp, pin_parse_t *parsep,
-                     uint32_t watermark)
-{
-    nus_workspace_t *pwp = pin_parse_workspace(parsep);
-
-    while (esp->pes_frag_count > watermark) {
-        esp->pes_frag_count -= 1;
-        nus_output_store_free_root(pwp, esp->pes_frags[esp->pes_frag_count]);
-    }
-}
-
 /*
  * The fragment a value is, or the null atom: a node set holding just
  * one fragment root.
@@ -3039,11 +3095,13 @@ pin_op_build_close (PIN_OP_FUNC_ARGS)
 
 /*
  * Send the output that follows to the end of the variable named by
- * name_atom, until pin_parse_build_pop.  A variable that isn't a
- * fragment becomes one, holding a copy of its old value if that's a
- * node set; libslax drops a scalar.  Other variables that hold the
- * same fragment see what's appended, as with libslax.  Returns the
- * null atom on failure.
+ * "name", until pin_parse_build_pop.  As in libslax, what the
+ * variable holds is a snapshot that nothing else sees change: the
+ * append grows the variable's fragment in place only when the
+ * variable owns it and its value hasn't been bound elsewhere.
+ * Otherwise it makes a new fragment that the variable owns, holding
+ * a copy of the old value if that's a node set (libslax drops a
+ * scalar).  Returns the null atom on failure.
  */
 static nus_node_id_t
 pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
@@ -3051,9 +3109,12 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
 {
     uint32_t name_atom = nus_name_id_atom_of(name);
     pin_value_t old = pin_exec_var_value(esp, parsep, name);
+    pin_var_binding_t *vp = pin_exec_var_find(esp, name_atom);
 
     nus_node_id_t root = pin_exec_value_frag(esp, old);
-    if (!nus_node_id_is_null(root))
+    if (vp && !nus_node_id_is_null(root)
+            && vp->pvb_own == pa_fixed_atom_of(nus_node_id_atom_of(root))
+            && !(vp->pvb_flags & PVBF_SHARED))
         return pin_parse_build_push(parsep, root);
 
     root = pin_parse_build_push(parsep, nus_node_id_null_atom());
@@ -3064,9 +3125,10 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
     if (old.pv_type == PVT_NODESET || old.pv_type == PVT_NODE)
         pin_exec_emit_value(esp, parsep, old);
 
-    pin_var_binding_t *vp = pin_exec_var_alloc(esp, name_atom);
+    if (vp == NULL)
+        vp = pin_exec_var_alloc(esp, name_atom);
     if (vp)
-        vp->pvb_value = pin_exec_frag_value(esp, root);
+        pin_exec_var_assign(esp, vp, pin_exec_frag_value(esp, root), 1);
 
     return root;
 }
@@ -3110,8 +3172,8 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
 
             pin_var_binding_t *vp = pin_exec_var_alloc(esp, name_atom);
             if (vp)
-                vp->pvb_value = pin_exec_str_value(esp, PVT_STRING, buf,
-                                                   len - 1);
+                pin_exec_var_assign(esp, vp,
+                        pin_exec_str_value(esp, PVT_STRING, buf, len - 1), 0);
             return pin_value_null();
         }
     }
@@ -3285,17 +3347,18 @@ pin_exec_value_holds_str (pin_value_t v, uint32_t idx)
 }
 
 /*
- * End one item of the loop in frame "top": drop the variables its
- * body declared, and free the node sets, strings and fragments made since the
- * loop began that no remaining variable holds.  A variable that
- * outlives the item (an mvar the body assigned) keeps what it holds,
- * and what it held before an assignment is freed at the next item's
- * end, so a loop runs in space that doesn't grow with its item count.
+ * End a scope whose frame saved the counts in "sfp": drop the
+ * variables it declared, and free the node sets, strings and
+ * fragments made since it began that no remaining variable holds.  A
+ * variable that outlives the scope (an mvar it assigned, even a
+ * global) keeps what it holds.  For a loop, what that variable held
+ * before an assignment is freed at the next item's end, so the loop
+ * runs in space that doesn't grow with its item count.
  */
 static void
-pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
+pin_exec_scope_release (pin_exec_state_t *esp, pin_parse_t *parsep,
+                        const pin_exec_seq_frame_t *sfp)
 {
-    pin_exec_seq_frame_t *sfp = &esp->pes_seq[top];
     nus_workspace_t *pwp = pin_parse_workspace(parsep);
     uint32_t snc = sfp->psf_saved_nodeset_count;
     uint32_t sfc = sfp->psf_saved_frag_count;
@@ -3335,6 +3398,13 @@ pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
         if (!held)
             pin_exec_str_free(esp, i - 1);
     }
+}
+
+/* End one item of the loop in frame "top" */
+static void
+pin_exec_item_end (pin_exec_state_t *esp, pin_parse_t *parsep, int top)
+{
+    pin_exec_scope_release(esp, parsep, &esp->pes_seq[top]);
 }
 
 /*
@@ -3407,16 +3477,7 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
             }
 
             if (esp->pes_seq[top].psf_is_call == PSF_CALL_TEMPLATE) {
-                uint32_t svc = esp->pes_seq[top].psf_saved_var_count;
-                uint32_t snc = esp->pes_seq[top].psf_saved_nodeset_count;
-                for (uint32_t i = snc; i < esp->pes_nodeset_count; i++)
-                    pin_exec_nodeset_free(esp, i);
-                esp->pes_var_count = svc;
-                esp->pes_nodeset_count = snc;
-                pin_exec_strs_free(esp,
-                        esp->pes_seq[top].psf_saved_str_count);
-                pin_exec_frags_free(esp, parsep,
-                        esp->pes_seq[top].psf_saved_frag_count);
+                pin_exec_scope_release(esp, parsep, &esp->pes_seq[top]);
                 esp->pes_pending_count = esp->pes_seq[top].psf_param_base;
             } else if (esp->pes_seq[top].psf_param_count > 0) {
                 /* An apply-templates loop's with-params */
@@ -3445,14 +3506,13 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     if (keep)
         return 0;
 
-    /* Free nodesets allocated during this invocation */
-    for (uint32_t i = saved_nodeset_count; i < esp->pes_nodeset_count; i++) {
-        pin_exec_nodeset_free(esp, i);
-    }
-    esp->pes_var_count = saved_var_count;
-    esp->pes_nodeset_count = saved_nodeset_count;
-    pin_exec_strs_free(esp, saved_str_count);
-    pin_exec_frags_free(esp, parsep, saved_frag_count);
+    pin_exec_seq_frame_t saved = {
+        .psf_saved_var_count = saved_var_count,
+        .psf_saved_nodeset_count = saved_nodeset_count,
+        .psf_saved_str_count = saved_str_count,
+        .psf_saved_frag_count = saved_frag_count,
+    };
+    pin_exec_scope_release(esp, parsep, &saved);
 
     return 0;
 }
@@ -3548,14 +3608,18 @@ pin_exec_marks_save (pin_exec_state_t *esp, pin_exec_marks_t *pemp)
 }
 
 void
-pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp)
+pin_exec_marks_restore (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                        const pin_exec_marks_t *pemp)
 {
-    for (uint32_t i = pemp->pem_nodesets; i < esp->pes_nodeset_count; i++)
-	pin_exec_nodeset_free(esp, i);
+    /* Fragments stay with the caller's scope, so none are released */
+    pin_exec_seq_frame_t saved = {
+        .psf_saved_var_count = pemp->pem_vars,
+        .psf_saved_nodeset_count = pemp->pem_nodesets,
+        .psf_saved_str_count = pemp->pem_strs,
+        .psf_saved_frag_count = esp->pes_frag_count,
+    };
+    pin_exec_scope_release(esp, parsep, &saved);
 
-    esp->pes_nodeset_count = pemp->pem_nodesets;
-    pin_exec_strs_free(esp, pemp->pem_strs);
-    esp->pes_var_count = pemp->pem_vars;
     esp->pes_pending_count = pemp->pem_pending;
 }
 
@@ -3841,14 +3905,6 @@ pin_exec_str_free (pin_exec_state_t *esp, uint32_t idx)
     while (esp->pes_str_count > 0
 	       && esp->pes_strs[esp->pes_str_count - 1].pse_freed)
 	esp->pes_str_count -= 1;
-}
-
-/* Free the strings made since the table held "count" */
-static void
-pin_exec_strs_free (pin_exec_state_t *esp, uint32_t count)
-{
-    for (uint32_t i = esp->pes_str_count; i > count; i--)
-        pin_exec_str_free(esp, i - 1);
 }
 
 /*

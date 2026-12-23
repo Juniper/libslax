@@ -122,6 +122,14 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_NS_PUSHED	1
 
 /*
+ * STORE_VAR's and SET_VAR's nop_count.  A global param takes a value
+ * given at run time.  A fragment just built for a variable's value is
+ * its own, so an append can grow it in place (see pin_var_binding_t).
+ */
+#define PIN_STORE_OVERRIDE (1<<0) /* Global param: a run-time value wins */
+#define PIN_STORE_OWN      (1<<1) /* The value is a fragment built for it */
+
+/*
  * EMIT's nop_count: PIN_EMIT_LITERAL marks literal text from the
  * stylesheet, which libxslt copies without classifying it.  Its
  * data type is the one the stylesheet node's parent carries (set by
@@ -332,12 +340,13 @@ typedef struct pin_exec_state_s {
     uint32_t           pes_var_count;
     uint32_t           pes_var_size;
     uint32_t           pes_global_var_count; /* The first ones are globals */
+    uint32_t           pes_owned;   /* Some binding has had a pvb_own */
 
     /*
-     * Fragments built for values, freed when the scope that made
-     * them ends.  A rebinding doesn't free the old one, since another
-     * variable may still hold it; the end of a loop item frees any
-     * the loop made that no variable holds (pin_exec_item_end).
+     * Fragments built for values.  A rebinding doesn't free the old
+     * one, since another variable may still hold it; the end of a
+     * scope (a loop item, a call, a template) frees any it made that
+     * no remaining variable holds (pin_exec_scope_release).
      */
     nus_node_id_t *pes_frags;
     uint32_t       pes_frag_count;
@@ -415,9 +424,14 @@ pin_exec_run_function (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 void
 pin_exec_marks_save (pin_exec_state_t *esp, pin_exec_marks_t *pemp);
 
-/* Free what was made since pin_exec_marks_save, apart from fragments */
+/*
+ * Free what was made since pin_exec_marks_save, apart from fragments
+ * and what a remaining variable (a global the function assigned)
+ * holds
+ */
 void
-pin_exec_marks_restore (pin_exec_state_t *esp, const pin_exec_marks_t *pemp);
+pin_exec_marks_restore (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                        const pin_exec_marks_t *pemp);
 
 /* The context node of the innermost running frame, or the null atom */
 nus_node_id_t

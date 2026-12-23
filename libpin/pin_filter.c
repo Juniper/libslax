@@ -1316,7 +1316,7 @@ pin_filter_function_call (xo_filter_data_t *dp, int argc,
 	rv.xee_str = xo_buf_data(xbp, 0);
     }
 
-    pin_exec_marks_restore(esp, &marks);
+    pin_exec_marks_restore(esp, parsep, &marks);
     return rv;
 }
 

@@ -2749,7 +2749,7 @@ pin_var_decl_match (xmlNodePtr cp, const char *name, size_t nlen, int *rtfp)
 
     *rtfp = pin_is_xsl(cp, "variable")
 	&& !xmlHasProp(cp, (const xmlChar *) "select")
-	&& !xmlHasProp(cp, (const xmlChar *) "mvarname");
+	&& !xmlHasProp(cp, (const xmlChar *) "mutable");
     return 1;
 }
 
@@ -3218,78 +3218,6 @@ pin_op_push_for_select (pin_op_cursor_t *cur, const char *sel)
     return push;
 }
 
-/*
- * An mvar's initial value is the fourth argument of the
- * slax:mvar-init() call in its select.  Returns that argument (to be
- * freed), or NULL if there isn't one, meaning the mvar starts empty.
- */
-static char *
-pin_compile_mvar_init_arg (const char *sel)
-{
-    static const char prefix[] = "slax:mvar-init(";
-    const char *cp = sel + sizeof(prefix) - 1;
-    const char *arg = NULL;
-    unsigned nargs = 1, depth = 0;
-    char quote = 0;
-
-    for (; *cp; cp++) {
-	if (quote) {
-	    if (*cp == quote)
-		quote = 0;
-	    continue;
-	}
-
-	if (*cp == '"' || *cp == '\'') {
-	    quote = *cp;
-	} else if (*cp == '(' || *cp == '[') {
-	    depth += 1;
-	} else if (*cp == ')' || *cp == ']') {
-	    if (depth == 0)
-		break;
-	    depth -= 1;
-	} else if (*cp == ',' && depth == 0) {
-	    nargs += 1;
-	    if (nargs == 4)
-		arg = cp + 1;
-	    else if (nargs == 5)
-		break;
-	}
-    }
-
-    if (arg == NULL)
-	return NULL;
-
-    while (*arg == ' ' || *arg == '\t' || *arg == '\n')
-	arg += 1;
-
-    const char *ep = cp;
-    while (ep > arg && (ep[-1] == ' ' || ep[-1] == '\t' || ep[-1] == '\n'))
-	ep -= 1;
-
-    return (ep > arg) ? pin_strndup(arg, ep - arg) : NULL;
-}
-
-/*
- * The initial value of the mvar "child", whose select is the
- * slax:mvar-init() call "sel", as an expression (to be freed), or NULL
- * if it starts empty.  A body-built value is in the variable named by
- * "ivarname".
- */
-static char *
-pin_compile_mvar_init (xmlNodePtr child, const char *sel)
-{
-    xmlChar *ivar = xmlGetProp(child, (const xmlChar *) "ivarname");
-    if (ivar == NULL)
-	return pin_compile_mvar_init_arg(sel);
-
-    size_t len = strlen((const char *) ivar) + 2;
-    char *init = xo_realloc(NULL, len);
-    if (init)
-	snprintf(init, len, "$%s", (const char *) ivar);
-    xmlFree(ivar);
-    return init;
-}
-
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur);
 
@@ -3344,12 +3272,12 @@ pin_compile_push_text (xmlNodePtr body_node, pin_op_cursor_t *cur)
 }
 
 /*
- * Emit "type" (STORE_VAR to declare, SET_VAR to assign) for "name".
- * Returns 0 or -1.
+ * Emit "type" (STORE_VAR to declare, SET_VAR to assign) for "name",
+ * with PIN_STORE_* "flags".  Returns 0 or -1.
  */
 static int
 pin_compile_store_var (pin_op_cursor_t *cur, const char *name,
-		       nus_op_type_t type)
+		       nus_op_type_t type, uint32_t flags)
 {
     nus_op_t *store = pin_op_new(cur, NULL);
     if (store == NULL)
@@ -3357,13 +3285,61 @@ pin_compile_store_var (pin_op_cursor_t *cur, const char *name,
 
     store->nop_type = type;
     store->nop_name = nus_namepool_atom(cur->poc_rb->prb_workspace, name, TRUE);
+    store->nop_count = flags;
     return 0;
+}
+
+/*
+ * Return PIN_STORE_OWN when the declaration "decl" is an mvar whose
+ * body is built into a fragment for it alone, which an append may
+ * then grow in place
+ */
+static uint32_t
+pin_compile_own_flag (xmlNodePtr decl)
+{
+    xmlChar *mutable = xmlGetProp(decl, (const xmlChar *) "mutable");
+    int yes = mutable && strcmp((const char *) mutable, "yes") == 0;
+    if (mutable)
+        xmlFree(mutable);
+
+    return yes && pin_has_element_child(decl) ? PIN_STORE_OWN : 0;
+}
+
+/*
+ * Return the xsl:variable named "name" that an append or set at
+ * "inst" changes, or NULL.  This is libslax's search
+ * (slaxFindVariable): the xsl:variable children of inst and of each
+ * of its ancestors, nearest first, in document order.  It ignores
+ * scope (a later sibling counts) and params; a prefixed name never
+ * matches.
+ */
+static xmlNodePtr
+pin_compile_find_variable (xmlNodePtr inst, const char *name)
+{
+    for (xmlNodePtr parent = inst; parent; parent = parent->parent) {
+        for (xmlNodePtr cp = parent->children; cp; cp = cp->next) {
+            if (!pin_is_xsl(cp, "variable"))
+                continue;
+
+            xmlChar *vname = xmlGetProp(cp, (const xmlChar *) "name");
+            int match = vname && strchr((const char *) vname, ':') == NULL
+                && strcmp((const char *) vname, name) == 0;
+            if (vname)
+                xmlFree(vname);
+            if (match)
+                return cp;
+        }
+    }
+
+    return NULL;
 }
 
 /*
  * Compile slax:append-to-variable or slax:set-variable, which SLAX
  * makes for "append $x += ..." and "set $x = ...".  The value is the
- * select, or else the body, built as content.  Returns 0 or -1.
+ * select, or else the body, built as content.  As in libslax, the
+ * variable must be declared mutable="yes"; one that isn't found isn't
+ * checked.  Returns 0 or -1.
  */
 static int
 pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
@@ -3378,6 +3354,21 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 	return 0;
     }
 
+    xmlNodePtr decl = pin_compile_find_variable(child, (const char *) vname);
+    if (decl) {
+        xmlChar *mutable = xmlGetProp(decl, (const xmlChar *) "mutable");
+        if (mutable == NULL)
+            pin_error(cur->poc_rb, child,
+                      "immutable variable cannot be changed (var): '%s'.",
+                      (const char *) vname);
+        else if (strcmp((const char *) mutable, "yes") != 0)
+            pin_error(cur->poc_rb, child,
+                      "immutable variable cannot be changed: '%s'.",
+                      (const char *) vname);
+        if (mutable)
+            xmlFree(mutable);
+    }
+
     xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
     int rc = -1;
 
@@ -3389,7 +3380,7 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 
 	if (rc == 0)
 	    rc = pin_compile_store_var(cur, (const char *) vname,
-				       PIN_OP_SET_VAR);
+				       PIN_OP_SET_VAR, sel ? 0 : PIN_STORE_OWN);
 	goto out;
     }
 
@@ -4695,9 +4686,6 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	 * xsl:variable name="x" select="expr"  -- compile expr, emit STORE_VAR.
 	 * xsl:variable name="x">text body</xsl:variable> -- push literal text.
 	 * xsl:variable name="x">content</xsl:variable> -- build a fragment.
-	 *
-	 * An mvar's select is a slax:mvar-init() call; its initial value
-	 * is the call's fourth argument.
 	 */
 	if (pin_is_xsl(child, "variable")) {
 	    xmlChar *vname = xmlGetProp(child, (const xmlChar *) "name");
@@ -4710,25 +4698,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    }
 
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
-	    xmlChar *mvar = xmlGetProp(child, (const xmlChar *) "mvarname");
-
-	    /* An mvar's shadow ("slax-x") variable isn't needed here */
-	    if (mvar && sel == NULL && child->children == NULL) {
-		xmlFree(mvar);
-		xmlFree(vname);
-		continue;
-	    }
-	    if (mvar)
-		xmlFree(mvar);
-
-	    /* An mvar starts with its initial value, or else empty */
 	    const char *expr = (const char *) sel;
-	    char *init = NULL;
-	    if (sel && strncmp(expr, "slax:mvar-init(", 15) == 0) {
-		init = pin_compile_mvar_init(child, expr);
-		expr = init;
-	    }
-
 	    int rc = 0;
 	    pin_xexpr_t *xexp = expr ? pin_xexpr_get(cur->poc_rb, expr) : NULL;
 	    if (pin_xexpr_kind(xexp) == PXK_SELF) {
@@ -4752,11 +4722,11 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		rc = pin_compile_push_text(child, cur);
 	    }
 
+	    uint32_t flags = expr ? 0 : pin_compile_own_flag(child);
 	    if (rc == 0)
 		rc = pin_compile_store_var(cur, (const char *) vname,
-					   PIN_OP_STORE_VAR);
+					   PIN_OP_STORE_VAR, flags);
 
-	    xo_free(init);
 	    if (sel)
 		xmlFree(sel);
 	    xmlFree(vname);
@@ -6042,14 +6012,22 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
     };
 
     uint32_t seeded = pin_compile_ns_seed(child, &cur);
-    int rc = sel ? (pin_op_push_for_select(&cur, sel) ? 0 : -1)
-	: pin_compile_build(child, &cur);
+    int rc;
+    if (sel)
+        rc = pin_op_push_for_select(&cur, sel) ? 0 : -1;
+    else if (pin_has_element_child(child))
+        rc = pin_compile_build(child, &cur);
+    else
+        rc = pin_compile_push_text(child, &cur);
     if (rc == 0) {
 	nus_op_t *store = pin_op_new(&cur, NULL);
 	if (store) {
 	    store->nop_type = PIN_OP_STORE_VAR;
 	    store->nop_name = nus_namepool_atom(rb->prb_workspace, name, TRUE);
-	    store->nop_count = pin_is_xsl(child, "param") ? 1 : 0;
+	    store->nop_count = pin_is_xsl(child, "param")
+		? PIN_STORE_OVERRIDE : 0;
+	    if (sel == NULL)
+		store->nop_count |= pin_compile_own_flag(child);
 	}
     }
     if (seeded)
@@ -6078,7 +6056,8 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
  * Compile a top-level xsl:variable or xsl:param.  A string literal or
  * text body is a string known now; any other select, or a body with
  * elements, is built at run time by prb_global_ops, which keeps its
- * type.  Returns 0 (never a fatal error).
+ * type.  An mvar is always bound at run time, since a template may
+ * set or append to it.  Returns 0 (never a fatal error).
  */
 static int
 pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
@@ -6098,15 +6077,19 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
     nus_name_id_t vid = nus_namepool_atom(pwp, "", TRUE);
     xmlChar *vsel = xmlGetProp(child, (const xmlChar *) "select");
     const char *sel = (const char *) vsel;
-    char *init = NULL;
-    if (sel && strncmp(sel, "slax:mvar-init(", 15) == 0) {
-	init = pin_compile_mvar_init(child, sel);
-	sel = init;
-    }
     size_t slen = sel ? strlen(sel) : 0;
     pin_xexpr_t *xexp = (slen > 0) ? pin_xexpr_get(rb, sel) : NULL;
+    xmlChar *mutable = xmlGetProp(child, (const xmlChar *) "mutable");
+    int is_mvar = mutable && strcmp((const char *) mutable, "yes") == 0;
 
-    if (xexp && xexp->px_kind == PXK_LITERAL) {
+    if (mutable)
+        xmlFree(mutable);
+
+    if (is_mvar) {
+        pin_compile_global_build(child, rb, (const char *) vname,
+                                 slen > 0 ? sel : NULL);
+
+    } else if (xexp && xexp->px_kind == PXK_LITERAL) {
 	vid = nus_namepool_atom(pwp, xexp->px_name, TRUE);
 
     } else if (slen > 0) {
@@ -6127,7 +6110,6 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
     if (!nus_name_id_is_null(nid))
 	pin_rulebook_global_add(rb, nid, vid, FALSE);
 
-    xo_free(init);
     if (vsel)
 	xmlFree(vsel);
     xmlFree(vname);

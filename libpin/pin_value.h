@@ -136,10 +136,19 @@ typedef struct pin_str_entry_s {
  * One variable binding (in pes_vars[] in pin_exec_state_t).
  * The value may be any PVT_*; if PVT_NODESET, pv_atom indexes pes_nodesets[].
  * Mutable variables (xsl:variable / SLAX append/set) update pvb_value in place.
+ *
+ * A value read from an mvar is a snapshot, so an append grows the
+ * mvar's fragment in place only when the mvar alone holds it:
+ * pvb_own names that fragment, and PVBF_SHARED says its value has
+ * since been bound somewhere else.  Otherwise the append copies.
  */
 typedef struct pin_var_binding_s {
     uint32_t    pvb_name;   /* namepool pa_atom_t of the variable name */
+    uint32_t    pvb_flags;  /* PVBF_* flags */
+    uint32_t    pvb_own;    /* Node atom of the fragment root it may grow */
     pin_value_t pvb_value;  /* current value */
 } pin_var_binding_t;
+
+#define PVBF_SHARED (1<<0)  /* pvb_own's fragment is bound elsewhere too */
 
 #endif /* LIBSLAX_PIN_VALUE_H */
