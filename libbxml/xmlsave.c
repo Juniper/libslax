@@ -33,7 +33,7 @@
 #define XHTML_NS_NAME xmlCharConstFromChar("http://www.w3.org/1999/xhtml")
 
 struct _xmlSaveCtxt {
-    const xmlChar *encoding;
+    xmlChar *encoding;
     xmlCharEncodingHandlerPtr handler;
     xmlOutputBufferPtr buf;
     int options;
@@ -175,7 +175,7 @@ xmlFreeSaveCtxt (xmlSaveCtxtPtr ctxt)
     if (ctxt == NULL)
         return;
     if (ctxt->encoding != NULL)
-        xmlFree(const_drop(ctxt->encoding));
+        xmlFree(ctxt->encoding);
     if (ctxt->buf != NULL)
         xmlOutputBufferClose(ctxt->buf);
     xmlFree(ctxt);
@@ -657,6 +657,7 @@ xmlSaveSwitchEncoding (xmlSaveCtxtPtr ctxt, const char *encoding)
 {
     xmlOutputBufferPtr buf = ctxt->buf;
     xmlCharEncodingHandler *handler;
+    xmlChar *copy;
     xmlParserErrors res;
 
     /* shouldn't happen */
@@ -669,12 +670,22 @@ xmlSaveSwitchEncoding (xmlSaveCtxtPtr ctxt, const char *encoding)
         return -1;
     }
 
+    /* ctxt->encoding is freed later, so it needs its own copy */
+    copy = xmlStrdup((const xmlChar *) encoding);
+    if (copy == NULL) {
+        if (handler != NULL)
+            xmlCharEncCloseFunc(handler);
+        xmlSaveErrMemory(buf);
+        return -1;
+    }
+
     if (handler != NULL) {
         xmlBufPtr newbuf;
 
         newbuf = xmlBufCreate(4000 /* MINLEN */);
         if (newbuf == NULL) {
             xmlCharEncCloseFunc(handler);
+            xmlFree(copy);
             xmlSaveErrMemory(buf);
             return -1;
         }
@@ -684,7 +695,7 @@ xmlSaveSwitchEncoding (xmlSaveCtxtPtr ctxt, const char *encoding)
         buf->encoder = handler;
     }
 
-    ctxt->encoding = (const xmlChar *) encoding;
+    ctxt->encoding = copy;
 
     /*
      * initialize the state, e.g. if outputting a BOM
@@ -709,6 +720,7 @@ xmlSaveClearEncoding (xmlSaveCtxtPtr ctxt)
         buf->conv = NULL;
     }
 
+    xmlFree(ctxt->encoding);
     ctxt->encoding = NULL;
 
     return 0;
@@ -2445,7 +2457,11 @@ xmlNodeDumpOutput (xmlOutputBuffer *buf, xmlDoc *doc, xmlNode *cur, int level,
     memset(&ctxt, 0, sizeof(ctxt));
     ctxt.buf = buf;
     ctxt.level = level;
-    ctxt.encoding = (const xmlChar *) encoding;
+    ctxt.encoding = xmlStrdup((const xmlChar *) encoding);
+    if (ctxt.encoding == NULL) {
+        xmlSaveErrMemory(buf);
+        return;
+    }
 
     options = XML_SAVE_AS_XML;
     if (format)
@@ -2465,6 +2481,8 @@ xmlNodeDumpOutput (xmlOutputBuffer *buf, xmlDoc *doc, xmlNode *cur, int level,
     else
 #endif
         xmlNodeDumpOutputInternal(&ctxt, cur);
+
+    xmlFree(ctxt.encoding);
 }
 
 static void
@@ -2473,6 +2491,7 @@ xmlDocDumpInternal (xmlOutputBufferPtr buf, xmlDocPtr doc, const char *encoding,
 {
     xmlSaveCtxt ctxt;
     int options;
+    int owns_encoding = 0;
 
     memset(&ctxt, 0, sizeof(ctxt));
     ctxt.buf = buf;
@@ -2482,7 +2501,12 @@ xmlDocDumpInternal (xmlOutputBufferPtr buf, xmlDocPtr doc, const char *encoding,
          * Keep original encoding
          */
         encoding = buf->encoder->name;
-        ctxt.encoding = xmlCharConstFromChar(encoding);
+        ctxt.encoding = xmlStrdup((const xmlChar *) encoding);
+        if (ctxt.encoding == NULL) {
+            xmlSaveErrMemory(buf);
+            return;
+        }
+        owns_encoding = 1;
     }
 
     options = XML_SAVE_AS_XML;
@@ -2491,6 +2515,9 @@ xmlDocDumpInternal (xmlOutputBufferPtr buf, xmlDocPtr doc, const char *encoding,
     xmlSaveCtxtInit(&ctxt, options);
 
     xmlSaveDocInternal(&ctxt, doc, (const xmlChar *) encoding);
+
+    if (owns_encoding)
+        xmlFree(ctxt.encoding);
 }
 
 /**
