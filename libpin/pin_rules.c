@@ -968,7 +968,7 @@ pin_rulebook_key_def_add (pin_rulebook_t *prbp, uint32_t key,
 
 int
 pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
-			       nus_name_id_t src_file, uint32_t src_line)
+			       const nus_srcloc_t *locp)
 {
     if (prbp->prb_pending_call_count >= prbp->prb_pending_call_size) {
 	uint32_t newsize = prbp->prb_pending_call_size
@@ -983,8 +983,7 @@ pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
     pin_pending_call_t *pcp
 	= &prbp->prb_pending_calls[prbp->prb_pending_call_count];
     pcp->pc_name = name_id;
-    pcp->pc_src_file = src_file;
-    pcp->pc_src_line = src_line;
+    pcp->pc_src = *locp;
     prbp->prb_pending_call_count += 1;
     return 0;
 }
@@ -1260,8 +1259,7 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     prbp->prb_eval_progs[idx] = prog;
     prbp->prb_eval_ns[idx].pen_bindings = snapshot;
     prbp->prb_eval_ns[idx].pen_count = ns_count;
-    prbp->prb_eval_ns[idx].pen_src_file = nus_name_id_null_atom();
-    prbp->prb_eval_ns[idx].pen_src_line = 0;
+    prbp->prb_eval_ns[idx].pen_src = (nus_srcloc_t) { 0 };
     prbp->prb_eval_ns[idx].pen_src_text = nus_name_id_null_atom();
     return idx;
 }
@@ -1280,30 +1278,27 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx, uint32_t *countp)
 
 void
 pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
-				nus_name_id_t src_file, uint32_t src_line,
+				const nus_srcloc_t *locp,
 				nus_name_id_t src_text)
 {
     if (idx >= prbp->prb_eval_prog_count)
 	return;
 
-    prbp->prb_eval_ns[idx].pen_src_file = src_file;
-    prbp->prb_eval_ns[idx].pen_src_line = src_line;
+    prbp->prb_eval_ns[idx].pen_src = *locp;
     prbp->prb_eval_ns[idx].pen_src_text = src_text;
 }
 
-nus_name_id_t
+nus_srcloc_t
 pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
-			    uint32_t *linep, nus_name_id_t *textp)
+			    nus_name_id_t *textp)
 {
     if (idx >= prbp->prb_eval_prog_count) {
-	*linep = 0;
 	*textp = nus_name_id_null_atom();
-	return nus_name_id_null_atom();
+	return (nus_srcloc_t) { 0 };
     }
 
-    *linep = prbp->prb_eval_ns[idx].pen_src_line;
     *textp = prbp->prb_eval_ns[idx].pen_src_text;
-    return prbp->prb_eval_ns[idx].pen_src_file;
+    return prbp->prb_eval_ns[idx].pen_src;
 }
 
 /*

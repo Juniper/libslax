@@ -153,8 +153,7 @@ typedef struct pin_key_s {
  */
 typedef struct pin_pending_call_s {
     nus_name_id_t pc_name;      /* called template's name atom */
-    nus_name_id_t pc_src_file;  /* source filename atom of the call site */
-    uint32_t      pc_src_line;  /* source line number of the call site */
+    nus_srcloc_t  pc_src;       /* the call site */
 } pin_pending_call_t;
 
 /*
@@ -174,8 +173,7 @@ typedef struct pin_global_decl_s {
     uint8_t pgd_calls;		/* Its ops call templates or functions,
 				   whose reads aren't known here */
     nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
-    nus_name_id_t pgd_file;	/* Source file, for a cycle error */
-    uint32_t pgd_line;		/* Source line, for a cycle error */
+    nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
     nus_name_id_t *pgd_reads;	/* Names of the variables its ops read */
     uint32_t pgd_read_count;	/* Number of pgd_reads */
     uint32_t pgd_read_max;	/* Allocated size of pgd_reads */
@@ -370,8 +368,7 @@ typedef struct pin_mode_filter_s {
 typedef struct pin_eval_ns_s {
     nus_ns_map_t *pen_bindings; /* Owned copy; NULL if pen_count is 0 */
     uint32_t      pen_count;
-    nus_name_id_t pen_src_file; /* Source file atom, for run-time errors */
-    uint32_t      pen_src_line; /* Source line; 0 if unknown */
+    nus_srcloc_t  pen_src;      /* The expression, for run-time errors */
     nus_name_id_t pen_src_text; /* Expression's text, to place a caret */
 } pin_eval_ns_t;
 
@@ -793,18 +790,18 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx,
 			     uint32_t *countp);
 
 /*
- * Record and return the source file atom, line and expression text
- * atom of the program at 'idx', so a run-time error can show its
- * expression's location.
+ * Record and return the location and expression text atom of the
+ * program at 'idx', so a run-time error can show its expression's
+ * location.
  */
 void
 pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
-				nus_name_id_t src_file, uint32_t src_line,
+				const nus_srcloc_t *locp,
 				nus_name_id_t src_text);
 
-nus_name_id_t
+nus_srcloc_t
 pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
-			    uint32_t *linep, nus_name_id_t *textp);
+			    nus_name_id_t *textp);
 
 /*
  * Register a named template (xsl:template name="...") with the rulebook.
@@ -875,7 +872,7 @@ pin_rulebook_key_def_add (pin_rulebook_t *prbp, uint32_t key,
  */
 int
 pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
-			       nus_name_id_t src_file, uint32_t src_line);
+			       const nus_srcloc_t *locp);
 
 /*
  * Register a global variable or parameter.

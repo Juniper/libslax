@@ -2338,11 +2338,11 @@ pin_filter_doc_module (xo_filter_data_t *dp)
 	return NULL;
 
     if (idx != UINT32_MAX) {
-	uint32_t line;
 	nus_name_id_t text;
-	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
-	if (!nus_name_id_is_null(file))
-	    return nus_namepool_string(rb->prb_workspace, file);
+	nus_srcloc_t loc = pin_rulebook_eval_prog_src(rb, idx, &text);
+	const char *fn = nus_srcloc_path(rb->prb_workspace, &loc);
+	if (fn)
+	    return fn;
     }
 
     return rb->prb_style_url;
@@ -2391,9 +2391,9 @@ pin_filter_doc_warn (xo_filter_data_t *dp, const char *fmt, ...)
 
     if (rb && idx != UINT32_MAX) {
 	nus_name_id_t text;
-	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
-	if (!nus_name_id_is_null(file))
-	    fn = nus_namepool_string(rb->prb_workspace, file);
+	nus_srcloc_t loc = pin_rulebook_eval_prog_src(rb, idx, &text);
+	line = loc.nsl_line;
+	fn = nus_srcloc_path(rb->prb_workspace, &loc);
 	if (!nus_name_id_is_null(text))
 	    expr = nus_namepool_string(rb->prb_workspace, text);
     }
@@ -2924,6 +2924,34 @@ pin_report_nodev (const char *fn, int line, const char *qname,
 	free(real_line);
 }
 
+void
+pin_report_src (nus_workspace_t *pwp, const nus_srcloc_t *locp,
+		int severity, const char *fmt, ...)
+{
+    const char *fn = nus_srcloc_path(pwp, locp);
+    char *real_line = NULL;
+    int col = 0;
+
+    /* Name the file by its base name, as xsltReportFatalError() does */
+    const char *base = fn ? strrchr(fn, '/') : NULL;
+    base = base ? base + 1 : fn;
+
+    if (locp->nsl_col != 0) {
+	real_line = pin_read_source_line(fn, locp->nsl_line);
+	if (real_line && strlen(real_line) >= locp->nsl_col)
+	    col = locp->nsl_col;
+    }
+
+    va_list vap;
+    va_start(vap, fmt);
+    psu_complainv(base, (int) locp->nsl_line, col, severity,
+		  col ? real_line : NULL, fmt, vap);
+    va_end(vap);
+
+    if (real_line != NULL)
+	free(real_line);
+}
+
 /*
  * The qname at 'col' (1-based) of 'line', copied into 'buf'; NULL if
  * there is none.
@@ -3022,8 +3050,7 @@ pin_filter_pred_fail (xo_filter_data_t *dp)
     if (rulep == NULL)
 	return;
 
-    const char *fn = nus_name_id_is_null(rulep->nr_src_file) ? NULL
-	: nus_namepool_string(rb->prb_workspace, rulep->nr_src_file);
+    const char *fn = nus_srcloc_path(rb->prb_workspace, &rulep->nr_src);
 
     /* The rule's match pattern locates the caret */
     const char *pattern = NULL;
@@ -3036,7 +3063,7 @@ pin_filter_pred_fail (xo_filter_data_t *dp)
 	}
     }
 
-    pin_report_run_fail(fn, (int) rulep->nr_src_line, pattern,
+    pin_report_run_fail(fn, (int) rulep->nr_src.nsl_line, pattern,
 			pin_filter_last_error);
     exit(1);
 }

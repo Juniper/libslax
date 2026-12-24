@@ -195,13 +195,10 @@ static void
 pin_exec_var_undefined (pin_parse_t *parsep, const nus_op_t *opp,
                         const char *vname)
 {
-    nus_workspace_t *pwp = pin_parse_workspace(parsep);
-    const char *fn = nus_name_id_is_null(opp->nop_src_file) ? NULL
-        : nus_namepool_string(pwp, opp->nop_src_file);
-
     fflush(stdout);
-    psu_complain(fn, (int) opp->nop_src_line, 0, PSU_COMPLAIN_FATAL, NULL,
-                 "the variable '$%s' is undefined", vname ? vname : "");
+    pin_report_src(pin_parse_workspace(parsep), &opp->nop_src,
+                   PSU_COMPLAIN_FATAL, "the variable '$%s' is undefined",
+                   vname ? vname : "");
     exit(1);
 }
 
@@ -231,13 +228,11 @@ pin_exec_var_alloc (pin_exec_state_t *esp, pin_parse_t *parsep,
 
     if (!pin_exec_var_is_global(parsep, name_atom)) {
         nus_workspace_t *pwp = pin_parse_workspace(parsep);
-        const char *fn = nus_name_id_is_null(opp->nop_src_file) ? NULL
-            : nus_namepool_string(pwp, opp->nop_src_file);
         const char *vname = nus_namepool_string(pwp, nus_name_id(name_atom));
 
-        psu_complain(fn, (int) opp->nop_src_line, 0, PSU_COMPLAIN_WARNING,
-                     NULL, "the variable '$%s' is undefined; not assigned",
-                     vname ? vname : "");
+        pin_report_src(pwp, &opp->nop_src, PSU_COMPLAIN_WARNING,
+                       "the variable '$%s' is undefined; not assigned",
+                       vname ? vname : "");
         return NULL;
     }
 
@@ -1736,15 +1731,13 @@ pin_exec_eval_check (pin_rulebook_t *rb, uint32_t idx)
     if (msg == NULL)
 	return;
 
-    uint32_t line = 0;
     nus_name_id_t text = nus_name_id_null_atom();
-    nus_name_id_t file = pin_rulebook_eval_prog_src(rb, idx, &line, &text);
-    const char *fn = nus_name_id_is_null(file) ? NULL
-	: nus_namepool_string(rb->prb_workspace, file);
+    nus_srcloc_t loc = pin_rulebook_eval_prog_src(rb, idx, &text);
+    const char *fn = nus_srcloc_path(rb->prb_workspace, &loc);
     const char *expr = nus_name_id_is_null(text) ? NULL
 	: nus_namepool_string(rb->prb_workspace, text);
 
-    pin_report_run_fail(fn, (int) line, expr, msg);
+    pin_report_run_fail(fn, (int) loc.nsl_line, expr, msg);
     exit(1);
 }
 
@@ -3780,9 +3773,11 @@ pin_exec_dump_ops (pin_rulebook_t *prbp, nus_op_id_t oid, FILE *out)
         if (alt != 0)
             fprintf(out, " alt=%u", (unsigned) alt);
 
-        const char *src = nus_namepool_string(prbp->prb_workspace, opp->nop_src_file);
-        if (src && opp->nop_src_line)
-            fprintf(out, " [%s:%u]", src, opp->nop_src_line);
+        const char *src = nus_srcloc_path(prbp->prb_workspace,
+                                          &opp->nop_src);
+        if (src && opp->nop_src.nsl_line)
+            fprintf(out, " [%s:%u:%u]", src, opp->nop_src.nsl_line,
+                    opp->nop_src.nsl_col);
 
         fprintf(out, "\n");
         oid = opp->nop_next;

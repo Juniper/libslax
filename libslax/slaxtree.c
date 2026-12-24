@@ -998,11 +998,13 @@ slaxStackClear2 (slax_data_t *sdp, slax_string_t **sspp,
 }
 
 /*
- * Add an XSL element to the node at the top of the context stack
+ * Add an XSL element to the node at the top of the context stack.
+ * The attribute, if any, records where token 'ssp' starts, so an
+ * error about it can point there; 'ssp' may be NULL.
  */
 xmlNodePtr
-slaxElementAdd (slax_data_t *sdp, const char *tag,
-	       const char *attrib, const char *value)
+slaxElementAddPos (slax_data_t *sdp, const char *tag,
+		   const char *attrib, const char *value, slax_string_t *ssp)
 {
     xmlNodePtr nodep;
 
@@ -1020,9 +1022,23 @@ slaxElementAdd (slax_data_t *sdp, const char *tag,
 				     (const xmlChar *) value);
 	if (attr == NULL)
 	    fprintf(stderr, "could not make attribute: %s/@%s\n", tag, attrib);
+	else if (ssp) {
+	    xmlAttrSetLine(attr, ssp->ss_line);
+	    xmlAttrSetColumn(attr, ssp->ss_col);
+	}
     }
 
     return nodep;
+}
+
+/*
+ * Add an XSL element to the node at the top of the context stack
+ */
+xmlNodePtr
+slaxElementAdd (slax_data_t *sdp, const char *tag,
+	       const char *attrib, const char *value)
+{
+    return slaxElementAddPos(sdp, tag, attrib, value, NULL);
 }
 
 
@@ -1138,15 +1154,16 @@ slaxElementAddString (slax_data_t *sdp, const char *tag,
 }
 
 /*
- * Add an XSL element to the top of the context stack
+ * Add an XSL element to the top of the context stack.  As for
+ * slaxElementAddPos(), the attribute records where 'ssp' starts.
  */
 xmlNodePtr
-slaxElementPush (slax_data_t *sdp, const char *tag,
-		 const char *attrib, const char *value)
+slaxElementPushPos (slax_data_t *sdp, const char *tag,
+		    const char *attrib, const char *value, slax_string_t *ssp)
 {
     xmlNodePtr nodep;
 
-    nodep = slaxElementAdd(sdp, tag, attrib, value);
+    nodep = slaxElementAddPos(sdp, tag, attrib, value, ssp);
     if (nodep == NULL) {
 	xmlParserError(sdp->sd_ctxt, "%s:%d: could not add element '%s'",
 		       sdp->sd_filename, sdp->sd_line, tag);
@@ -1155,6 +1172,16 @@ slaxElementPush (slax_data_t *sdp, const char *tag,
 
     xmlParserPushNode(sdp->sd_ctxt, nodep);
     return nodep;
+}
+
+/*
+ * Add an XSL element to the top of the context stack
+ */
+xmlNodePtr
+slaxElementPush (slax_data_t *sdp, const char *tag,
+		 const char *attrib, const char *value)
+{
+    return slaxElementPushPos(sdp, tag, attrib, value, NULL);
 }
 
 /*

@@ -50,6 +50,8 @@ nus_workspace_open (pa_mmap_t *pmp, const char *name)
     pa_pat_t *names_index = NULL;
     pa_fixed_t *ns_map = NULL;
     pa_pat_t *ns_map_index = NULL;
+    pa_fixed_t *srcfiles = NULL;
+    pa_pat_t *srcfiles_index = NULL;
     pa_istr_t *pip = NULL;
     pa_arb_t *pap = NULL;
     pa_pat_t *ppp = NULL;
@@ -68,6 +70,11 @@ nus_workspace_open (pa_mmap_t *pmp, const char *name)
     nus_mk_name(namebuf, name, "namespaces");
     nus_ns_open(pmp, namebuf, &ns_map, &ns_map_index);
     if (ns_map == NULL)
+	goto fail;
+
+    nus_mk_name(namebuf, name, "srcfiles");
+    nus_srcfile_open(pmp, namebuf, &srcfiles, &srcfiles_index);
+    if (srcfiles == NULL)
 	goto fail;
 
     nodes = pa_fixed_open(pmp, nus_mk_name(namebuf, name, "nodes"), NUS_SHIFT,
@@ -107,6 +114,8 @@ nus_workspace_open (pa_mmap_t *pmp, const char *name)
     workp->nw_names_index = names_index;
     workp->nw_ns_map = ns_map;
     workp->nw_ns_map_index = ns_map_index;
+    workp->nw_srcfiles = srcfiles;
+    workp->nw_srcfiles_index = srcfiles_index;
     workp->nw_textpool = pap;
     workp->nw_nodeset_chunks = nodeset_chunks;
     workp->nw_nodeset_info = nodeset_info;
@@ -134,6 +143,8 @@ nus_workspace_open (pa_mmap_t *pmp, const char *name)
 	pa_fixed_close(ns_map);
     if (ns_map_index != NULL)
 	pa_pat_close(ns_map_index);
+    if (srcfiles != NULL)
+	nus_srcfile_close(srcfiles, srcfiles_index);
 
     return NULL;
 }
@@ -147,7 +158,10 @@ nus_namepool_key_func (pa_pat_t *pp, pa_pat_data_atom_t datom)
 			    pa_istr_atom(pa_pat_data_atom_of(datom)));
 }
 
-/* Key function for the namespace-map patricia tree (fixed-backed) */
+/*
+ * Key function for a patricia tree over a pa_fixed table, keyed on
+ * the bytes of the entry (the namespace map, the script files)
+ */
 static const uint8_t *
 nus_ns_key_func (pa_pat_t *pp, pa_pat_data_atom_t datom)
 {
@@ -205,6 +219,43 @@ nus_ns_open (pa_mmap_t *pmap, const char *basename,
 
     *nsp = pfp;
     *ns_indexp = ppp;
+}
+
+/*
+ * Open the script file table.  Like the namespace map, it is indexed
+ * on the bytes of its entries.  Its size is capped so an id fits in
+ * nus_srcloc_t's nsl_file.
+ */
+void
+nus_srcfile_open (pa_mmap_t *pmap, const char *basename,
+		  pa_fixed_t **srcfilesp, pa_pat_t **srcfiles_indexp)
+{
+    char namebuf[PA_MMAP_HEADER_NAME_LEN];
+    pa_fixed_t *pfp = NULL;
+    pa_pat_t *ppp = NULL;
+
+    pfp = pa_fixed_open(pmap, nus_mk_name(namebuf, basename, "data"),
+			NUS_SHIFT, sizeof(nus_srcfile_t), NUS_SRCFILE_MAX);
+    if (pfp == NULL)
+	return;
+
+    ppp = pa_pat_open(pmap, nus_mk_name(namebuf, basename, "index"),
+		      pfp, nus_ns_key_func,
+		      PA_PAT_MAXKEY, NUS_SHIFT, NUS_SRCFILE_MAX);
+    if (ppp == NULL) {
+	pa_fixed_close(pfp);
+	return;
+    }
+
+    *srcfilesp = pfp;
+    *srcfiles_indexp = ppp;
+}
+
+void
+nus_srcfile_close (pa_fixed_t *srcfiles, pa_pat_t *srcfiles_index)
+{
+    pa_pat_close(srcfiles_index);
+    pa_fixed_close(srcfiles);
 }
 
 /*
@@ -409,6 +460,61 @@ nus_ns_find (nus_workspace_t *pwp, const char *prefix, const char *uri,
 				      : nus_ns_map_id(pa_pat_data_atom_of(datom));
 }
 
+nus_srcfile_id_t
+nus_srcfile_find (nus_workspace_t *pwp, const char *path,
+		  nus_boolean_t createp)
+{
+    if (path == NULL || *path == '\0')
+	return nus_srcfile_id_null_atom();
+
+    nus_name_id_t path_atom = nus_namepool_atom(pwp, path, createp);
+    if (nus_name_id_is_null(path_atom))
+	return nus_srcfile_id_null_atom();
+
+    pa_pat_t *ppp = pwp->nw_srcfiles_index;
+    nus_srcfile_t sf = { path_atom };
+    pa_pat_data_atom_t datom = pa_pat_get_atom(ppp, sizeof(sf), &sf);
+    if (!pa_pat_data_is_null(datom))
+	return nus_srcfile_id(pa_pat_data_atom_of(datom));
+
+    if (!createp)
+	return nus_srcfile_id_null_atom();
+
+    nus_srcfile_id_t sf_id;
+    nus_srcfile_t *sfp = nus_srcfile_alloc(pwp, &sf_id);
+    if (sfp == NULL)
+	return nus_srcfile_id_null_atom();
+
+    /* A "max-atoms" config setting could make the table too big */
+    if (pa_fixed_atom_of(nus_srcfile_id_atom_of(sf_id)) > UINT16_MAX) {
+	nus_srcfile_free(pwp, sf_id);
+	return nus_srcfile_id_null_atom();
+    }
+
+    *sfp = sf;
+
+    datom = pa_pat_data_atom(pa_fixed_atom_of(nus_srcfile_id_atom_of(sf_id)));
+    if (!pa_pat_add(ppp, datom, sizeof(sf))) {
+	nus_srcfile_free(pwp, sf_id);
+	return nus_srcfile_id_null_atom();
+    }
+
+    return sf_id;
+}
+
+const char *
+nus_srcloc_path (nus_workspace_t *pwp, const nus_srcloc_t *locp)
+{
+    if (locp == NULL || locp->nsl_file == 0)
+	return NULL;
+
+    nus_srcfile_t *sfp = nus_srcfile_addr(pwp, nus_srcfile_id(locp->nsl_file));
+    if (sfp == NULL || nus_name_id_is_null(sfp->nsf_path))
+	return NULL;
+
+    return nus_namepool_string(pwp, sfp->nsf_path);
+}
+
 void
 nus_namepool_close (pa_istr_t *names, pa_pat_t *names_index)
 {
@@ -432,6 +538,7 @@ nus_workspace_close (nus_workspace_t *workp)
     pa_fixed_close(workp->nw_nodeset_info);
     pa_fixed_close(workp->nw_nodeset_chunks);
     pa_arb_close(workp->nw_textpool);
+    nus_srcfile_close(workp->nw_srcfiles, workp->nw_srcfiles_index);
     nus_ns_close(workp->nw_ns_map, workp->nw_ns_map_index);
     nus_namepool_close(workp->nw_names, workp->nw_names_index);
     pa_fixed_close(workp->nw_nodes);

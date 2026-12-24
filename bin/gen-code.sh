@@ -199,6 +199,17 @@ nus_ns_map_id_atom_of \
 nus_ns_map_id_null_atom \
 "
 
+atom_nus_srcfile_id="
+nus_srcfile_id_gen.h \
+nus_srcfile_id_t \
+nus_srcfile_id_s \
+nsfid_atom \
+nus_srcfile_id_is_null \
+nus_srcfile_id \
+nus_srcfile_id_atom_of \
+nus_srcfile_id_null_atom \
+"
+
 atom_nus_body_instr_id="
 nus_body_instr_id_gen.h \
 nus_body_instr_id_t \
@@ -237,6 +248,7 @@ nus_rule_id \
 nus_rstate_id \
 nus_node_id \
 nus_ns_map_id \
+nus_srcfile_id \
 nus_body_instr_id \
 nus_apply_id \
 nus_op_id \
@@ -305,6 +317,20 @@ nus_ns_map_id_atom_of \
 nus_ns_map_id_is_null \
 "
 
+fixed_funcs_nus_srcfile="
+nus_srcfile_gen.h \
+nus_srcfile_id_t \
+nus_srcfile_t \
+nus_workspace_t \
+nw_srcfiles \
+nus_srcfile_alloc \
+nus_srcfile_free \
+nus_srcfile_addr \
+nus_srcfile_id \
+nus_srcfile_id_atom_of \
+nus_srcfile_id_is_null \
+"
+
 fixed_funcs_pin_body_instr="
 pin_body_instr_id_funcs_gen.h \
 nus_body_instr_id_t \
@@ -351,6 +377,7 @@ nus_op_id_is_null \
 nus_fixed_func_atoms="\
 nus_node \
 nus_ns_map \
+nus_srcfile \
 "
 
 # Function sets over the rulebook (libpin)

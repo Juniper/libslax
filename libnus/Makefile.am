@@ -42,6 +42,7 @@ libnusinc_HEADERS = \
     nus_output_store.h \
     nus_output_stream.h \
     nus_source.h \
+    nus_srcfile.h \
     nus_tree.h \
     nus_workspace.h
 
@@ -77,12 +78,14 @@ GENERATED = \
     gen/nus_rstate_id_gen.h \
     gen/nus_node_id_gen.h \
     gen/nus_ns_map_id_gen.h \
+    gen/nus_srcfile_id_gen.h \
     gen/nus_body_instr_id_gen.h \
     gen/nus_apply_id_gen.h \
     gen/nus_op_id_gen.h \
     gen/nus_name_id_gen.h \
     gen/nus_node_gen.h \
     gen/nus_ns_map_gen.h \
+    gen/nus_srcfile_gen.h \
     gen/nus_nodeset_chunk_gen.h \
     gen/nus_nodeset_info_gen.h
 
