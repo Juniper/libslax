@@ -184,13 +184,62 @@ pin_exec_var_assign (pin_exec_state_t *esp, pin_var_binding_t *vp,
     }
 }
 
-/* The visible binding for an assignment, made if there is none */
+/*
+ * Stop the run for a read of variable "vname" that has no
+ * binding in scope and isn't a global, as libslax does.  Only the run
+ * can tell: the read may sit in a branch that's never taken, and a
+ * template sees its caller's variables only through parameters.  "opp"
+ * gives the source location.
+ */
+static void
+pin_exec_var_undefined (pin_parse_t *parsep, const nus_op_t *opp,
+                        const char *vname)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    const char *fn = nus_name_id_is_null(opp->nop_src_file) ? NULL
+        : nus_namepool_string(pwp, opp->nop_src_file);
+
+    fflush(stdout);
+    psu_complain(fn, (int) opp->nop_src_line, 0, PSU_COMPLAIN_FATAL, NULL,
+                 "the variable '$%s' is undefined", vname ? vname : "");
+    exit(1);
+}
+
+/*
+ * Is "name" (an atom) a global whose value the rulebook keeps?
+ */
+static int
+pin_exec_var_is_global (pin_parse_t *parsep, uint32_t name)
+{
+    nus_name_id_t gval = pin_rulebook_global_find(parsep->pp_rulebook,
+                                                  nus_name_id(name));
+    return nus_name_id_is_null(gval) ? FALSE : TRUE;
+}
+
+/*
+ * The visible binding for an assignment by "opp", made if there is
+ * none and the name is a global.  A name with neither is a warning,
+ * and the assignment is skipped (NULL), as libslax does.
+ */
 static pin_var_binding_t *
-pin_exec_var_alloc (pin_exec_state_t *esp, uint32_t name_atom)
+pin_exec_var_alloc (pin_exec_state_t *esp, pin_parse_t *parsep,
+                    const nus_op_t *opp, uint32_t name_atom)
 {
     pin_var_binding_t *vp = pin_exec_var_find(esp, name_atom);
     if (vp)
         return vp;
+
+    if (!pin_exec_var_is_global(parsep, name_atom)) {
+        nus_workspace_t *pwp = pin_parse_workspace(parsep);
+        const char *fn = nus_name_id_is_null(opp->nop_src_file) ? NULL
+            : nus_namepool_string(pwp, opp->nop_src_file);
+        const char *vname = nus_namepool_string(pwp, nus_name_id(name_atom));
+
+        psu_complain(fn, (int) opp->nop_src_line, 0, PSU_COMPLAIN_WARNING,
+                     NULL, "the variable '$%s' is undefined; not assigned",
+                     vname ? vname : "");
+        return NULL;
+    }
 
     return pin_exec_var_new(esp, name_atom);
 }
@@ -1273,8 +1322,20 @@ pin_op_store_var (PIN_OP_FUNC_ARGS)
 
     pin_var_binding_t *vp = pin_exec_var_bind(esp,
             nus_name_id_atom_of(opp->nop_name));
-    if (vp)
-        pin_exec_var_assign(esp, vp, v, own);
+    if (vp == NULL)
+        return pin_value_null();
+
+    pin_exec_var_assign(esp, vp, v, own);
+
+    /*
+     * A template or function that a later global calls must see this
+     * one, before pin_exec_run_globals() finishes.
+     */
+    uint32_t count = (uint32_t) (vp - esp->pes_vars) + 1;
+    if ((opp->nop_count & PIN_STORE_GLOBAL)
+            && esp->pes_global_var_count < count)
+        esp->pes_global_var_count = count;
+
     return pin_value_null();
 }
 
@@ -1287,7 +1348,7 @@ pin_op_set_var (PIN_OP_FUNC_ARGS)
     if (!own)
         pin_exec_value_capture(esp, v);
 
-    pin_var_binding_t *vp = pin_exec_var_alloc(esp,
+    pin_var_binding_t *vp = pin_exec_var_alloc(esp, parsep, opp,
             nus_name_id_atom_of(opp->nop_name));
     if (vp)
         pin_exec_var_assign(esp, vp, v, own);
@@ -1318,6 +1379,13 @@ pin_exec_var_value (pin_exec_state_t *esp, pin_parse_t *parsep,
 static pin_value_t
 pin_op_load_var (PIN_OP_FUNC_ARGS)
 {
+    uint32_t name = nus_name_id_atom_of(opp->nop_name);
+    if (pin_exec_var_find(esp, name) == NULL
+            && !pin_exec_var_is_global(parsep, name))
+        pin_exec_var_undefined(parsep, opp,
+                nus_namepool_string(pin_parse_workspace(parsep),
+                                    opp->nop_name));
+
     pin_exec_push(esp, pin_exec_var_value(esp, parsep, opp->nop_name));
     return pin_value_null();
 }
@@ -1375,12 +1443,15 @@ pin_op_push_avt (PIN_OP_FUNC_ARGS)
                     } else {
                         pin_rulebook_t *rb = parsep->pp_rulebook;
                         nus_name_id_t gval = pin_rulebook_global_find(rb, nid);
-                        if (!nus_name_id_is_null(gval)) {
-                            const char *gs = nus_namepool_string(pwp, gval);
-                            if (gs)
-                                xo_buf_append_str(&buf, gs);
-                        }
+                        if (nus_name_id_is_null(gval))
+                            pin_exec_var_undefined(parsep, opp, expr + 1);
+
+                        const char *gs = nus_namepool_string(pwp, gval);
+                        if (gs)
+                            xo_buf_append_str(&buf, gs);
                     }
+                } else {
+                    pin_exec_var_undefined(parsep, opp, expr + 1);
                 }
             } else {
                 pin_exec_eval_expr_append(pwp, ctx, expr, elen, &buf);
@@ -2635,10 +2706,18 @@ pin_op_copy_of (PIN_OP_FUNC_ARGS)
     const char *path = nus_namepool_string(pwp, opp->nop_name);
     if (path && path[0] == '$') {
         nus_name_id_t vname = nus_namepool_atom(pwp, path + 1, FALSE);
-        pin_var_binding_t *vp = pin_exec_var_find(esp,
-                nus_name_id_atom_of(vname));
-        if (vp)
+        uint32_t name = nus_name_id_atom_of(vname);
+        pin_var_binding_t *vp = nus_name_id_is_null(vname) ? NULL
+            : pin_exec_var_find(esp, name);
+        if (vp) {
             pin_exec_copy_value(esp, parsep, vp->pvb_value, stop_depth);
+        } else if (nus_name_id_is_null(vname)
+                   || !pin_exec_var_is_global(parsep, name)) {
+            pin_exec_var_undefined(parsep, opp, path + 1);
+        } else {
+            pin_exec_copy_value(esp, parsep,
+                    pin_exec_var_value(esp, parsep, vname), stop_depth);
+        }
         return pin_value_null();
     }
 
@@ -3105,7 +3184,7 @@ pin_op_build_close (PIN_OP_FUNC_ARGS)
  */
 static nus_node_id_t
 pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
-                       nus_name_id_t name)
+                       const nus_op_t *opp, nus_name_id_t name)
 {
     uint32_t name_atom = nus_name_id_atom_of(name);
     pin_value_t old = pin_exec_var_value(esp, parsep, name);
@@ -3126,7 +3205,7 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
         pin_exec_emit_value(esp, parsep, old);
 
     if (vp == NULL)
-        vp = pin_exec_var_alloc(esp, name_atom);
+        vp = pin_exec_var_alloc(esp, parsep, opp, name_atom);
     if (vp)
         pin_exec_var_assign(esp, vp, pin_exec_frag_value(esp, root), 1);
 
@@ -3137,7 +3216,7 @@ pin_exec_append_begin (pin_exec_state_t *esp, pin_parse_t *parsep,
 static pin_value_t
 pin_op_append_open (PIN_OP_FUNC_ARGS)
 {
-    pin_exec_append_begin(esp, parsep, opp->nop_name);
+    pin_exec_append_begin(esp, parsep, opp, opp->nop_name);
     return pin_value_null();
 }
 
@@ -3170,7 +3249,8 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
             memcpy(buf, ostr, olen);
             strlcpy(buf + olen, str, len - olen);
 
-            pin_var_binding_t *vp = pin_exec_var_alloc(esp, name_atom);
+            pin_var_binding_t *vp = pin_exec_var_alloc(esp, parsep, opp,
+                                                       name_atom);
             if (vp)
                 pin_exec_var_assign(esp, vp,
                         pin_exec_str_value(esp, PVT_STRING, buf, len - 1), 0);
@@ -3178,7 +3258,8 @@ pin_op_append_value (PIN_OP_FUNC_ARGS)
         }
     }
 
-    nus_node_id_t root = pin_exec_append_begin(esp, parsep, opp->nop_name);
+    nus_node_id_t root = pin_exec_append_begin(esp, parsep, opp,
+                                               opp->nop_name);
     if (nus_node_id_is_null(root))
         return pin_value_null();
 

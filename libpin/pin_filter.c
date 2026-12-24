@@ -880,7 +880,8 @@ pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
  * A variable for the eval filter: a node or node-set variable gives
  * libxo a node-set, so paths can start from it ("$dot/@location").
  * Booleans and numbers keep their types; other values go through
- * pin_filter_data_variable_of as strings.
+ * pin_filter_data_variable_of as strings.  While running, a name with
+ * no binding in scope and no global is an error, which stops the run.
  */
 static xo_eval_ext_value_t
 pin_filter_value_ext (xo_filter_data_t *dp, pin_exec_state_t *esp,
@@ -896,6 +897,8 @@ pin_filter_variable_value (xo_filter_data_t *dp, const char *name,
 	rv.xee_str = pin_filter_global_of(dp, name, nlen);
 	if (rv.xee_str)
 	    rv.xee_type = XO_EVAL_EXT_STRING;
+	else if (dp->xfd_esp && dp->xfd_rulebook)	/* Running: not bound */
+	    rv.xee_type = XO_EVAL_EXT_ERROR;
 	return rv;
     }
 

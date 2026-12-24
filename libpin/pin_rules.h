@@ -158,6 +158,34 @@ typedef struct pin_pending_call_s {
 } pin_pending_call_t;
 
 /*
+ * Compile-time record of one global variable or parameter: the
+ * declaration that wins by import precedence, the ops that build it
+ * (null when its value is known at compile time), and the globals
+ * those ops read.  pin_compile() orders the ops by those reads, so a
+ * global is built before any global that reads it, and links them
+ * into prb_global_ops.  What a called template or function reads
+ * isn't tracked, so a global that calls one is built after the
+ * others, unless a global reads it.
+ */
+typedef struct pin_global_decl_s {
+    nus_name_id_t pgd_name;	/* Variable name atom */
+    int16_t pgd_prec;		/* Import precedence of the declaration */
+    uint8_t pgd_mark;		/* Ordering state (PGDM_*) */
+    uint8_t pgd_calls;		/* Its ops call templates or functions,
+				   whose reads aren't known here */
+    nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
+    nus_name_id_t pgd_file;	/* Source file, for a cycle error */
+    uint32_t pgd_line;		/* Source line, for a cycle error */
+    nus_name_id_t *pgd_reads;	/* Names of the variables its ops read */
+    uint32_t pgd_read_count;	/* Number of pgd_reads */
+    uint32_t pgd_read_max;	/* Allocated size of pgd_reads */
+} pin_global_decl_t;
+
+#define PGDM_NEW	0	/* Not yet ordered */
+#define PGDM_BUSY	1	/* Ordering its reads; seeing it again is a cycle */
+#define PGDM_DONE	2	/* Linked into prb_global_ops */
+
+/*
  * One global variable or parameter, registered at compile time from a
  * top-level xsl:variable or xsl:param.  pgv_value is a string value
  * known at compile time, or one given at run time for a parameter
@@ -265,6 +293,7 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_SCALAR	(1<<9)	/* One call whose value is never a node-set */
 #define PXF_CHILD_STEPS	(1<<10)	/* Child steps, each a name or a star */
 #define PXF_KEY		(1<<11)	/* Calls key() */
+#define PXF_PCALL	(1<<12)	/* Calls a prefixed function */
 
 typedef struct pin_xexpr_s {
     char *px_text;		/* The expression, for messages */
@@ -277,6 +306,8 @@ typedef struct pin_xexpr_s {
     int px_step_count;		/* Number of px_steps */
     char **px_path_vars;	/* Variables a path or predicate follows */
     int px_path_var_count;	/* Number of px_path_vars */
+    char **px_vars;		/* Every variable it reads */
+    int px_var_count;		/* Number of px_vars */
     struct pin_xexpr_s *px_next; /* Next in the cache's hash chain */
 } pin_xexpr_t;
 
@@ -465,6 +496,14 @@ typedef struct pin_rulebook_s {
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
     pin_global_var_t     *prb_globals;    /* Array of global variables/params */
+    pin_global_decl_t    *prb_gdecls;     /* Compile-time only: globals by
+					     declaration (pin_global_decl_t) */
+    uint32_t              prb_gdecl_count;
+    uint32_t              prb_gdecl_max;
+    uint32_t              prb_gdecl_cur;  /* Compile-time only: the global
+					     whose ops are being compiled
+					     (index + 1), which collects the
+					     variables they read; 0 if none */
     nus_op_id_t           prb_global_ops; /* Builds body-valued globals; run
 					     once, before the input, or at
 					     its end (prb_globals_late) */

@@ -318,6 +318,8 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
 
         if (colon || !pin_xexpr_name_in(func, pin_xexpr_string_funcs))
             xexp->px_flags |= PXF_CALLS;
+        if (colon)
+            xexp->px_flags |= PXF_PCALL;
         break;
 
     case XO_EVAL_WALK_PATH:
@@ -347,6 +349,10 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
         xexp->px_flags |= PXF_VARS;
         if (xewp->xew_var && strchr(xewp->xew_var, ':'))
             xexp->px_flags |= PXF_QVAR;
+        if (xewp->xew_var
+                && !pin_xexpr_list_add(&xexp->px_vars, &xexp->px_var_count,
+                                       xewp->xew_var))
+            return -1;
         break;
     }
 
@@ -472,13 +478,70 @@ pin_xexpr_analyze (struct xo_xparse_data_s *xdp, pin_xexpr_t *xexp)
 }
 
 /*
- * Return the record for the expression text, parsing it the first
- * time it's seen.  A text that doesn't parse gets a record with
- * px_root of -1 (and libxo says why, once).  An empty text is
- * PXK_EMPTY, and isn't parsed.  Returns NULL only when out of memory.
+ * Add the variable "name" to the reads of global "gdp", once.
+ */
+static void
+pin_gdecl_read_add (pin_rulebook_t *rb, pin_global_decl_t *gdp,
+                    const char *name)
+{
+    if (name == NULL || *name == '\0')
+        return;
+    if (*name == '$')
+        name += 1;
+
+    nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace, name, TRUE);
+    if (nus_name_id_is_null(nid))
+        return;
+
+    for (uint32_t i = 0; i < gdp->pgd_read_count; i++) {
+        if (nus_name_id_equal(gdp->pgd_reads[i], nid))
+            return;
+    }
+
+    if (gdp->pgd_read_count == gdp->pgd_read_max) {
+        uint32_t newmax = gdp->pgd_read_max ? gdp->pgd_read_max * 2 : 4;
+        nus_name_id_t *newp = xo_realloc(gdp->pgd_reads,
+                                         newmax * sizeof(*newp));
+        if (newp == NULL)
+            return;
+
+        gdp->pgd_reads = newp;
+        gdp->pgd_read_max = newmax;
+    }
+
+    gdp->pgd_reads[gdp->pgd_read_count] = nid;
+    gdp->pgd_read_count += 1;
+}
+
+/*
+ * While a global's ops are compiled (prb_gdecl_cur), every expression
+ * they use comes through pin_xexpr_get(), so the variables it reads
+ * are the global's reads.
+ */
+static void
+pin_gdecl_reads_note (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
+{
+    if (rb->prb_gdecl_cur == 0 || xexp == NULL)
+        return;
+
+    pin_global_decl_t *gdp = &rb->prb_gdecls[rb->prb_gdecl_cur - 1];
+
+    if (xexp->px_flags & PXF_PCALL)
+        gdp->pgd_calls = 1;
+    for (int i = 0; i < xexp->px_var_count; i++)
+        pin_gdecl_read_add(rb, gdp, xexp->px_vars[i]);
+    for (int i = 0; i < xexp->px_path_var_count; i++)
+        pin_gdecl_read_add(rb, gdp, xexp->px_path_vars[i]);
+    if (xexp->px_kind == PXK_VAR || xexp->px_kind == PXK_NODE_SET)
+        pin_gdecl_read_add(rb, gdp, xexp->px_name);
+}
+
+/*
+ * The record for the expression text, from the cache or parsed now;
+ * see pin_xexpr_get().
  */
 static pin_xexpr_t *
-pin_xexpr_get (pin_rulebook_t *rb, const char *text)
+pin_xexpr_lookup (pin_rulebook_t *rb, const char *text)
 {
     if (rb->prb_xexprs == NULL) {
         rb->prb_xexprs = pin_calloc(PIN_XEXPR_HASH, sizeof(*rb->prb_xexprs));
@@ -528,6 +591,21 @@ pin_xexpr_get (pin_rulebook_t *rb, const char *text)
     if (!pin_xexpr_analyze(xo_filter_xparse_data(NULL, xfp), xexp))
         return NULL;
 
+    return xexp;
+}
+
+/*
+ * Return the record for the expression text, parsing it the first
+ * time it's seen.  A text that doesn't parse gets a record with
+ * px_root of -1 (and libxo says why, once).  An empty text is
+ * PXK_EMPTY, and isn't parsed.  Returns NULL only when out of memory.
+ */
+static pin_xexpr_t *
+pin_xexpr_get (pin_rulebook_t *rb, const char *text)
+{
+    pin_xexpr_t *xexp = pin_xexpr_lookup(rb, text);
+
+    pin_gdecl_reads_note(rb, xexp);
     return xexp;
 }
 
@@ -5992,14 +6070,137 @@ pin_ops_read_input (pin_rulebook_t *rb, nus_op_id_t head)
 }
 
 /*
- * Add ops that build the value of global "name" (from "sel", or else
- * from the content of "child") and bind it, to the end of
- * prb_global_ops.  A parameter's binding takes any value given at run
- * time instead.
+ * Do these ops run a template (call-template or apply-templates)?
+ */
+static int
+pin_ops_call_out (pin_rulebook_t *rb, nus_op_id_t head)
+{
+    for (nus_op_id_t oid = head; !nus_op_id_is_null(oid); ) {
+        nus_op_t *opp = pin_op_addr(rb, oid);
+        if (opp == NULL)
+            break;
+
+        switch (opp->nop_type) {
+        case PIN_OP_APPLY:
+        case PIN_OP_APPLY_IMPORTS:
+        case PIN_OP_CALL:
+            return TRUE;
+        }
+
+        oid = opp->nop_next;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Return the index + 1 of the declaration of global "nid", or 0.
+ */
+static uint32_t
+pin_gdecl_find (pin_rulebook_t *rb, nus_name_id_t nid)
+{
+    for (uint32_t i = 0; i < rb->prb_gdecl_count; i++) {
+        if (nus_name_id_equal(rb->prb_gdecls[i].pgd_name, nid))
+            return i + 1;
+    }
+
+    return 0;
+}
+
+/*
+ * Claim global "nid" for the declaration "child" at import precedence
+ * "prec": return its record's index + 1, emptied for the new
+ * declaration, or 0 when one of higher precedence is already kept (or
+ * there's no memory).  Imports compile before the module that imports
+ * them, but not in precedence order, so the order alone can't decide.
+ * Equal precedence keeps the later one.
+ */
+static uint32_t
+pin_gdecl_claim (pin_rulebook_t *rb, nus_name_id_t nid, int16_t prec,
+                 xmlNodePtr child)
+{
+    uint32_t idx = pin_gdecl_find(rb, nid);
+    if (idx == 0) {
+        if (rb->prb_gdecl_count == rb->prb_gdecl_max) {
+            uint32_t newmax = rb->prb_gdecl_max ? rb->prb_gdecl_max * 2 : 8;
+            pin_global_decl_t *newp = xo_realloc(rb->prb_gdecls,
+                                                 newmax * sizeof(*newp));
+            if (newp == NULL)
+                return 0;
+
+            rb->prb_gdecls = newp;
+            rb->prb_gdecl_max = newmax;
+        }
+
+        idx = rb->prb_gdecl_count + 1;
+        memset(&rb->prb_gdecls[idx - 1], 0, sizeof(rb->prb_gdecls[0]));
+        rb->prb_gdecl_count += 1;
+
+    } else if (rb->prb_gdecls[idx - 1].pgd_prec > prec) {
+        return 0;
+    }
+
+    pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
+    gdp->pgd_name = nid;
+    gdp->pgd_prec = prec;
+    gdp->pgd_ops = nus_op_id_null_atom();
+    gdp->pgd_calls = 0;
+    gdp->pgd_read_count = 0;
+    gdp->pgd_file = (child->doc && child->doc->URL)
+        ? nus_namepool_atom(rb->prb_workspace,
+                            (const char *) child->doc->URL, TRUE)
+        : nus_name_id_null_atom();
+    gdp->pgd_line = (uint32_t) xmlGetLineNo(child);
+
+    return idx;
+}
+
+/*
+ * Drop from the reads of "gdp" the names that "node"'s descendants
+ * declare: a variable inside a global's body isn't the global of the
+ * same name.
+ */
+static void
+pin_gdecl_drop_locals (pin_rulebook_t *rb, pin_global_decl_t *gdp,
+                       xmlNodePtr node)
+{
+    for (xmlNodePtr np = node->children; np; np = np->next) {
+        if (np->type != XML_ELEMENT_NODE)
+            continue;
+
+        if (pin_is_xsl(np, "variable") || pin_is_xsl(np, "param")) {
+            xmlChar *vname = xmlGetProp(np, (const xmlChar *) "name");
+            nus_name_id_t nid = vname
+                ? nus_namepool_atom(rb->prb_workspace, (const char *) vname,
+                                    FALSE)
+                : nus_name_id_null_atom();
+            if (vname)
+                xmlFree(vname);
+
+            for (uint32_t i = 0; !nus_name_id_is_null(nid)
+                     && i < gdp->pgd_read_count; i++) {
+                if (nus_name_id_equal(gdp->pgd_reads[i], nid)) {
+                    gdp->pgd_read_count -= 1;
+                    gdp->pgd_reads[i] = gdp->pgd_reads[gdp->pgd_read_count];
+                    break;
+                }
+            }
+        }
+
+        pin_gdecl_drop_locals(rb, gdp, np);
+    }
+}
+
+/*
+ * Compile the ops that build the value of global "name" (from "sel",
+ * or else from the content of "child") and bind it, into the record
+ * at index "idx" - 1, with the globals they read.  pin_compile() links
+ * them into prb_global_ops.  A parameter's binding takes any value
+ * given at run time instead.
  */
 static void
 pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
-			  const char *name, const char *sel)
+			  uint32_t idx, const char *name, const char *sel)
 {
     nus_op_id_t head = nus_op_id_null_atom();
     pin_op_cursor_t cur = {
@@ -6011,6 +6212,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	.poc_doc_depth = 0,
     };
 
+    rb->prb_gdecl_cur = idx;
     uint32_t seeded = pin_compile_ns_seed(child, &cur);
     int rc;
     if (sel)
@@ -6024,8 +6226,9 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	if (store) {
 	    store->nop_type = PIN_OP_STORE_VAR;
 	    store->nop_name = nus_namepool_atom(rb->prb_workspace, name, TRUE);
-	    store->nop_count = pin_is_xsl(child, "param")
-		? PIN_STORE_OVERRIDE : 0;
+	    store->nop_count = PIN_STORE_GLOBAL;
+	    if (pin_is_xsl(child, "param"))
+		store->nop_count |= PIN_STORE_OVERRIDE;
 	    if (sel == NULL)
 		store->nop_count |= pin_compile_own_flag(child);
 	}
@@ -6033,40 +6236,46 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
     xo_free(cur.poc_ns_stack);
+    rb->prb_gdecl_cur = 0;
+
+    pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
+    pin_gdecl_drop_locals(rb, gdp, child);
 
     if (nus_op_id_is_null(head))
 	return;
 
     if (cur.poc_reach != XO_REACH_SELF || pin_ops_read_input(rb, head))
 	rb->prb_globals_late = true;
+    if (pin_ops_call_out(rb, head))
+	gdp->pgd_calls = 1;
 
-    if (nus_op_id_is_null(rb->prb_global_ops)) {
-	rb->prb_global_ops = head;
-	return;
-    }
-
-    nus_op_t *opp = pin_op_addr(rb, rb->prb_global_ops);
-    while (opp && !nus_op_id_is_null(opp->nop_next))
-	opp = pin_op_addr(rb, opp->nop_next);
-    if (opp)
-	opp->nop_next = head;
+    gdp->pgd_ops = head;
 }
 
 /*
- * Compile a top-level xsl:variable or xsl:param.  A string literal or
- * text body is a string known now; any other select, or a body with
- * elements, is built at run time by prb_global_ops, which keeps its
- * type.  An mvar is always bound at run time, since a template may
- * set or append to it.  Returns 0 (never a fatal error).
+ * Compile a top-level xsl:variable or xsl:param at import precedence
+ * "prec".  A string literal or text body is a string known now; any
+ * other select, or a body with elements, is built at run time by
+ * prb_global_ops, which keeps its type.  An mvar is always bound at
+ * run time, since a template may set or append to it.  Returns 0
+ * (never a fatal error).
  */
 static int
-pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
+pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb, int16_t prec)
 {
     nus_workspace_t *pwp = rb->prb_workspace;
     xmlChar *vname = xmlGetProp(child, (const xmlChar *) "name");
     if (vname == NULL || vname[0] == '\0') {
 	if (vname)
 	    xmlFree(vname);
+	return 0;
+    }
+
+    nus_name_id_t nid = nus_namepool_atom(pwp, (const char *) vname, TRUE);
+    uint32_t idx = nus_name_id_is_null(nid) ? 0
+	: pin_gdecl_claim(rb, nid, prec, child);
+    if (idx == 0) {		/* Hidden by a higher precedence */
+	xmlFree(vname);
 	return 0;
     }
 
@@ -6086,17 +6295,17 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
         xmlFree(mutable);
 
     if (is_mvar) {
-        pin_compile_global_build(child, rb, (const char *) vname,
+        pin_compile_global_build(child, rb, idx, (const char *) vname,
                                  slen > 0 ? sel : NULL);
 
     } else if (xexp && xexp->px_kind == PXK_LITERAL) {
 	vid = nus_namepool_atom(pwp, xexp->px_name, TRUE);
 
     } else if (slen > 0) {
-	pin_compile_global_build(child, rb, (const char *) vname, sel);
+	pin_compile_global_build(child, rb, idx, (const char *) vname, sel);
 
     } else if (pin_has_element_child(child)) {
-	pin_compile_global_build(child, rb, (const char *) vname, NULL);
+	pin_compile_global_build(child, rb, idx, (const char *) vname, NULL);
 
     } else {
 	xmlChar *content = xmlNodeGetContent(child);
@@ -6106,14 +6315,132 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
 	    xmlFree(content);
     }
 
-    nus_name_id_t nid = nus_namepool_atom(pwp, (const char *) vname, TRUE);
-    if (!nus_name_id_is_null(nid))
-	pin_rulebook_global_add(rb, nid, vid, FALSE);
+    pin_rulebook_global_add(rb, nid, vid, FALSE);
 
     if (vsel)
 	xmlFree(vsel);
     xmlFree(vname);
     return 0;
+}
+
+/*
+ * Report the cycle of globals on "stack" from "from" to its top, which
+ * reads the global at "from" again.
+ */
+static void
+pin_gdecl_cycle (pin_rulebook_t *rb, const uint32_t *stack, uint32_t from,
+                 uint32_t top)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    pin_global_decl_t *gdp = &rb->prb_gdecls[stack[from]];
+    xo_buffer_t xb;
+
+    xo_buf_init(&xb);
+    for (uint32_t i = from; i < top; i++) {
+        xo_buf_append_str(&xb, "$");
+        xo_buf_append_str(&xb,
+                nus_namepool_string(pwp, rb->prb_gdecls[stack[i]].pgd_name));
+        xo_buf_append_str(&xb, " -> ");
+    }
+    xo_buf_append_str(&xb, "$");
+    xo_buf_append_str(&xb, nus_namepool_string(pwp, gdp->pgd_name));
+    xo_buf_force_nul(&xb);
+
+    const char *fn = nus_name_id_is_null(gdp->pgd_file) ? NULL
+        : nus_namepool_string(pwp, gdp->pgd_file);
+    psu_error(fn, (int) gdp->pgd_line,
+              "recursive definition of global variable '%s': %s",
+              nus_namepool_string(pwp, gdp->pgd_name), xo_buf_data(&xb, 0));
+    rb->prb_errors += 1;
+
+    xo_buf_cleanup(&xb);
+}
+
+/*
+ * Link the ops of global "idx" into prb_global_ops after those of the
+ * globals it reads, depth first.  "stack" holds the globals being
+ * ordered, "top" deep.  Returns -1 for a cycle (reported).
+ */
+static int
+pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
+                 uint32_t top, nus_op_t **tailp)
+{
+    pin_global_decl_t *gdp = &rb->prb_gdecls[idx];
+
+    if (gdp->pgd_mark == PGDM_DONE)
+        return 0;
+
+    if (gdp->pgd_mark == PGDM_BUSY) {
+        uint32_t from = 0;
+        while (from < top && stack[from] != idx)
+            from += 1;
+        pin_gdecl_cycle(rb, stack, from, top);
+        return -1;
+    }
+
+    gdp->pgd_mark = PGDM_BUSY;
+    stack[top] = idx;
+
+    for (uint32_t i = 0; i < gdp->pgd_read_count; i++) {
+        uint32_t ridx = pin_gdecl_find(rb, gdp->pgd_reads[i]);
+        if (ridx == 0)
+            continue;
+
+        if (pin_gdecl_order(rb, ridx - 1, stack, top + 1, tailp) < 0)
+            return -1;
+    }
+
+    gdp->pgd_mark = PGDM_DONE;
+    if (nus_op_id_is_null(gdp->pgd_ops))
+        return 0;
+
+    if (*tailp == NULL)
+        rb->prb_global_ops = gdp->pgd_ops;
+    else
+        (*tailp)->nop_next = gdp->pgd_ops;
+
+    nus_op_t *opp = pin_op_addr(rb, gdp->pgd_ops);
+    while (opp && !nus_op_id_is_null(opp->nop_next))
+        opp = pin_op_addr(rb, opp->nop_next);
+    *tailp = opp;
+
+    return 0;
+}
+
+/*
+ * Link the ops of each global into prb_global_ops, each after those
+ * of the globals it reads, and otherwise in the order compiled, with
+ * those that call templates or functions after the rest.  A global
+ * that reads itself, directly or through others, is an error.  Then
+ * free the records, which are only needed while compiling.
+ */
+static void
+pin_compile_globals_link (pin_rulebook_t *rb)
+{
+    uint32_t count = rb->prb_gdecl_count;
+
+    if (count > 0) {
+        uint32_t *stack = xo_realloc(NULL, count * sizeof(*stack));
+        nus_op_t *tail = NULL;
+
+        /* Those that call templates or functions go last */
+        int rc = 0;
+        for (int calls = 0; stack && rc == 0 && calls < 2; calls++) {
+            for (uint32_t i = 0; rc == 0 && i < count; i++) {
+                if (rb->prb_gdecls[i].pgd_calls == calls)
+                    rc = pin_gdecl_order(rb, i, stack, 0, &tail);
+            }
+        }
+
+        xo_free(stack);
+    }
+
+    for (uint32_t i = 0; i < count; i++)
+        xo_free(rb->prb_gdecls[i].pgd_reads);
+    xo_free(rb->prb_gdecls);
+    rb->prb_gdecls = NULL;
+    rb->prb_gdecl_count = 0;
+    rb->prb_gdecl_max = 0;
 }
 
 /*
@@ -7161,7 +7488,7 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     for (xmlNodePtr child = root->children; child; child = child->next) {
 	int rc;
 	if (pin_is_xsl(child, "variable") || pin_is_xsl(child, "param"))
-	    rc = pin_compile_global_var(child, rb);
+	    rc = pin_compile_global_var(child, rb, import_prec);
 	else if (pin_is_xsl(child, "template")) {
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
 	    rb->prb_ai_ok = false;
@@ -7533,6 +7860,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     rb->prb_prec_low = import_prec;
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);
+    pin_compile_globals_link(rb);
     if (count < 0)
 	return -1;
 

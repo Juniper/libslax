@@ -128,6 +128,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
  */
 #define PIN_STORE_OVERRIDE (1<<0) /* Global param: a run-time value wins */
 #define PIN_STORE_OWN      (1<<1) /* The value is a fragment built for it */
+#define PIN_STORE_GLOBAL   (1<<2) /* Binds a global, seen inside calls */
 
 /*
  * EMIT's nop_count: PIN_EMIT_LITERAL marks literal text from the
