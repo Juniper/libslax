@@ -1,2 +1,6 @@
-../../../tests/pin/pin_08.266.in:21: warning: the variable '$unset' is undefined; not assigned
-../../../tests/pin/pin_08.266.in:22: warning: the variable '$unset' is undefined; not assigned
+pin_08.266.in:21:32: warning: the variable '$unset' is undefined; not assigned
+21 |       <slax:set-variable name="unset" select="3"/>
+   |                                ^
+pin_08.266.in:22:38: warning: the variable '$unset' is undefined; not assigned
+22 |       <slax:append-to-variable name="unset">
+   |                                      ^

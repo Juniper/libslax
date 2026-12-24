@@ -1,0 +1,13 @@
+== run
+mvar variable not found: nope
+<?xml version="1.0"?>
+<top><out>1</out></top>
+
+== pin
+pin-err-set.slax:10:9: warning: the variable '$nope' is undefined; not assigned
+10 |     set $nope = 2;
+   |         ^
+<top>
+   <out>1</out>
+</top>
+

@@ -1,1 +1,3 @@
-../../../tests/pin/pin_08.263.in:14: fatal error: the variable '$nope' is undefined
+pin_08.263.in:14:29: fatal error: the variable '$nope' is undefined
+14 |       <xsl:value-of select="$nope"/>
+   |                             ^

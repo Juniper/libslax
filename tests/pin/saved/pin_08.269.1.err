@@ -1,0 +1,3 @@
+pin_08.269.in:18:19: fatal error: the variable '$nope' is undefined
+18 |           select="$nope"/>
+   |                   ^

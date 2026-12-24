@@ -21,6 +21,12 @@ NOSUFFIX_TEST_CASES = \
     doc-self.slax \
     doc-import.slax
 
+# Scripts whose run-time errors --run and --pin both report, run
+# from a copy in out/ so the file name in the report is stable
+ERROR_TEST_CASES = \
+    pin-err-global.slax \
+    pin-err-set.slax
+
 # Modules imported by NOSUFFIX_TEST_CASES, copied (suffix intact)
 # next to them
 NOSUFFIX_MODULES = \
@@ -36,7 +42,10 @@ EXTRA_DIST = \
     ${NOSUFFIX_TEST_CASES} \
     ${NOSUFFIX_TEST_CASES:.slax=.xml} \
     ${NOSUFFIX_TEST_CASES:.slax=.out} \
-    ${NOSUFFIX_MODULES}
+    ${NOSUFFIX_MODULES} \
+    ${ERROR_TEST_CASES} \
+    ${ERROR_TEST_CASES:.slax=.xml} \
+    ${ERROR_TEST_CASES:.slax=.out}
 
 WIDTH = 80
 WIDTH_ARG = --width ${WIDTH}
@@ -70,7 +79,7 @@ scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
 
-tests-run: ${SLAXPROC} main-tests other-tests nosuffix-tests
+tests-run: ${SLAXPROC} main-tests other-tests nosuffix-tests error-tests
 
 main-tests:
 	@${MKDIR} -p out
@@ -109,13 +118,28 @@ nosuffix-tests: ${SLAXPROC}
 	  ${CHECK_DIFF} ${srcdir}/$$name.out out/$$name.out ; \
 	done)
 
+error-tests: ${SLAXPROC}
+	@${MKDIR} -p out
+	-@(for test in ${ERROR_TEST_CASES} ; do \
+	  echo "... $$test ..."; \
+	  name=`${BASENAME} $$test .slax` ; \
+	  ${CP} ${srcdir}/$$test out/$$test ; \
+	  (echo "== run" ; \
+	   ${SRUN} out/$$test ${srcdir}/$$name.xml ; \
+	   echo "" ; echo "== pin" ; \
+	   ${SRUN_PIN} out/$$test ${srcdir}/$$name.xml ; \
+	   echo "") > out/$$name.out 2>&1 ; \
+	  ${CHECK_DIFF} ${srcdir}/$$name.out out/$$name.out ; \
+	done)
+
 accept:
 	-@(for test in ${TEST_CASES} ; do \
 	  name=`${BASENAME} $$test .slax` ; \
 	  ${CP} out/$$name.xsl ${srcdir}/$$name.xsl ; \
 	  ${CP} out/$$name.slax2 ${srcdir}/$$name.slax2 ; \
 	done)
-	-@(for test in ${OTHER_TEST_CASES} ${NOSUFFIX_TEST_CASES} ; do \
+	-@(for test in ${OTHER_TEST_CASES} ${NOSUFFIX_TEST_CASES} \
+	      ${ERROR_TEST_CASES} ; do \
 	  name=`${BASENAME} $$test .slax` ; \
 	  ${CP} out/$$name.out ${srcdir}/$$name.out ; \
 	done)
