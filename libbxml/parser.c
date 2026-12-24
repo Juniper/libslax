@@ -8698,13 +8698,16 @@ xmlParseQNameAndCompare (xmlParserCtxtPtr ctxt, xmlChar const *name,
  * @param value  resulting value of the attribute
  * @param len  resulting length of the attribute
  * @param alloc  resulting indicator if the attribute was allocated
+ * @param vlinep  resulting line of the value's first character
+ * @param vcolp  resulting column of the value's first character
  * @returns the attribute name, and the value in *value, .
  */
 
 static xmlHashedString
 xmlParseAttribute2 (xmlParserCtxtPtr ctxt, const xmlChar *pref,
                     const xmlChar *elem, xmlHashedString *hprefix,
-                    xmlChar **value, int *len, int *alloc)
+                    xmlChar **value, int *len, int *alloc,
+                    int *vlinep, int *vcolp)
 {
     xmlHashedString hname;
     const xmlChar *prefix, *name;
@@ -8745,6 +8748,11 @@ xmlParseAttribute2 (xmlParserCtxtPtr ctxt, const xmlChar *pref,
 
     NEXT;
     SKIP_BLANKS;
+
+    /* RAW is the opening quote; the value starts just past it */
+    *vlinep = ctxt->input->line;
+    *vcolp = ctxt->input->col + 1;
+
     flags = 0;
     isNamespace = (((prefix == NULL) && (name == ctxt->str_xmlns))
                    || (prefix == ctxt->str_xmlns));
@@ -9009,11 +9017,12 @@ xmlParseStartTag2 (xmlParserCtxtPtr ctxt, const xmlChar **pref,
             && (IS_BYTE_CHAR(RAW))
            && PARSER_STOPPED(ctxt) == 0) {
         int len = -1;
-        int attline = ctxt->input->line;
-        int attcol = ctxt->input->col;
+        int attline = 0;
+        int attcol = -1;
 
         hattname = xmlParseAttribute2(ctxt, prefix, localname, &haprefix,
-                                      &attvalue, &len, &alloc);
+                                      &attvalue, &len, &alloc,
+                                      &attline, &attcol);
         if (hattname.name == NULL)
             break;
         if (attvalue == NULL)

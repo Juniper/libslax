@@ -25,6 +25,7 @@
 #include <parrotdb/pabitmap.h>
 #include <libnus/nus_common.h>
 #include <libnus/nus_node.h>
+#include <libnus/nus_srcfile.h>
 
 /* Generated typed atoms (wrapping pa_fixed_atom_t) for each pool's ids */
 #include "gen/nus_op_id_gen.h"
@@ -51,8 +52,7 @@ typedef struct nus_op_s {
     nus_name_id_t  nop_name2;     /* Secondary operand (e.g. attribute value);
 				    EMIT_ATTRIB: the prefix's uri */
     nus_name_id_t  nop_prefix;    /* EMIT_OPEN, EMIT_ATTRIB: name's prefix */
-    nus_name_id_t  nop_src_file;  /* Namepool atom: source XSLT filename */
-    uint32_t       nop_src_line;  /* Source line number */
+    nus_srcloc_t   nop_src;       /* Where in the script it came from */
 } nus_op_t;
 
 typedef uint8_t nus_body_instr_type_t; /* BIA_*, in pin_body.h */
@@ -97,8 +97,7 @@ typedef struct nus_rule_s {
 				   apply-templates in a retained subtree
 				   reaches the element; null if the body
 				   needs more than the op engine has */
-    nus_name_id_t nr_src_file;	/* Namepool atom: source XSLT filename (for debugging) */
-    uint32_t nr_src_line;	/* Source line number (for debugging) */
+    nus_srcloc_t nr_src;	/* Where the template is in the script */
 
     /* Fields for the literal, wrap and body actions */
     nus_name_id_t nr_use_tag;	/* For PIA_LITERAL: namepool atom of literal element name */

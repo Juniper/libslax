@@ -22,6 +22,7 @@
 #include <parrotdb/paistr.h>
 #include <parrotdb/papat.h>
 #include <libnus/nus_node.h>
+#include <libnus/nus_srcfile.h>
 
 typedef struct nus_workspace_s {
     pa_mmap_t *nw_mmap;	/* Base memory information */
@@ -30,6 +31,8 @@ typedef struct nus_workspace_s {
     pa_pat_t *nw_names_index;	/* Patricia tree for names */
     pa_fixed_t *nw_ns_map; /* Map from prefixes to URLs (nus_ns_map_t) */
     pa_pat_t *nw_ns_map_index;	/* Index of nw_ns_map entries */
+    pa_fixed_t *nw_srcfiles;	/* Script files (nus_srcfile_t) */
+    pa_pat_t *nw_srcfiles_index; /* Index of nw_srcfiles entries */
     pa_arb_t *nw_textpool;	/* Text data values */
     pa_fixed_t *nw_nodeset_chunks; /* Pool of chunks for nodesets node lists */
     pa_fixed_t *nw_nodeset_info; /* Pool of chunks for nodeset "info" data */
@@ -54,6 +57,13 @@ nus_ns_open (pa_mmap_t *pmap, const char *basename,
 
 void
 nus_ns_close (pa_fixed_t *ns_map, pa_pat_t *ns_map_index);
+
+void
+nus_srcfile_open (pa_mmap_t *pmap, const char *basename,
+		  pa_fixed_t **srcfilesp, pa_pat_t **srcfiles_indexp);
+
+void
+nus_srcfile_close (pa_fixed_t *srcfiles, pa_pat_t *srcfiles_index);
 
 nus_ns_map_id_t
 nus_ns_find (nus_workspace_t *pwp, const char *prefix, const char *uri,
@@ -102,6 +112,27 @@ nus_get_attrib_string (nus_workspace_t *pwp, nus_node_t *nodep,
 }
 
 #include "gen/nus_ns_map_gen.h"
+#include "gen/nus_srcfile_gen.h"
+
+/*
+ * Return the id of the script file 'path', adding it if 'createp' is
+ * set.  Returns the null id for a NULL or empty path, or when the
+ * table is full.
+ */
+nus_srcfile_id_t
+nus_srcfile_find (nus_workspace_t *pwp, const char *path,
+		  nus_boolean_t createp);
+
+/* Return the nsl_file value for a script file id */
+static inline uint16_t
+nus_srcfile_index (nus_srcfile_id_t id)
+{
+    return (uint16_t) pa_fixed_atom_of(nus_srcfile_id_atom_of(id));
+}
+
+/* Return the path of the file a location is in, or NULL if unknown */
+const char *
+nus_srcloc_path (nus_workspace_t *pwp, const nus_srcloc_t *locp);
 
 #endif /* LIBSLAX_NUS_WORKSPACE_H */
 

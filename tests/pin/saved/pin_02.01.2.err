@@ -16,6 +16,12 @@ config: looking for 'test.namespaces.data.max-atoms' (default 67108864)
 config: looking for 'test.namespaces.index.shift' (default 12)
 config: looking for 'test.namespaces.index.atom-size' (default 16)
 config: looking for 'test.namespaces.index.max-atoms' (default 67108864)
+config: looking for 'test.srcfiles.data.shift' (default 12)
+config: looking for 'test.srcfiles.data.atom-size' (default 4)
+config: looking for 'test.srcfiles.data.max-atoms' (default 65535)
+config: looking for 'test.srcfiles.index.shift' (default 12)
+config: looking for 'test.srcfiles.index.atom-size' (default 16)
+config: looking for 'test.srcfiles.index.max-atoms' (default 65535)
 config: looking for 'test.nodes.shift' (default 12)
 config: looking for 'test.nodes.atom-size' (default 24)
 config: looking for 'test.nodes.max-atoms' (default 67108864)
@@ -61,19 +67,19 @@ pin_insert_open: [authors] 271 / 0 (depth 3)
 open tag [author] [a1="v1" a2="v2" a3="v3"]
 pin_insert_open: [author] 272 / 0 (depth 4)
 text [Kagawa, N.] (6)
-pin_insert_text: [Kagawa, N.] 0 / 1792 (depth 5)
+pin_insert_text: [Kagawa, N.] 0 / 1280 (depth 5)
 close tag [author] []
 pin_insert_close: [author] 272 (depth 4)
 open tag [author] [this="dropped"]
 pin_insert_open: [author] 272 / 0 (depth 4)
 text [Mihara, K.] (6)
-pin_insert_text: [Mihara, K.] 0 / 1793 (depth 5)
+pin_insert_text: [Mihara, K.] 0 / 1281 (depth 5)
 close tag [author] []
 pin_insert_close: [author] 272 (depth 4)
 open tag [author] [also="this"]
 pin_insert_open: [author] 272 / 0 (depth 4)
 text [Sato, R.] (6)
-pin_insert_text: [Sato, R.] 0 / 1794 (depth 5)
+pin_insert_text: [Sato, R.] 0 / 1282 (depth 5)
 close tag [author] []
 pin_insert_close: [author] 272 (depth 4)
 close tag [authors] []
@@ -81,31 +87,31 @@ pin_insert_close: [authors] 271 (depth 3)
 open tag [citation] []
 pin_insert_open: [citation] 273 / 0 (depth 3)
 text [J. Biochem.] (6)
-pin_insert_text: [J. Biochem.] 0 / 1795 (depth 4)
+pin_insert_text: [J. Biochem.] 0 / 1283 (depth 4)
 close tag [citation] []
 pin_insert_close: [citation] 273 (depth 3)
 open tag [volume] []
 pin_insert_open: [volume] 274 / 0 (depth 3)
 text [101] (6)
-pin_insert_text: [101] 0 / 1796 (depth 4)
+pin_insert_text: [101] 0 / 1284 (depth 4)
 close tag [volume] []
 pin_insert_close: [volume] 274 (depth 3)
 open tag [year] []
 pin_insert_open: [year] 275 / 0 (depth 3)
 text [1987] (6)
-pin_insert_text: [1987] 0 / 1797 (depth 4)
+pin_insert_text: [1987] 0 / 1285 (depth 4)
 close tag [year] []
 pin_insert_close: [year] 275 (depth 3)
 open tag [pages] []
 pin_insert_open: [pages] 276 / 0 (depth 3)
 text [1471-1479] (6)
-pin_insert_text: [1471-1479] 0 / 1798 (depth 4)
+pin_insert_text: [1471-1479] 0 / 1286 (depth 4)
 close tag [pages] []
 pin_insert_close: [pages] 276 (depth 3)
 open tag [title] []
 pin_insert_open: [title] 277 / 0 (depth 3)
 text [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5->4)-isomerase.] (6)
-pin_insert_text: [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5->4)-isomerase.] 0 / 1536 (depth 4)
+pin_insert_text: [Structural analysis of the gene encoding human 3beta-hydroxysteroid dehydrogenase/Delta(5->4)-isomerase.] 0 / 1024 (depth 4)
 close tag [title] []
 pin_insert_close: [title] 277 (depth 3)
 open tag [xrefs] []
@@ -115,13 +121,13 @@ pin_insert_open: [xref] 279 / 0 (depth 4)
 open tag [db] []
 pin_insert_open: [db] 280 / 0 (depth 5)
 text [MUID] (6)
-pin_insert_text: [MUID] 0 / 1799 (depth 6)
+pin_insert_text: [MUID] 0 / 1287 (depth 6)
 close tag [db] []
 pin_insert_close: [db] 280 (depth 5)
 open tag [uid] []
 pin_insert_open: [uid] 281 / 0 (depth 5)
 text [88032911] (6)
-pin_insert_text: [88032911] 0 / 1800 (depth 6)
+pin_insert_text: [88032911] 0 / 1288 (depth 6)
 close tag [uid] []
 pin_insert_close: [uid] 281 (depth 5)
 close tag [xref] []
@@ -131,23 +137,23 @@ pin_insert_close: [xrefs] 278 (depth 3)
 close tag [refinfo] []
 pin_insert_close: [refinfo] 267 (depth 2)
 text [this is <no> longer <ignored>] (6)
-pin_insert_text: [this is <no> longer <ignored>] 0 / 1280 (depth 2)
+pin_insert_text: [this is <no> longer <ignored>] 0 / 768 (depth 2)
 open tag [hazard] []
 pin_insert_open: [hazard] 282 / 0 (depth 2)
 text [This & that is >the< end] (6)
-pin_insert_text: [This & that is >the< end] 0 / 1024 (depth 3)
+pin_insert_text: [This & that is >the< end] 0 / 512 (depth 3)
 close tag [hazard] []
 pin_insert_close: [hazard] 282 (depth 2)
 open tag [hazard] []
 pin_insert_open: [hazard] 282 / 0 (depth 2)
 text [&at start and end"] (6)
-pin_insert_text: [&at start and end"] 0 / 1026 (depth 3)
+pin_insert_text: [&at start and end"] 0 / 514 (depth 3)
 close tag [hazard] []
 pin_insert_close: [hazard] 282 (depth 2)
 open tag [hazard] []
 pin_insert_open: [hazard] 282 / 0 (depth 2)
 text [<>at start and end<>] (6)
-pin_insert_text: [<>at start and end<>] 0 / 1028 (depth 3)
+pin_insert_text: [<>at start and end<>] 0 / 516 (depth 3)
 close tag [hazard] []
 pin_insert_close: [hazard] 282 (depth 2)
 open tag [second] []
@@ -155,31 +161,31 @@ pin_insert_open: [second] 283 / 0 (depth 2)
 open tag [z] []
 pin_insert_open: [z] 123 / 0 (depth 3)
 text [1] (6)
-pin_insert_text: [1] 0 / 1801 (depth 4)
+pin_insert_text: [1] 0 / 1289 (depth 4)
 close tag [z] []
 pin_insert_close: [z] 123 (depth 3)
 open tag [a] []
 pin_insert_open: [a] 98 / 0 (depth 3)
 text [eh] (6)
-pin_insert_text: [eh] 0 / 1802 (depth 4)
+pin_insert_text: [eh] 0 / 1290 (depth 4)
 close tag [a] []
 pin_insert_close: [a] 98 (depth 3)
 open tag [b] []
 pin_insert_open: [b] 99 / 0 (depth 3)
 text [bee] (6)
-pin_insert_text: [bee] 0 / 1803 (depth 4)
+pin_insert_text: [bee] 0 / 1291 (depth 4)
 close tag [b] []
 pin_insert_close: [b] 99 (depth 3)
 open tag [c] []
 pin_insert_open: [c] 100 / 0 (depth 3)
 text [sea] (6)
-pin_insert_text: [sea] 0 / 1804 (depth 4)
+pin_insert_text: [sea] 0 / 1292 (depth 4)
 close tag [c] []
 pin_insert_close: [c] 100 (depth 3)
 open tag [d] []
 pin_insert_open: [d] 101 / 0 (depth 3)
 text [dee] (6)
-pin_insert_text: [dee] 0 / 1805 (depth 4)
+pin_insert_text: [dee] 0 / 1293 (depth 4)
 close tag [d] []
 pin_insert_close: [d] 101 (depth 3)
 close tag [second] []
@@ -198,13 +204,13 @@ pin_insert_open: [city] 285 / 0 (depth 3)
 open tag [name] []
 pin_insert_open: [name] 286 / 0 (depth 4)
 text [Charleroi] (6)
-pin_insert_text: [Charleroi] 0 / 1806 (depth 5)
+pin_insert_text: [Charleroi] 0 / 1294 (depth 5)
 close tag [name] []
 pin_insert_close: [name] 286 (depth 4)
 open tag [population] [year='95']
 pin_insert_open: [population] 287 / 0 (depth 4)
 text [206491] (6)
-pin_insert_text: [206491] 0 / 1807 (depth 5)
+pin_insert_text: [206491] 0 / 1295 (depth 5)
 close tag [population] []
 pin_insert_close: [population] 287 (depth 4)
 close tag [city] []
@@ -218,13 +224,13 @@ pin_insert_open: [city] 285 / 0 (depth 3)
 open tag [name] []
 pin_insert_open: [name] 286 / 0 (depth 4)
 text [Mons] (6)
-pin_insert_text: [Mons] 0 / 1808 (depth 5)
+pin_insert_text: [Mons] 0 / 1296 (depth 5)
 close tag [name] []
 pin_insert_close: [name] 286 (depth 4)
 open tag [population] [year='87']
 pin_insert_open: [population] 287 / 0 (depth 4)
 text [90720] (6)
-pin_insert_text: [90720] 0 / 1809 (depth 5)
+pin_insert_text: [90720] 0 / 1297 (depth 5)
 close tag [population] []
 pin_insert_close: [population] 287 (depth 4)
 close tag [city] []

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.256.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    Setting a local variable that isn't an mvar is a compile error.
+    slaxproc fails to compile it:
+
+      immutable variable cannot be changed (var): 'x'.
+  -->
+
+  <xsl:template match="/">
+    <xsl:variable name="x" select="2"/>
+    <slax:set-variable name="x" select="3"/>
+    <out>
+      <xsl:value-of select="$x"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

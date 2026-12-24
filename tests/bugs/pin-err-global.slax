@@ -1,0 +1,12 @@
+version 1.3;
+
+/*
+ * A global reads an undefined variable.  The report gives the file,
+ * line and column of $five, echoes the line and puts a caret under
+ * $five, the same for --run and --pin.
+ */
+var $four = $five;
+
+main <top> {
+    <out> $four;
+}

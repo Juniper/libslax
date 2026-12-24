@@ -153,9 +153,35 @@ typedef struct pin_key_s {
  */
 typedef struct pin_pending_call_s {
     nus_name_id_t pc_name;      /* called template's name atom */
-    nus_name_id_t pc_src_file;  /* source filename atom of the call site */
-    uint32_t      pc_src_line;  /* source line number of the call site */
+    nus_srcloc_t  pc_src;       /* the call site */
 } pin_pending_call_t;
+
+/*
+ * Compile-time record of one global variable or parameter: the
+ * declaration that wins by import precedence, the ops that build it
+ * (null when its value is known at compile time), and the globals
+ * those ops read.  pin_compile() orders the ops by those reads, so a
+ * global is built before any global that reads it, and links them
+ * into prb_global_ops.  What a called template or function reads
+ * isn't tracked, so a global that calls one is built after the
+ * others, unless a global reads it.
+ */
+typedef struct pin_global_decl_s {
+    nus_name_id_t pgd_name;	/* Variable name atom */
+    int16_t pgd_prec;		/* Import precedence of the declaration */
+    uint8_t pgd_mark;		/* Ordering state (PGDM_*) */
+    uint8_t pgd_calls;		/* Its ops call templates or functions,
+				   whose reads aren't known here */
+    nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
+    nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
+    nus_name_id_t *pgd_reads;	/* Names of the variables its ops read */
+    uint32_t pgd_read_count;	/* Number of pgd_reads */
+    uint32_t pgd_read_max;	/* Allocated size of pgd_reads */
+} pin_global_decl_t;
+
+#define PGDM_NEW	0	/* Not yet ordered */
+#define PGDM_BUSY	1	/* Ordering its reads; seeing it again is a cycle */
+#define PGDM_DONE	2	/* Linked into prb_global_ops */
 
 /*
  * One global variable or parameter, registered at compile time from a
@@ -265,6 +291,7 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_SCALAR	(1<<9)	/* One call whose value is never a node-set */
 #define PXF_CHILD_STEPS	(1<<10)	/* Child steps, each a name or a star */
 #define PXF_KEY		(1<<11)	/* Calls key() */
+#define PXF_PCALL	(1<<12)	/* Calls a prefixed function */
 
 typedef struct pin_xexpr_s {
     char *px_text;		/* The expression, for messages */
@@ -277,6 +304,8 @@ typedef struct pin_xexpr_s {
     int px_step_count;		/* Number of px_steps */
     char **px_path_vars;	/* Variables a path or predicate follows */
     int px_path_var_count;	/* Number of px_path_vars */
+    char **px_vars;		/* Every variable it reads */
+    int px_var_count;		/* Number of px_vars */
     struct pin_xexpr_s *px_next; /* Next in the cache's hash chain */
 } pin_xexpr_t;
 
@@ -339,8 +368,7 @@ typedef struct pin_mode_filter_s {
 typedef struct pin_eval_ns_s {
     nus_ns_map_t *pen_bindings; /* Owned copy; NULL if pen_count is 0 */
     uint32_t      pen_count;
-    nus_name_id_t pen_src_file; /* Source file atom, for run-time errors */
-    uint32_t      pen_src_line; /* Source line; 0 if unknown */
+    nus_srcloc_t  pen_src;      /* The expression, for run-time errors */
     nus_name_id_t pen_src_text; /* Expression's text, to place a caret */
 } pin_eval_ns_t;
 
@@ -465,6 +493,14 @@ typedef struct pin_rulebook_s {
     uint32_t              prb_pending_call_count;
     uint32_t              prb_pending_call_size;
     pin_global_var_t     *prb_globals;    /* Array of global variables/params */
+    pin_global_decl_t    *prb_gdecls;     /* Compile-time only: globals by
+					     declaration (pin_global_decl_t) */
+    uint32_t              prb_gdecl_count;
+    uint32_t              prb_gdecl_max;
+    uint32_t              prb_gdecl_cur;  /* Compile-time only: the global
+					     whose ops are being compiled
+					     (index + 1), which collects the
+					     variables they read; 0 if none */
     nus_op_id_t           prb_global_ops; /* Builds body-valued globals; run
 					     once, before the input, or at
 					     its end (prb_globals_late) */
@@ -754,18 +790,18 @@ pin_rulebook_eval_prog_ns (pin_rulebook_t *prbp, uint32_t idx,
 			     uint32_t *countp);
 
 /*
- * Record and return the source file atom, line and expression text
- * atom of the program at 'idx', so a run-time error can show its
- * expression's location.
+ * Record and return the location and expression text atom of the
+ * program at 'idx', so a run-time error can show its expression's
+ * location.
  */
 void
 pin_rulebook_eval_prog_set_src (pin_rulebook_t *prbp, uint32_t idx,
-				nus_name_id_t src_file, uint32_t src_line,
+				const nus_srcloc_t *locp,
 				nus_name_id_t src_text);
 
-nus_name_id_t
+nus_srcloc_t
 pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
-			    uint32_t *linep, nus_name_id_t *textp);
+			    nus_name_id_t *textp);
 
 /*
  * Register a named template (xsl:template name="...") with the rulebook.
@@ -836,7 +872,7 @@ pin_rulebook_key_def_add (pin_rulebook_t *prbp, uint32_t key,
  */
 int
 pin_rulebook_pending_call_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
-			       nus_name_id_t src_file, uint32_t src_line);
+			       const nus_srcloc_t *locp);
 
 /*
  * Register a global variable or parameter.

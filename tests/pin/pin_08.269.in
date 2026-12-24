@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.269.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    The select attribute is on the start tag's second line; the
+    report gives that line.  xsltproc (libbxslt):
+
+      pin_08.269.in:18:19: fatal error: the variable '$nope' is undefined
+      18 |           select="$nope"/>
+         |                   ^
+  -->
+  <xsl:template match="/">
+    <out>
+      <xsl:value-of
+          select="$nope"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

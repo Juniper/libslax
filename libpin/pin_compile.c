@@ -178,24 +178,84 @@ pin_warn (pin_rulebook_t *rb, xmlNodePtr nodep, const char *fmt, ...)
 }
 
 /*
+ * Return the id of the script file 'nodep' is in, adding the file to
+ * the workspace's table.  The id is null when the file has no name.
+ */
+static nus_srcfile_id_t
+pin_src_file (pin_rulebook_t *rb, xmlNodePtr nodep)
+{
+    if (nodep == NULL || nodep->doc == NULL)
+	return nus_srcfile_id_null_atom();
+
+    return nus_srcfile_find(rb->prb_workspace,
+			    (const char *) nodep->doc->URL, TRUE);
+}
+
+/* Return the location of element 'nodep': its file and line, no column */
+static nus_srcloc_t
+pin_src_node (pin_rulebook_t *rb, xmlNodePtr nodep)
+{
+    nus_srcloc_t loc = { 0 };
+
+    if (nodep == NULL)
+	return loc;
+
+    long line = xmlGetLineNo(nodep);
+
+    loc.nsl_file = nus_srcfile_index(pin_src_file(rb, nodep));
+    loc.nsl_line = (line > 0) ? (uint32_t) line : 0;
+    return loc;
+}
+
+/*
+ * Return the location of the value of attribute 'attrp' of element
+ * 'nodep'.  The parsers record where each value starts (see
+ * xmlParseAttribute2() and slaxAttribAddSimple()); without that, it's
+ * the element's line and no column.
+ */
+static nus_srcloc_t
+pin_src_attrp (pin_rulebook_t *rb, xmlNodePtr nodep, xmlAttrPtr attrp)
+{
+    nus_srcloc_t loc = pin_src_node(rb, nodep);
+
+    /* xmlHasProp() can return a DTD's default, which has no position */
+    if (attrp == NULL || attrp->type != XML_ATTRIBUTE_NODE)
+	return loc;
+
+    short col = xmlAttrGetColumn(attrp);
+    if (col <= 0)
+	return loc;
+
+    unsigned short line = xmlAttrGetLine(attrp);
+    if (line != 0)
+	loc.nsl_line = line;
+    loc.nsl_col = (uint16_t) col;
+    return loc;
+}
+
+/* Return the location of the value of 'nodep''s attribute 'name' */
+static nus_srcloc_t
+pin_src_attr (pin_rulebook_t *rb, xmlNodePtr nodep, const char *name)
+{
+    xmlAttrPtr attrp = nodep ? xmlHasProp(nodep, (const xmlChar *) name)
+	: NULL;
+
+    return pin_src_attrp(rb, nodep, attrp);
+}
+
+/*
  * Record where eval program 'idx' came from, and its text 'expr', for
  * a run-time error.
  */
 static void
-pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, xmlNodePtr nodep,
+pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, const nus_srcloc_t *locp,
 		  const char *expr)
 {
-    if (nodep == NULL || nodep->doc == NULL || nodep->doc->URL == NULL)
-	return;
-
-    nus_name_id_t file = nus_namepool_atom(rb->prb_workspace,
-					   (const char *) nodep->doc->URL,
-					   TRUE);
     nus_name_id_t text = expr ? nus_namepool_atom(rb->prb_workspace, expr,
 						  TRUE)
 	: nus_name_id_null_atom();
-    pin_rulebook_eval_prog_set_src(rb, idx, file,
-				   (uint32_t) xmlGetLineNo(nodep), text);
+
+    pin_rulebook_eval_prog_set_src(rb, idx, locp, text);
 }
 
 /*
@@ -318,6 +378,8 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
 
         if (colon || !pin_xexpr_name_in(func, pin_xexpr_string_funcs))
             xexp->px_flags |= PXF_CALLS;
+        if (colon)
+            xexp->px_flags |= PXF_PCALL;
         break;
 
     case XO_EVAL_WALK_PATH:
@@ -347,6 +409,10 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
         xexp->px_flags |= PXF_VARS;
         if (xewp->xew_var && strchr(xewp->xew_var, ':'))
             xexp->px_flags |= PXF_QVAR;
+        if (xewp->xew_var
+                && !pin_xexpr_list_add(&xexp->px_vars, &xexp->px_var_count,
+                                       xewp->xew_var))
+            return -1;
         break;
     }
 
@@ -472,13 +538,70 @@ pin_xexpr_analyze (struct xo_xparse_data_s *xdp, pin_xexpr_t *xexp)
 }
 
 /*
- * Return the record for the expression text, parsing it the first
- * time it's seen.  A text that doesn't parse gets a record with
- * px_root of -1 (and libxo says why, once).  An empty text is
- * PXK_EMPTY, and isn't parsed.  Returns NULL only when out of memory.
+ * Add the variable "name" to the reads of global "gdp", once.
+ */
+static void
+pin_gdecl_read_add (pin_rulebook_t *rb, pin_global_decl_t *gdp,
+                    const char *name)
+{
+    if (name == NULL || *name == '\0')
+        return;
+    if (*name == '$')
+        name += 1;
+
+    nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace, name, TRUE);
+    if (nus_name_id_is_null(nid))
+        return;
+
+    for (uint32_t i = 0; i < gdp->pgd_read_count; i++) {
+        if (nus_name_id_equal(gdp->pgd_reads[i], nid))
+            return;
+    }
+
+    if (gdp->pgd_read_count == gdp->pgd_read_max) {
+        uint32_t newmax = gdp->pgd_read_max ? gdp->pgd_read_max * 2 : 4;
+        nus_name_id_t *newp = xo_realloc(gdp->pgd_reads,
+                                         newmax * sizeof(*newp));
+        if (newp == NULL)
+            return;
+
+        gdp->pgd_reads = newp;
+        gdp->pgd_read_max = newmax;
+    }
+
+    gdp->pgd_reads[gdp->pgd_read_count] = nid;
+    gdp->pgd_read_count += 1;
+}
+
+/*
+ * While a global's ops are compiled (prb_gdecl_cur), every expression
+ * they use comes through pin_xexpr_get(), so the variables it reads
+ * are the global's reads.
+ */
+static void
+pin_gdecl_reads_note (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
+{
+    if (rb->prb_gdecl_cur == 0 || xexp == NULL)
+        return;
+
+    pin_global_decl_t *gdp = &rb->prb_gdecls[rb->prb_gdecl_cur - 1];
+
+    if (xexp->px_flags & PXF_PCALL)
+        gdp->pgd_calls = 1;
+    for (int i = 0; i < xexp->px_var_count; i++)
+        pin_gdecl_read_add(rb, gdp, xexp->px_vars[i]);
+    for (int i = 0; i < xexp->px_path_var_count; i++)
+        pin_gdecl_read_add(rb, gdp, xexp->px_path_vars[i]);
+    if (xexp->px_kind == PXK_VAR || xexp->px_kind == PXK_NODE_SET)
+        pin_gdecl_read_add(rb, gdp, xexp->px_name);
+}
+
+/*
+ * The record for the expression text, from the cache or parsed now;
+ * see pin_xexpr_get().
  */
 static pin_xexpr_t *
-pin_xexpr_get (pin_rulebook_t *rb, const char *text)
+pin_xexpr_lookup (pin_rulebook_t *rb, const char *text)
 {
     if (rb->prb_xexprs == NULL) {
         rb->prb_xexprs = pin_calloc(PIN_XEXPR_HASH, sizeof(*rb->prb_xexprs));
@@ -528,6 +651,21 @@ pin_xexpr_get (pin_rulebook_t *rb, const char *text)
     if (!pin_xexpr_analyze(xo_filter_xparse_data(NULL, xfp), xexp))
         return NULL;
 
+    return xexp;
+}
+
+/*
+ * Return the record for the expression text, parsing it the first
+ * time it's seen.  A text that doesn't parse gets a record with
+ * px_root of -1 (and libxo says why, once).  An empty text is
+ * PXK_EMPTY, and isn't parsed.  Returns NULL only when out of memory.
+ */
+static pin_xexpr_t *
+pin_xexpr_get (pin_rulebook_t *rb, const char *text)
+{
+    pin_xexpr_t *xexp = pin_xexpr_lookup(rb, text);
+
+    pin_gdecl_reads_note(rb, xexp);
     return xexp;
 }
 
@@ -649,7 +787,8 @@ pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
 	xo_eval_prog_destroy(prog);
 	return 0;
     }
-    pin_eval_set_src(rb, idx, sp, expr);
+    nus_srcloc_t loc = pin_src_attr(rb, sp, "select");
+    pin_eval_set_src(rb, idx, &loc, expr);
 
     return idx + 1;
 }
@@ -2365,8 +2504,7 @@ pin_keep_flatten (pin_rulebook_t *rb, pin_keep_build_t *kbp)
 typedef struct pin_op_cursor_s {
     nus_op_id_t    *poc_nextp;    /* field to fill with next op's id */
     pin_rulebook_t *poc_rb;       /* rulebook receiving the new ops */
-    nus_name_id_t   poc_src_file; /* namepool atom for the source filename */
-    uint32_t        poc_src_line; /* line number of the node being compiled */
+    nus_srcloc_t    poc_src;      /* where the ops being made come from */
     uint64_t        poc_complexity;  /* bitmask: bit (1<<type) set for each complex op present */
     xo_eval_reach_t poc_reach;    /* XO_REACH_* mask of the expressions compiled */
     xmlNodePtr      poc_node;     /* current source node (for error messages) */
@@ -2419,6 +2557,18 @@ typedef struct pin_op_cursor_s {
 } pin_op_cursor_t;
 
 /*
+ * Set the location given to the ops made next to the value of
+ * attribute 'name' of 'nodep', so a run-time error points at the
+ * expression it came from.
+ */
+static void
+pin_compile_src_attr (pin_op_cursor_t *cur, xmlNodePtr nodep,
+		      const char *name)
+{
+    cur->poc_src = pin_src_attr(cur->poc_rb, nodep, name);
+}
+
+/*
  * Allocate one op node, chain it at *poc_nextp, advance the cursor,
  * zero-fill the new node, and record source location.
  * If oidp is non-NULL, *oidp receives the new op's id (used for backpatching).
@@ -2438,8 +2588,7 @@ pin_op_new (pin_op_cursor_t *cur, nus_op_id_t *oidp)
     *cur->poc_nextp = oid;
     cur->poc_nextp = &opp->nop_next;
 
-    opp->nop_src_file = cur->poc_src_file;
-    opp->nop_src_line = cur->poc_src_line;
+    opp->nop_src = cur->poc_src;
     return opp;
 }
 
@@ -2749,7 +2898,7 @@ pin_var_decl_match (xmlNodePtr cp, const char *name, size_t nlen, int *rtfp)
 
     *rtfp = pin_is_xsl(cp, "variable")
 	&& !xmlHasProp(cp, (const xmlChar *) "select")
-	&& !xmlHasProp(cp, (const xmlChar *) "mvarname");
+	&& !xmlHasProp(cp, (const xmlChar *) "mutable");
     return 1;
 }
 
@@ -2938,7 +3087,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 		  "out of memory compiling XPath expression: %s", expr);
 	return -1;
     }
-    pin_eval_set_src(rb, idx, cur->poc_node, expr);
+    pin_eval_set_src(rb, idx, &cur->poc_src, expr);
 
     push->nop_type = PIN_OP_EVAL;
     push->nop_name = nus_name_id(idx);
@@ -3077,6 +3226,7 @@ pin_compile_push_ns (xmlNodePtr node, pin_op_cursor_t *cur)
     if (ns == NULL)
 	return 0;
 
+    pin_compile_src_attr(cur, node, "namespace");
     nus_op_t *push = pin_op_new(cur, NULL);
     int rc = (push == NULL
 	      || pin_op_push_avt_value(cur, push, (const char *) ns) < 0)
@@ -3218,78 +3368,6 @@ pin_op_push_for_select (pin_op_cursor_t *cur, const char *sel)
     return push;
 }
 
-/*
- * An mvar's initial value is the fourth argument of the
- * slax:mvar-init() call in its select.  Returns that argument (to be
- * freed), or NULL if there isn't one, meaning the mvar starts empty.
- */
-static char *
-pin_compile_mvar_init_arg (const char *sel)
-{
-    static const char prefix[] = "slax:mvar-init(";
-    const char *cp = sel + sizeof(prefix) - 1;
-    const char *arg = NULL;
-    unsigned nargs = 1, depth = 0;
-    char quote = 0;
-
-    for (; *cp; cp++) {
-	if (quote) {
-	    if (*cp == quote)
-		quote = 0;
-	    continue;
-	}
-
-	if (*cp == '"' || *cp == '\'') {
-	    quote = *cp;
-	} else if (*cp == '(' || *cp == '[') {
-	    depth += 1;
-	} else if (*cp == ')' || *cp == ']') {
-	    if (depth == 0)
-		break;
-	    depth -= 1;
-	} else if (*cp == ',' && depth == 0) {
-	    nargs += 1;
-	    if (nargs == 4)
-		arg = cp + 1;
-	    else if (nargs == 5)
-		break;
-	}
-    }
-
-    if (arg == NULL)
-	return NULL;
-
-    while (*arg == ' ' || *arg == '\t' || *arg == '\n')
-	arg += 1;
-
-    const char *ep = cp;
-    while (ep > arg && (ep[-1] == ' ' || ep[-1] == '\t' || ep[-1] == '\n'))
-	ep -= 1;
-
-    return (ep > arg) ? pin_strndup(arg, ep - arg) : NULL;
-}
-
-/*
- * The initial value of the mvar "child", whose select is the
- * slax:mvar-init() call "sel", as an expression (to be freed), or NULL
- * if it starts empty.  A body-built value is in the variable named by
- * "ivarname".
- */
-static char *
-pin_compile_mvar_init (xmlNodePtr child, const char *sel)
-{
-    xmlChar *ivar = xmlGetProp(child, (const xmlChar *) "ivarname");
-    if (ivar == NULL)
-	return pin_compile_mvar_init_arg(sel);
-
-    size_t len = strlen((const char *) ivar) + 2;
-    char *init = xo_realloc(NULL, len);
-    if (init)
-	snprintf(init, len, "$%s", (const char *) ivar);
-    xmlFree(ivar);
-    return init;
-}
-
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur);
 
@@ -3344,12 +3422,12 @@ pin_compile_push_text (xmlNodePtr body_node, pin_op_cursor_t *cur)
 }
 
 /*
- * Emit "type" (STORE_VAR to declare, SET_VAR to assign) for "name".
- * Returns 0 or -1.
+ * Emit "type" (STORE_VAR to declare, SET_VAR to assign) for "name",
+ * with PIN_STORE_* "flags".  Returns 0 or -1.
  */
 static int
 pin_compile_store_var (pin_op_cursor_t *cur, const char *name,
-		       nus_op_type_t type)
+		       nus_op_type_t type, uint32_t flags)
 {
     nus_op_t *store = pin_op_new(cur, NULL);
     if (store == NULL)
@@ -3357,13 +3435,61 @@ pin_compile_store_var (pin_op_cursor_t *cur, const char *name,
 
     store->nop_type = type;
     store->nop_name = nus_namepool_atom(cur->poc_rb->prb_workspace, name, TRUE);
+    store->nop_count = flags;
     return 0;
+}
+
+/*
+ * Return PIN_STORE_OWN when the declaration "decl" is an mvar whose
+ * body is built into a fragment for it alone, which an append may
+ * then grow in place
+ */
+static uint32_t
+pin_compile_own_flag (xmlNodePtr decl)
+{
+    xmlChar *mutable = xmlGetProp(decl, (const xmlChar *) "mutable");
+    int yes = mutable && strcmp((const char *) mutable, "yes") == 0;
+    if (mutable)
+        xmlFree(mutable);
+
+    return yes && pin_has_element_child(decl) ? PIN_STORE_OWN : 0;
+}
+
+/*
+ * Return the xsl:variable named "name" that an append or set at
+ * "inst" changes, or NULL.  This is libslax's search
+ * (slaxFindVariable): the xsl:variable children of inst and of each
+ * of its ancestors, nearest first, in document order.  It ignores
+ * scope (a later sibling counts) and params; a prefixed name never
+ * matches.
+ */
+static xmlNodePtr
+pin_compile_find_variable (xmlNodePtr inst, const char *name)
+{
+    for (xmlNodePtr parent = inst; parent; parent = parent->parent) {
+        for (xmlNodePtr cp = parent->children; cp; cp = cp->next) {
+            if (!pin_is_xsl(cp, "variable"))
+                continue;
+
+            xmlChar *vname = xmlGetProp(cp, (const xmlChar *) "name");
+            int match = vname && strchr((const char *) vname, ':') == NULL
+                && strcmp((const char *) vname, name) == 0;
+            if (vname)
+                xmlFree(vname);
+            if (match)
+                return cp;
+        }
+    }
+
+    return NULL;
 }
 
 /*
  * Compile slax:append-to-variable or slax:set-variable, which SLAX
  * makes for "append $x += ..." and "set $x = ...".  The value is the
- * select, or else the body, built as content.  Returns 0 or -1.
+ * select, or else the body, built as content.  As in libslax, the
+ * variable must be declared mutable="yes"; one that isn't found isn't
+ * checked.  Returns 0 or -1.
  */
 static int
 pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
@@ -3378,8 +3504,27 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 	return 0;
     }
 
+    xmlNodePtr decl = pin_compile_find_variable(child, (const char *) vname);
+    if (decl) {
+        xmlChar *mutable = xmlGetProp(decl, (const xmlChar *) "mutable");
+        if (mutable == NULL)
+            pin_error(cur->poc_rb, child,
+                      "immutable variable cannot be changed (var): '%s'.",
+                      (const char *) vname);
+        else if (strcmp((const char *) mutable, "yes") != 0)
+            pin_error(cur->poc_rb, child,
+                      "immutable variable cannot be changed: '%s'.",
+                      (const char *) vname);
+        if (mutable)
+            xmlFree(mutable);
+    }
+
     xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
     int rc = -1;
+
+    /* The value's ops point at select, and the store at name */
+    if (sel)
+	pin_compile_src_attr(cur, child, "select");
 
     if (!append) {
 	if (sel)
@@ -3387,9 +3532,10 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 	else
 	    rc = pin_compile_build(child, cur);
 
+	pin_compile_src_attr(cur, child, "name");
 	if (rc == 0)
 	    rc = pin_compile_store_var(cur, (const char *) vname,
-				       PIN_OP_SET_VAR);
+				       PIN_OP_SET_VAR, sel ? 0 : PIN_STORE_OWN);
 	goto out;
     }
 
@@ -3399,6 +3545,7 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 	if (pin_op_push_for_select(cur, (const char *) sel) == NULL)
 	    goto out;
 
+	pin_compile_src_attr(cur, child, "name");
 	nus_op_t *value = pin_op_new(cur, NULL);
 	if (value == NULL)
 	    goto out;
@@ -3408,6 +3555,7 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 	goto out;
     }
 
+    pin_compile_src_attr(cur, child, "name");
     nus_op_t *open = pin_op_new(cur, NULL);
     if (open == NULL)
 	goto out;
@@ -3416,6 +3564,7 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
 
     pin_compile_ops_r(child, cur);
 
+    pin_compile_src_attr(cur, child, "name");
     nus_op_t *close = pin_op_new(cur, NULL);
     if (close == NULL)
 	goto out;
@@ -3462,6 +3611,8 @@ pin_compile_with_params (xmlNodePtr node, pin_op_cursor_t *cur,
 	 */
 	xmlChar *wpsel = xmlGetProp(wpc, (const xmlChar *) "select");
 	int rc;
+
+	pin_compile_src_attr(cur, wpc, wpsel ? "select" : "name");
 	if (wpsel)
 	    rc = pin_op_push_for_select(cur, (const char *) wpsel) ? 0 : -1;
 	else if (pin_has_element_child(wpc))
@@ -3471,6 +3622,8 @@ pin_compile_with_params (xmlNodePtr node, pin_op_cursor_t *cur,
 	if (wpsel)
 	    xmlFree(wpsel);
 
+	if (rc == 0)
+	    pin_compile_src_attr(cur, wpc, "name");
 	nus_op_t *wp = rc < 0 ? NULL : pin_op_new(cur, NULL);
 	if (wp == NULL) {
 	    xmlFree(wpname);
@@ -3574,7 +3727,7 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
     pin_op_cursor_t sub = {
 	.poc_nextp = &head,
 	.poc_rb = cur->poc_rb,
-	.poc_src_file = cur->poc_src_file,
+	.poc_src = { .nsl_file = cur->poc_src.nsl_file },
 	.poc_node = tmpl,
 	.poc_report = 0,
 	.poc_loop = 1,
@@ -3829,6 +3982,7 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
     xo_buf_init(&name);
 
     if (val) {
+	pin_compile_src_attr(cur, node, "value");
 	if (pin_op_push_for_select(cur, (const char *) val) == NULL)
 	    goto done;
 
@@ -3884,6 +4038,7 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
 	int lvl = flags & PIN_NUM_LEVEL_MASK;
 	cur->poc_what = "xsl:number";
 	cur->poc_nodes_only = TRUE;
+	pin_compile_src_attr(cur, node, count ? "count" : "level");
 
 	if (lvl == PIN_NUM_ANY) {
 	    pin_number_union(&xb, before, cpat);
@@ -3917,6 +4072,7 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
 
 	if (from) {
 	    flags |= PIN_NUM_FROM;
+	    pin_compile_src_attr(cur, node, "from");
 	    if (lvl == PIN_NUM_ANY)
 		pin_number_union(&xb, before, (const char *) from);
 	    pin_number_union(&xb, "ancestor-or-self::", (const char *) from);
@@ -3949,6 +4105,7 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
     xo_buf_force_nul(&xb);
 
     if (avt) {
+	pin_compile_src_attr(cur, node, "format");
 	nus_op_t *push = pin_op_new(cur, NULL);
 	if (push == NULL
 		|| pin_op_push_avt_value(cur, push, xo_buf_data(&xb, 0)) < 0)
@@ -3994,7 +4151,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    pending_ns_pop = 0;
 	}
 
-	cur->poc_src_line = (uint32_t) xmlGetLineNo(child);
+	cur->poc_src = pin_src_node(cur->poc_rb, child);
 	cur->poc_node = child;
 
 	if (child->type == XML_ELEMENT_NODE) {
@@ -4046,6 +4203,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	if (pin_is_func(child, "result")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_compile_src_attr(cur, child, "select");
 	    int rc;
 
 	    if (sel)
@@ -4079,6 +4237,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	if (pin_is_xsl(child, "copy-of")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_compile_src_attr(cur, child, "select");
 	    const char *s = sel ? (const char *) sel : ".";
 	    pin_xexpr_t *xexp = pin_xexpr_get(cur->poc_rb, s);
 	    pin_pxk_t kind = pin_xexpr_kind(xexp);
@@ -4193,6 +4352,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	if (pin_is_xsl(child, "value-of")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_compile_src_attr(cur, child, "select");
 	    const char *s = sel ? (const char *) sel : ".";
 
 	    nus_op_t *push = pin_op_new(cur, NULL);
@@ -4291,6 +4451,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    }
 
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_compile_src_attr(cur, child, "select");
 	    if (sel) {
 		const char *s = (const char *) sel;
 		nus_op_t *push = pin_op_new(cur, NULL);
@@ -4402,6 +4563,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	 */
 	if (pin_is_xsl(child, "if")) {
 	    xmlChar *test = xmlGetProp(child, (const xmlChar *) "test");
+	    pin_compile_src_attr(cur, child, "test");
 	    if (test == NULL || test[0] == '\0') {
 		pin_error(cur->poc_rb, child, "xsl:if: missing or empty test attribute");
 		if (test)
@@ -4470,7 +4632,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    continue;
 		}
 
-		cur->poc_src_line = (uint32_t) xmlGetLineNo(wc);
+		cur->poc_src = pin_src_attr(cur->poc_rb, wc, "test");
 		/* Save nextp so we can recover the id of the first push op below */
 		nus_op_id_t *saved_nextp = cur->poc_nextp;
 		if (pin_op_push_for_test(cur, (const char *) test) == NULL) {
@@ -4528,7 +4690,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    }
 
 	    if (otherwise_node != NULL) {
-		cur->poc_src_line = (uint32_t) xmlGetLineNo(otherwise_node);
+		cur->poc_src = pin_src_node(cur->poc_rb, otherwise_node);
 		nus_op_id_t bid_oth;
 		nus_op_t *bip_oth = pin_op_new(cur, &bid_oth);
 		if (bip_oth == NULL)
@@ -4567,6 +4729,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	if (pin_is_xsl(child, "for-each")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_compile_src_attr(cur, child, "select");
 	    if (sel == NULL) {
 		pin_error(cur->poc_rb, child, "xsl:for-each: missing select attribute");
 		continue;
@@ -4666,8 +4829,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    pin_op_cursor_t sub = {
 		.poc_nextp    = &fe->nop_alt,
 		.poc_rb       = cur->poc_rb,
-		.poc_src_file = cur->poc_src_file,
-		.poc_src_line = cur->poc_src_line,
+		.poc_src      = cur->poc_src,
 		.poc_complexity = 0,
 		.poc_report   = cur->poc_report,
 		.poc_global   = cur->poc_global,
@@ -4695,9 +4857,6 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	 * xsl:variable name="x" select="expr"  -- compile expr, emit STORE_VAR.
 	 * xsl:variable name="x">text body</xsl:variable> -- push literal text.
 	 * xsl:variable name="x">content</xsl:variable> -- build a fragment.
-	 *
-	 * An mvar's select is a slax:mvar-init() call; its initial value
-	 * is the call's fourth argument.
 	 */
 	if (pin_is_xsl(child, "variable")) {
 	    xmlChar *vname = xmlGetProp(child, (const xmlChar *) "name");
@@ -4710,26 +4869,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    }
 
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
-	    xmlChar *mvar = xmlGetProp(child, (const xmlChar *) "mvarname");
-
-	    /* An mvar's shadow ("slax-x") variable isn't needed here */
-	    if (mvar && sel == NULL && child->children == NULL) {
-		xmlFree(mvar);
-		xmlFree(vname);
-		continue;
-	    }
-	    if (mvar)
-		xmlFree(mvar);
-
-	    /* An mvar starts with its initial value, or else empty */
 	    const char *expr = (const char *) sel;
-	    char *init = NULL;
-	    if (sel && strncmp(expr, "slax:mvar-init(", 15) == 0) {
-		init = pin_compile_mvar_init(child, expr);
-		expr = init;
-	    }
-
 	    int rc = 0;
+
+	    pin_compile_src_attr(cur, child, sel ? "select" : "name");
 	    pin_xexpr_t *xexp = expr ? pin_xexpr_get(cur->poc_rb, expr) : NULL;
 	    if (pin_xexpr_kind(xexp) == PXK_SELF) {
 		/* The context node itself, so "$x/@a" can step from it */
@@ -4752,11 +4895,11 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		rc = pin_compile_push_text(child, cur);
 	    }
 
+	    uint32_t flags = expr ? 0 : pin_compile_own_flag(child);
 	    if (rc == 0)
 		rc = pin_compile_store_var(cur, (const char *) vname,
-					   PIN_OP_STORE_VAR);
+					   PIN_OP_STORE_VAR, flags);
 
-	    xo_free(init);
 	    if (sel)
 		xmlFree(sel);
 	    xmlFree(vname);
@@ -4792,6 +4935,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    }
 	    nus_name_id_t pnid = nus_namepool_atom(pwp, (const char *) pname, TRUE);
 	    xmlChar *psel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_compile_src_attr(cur, child, psel ? "select" : "name");
 
 	    nus_op_t *load = pin_op_new(cur, NULL);
 	    if (load == NULL) {
@@ -4989,7 +5133,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    call_op->nop_name  = nus_namepool_atom(pwp, (const char *) tname, TRUE);
 	    call_op->nop_count = nparam;
 	    pin_rulebook_pending_call_add(cur->poc_rb, call_op->nop_name,
-					 cur->poc_src_file, cur->poc_src_line);
+					 &cur->poc_src);
 	    if (cur->poc_calls)
 		pin_call_reach(cur, child, call_op->nop_name, tname);
 	    xmlFree(tname);
@@ -5003,6 +5147,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		pin_warn(cur->poc_rb, child, "xsl:element: missing name attribute");
 		continue;
 	    }
+	    pin_compile_src_attr(cur, child, "name");
 	    const char *estr = (const char *) ename;
 	    nus_name_id_t tag_id = nus_name_id_null_atom();
 	    if (strchr(estr, '{') == NULL) {
@@ -5043,6 +5188,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		pin_warn(cur->poc_rb, child, "xsl:attribute: missing name attribute");
 		continue;
 	    }
+	    pin_compile_src_attr(cur, child, "name");
 	    /* A computed name (an AVT) is pushed under the value */
 	    bool avt_name = (strchr((const char *) aname, '{') != NULL);
 	    if (avt_name) {
@@ -5159,6 +5305,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	/* xsl:processing-instruction -> PIN_OP_PI_OPEN + children + PIN_OP_PI_CLOSE */
 	if (pin_is_xsl(child, "processing-instruction")) {
 	    xmlChar *piname = xmlGetProp(child, (const xmlChar *) "name");
+	    pin_compile_src_attr(cur, child, "name");
 	    nus_op_t *op = pin_op_new(cur, NULL);
 	    if (op != NULL) {
 		op->nop_type = PIN_OP_PI_OPEN;
@@ -5273,6 +5420,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			nus_name_id_t aname_id = nus_namepool_atom(pwp,
 							(const char *) ap->name, TRUE);
 
+			cur->poc_src = pin_src_attrp(cur->poc_rb, child, ap);
 			nus_op_t *push_op = pin_op_new(cur, NULL);
 			if (push_op == NULL)
 			    return;
@@ -5323,7 +5471,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
  */
 static nus_op_id_t
 pin_compile_ops_depth (xmlNodePtr body_node, pin_rulebook_t *rb,
-		       nus_name_id_t src_file_id, uint64_t *complexity_out,
+		       nus_srcfile_id_t src_file_id, uint64_t *complexity_out,
 		       xo_eval_reach_t *reach_out, int report, int doc_depth,
 		       pin_keep_build_t *keep, int depth, uint32_t kidx)
 {
@@ -5349,8 +5497,7 @@ pin_compile_ops_depth (xmlNodePtr body_node, pin_rulebook_t *rb,
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
-	.poc_src_file = src_file_id,
-	.poc_src_line = 0,
+	.poc_src = { .nsl_file = nus_srcfile_index(src_file_id) },
 	.poc_complexity = 0,
 	.poc_report = report,
 	.poc_depth = depth,
@@ -5381,7 +5528,7 @@ pin_compile_ops_depth (xmlNodePtr body_node, pin_rulebook_t *rb,
  */
 static nus_op_id_t
 pin_compile_ops (xmlNodePtr body_node, pin_rulebook_t *rb,
-		 nus_name_id_t src_file_id, uint64_t *complexity_out,
+		 nus_srcfile_id_t src_file_id, uint64_t *complexity_out,
 		 xo_eval_reach_t *reach_out, int report, int doc_depth,
 		 pin_keep_build_t *keep)
 {
@@ -5906,7 +6053,8 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 	xo_eval_prog_destroy(progp);
 	return;
     }
-    pin_eval_set_src(rb, idx, tmpl, pattern);
+    nus_srcloc_t loc = pin_src_attr(rb, tmpl, "match");
+    pin_eval_set_src(rb, idx, &loc, pattern);
 
     const char *reach_why = NULL;
     xo_eval_reach_t reach = pin_match_reach(xdp, alt, &reach_why);
@@ -6022,72 +6170,209 @@ pin_ops_read_input (pin_rulebook_t *rb, nus_op_id_t head)
 }
 
 /*
- * Add ops that build the value of global "name" (from "sel", or else
- * from the content of "child") and bind it, to the end of
- * prb_global_ops.  A parameter's binding takes any value given at run
- * time instead.
+ * Do these ops run a template (call-template or apply-templates)?
+ */
+static int
+pin_ops_call_out (pin_rulebook_t *rb, nus_op_id_t head)
+{
+    for (nus_op_id_t oid = head; !nus_op_id_is_null(oid); ) {
+        nus_op_t *opp = pin_op_addr(rb, oid);
+        if (opp == NULL)
+            break;
+
+        switch (opp->nop_type) {
+        case PIN_OP_APPLY:
+        case PIN_OP_APPLY_IMPORTS:
+        case PIN_OP_CALL:
+            return TRUE;
+        }
+
+        oid = opp->nop_next;
+    }
+
+    return FALSE;
+}
+
+/*
+ * Return the index + 1 of the declaration of global "nid", or 0.
+ */
+static uint32_t
+pin_gdecl_find (pin_rulebook_t *rb, nus_name_id_t nid)
+{
+    for (uint32_t i = 0; i < rb->prb_gdecl_count; i++) {
+        if (nus_name_id_equal(rb->prb_gdecls[i].pgd_name, nid))
+            return i + 1;
+    }
+
+    return 0;
+}
+
+/*
+ * Claim global "nid" for the declaration "child" at import precedence
+ * "prec": return its record's index + 1, emptied for the new
+ * declaration, or 0 when one of higher precedence is already kept (or
+ * there's no memory).  Imports compile before the module that imports
+ * them, but not in precedence order, so the order alone can't decide.
+ * Equal precedence keeps the later one.
+ */
+static uint32_t
+pin_gdecl_claim (pin_rulebook_t *rb, nus_name_id_t nid, int16_t prec,
+                 xmlNodePtr child)
+{
+    uint32_t idx = pin_gdecl_find(rb, nid);
+    if (idx == 0) {
+        if (rb->prb_gdecl_count == rb->prb_gdecl_max) {
+            uint32_t newmax = rb->prb_gdecl_max ? rb->prb_gdecl_max * 2 : 8;
+            pin_global_decl_t *newp = xo_realloc(rb->prb_gdecls,
+                                                 newmax * sizeof(*newp));
+            if (newp == NULL)
+                return 0;
+
+            rb->prb_gdecls = newp;
+            rb->prb_gdecl_max = newmax;
+        }
+
+        idx = rb->prb_gdecl_count + 1;
+        memset(&rb->prb_gdecls[idx - 1], 0, sizeof(rb->prb_gdecls[0]));
+        rb->prb_gdecl_count += 1;
+
+    } else if (rb->prb_gdecls[idx - 1].pgd_prec > prec) {
+        return 0;
+    }
+
+    pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
+    gdp->pgd_name = nid;
+    gdp->pgd_prec = prec;
+    gdp->pgd_ops = nus_op_id_null_atom();
+    gdp->pgd_calls = 0;
+    gdp->pgd_read_count = 0;
+    gdp->pgd_src = pin_src_node(rb, child);
+
+    return idx;
+}
+
+/*
+ * Drop from the reads of "gdp" the names that "node"'s descendants
+ * declare: a variable inside a global's body isn't the global of the
+ * same name.
+ */
+static void
+pin_gdecl_drop_locals (pin_rulebook_t *rb, pin_global_decl_t *gdp,
+                       xmlNodePtr node)
+{
+    for (xmlNodePtr np = node->children; np; np = np->next) {
+        if (np->type != XML_ELEMENT_NODE)
+            continue;
+
+        if (pin_is_xsl(np, "variable") || pin_is_xsl(np, "param")) {
+            xmlChar *vname = xmlGetProp(np, (const xmlChar *) "name");
+            nus_name_id_t nid = vname
+                ? nus_namepool_atom(rb->prb_workspace, (const char *) vname,
+                                    FALSE)
+                : nus_name_id_null_atom();
+            if (vname)
+                xmlFree(vname);
+
+            for (uint32_t i = 0; !nus_name_id_is_null(nid)
+                     && i < gdp->pgd_read_count; i++) {
+                if (nus_name_id_equal(gdp->pgd_reads[i], nid)) {
+                    gdp->pgd_read_count -= 1;
+                    gdp->pgd_reads[i] = gdp->pgd_reads[gdp->pgd_read_count];
+                    break;
+                }
+            }
+        }
+
+        pin_gdecl_drop_locals(rb, gdp, np);
+    }
+}
+
+/*
+ * Compile the ops that build the value of global "name" (from "sel",
+ * or else from the content of "child") and bind it, into the record
+ * at index "idx" - 1, with the globals they read.  pin_compile() links
+ * them into prb_global_ops.  A parameter's binding takes any value
+ * given at run time instead.
  */
 static void
 pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
-			  const char *name, const char *sel)
+			  uint32_t idx, const char *name, const char *sel)
 {
     nus_op_id_t head = nus_op_id_null_atom();
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
-	.poc_src_file = nus_name_id_null_atom(),
+	.poc_src = rb->prb_gdecls[idx - 1].pgd_src,
 	.poc_node = child,
 	.poc_global = 1,
 	.poc_doc_depth = 0,
     };
 
+    rb->prb_gdecl_cur = idx;
     uint32_t seeded = pin_compile_ns_seed(child, &cur);
-    int rc = sel ? (pin_op_push_for_select(&cur, sel) ? 0 : -1)
-	: pin_compile_build(child, &cur);
+    int rc;
+    if (sel) {
+        pin_compile_src_attr(&cur, child, "select");
+        rc = pin_op_push_for_select(&cur, sel) ? 0 : -1;
+    } else if (pin_has_element_child(child))
+        rc = pin_compile_build(child, &cur);
+    else
+        rc = pin_compile_push_text(child, &cur);
     if (rc == 0) {
 	nus_op_t *store = pin_op_new(&cur, NULL);
 	if (store) {
 	    store->nop_type = PIN_OP_STORE_VAR;
 	    store->nop_name = nus_namepool_atom(rb->prb_workspace, name, TRUE);
-	    store->nop_count = pin_is_xsl(child, "param") ? 1 : 0;
+	    store->nop_count = PIN_STORE_GLOBAL;
+	    if (pin_is_xsl(child, "param"))
+		store->nop_count |= PIN_STORE_OVERRIDE;
+	    if (sel == NULL)
+		store->nop_count |= pin_compile_own_flag(child);
 	}
     }
     if (seeded)
 	pin_compile_ns_pop(&cur, seeded);
     xo_free(cur.poc_ns_stack);
+    rb->prb_gdecl_cur = 0;
+
+    pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
+    pin_gdecl_drop_locals(rb, gdp, child);
 
     if (nus_op_id_is_null(head))
 	return;
 
     if (cur.poc_reach != XO_REACH_SELF || pin_ops_read_input(rb, head))
 	rb->prb_globals_late = true;
+    if (pin_ops_call_out(rb, head))
+	gdp->pgd_calls = 1;
 
-    if (nus_op_id_is_null(rb->prb_global_ops)) {
-	rb->prb_global_ops = head;
-	return;
-    }
-
-    nus_op_t *opp = pin_op_addr(rb, rb->prb_global_ops);
-    while (opp && !nus_op_id_is_null(opp->nop_next))
-	opp = pin_op_addr(rb, opp->nop_next);
-    if (opp)
-	opp->nop_next = head;
+    gdp->pgd_ops = head;
 }
 
 /*
- * Compile a top-level xsl:variable or xsl:param.  A string literal or
- * text body is a string known now; any other select, or a body with
- * elements, is built at run time by prb_global_ops, which keeps its
- * type.  Returns 0 (never a fatal error).
+ * Compile a top-level xsl:variable or xsl:param at import precedence
+ * "prec".  A string literal or text body is a string known now; any
+ * other select, or a body with elements, is built at run time by
+ * prb_global_ops, which keeps its type.  An mvar is always bound at
+ * run time, since a template may set or append to it.  Returns 0
+ * (never a fatal error).
  */
 static int
-pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
+pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb, int16_t prec)
 {
     nus_workspace_t *pwp = rb->prb_workspace;
     xmlChar *vname = xmlGetProp(child, (const xmlChar *) "name");
     if (vname == NULL || vname[0] == '\0') {
 	if (vname)
 	    xmlFree(vname);
+	return 0;
+    }
+
+    nus_name_id_t nid = nus_namepool_atom(pwp, (const char *) vname, TRUE);
+    uint32_t idx = nus_name_id_is_null(nid) ? 0
+	: pin_gdecl_claim(rb, nid, prec, child);
+    if (idx == 0) {		/* Hidden by a higher precedence */
+	xmlFree(vname);
 	return 0;
     }
 
@@ -6098,22 +6383,26 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
     nus_name_id_t vid = nus_namepool_atom(pwp, "", TRUE);
     xmlChar *vsel = xmlGetProp(child, (const xmlChar *) "select");
     const char *sel = (const char *) vsel;
-    char *init = NULL;
-    if (sel && strncmp(sel, "slax:mvar-init(", 15) == 0) {
-	init = pin_compile_mvar_init(child, sel);
-	sel = init;
-    }
     size_t slen = sel ? strlen(sel) : 0;
     pin_xexpr_t *xexp = (slen > 0) ? pin_xexpr_get(rb, sel) : NULL;
+    xmlChar *mutable = xmlGetProp(child, (const xmlChar *) "mutable");
+    int is_mvar = mutable && strcmp((const char *) mutable, "yes") == 0;
 
-    if (xexp && xexp->px_kind == PXK_LITERAL) {
+    if (mutable)
+        xmlFree(mutable);
+
+    if (is_mvar) {
+        pin_compile_global_build(child, rb, idx, (const char *) vname,
+                                 slen > 0 ? sel : NULL);
+
+    } else if (xexp && xexp->px_kind == PXK_LITERAL) {
 	vid = nus_namepool_atom(pwp, xexp->px_name, TRUE);
 
     } else if (slen > 0) {
-	pin_compile_global_build(child, rb, (const char *) vname, sel);
+	pin_compile_global_build(child, rb, idx, (const char *) vname, sel);
 
     } else if (pin_has_element_child(child)) {
-	pin_compile_global_build(child, rb, (const char *) vname, NULL);
+	pin_compile_global_build(child, rb, idx, (const char *) vname, NULL);
 
     } else {
 	xmlChar *content = xmlNodeGetContent(child);
@@ -6123,15 +6412,130 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
 	    xmlFree(content);
     }
 
-    nus_name_id_t nid = nus_namepool_atom(pwp, (const char *) vname, TRUE);
-    if (!nus_name_id_is_null(nid))
-	pin_rulebook_global_add(rb, nid, vid, FALSE);
+    pin_rulebook_global_add(rb, nid, vid, FALSE);
 
-    xo_free(init);
     if (vsel)
 	xmlFree(vsel);
     xmlFree(vname);
     return 0;
+}
+
+/*
+ * Report the cycle of globals on "stack" from "from" to its top, which
+ * reads the global at "from" again.
+ */
+static void
+pin_gdecl_cycle (pin_rulebook_t *rb, const uint32_t *stack, uint32_t from,
+                 uint32_t top)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    pin_global_decl_t *gdp = &rb->prb_gdecls[stack[from]];
+    xo_buffer_t xb;
+
+    xo_buf_init(&xb);
+    for (uint32_t i = from; i < top; i++) {
+        xo_buf_append_str(&xb, "$");
+        xo_buf_append_str(&xb,
+                nus_namepool_string(pwp, rb->prb_gdecls[stack[i]].pgd_name));
+        xo_buf_append_str(&xb, " -> ");
+    }
+    xo_buf_append_str(&xb, "$");
+    xo_buf_append_str(&xb, nus_namepool_string(pwp, gdp->pgd_name));
+    xo_buf_force_nul(&xb);
+
+    psu_error(nus_srcloc_path(pwp, &gdp->pgd_src), (int) gdp->pgd_src.nsl_line,
+              "recursive definition of global variable '%s': %s",
+              nus_namepool_string(pwp, gdp->pgd_name), xo_buf_data(&xb, 0));
+    rb->prb_errors += 1;
+
+    xo_buf_cleanup(&xb);
+}
+
+/*
+ * Link the ops of global "idx" into prb_global_ops after those of the
+ * globals it reads, depth first.  "stack" holds the globals being
+ * ordered, "top" deep.  Returns -1 for a cycle (reported).
+ */
+static int
+pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
+                 uint32_t top, nus_op_t **tailp)
+{
+    pin_global_decl_t *gdp = &rb->prb_gdecls[idx];
+
+    if (gdp->pgd_mark == PGDM_DONE)
+        return 0;
+
+    if (gdp->pgd_mark == PGDM_BUSY) {
+        uint32_t from = 0;
+        while (from < top && stack[from] != idx)
+            from += 1;
+        pin_gdecl_cycle(rb, stack, from, top);
+        return -1;
+    }
+
+    gdp->pgd_mark = PGDM_BUSY;
+    stack[top] = idx;
+
+    for (uint32_t i = 0; i < gdp->pgd_read_count; i++) {
+        uint32_t ridx = pin_gdecl_find(rb, gdp->pgd_reads[i]);
+        if (ridx == 0)
+            continue;
+
+        if (pin_gdecl_order(rb, ridx - 1, stack, top + 1, tailp) < 0)
+            return -1;
+    }
+
+    gdp->pgd_mark = PGDM_DONE;
+    if (nus_op_id_is_null(gdp->pgd_ops))
+        return 0;
+
+    if (*tailp == NULL)
+        rb->prb_global_ops = gdp->pgd_ops;
+    else
+        (*tailp)->nop_next = gdp->pgd_ops;
+
+    nus_op_t *opp = pin_op_addr(rb, gdp->pgd_ops);
+    while (opp && !nus_op_id_is_null(opp->nop_next))
+        opp = pin_op_addr(rb, opp->nop_next);
+    *tailp = opp;
+
+    return 0;
+}
+
+/*
+ * Link the ops of each global into prb_global_ops, each after those
+ * of the globals it reads, and otherwise in the order compiled, with
+ * those that call templates or functions after the rest.  A global
+ * that reads itself, directly or through others, is an error.  Then
+ * free the records, which are only needed while compiling.
+ */
+static void
+pin_compile_globals_link (pin_rulebook_t *rb)
+{
+    uint32_t count = rb->prb_gdecl_count;
+
+    if (count > 0) {
+        uint32_t *stack = xo_realloc(NULL, count * sizeof(*stack));
+        nus_op_t *tail = NULL;
+
+        /* Those that call templates or functions go last */
+        int rc = 0;
+        for (int calls = 0; stack && rc == 0 && calls < 2; calls++) {
+            for (uint32_t i = 0; rc == 0 && i < count; i++) {
+                if (rb->prb_gdecls[i].pgd_calls == calls)
+                    rc = pin_gdecl_order(rb, i, stack, 0, &tail);
+            }
+        }
+
+        xo_free(stack);
+    }
+
+    for (uint32_t i = 0; i < count; i++)
+        xo_free(rb->prb_gdecls[i].pgd_reads);
+    xo_free(rb->prb_gdecls);
+    rb->prb_gdecls = NULL;
+    rb->prb_gdecl_count = 0;
+    rb->prb_gdecl_max = 0;
 }
 
 /*
@@ -6146,7 +6550,7 @@ pin_compile_global_var (xmlNodePtr child, pin_rulebook_t *rb)
  */
 static bool
 pin_template_siblings (pin_rulebook_t *rb, xmlNodePtr tmpl,
-		       nus_name_id_t src_file_id, const char *name)
+		       nus_srcfile_id_t src_file_id, const char *name)
 {
     uint64_t complexity = 0;
     rb->prb_quiet += 1;
@@ -6239,7 +6643,7 @@ pin_compile_root_rule (pin_rulebook_t *rb, nus_rule_id_t rid,
  */
 static int
 pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
-		   nus_name_id_t src_file_id, nus_op_id_t ops, bool have_ops)
+		   nus_srcfile_id_t src_file_id, nus_op_id_t ops, bool have_ops)
 {
     xmlChar *tname = xmlGetProp(child, (const xmlChar *) "name");
     if (tname == NULL || tname[0] == '\0') {
@@ -6270,13 +6674,11 @@ pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
  * was skipped or rejected without error, or -1 on a fatal error.
  */
 static int
-pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
-		      pin_rulebook_t *rb, nus_action_type_t action,
-		      int16_t import_prec)
+pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
+		      xo_filter_t *xfp UNUSED, pin_rulebook_t *rb,
+		      nus_action_type_t action, int16_t import_prec)
 {
-    const char *url = docp->URL ? (const char *) docp->URL : "(unknown)";
-    nus_name_id_t src_file_id = nus_namepool_atom(rb->prb_workspace,
-						  url, TRUE);
+    nus_srcfile_id_t src_file_id = pin_src_file(rb, child);
     xmlChar *match = xmlGetProp(child, (const xmlChar *) "match");
     if (match == NULL) {
 	/* Named template (name= but no match=): compile body as op sequence */
@@ -6358,8 +6760,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 
     bzero(prp, sizeof(*prp));
     prp->nr_mode = mode_id;
-    prp->nr_src_file = src_file_id;
-    prp->nr_src_line = (uint32_t) xmlGetLineNo(child);
+    prp->nr_src = pin_src_node(rb, child);
 
     /*
      * Stream where we can, buffer when we must.  Op dispatch runs the
@@ -6398,7 +6799,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp UNUSED,
 	    if (nop != NULL) {
 		bzero(nop, sizeof(*nop));
 		nop->nop_type = PIN_OP_NOP;
-		nop->nop_src_file = src_file_id;
+		nop->nop_src.nsl_file = nus_srcfile_index(src_file_id);
 	    }
 	}
 	/* The body's reach is measured from the item, which is all we keep */
@@ -6861,7 +7262,8 @@ pin_compile_key_progs (pin_rulebook_t *rb, xmlNodePtr knode,
 	xo_eval_prog_destroy(progp);
 	return -1;
     }
-    pin_eval_set_src(rb, use, knode, uxexp->px_text);
+    nus_srcloc_t loc = pin_src_attr(rb, knode, "use");
+    pin_eval_set_src(rb, use, &loc, uxexp->px_text);
 
     for (ssize_t i = 0; i < alt_count; i++) {
 	pin_filter_set_compile_ns(xfp, ns_map, ns_count);
@@ -6881,7 +7283,8 @@ pin_compile_key_progs (pin_rulebook_t *rb, xmlNodePtr knode,
 	    xo_eval_prog_destroy(progp);
 	    return -1;
 	}
-	pin_eval_set_src(rb, match, knode, mxexp->px_text);
+	loc = pin_src_attr(rb, knode, "match");
+	pin_eval_set_src(rb, match, &loc, mxexp->px_text);
 
 	if (pin_rulebook_key_def_add(rb, key, match, use) < 0)
 	    return -1;
@@ -7049,19 +7452,18 @@ pin_compile_function_register (xmlNodePtr fnode, pin_rulebook_t *rb)
  * Returns 1, or 0 when nothing compiled.
  */
 static int
-pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp, pin_rulebook_t *rb)
+pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp UNUSED,
+		      pin_rulebook_t *rb)
 {
     pin_function_t *pfp = pin_compile_function_entry(fnode, rb, 0);
     if (pfp == NULL)
 	return 0;
 
-    const char *url = docp->URL ? (const char *) docp->URL : "(unknown)";
     nus_op_id_t head = nus_op_id_null_atom();
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
-	.poc_src_file = nus_namepool_atom(rb->prb_workspace, url, TRUE),
-	.poc_src_line = 0,
+	.poc_src = pin_src_node(rb, fnode),
 	.poc_complexity = 0,
 	.poc_report = 1,
 	.poc_doc_depth = -1,
@@ -7179,7 +7581,7 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     for (xmlNodePtr child = root->children; child; child = child->next) {
 	int rc;
 	if (pin_is_xsl(child, "variable") || pin_is_xsl(child, "param"))
-	    rc = pin_compile_global_var(child, rb);
+	    rc = pin_compile_global_var(child, rb, import_prec);
 	else if (pin_is_xsl(child, "template")) {
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
 	    rb->prb_ai_ok = false;
@@ -7290,8 +7692,8 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, nus_workspace_t *pwp,
 	     * tree.  Say so only when nothing else already keeps it.
 	     */
 	    if (!rb->prb_retain_all)
-		psu_warning(nus_namepool_string(pwp, prp->nr_src_file),
-			    (int) prp->nr_src_line,
+		psu_warning(nus_srcloc_path(pwp, &prp->nr_src),
+			    (int) prp->nr_src.nsl_line,
 			    "xsl:template match \"%s\": the streaming "
 			    "filter can't take it (%s); the whole input will "
 			    "be buffered", xpath, why[0] ? why : "unknown");
@@ -7300,8 +7702,8 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, nus_workspace_t *pwp,
 	    pin_error(rb, NULL,
 		     "xsl:template: unsupported match pattern: %s (%s:%u)",
 		     xpath,
-		     prp ? nus_namepool_string(pwp, prp->nr_src_file) : "?",
-		     prp ? prp->nr_src_line : 0);
+		     prp ? nus_srcloc_path(pwp, &prp->nr_src) : "?",
+		     prp ? prp->nr_src.nsl_line : 0);
 	}
     }
 
@@ -7330,8 +7732,8 @@ pin_compile_validate_calls (pin_rulebook_t *rb)
 	pin_error(rb, NULL,
 		 "xsl:call-template: no template named '%s' (%s:%u)",
 		 nus_namepool_string(pwp, pcp->pc_name),
-		 nus_namepool_string(pwp, pcp->pc_src_file),
-		 pcp->pc_src_line);
+		 nus_srcloc_path(pwp, &pcp->pc_src),
+		 pcp->pc_src.nsl_line);
     }
 }
 
@@ -7409,9 +7811,8 @@ pin_compile_validate_keys (pin_rulebook_t *rb)
 	= xo_filter_xparse_data(NULL, pin_rulebook_get_eval_filter(rb));
 
     for (uint32_t i = 0; i < rb->prb_eval_prog_count; i++) {
-	uint32_t line = 0;
 	nus_name_id_t text = nus_name_id_null_atom();
-	nus_name_id_t file = pin_rulebook_eval_prog_src(rb, i, &line, &text);
+	nus_srcloc_t loc = pin_rulebook_eval_prog_src(rb, i, &text);
 	if (nus_name_id_is_null(text))
 	    continue;
 
@@ -7422,20 +7823,19 @@ pin_compile_validate_keys (pin_rulebook_t *rb)
 
 	int seen = FALSE;
 	for (uint32_t j = 0; j < i && !seen; j++) {
-	    uint32_t jline = 0;
 	    nus_name_id_t jtext = nus_name_id_null_atom();
-	    nus_name_id_t jfile = pin_rulebook_eval_prog_src(rb, j, &jline,
-							     &jtext);
-	    seen = (jline == line && nus_name_id_equal(jtext, text)
-		    && nus_name_id_equal(jfile, file));
+	    nus_srcloc_t jloc = pin_rulebook_eval_prog_src(rb, j, &jtext);
+	    seen = (jloc.nsl_line == loc.nsl_line
+		    && jloc.nsl_file == loc.nsl_file
+		    && nus_name_id_equal(jtext, text));
 	}
 	if (seen)
 	    continue;
 
 	pin_key_check_t check = {
 	    .pkc_rb = rb,
-	    .pkc_file = nus_namepool_string(pwp, file),
-	    .pkc_line = line,
+	    .pkc_file = nus_srcloc_path(pwp, &loc),
+	    .pkc_line = loc.nsl_line,
 	    .pkc_text = str,
 	};
 	check.pkc_ns = pin_rulebook_eval_prog_ns(rb, i, &check.pkc_ns_count);
@@ -7551,6 +7951,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     rb->prb_prec_low = import_prec;
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);
+    pin_compile_globals_link(rb);
     if (count < 0)
 	return -1;
 

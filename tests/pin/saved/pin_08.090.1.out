@@ -18,8 +18,6 @@ compiled 1 pattern
       <thing>
          <name>b</name>
       </thing>
-      <text>tail</text>
-      <last/>
    </alias>
    <s>
       <after/>

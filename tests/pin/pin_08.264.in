@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.264.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A template can't read its caller's variable; the read stops the
+    run.  slaxproc:
+
+      fatal error: the variable '$v' is undefined
+  -->
+  <xsl:template match="/">
+    <xsl:variable name="v" select="'caller'"/>
+    <out>
+      <xsl:call-template name="t"/>
+    </out>
+  </xsl:template>
+  <xsl:template name="t">
+    <x>
+      <xsl:value-of select="$v"/>
+    </x>
+  </xsl:template>
+</xsl:stylesheet>

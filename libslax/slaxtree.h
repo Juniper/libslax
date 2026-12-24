@@ -19,6 +19,14 @@ slaxNsAdd (slax_data_t *, const char *prefix, const char *uri);
 xmlNodePtr
 slaxElementAdd (slax_data_t *, const char *tag,
 		const char *attrib, const char *value);
+
+/*
+ * As slaxElementAdd(), with the attribute recording where token
+ * 'ssp' starts (NULL for no position)
+ */
+xmlNodePtr
+slaxElementAddPos (slax_data_t *sdp, const char *tag,
+		   const char *attrib, const char *value, slax_string_t *ssp);
 xmlNodePtr
 slaxElementAddString (slax_data_t *sdp, const char *tag,
 		      const char *attrib, slax_string_t *value);
@@ -32,6 +40,14 @@ slaxElementAddEscaped (slax_data_t *, const char *tag,
 xmlNodePtr
 slaxElementPush (slax_data_t *sdp, const char *tag,
 			   const char *attrib, const char *value);
+
+/*
+ * As slaxElementPush(), with the attribute recording where token
+ * 'ssp' starts (NULL for no position)
+ */
+xmlNodePtr
+slaxElementPushPos (slax_data_t *sdp, const char *tag,
+		    const char *attrib, const char *value, slax_string_t *ssp);
 
 /*
  * Pop an XML element off the context stack

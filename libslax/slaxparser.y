@@ -789,16 +789,16 @@ preserve_space_stmt :
 param_decl :
 	K_PARAM T_VAR L_EOS
 		{
-		    slaxElementAdd(slax_data, ELT_PARAM,
-					   ATT_NAME, $2->ss_token + 1);
+		    slaxElementAddPos(slax_data, ELT_PARAM,
+					   ATT_NAME, $2->ss_token + 1, $2);
 		    $$ = STACK_CLEAR($1);
 		}
 
 	| K_PARAM T_VAR L_EQUALS
 		{
 		    SLAX_KEYWORDS_OFF();
-		    slaxElementPush(slax_data, ELT_PARAM,
-				    ATT_NAME, $2->ss_token + 1);
+		    slaxElementPushPos(slax_data, ELT_PARAM,
+				    ATT_NAME, $2->ss_token + 1, $2);
 		    $$ = NULL;
 		}
 	    initial_value
@@ -812,8 +812,8 @@ param_decl :
 	| K_PARAM T_VAR L_ASSIGN
 		{
 		    SLAX_KEYWORDS_OFF();
-		    slaxElementPush(slax_data, ELT_PARAM,
-				    ATT_NAME, $2->ss_token + 1);
+		    slaxElementPushPos(slax_data, ELT_PARAM,
+				    ATT_NAME, $2->ss_token + 1, $2);
 		    $$ = NULL;
 		}
 	    initial_value
@@ -836,8 +836,8 @@ var_or_mvar :
 var_decl :
 	var_or_mvar T_VAR L_EOS
 		{
-		    slaxElementPush(slax_data, ELT_VARIABLE,
-					   ATT_NAME, $2->ss_token + 1);
+		    slaxElementPushPos(slax_data, ELT_VARIABLE,
+					   ATT_NAME, $2->ss_token + 1, $2);
 
 		    if ($1->ss_ttype == K_MVAR)
 			slaxMvarMarkMutable(slax_data);
@@ -849,8 +849,8 @@ var_decl :
 	| var_or_mvar T_VAR L_EQUALS
 		{
 		    SLAX_KEYWORDS_OFF();
-		    slaxElementPush(slax_data, ELT_VARIABLE,
-				    ATT_NAME, $2->ss_token + 1);
+		    slaxElementPushPos(slax_data, ELT_VARIABLE,
+				    ATT_NAME, $2->ss_token + 1, $2);
 		    $$ = NULL;
 		}
 	    initial_value
@@ -867,8 +867,8 @@ var_decl :
 	| var_or_mvar T_VAR L_ASSIGN
 		{
 		    SLAX_KEYWORDS_OFF();
-		    slaxElementPush(slax_data, ELT_VARIABLE,
-				    ATT_NAME, $2->ss_token + 1);
+		    slaxElementPushPos(slax_data, ELT_VARIABLE,
+				    ATT_NAME, $2->ss_token + 1, $2);
 		    $$ = NULL;
 		}
 	    initial_value
@@ -960,8 +960,8 @@ set_mvar_preface :
 		    xmlNodePtr nodep;
 
 		    SLAX_KEYWORDS_OFF();
-		    nodep = slaxElementPush(slax_data, ELT_SET_VARIABLE,
-					    ATT_NAME, $2->ss_token + 1);
+		    nodep = slaxElementPushPos(slax_data, ELT_SET_VARIABLE,
+					    ATT_NAME, $2->ss_token + 1, $2);
 		    if (nodep)
 			slaxSetSlaxNs(slax_data, nodep, TRUE);
 
@@ -973,8 +973,8 @@ set_mvar_preface :
 		    xmlNodePtr nodep;
 
 		    SLAX_KEYWORDS_OFF();
-		    nodep = slaxElementPush(slax_data, ELT_APPEND_TO_VARIABLE,
-					    ATT_NAME, $2->ss_token + 1);
+		    nodep = slaxElementPushPos(slax_data, ELT_APPEND_TO_VARIABLE,
+					    ATT_NAME, $2->ss_token + 1, $2);
 		    if (nodep)
 			slaxSetSlaxNs(slax_data, nodep, TRUE);
 
@@ -1076,8 +1076,8 @@ priority_stmt :
 named_template :
 	template_name_stmt
 		{
-		    slaxElementPush(slax_data, ELT_TEMPLATE,
-				    ATT_NAME, $1->ss_token);
+		    slaxElementPushPos(slax_data, ELT_TEMPLATE,
+				    ATT_NAME, $1->ss_token, $1);
 		    $$ = NULL;
 		}
             opt_match_stmt
@@ -1142,8 +1142,8 @@ named_template_argument_list :
 named_template_argument_decl :
 	T_VAR
 		{
-		    slaxElementAdd(slax_data, ELT_PARAM,
-				    ATT_NAME, $1->ss_token + 1);
+		    slaxElementAddPos(slax_data, ELT_PARAM,
+				    ATT_NAME, $1->ss_token + 1, $1);
 		    $$ = STACK_CLEAR($1);
 		}
 
@@ -1157,8 +1157,8 @@ named_template_argument_decl :
 		    xmlNodePtr nodep;
 
 		    ALL_KEYWORDS_ON();
-		    nodep = slaxElementAdd(slax_data, ELT_PARAM,
-					   ATT_NAME, $1->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_PARAM,
+					   ATT_NAME, $1->ss_token + 1, $1);
 		    if (nodep) {
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_SELECT, ATT_SELECT, $4);
@@ -1426,8 +1426,8 @@ call_stmt :
 	K_CALL template_name
 		{
 		    ALL_KEYWORDS_ON();
-		    slaxElementPush(slax_data, ELT_CALL_TEMPLATE,
-					   ATT_NAME, $2->ss_token);
+		    slaxElementPushPos(slax_data, ELT_CALL_TEMPLATE,
+					   ATT_NAME, $2->ss_token, $2);
 		    $$ = NULL;
 		}
 	    call_arguments
@@ -1533,8 +1533,8 @@ call_argument_member :
 	T_VAR
 		{
 		    xmlNodePtr nodep;
-		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
-				   ATT_NAME, $1->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $1->ss_token + 1, $1);
 		    if (nodep) {
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_NONE, ATT_SELECT, $1);
@@ -1548,8 +1548,8 @@ call_argument_member :
 		    xmlNodePtr nodep;
 
 		    SLAX_KEYWORDS_OFF();
-		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
-				   ATT_NAME, $1->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $1->ss_token + 1, $1);
 		    if (nodep)
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 		    $$ = NULL;
@@ -1568,8 +1568,8 @@ call_argument_member :
 		    xmlNodePtr nodep;
 
 		    SLAX_KEYWORDS_OFF();
-		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
-				   ATT_NAME, $1->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $1->ss_token + 1, $1);
 		    if (nodep)
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 		    $$ = NULL;
@@ -1625,8 +1625,8 @@ call_argument_braces_member :
 		{
 		    xmlNodePtr nodep;
 
-		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
-				   ATT_NAME, $2->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $2->ss_token + 1, $2);
 		    if (nodep) {
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 			slaxAttribAdd(slax_data, SAS_NONE, ATT_SELECT, $2);
@@ -1641,8 +1641,8 @@ call_argument_braces_member :
 		    xmlNodePtr nodep;
 
 		    SLAX_KEYWORDS_OFF();
-		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
-				   ATT_NAME, $2->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $2->ss_token + 1, $2);
 		    if (nodep)
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 
@@ -1661,8 +1661,8 @@ call_argument_braces_member :
 		    xmlNodePtr nodep;
 
 		    SLAX_KEYWORDS_OFF();
-		    nodep = slaxElementAdd(slax_data, ELT_WITH_PARAM,
-				   ATT_NAME, $2->ss_token + 1);
+		    nodep = slaxElementAddPos(slax_data, ELT_WITH_PARAM,
+				   ATT_NAME, $2->ss_token + 1, $2);
 		    if (nodep)
 			xmlParserPushNode(slax_data->sd_ctxt, nodep);
 
@@ -2082,8 +2082,8 @@ for_stmt :
 				      xmlParserCtxtGetNode(slax_data->sd_ctxt), FALSE);
 
 		    /* Inner variable */
-		    slaxElementPush(slax_data, ELT_VARIABLE,
-				    ATT_NAME, $2->ss_token + 1);
+		    slaxElementPushPos(slax_data, ELT_VARIABLE,
+				    ATT_NAME, $2->ss_token + 1, $2);
 		    slaxAttribAddLiteral(slax_data, ATT_SELECT, ".");
 		    slaxElementPop(slax_data);
 
@@ -2262,8 +2262,8 @@ attribute_set_stmt :
 	K_ATTRIBUTE_SET q_name L_OBRACE
 		{
 		    ALL_KEYWORDS_ON();
-		    slaxElementPush(slax_data, ELT_ATTRIBUTE_SET,
-					   ATT_NAME, $2->ss_token);
+		    slaxElementPushPos(slax_data, ELT_ATTRIBUTE_SET,
+					   ATT_NAME, $2->ss_token, $2);
 		    $$ = NULL;
 		}
 	    attribute_set_sub_stmt_list_optional L_CBRACE
@@ -2475,8 +2475,8 @@ decimal_format_stmt :
 	K_DECIMAL_FORMAT T_BARE
 		{
 		    ALL_KEYWORDS_ON();
-		    slaxElementPush(slax_data, $1->ss_token,
-					   ATT_NAME, $2->ss_token);
+		    slaxElementPushPos(slax_data, $1->ss_token,
+					   ATT_NAME, $2->ss_token, $2);
 		    $$ = NULL;
 		}
 	    decimal_format_block
@@ -2769,8 +2769,8 @@ key_stmt :
 	K_KEY T_BARE
 		{
 		    ALL_KEYWORDS_ON();
-		    slaxElementPush(slax_data, $1->ss_token,
-				    ATT_NAME, $2->ss_token);
+		    slaxElementPushPos(slax_data, $1->ss_token,
+				    ATT_NAME, $2->ss_token, $2);
 		    $$ = NULL;
 		}
 	    L_OBRACE key_sub_stmt_list_optional L_CBRACE

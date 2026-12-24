@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.266.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    An undefined variable in a branch not taken is no error.  A
+    set or append on an undeclared variable is a warning and is
+    skipped.  slaxproc warns "mvar variable not found: unset" twice
+    and gives:
+
+      <out>beforeafter</out>
+  -->
+  <xsl:template match="/">
+    <out>
+      <xsl:text>before</xsl:text>
+      <xsl:if test="count(//i) &gt; 5">
+        <xsl:value-of select="$nope"/>
+      </xsl:if>
+      <slax:set-variable name="unset" select="3"/>
+      <slax:append-to-variable name="unset">
+        <x/>
+      </slax:append-to-variable>
+      <xsl:text>after</xsl:text>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

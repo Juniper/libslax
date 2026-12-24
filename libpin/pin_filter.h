@@ -210,6 +210,17 @@ void
 pin_report_nodev (const char *fn, int line, const char *qname,
 		  int severity, const char *fmt, va_list vap);
 
+/*
+ * Report a diagnostic at 'locp', a location the compiler recorded,
+ * naming the file by its base name as libxslt does.  With a column on a readable line, the line is echoed with a caret
+ * at the column; otherwise only the location is given.  'severity' is
+ * a PSU_COMPLAIN_* value.
+ */
+PSU_PRINTFLIKE(4, 5)
+void
+pin_report_src (nus_workspace_t *pwp, const nus_srcloc_t *locp,
+		int severity, const char *fmt, ...);
+
 void
 pin_filter_clear_compile_error (void);
 

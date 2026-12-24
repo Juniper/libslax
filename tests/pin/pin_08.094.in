@@ -15,18 +15,16 @@
 
   <xsl:template match="top">
     <xsl:variable name="x" select="&quot;caller&quot;"/>
-    <xsl:variable name="slax-s" mvarname="s"/>
-    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="s" mutable="yes" select="slax:mvar-init(&quot;s&quot;, &quot;slax-s&quot;, $slax-s)" svarname="slax-s"/>
-    <xsl:variable name="slax-a" mvarname="a"/>
-    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="a" mutable="yes" select="slax:mvar-init(&quot;a&quot;, &quot;slax-a&quot;, $slax-a)" svarname="slax-a"/>
+    <xsl:variable name="s" mutable="yes"/>
+    <xsl:variable name="a" mutable="yes"/>
     <xsl:for-each select="t">
       <xsl:variable name="v">
         <w>
           <xsl:value-of select="n"/>
         </w>
       </xsl:variable>
-      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="s" svarname="slax-s" select="$v"/>
-      <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="a" svarname="slax-a">
+      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="s" select="$v"/>
+      <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="a">
         <x>
           <xsl:value-of select="n"/>
         </x>

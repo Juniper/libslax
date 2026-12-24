@@ -13,24 +13,20 @@
   -->
 
   <xsl:template match="catalog">
-    <xsl:variable name="slax-x" mvarname="x"/>
-    <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-x" mvarname="x">
+    <xsl:variable name="x" mutable="yes">
       <one>thing</one>
     </xsl:variable>
-    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="x" mutable="yes" select="slax:mvar-init(&quot;x&quot;, &quot;slax-x&quot;, $slax-init-x)" svarname="slax-x" ivarname="slax-init-x"/>
     <xsl:for-each select="thing">
-      <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="x" svarname="slax-x">
+      <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="x">
         <top>
           <xsl:value-of select="name"/>
         </top>
       </slax:append-to-variable>
     </xsl:for-each>
-    <xsl:variable name="slax-y" mvarname="y"/>
-    <xsl:variable xmlns:xsl="http://www.w3.org/1999/XSL/Transform" name="slax-init-y" mvarname="y">
+    <xsl:variable name="y" mutable="yes">
       <old/>
     </xsl:variable>
-    <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="y" mutable="yes" select="slax:mvar-init(&quot;y&quot;, &quot;slax-y&quot;, $slax-init-y)" svarname="slax-y" ivarname="slax-init-y"/>
-    <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="y" svarname="slax-y">
+    <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="y">
       <new>n</new>
     </slax:set-variable>
     <out>

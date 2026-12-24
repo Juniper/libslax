@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.263.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Reading a variable with no binding stops the run.  slaxproc:
+
+      fatal error: the variable '$nope' is undefined
+  -->
+  <xsl:template match="/">
+    <out>
+      <xsl:value-of select="$nope"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

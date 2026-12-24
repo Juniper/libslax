@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet fraghigh dump clean xml pin_08.149.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    2000 appends to an mvar grow its fragment in place, so the fragment
+    high-water mark stays at 2.  Then a set with a body and an append.
+    Matches slaxproc.  Expected (one line):
+
+      <out>2</out>
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="m" mutable="yes"><a/></xsl:variable>
+    <xsl:for-each select="item">
+      <slax:append-to-variable name="m"><b/></slax:append-to-variable>
+    </xsl:for-each>
+    <slax:set-variable name="m"><c/></slax:set-variable>
+    <slax:append-to-variable name="m"><d/></slax:append-to-variable>
+    <out><xsl:value-of select="count($m/*)"/></out>
+  </xsl:template>
+</xsl:stylesheet>

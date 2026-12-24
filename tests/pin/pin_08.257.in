@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.257.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    Appending to a global variable that isn't an mvar is a compile
+    error.
+    slaxproc fails to compile it:
+
+      immutable variable cannot be changed (var): 'g'.
+  -->
+
+  <xsl:variable name="g" select="1"/>
+  <xsl:template match="/">
+    <slax:append-to-variable name="g" select="4"/>
+    <out>
+      <xsl:value-of select="$g"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
