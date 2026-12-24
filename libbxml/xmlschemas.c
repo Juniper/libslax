@@ -3270,9 +3270,9 @@ xmlSchemaItemListAddSize (xmlSchemaItemListPtr list, int initialSize,
 }
 
 static int
-xmlSchemaItemListAdd (xmlSchemaItemListPtr list, void *item)
+xmlSchemaItemListAdd (xmlSchemaItemListPtr list, const void *item)
 {
-    return xmlSchemaItemListAddSize(list, 20, item);
+    return xmlSchemaItemListAddSize(list, 20, const_drop(item));
 }
 
 static int
@@ -4403,10 +4403,10 @@ xmlSchemaGetNodeContent (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node)
     return ret;
 }
 
-static const xmlChar *
+static xmlChar *
 xmlSchemaGetNodeContentNoDict (xmlNodePtr node)
 {
-    return (const xmlChar *) xmlNodeGetContent(node);
+    return xmlNodeGetContent(node);
 }
 
 /**
@@ -5542,7 +5542,7 @@ static int
 xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
 {
     int ret;
-    const xmlChar *value;
+    xmlChar *value;
 
     if (attr == NULL)
         return 0;
@@ -5565,7 +5565,7 @@ xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
 	    */
             strip = xmlSchemaCollapseString(value);
             if (strip != NULL) {
-                xmlFree(const_drop(value));
+                xmlFree(value);
                 value = strip;
             }
             res = xmlAddIDSafe(attr, value);
@@ -5592,7 +5592,7 @@ xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
             value, NULL);
     }
     if (value != NULL)
-        xmlFree(const_drop(value));
+        xmlFree(value);
 
     return ret;
 }
@@ -21075,11 +21075,11 @@ xmlSchemaVAddNodeQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *lname,
     }
     /* Add new entry. */
     i = vctxt->nodeQNames->nbItems;
-    if (xmlSchemaItemListAdd(vctxt->nodeQNames, const_drop(lname)) < 0) {
+    if (xmlSchemaItemListAdd(vctxt->nodeQNames, lname) < 0) {
         xmlSchemaVErrMemory(vctxt);
         return -1;
     }
-    if (xmlSchemaItemListAdd(vctxt->nodeQNames, const_drop(nsname)) < 0) {
+    if (xmlSchemaItemListAdd(vctxt->nodeQNames, nsname) < 0) {
         vctxt->nodeQNames->nbItems--;
         xmlSchemaVErrMemory(vctxt);
         return -1;
@@ -24603,10 +24603,10 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 	    */
             if (xpathRes || defAttrOwnerElem) {
                 if (iattr->use->defValue != NULL) {
-                    iattr->value = const_drop(iattr->use->defValue);
+                    iattr->value = iattr->use->defValue;
                     iattr->val = iattr->use->defVal;
                 } else {
-                    iattr->value = const_drop(iattr->decl->defValue);
+                    iattr->value = iattr->decl->defValue;
                     iattr->val = iattr->decl->defVal;
                 }
                 /*

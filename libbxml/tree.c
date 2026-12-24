@@ -1630,7 +1630,7 @@ xmlNewPropInternal (xmlNodePtr node, xmlNsPtr ns, const xmlChar *name,
 
     if (eatname == 0) {
         if (doc != NULL && doc->dict != NULL)
-            cur->name = const_drop(xmlDictLookup(doc->dict, name, -1));
+            cur->name = xmlDictLookup(doc->dict, name, -1);
         else
             cur->name = xmlStrdup(name);
         if (cur->name == NULL)
@@ -6605,7 +6605,8 @@ xmlGetPropNodeInternal (const xmlNode *node, const xmlChar *name,
     if (node->doc != NULL && node->doc->intSubset != NULL) {
         xmlDocPtr doc = node->doc;
         xmlAttributePtr attrDecl = NULL;
-        xmlChar *elemQName, *tmpstr = NULL;
+        const xmlChar *elemQName;
+        xmlChar *tmpstr = NULL;
 
         /*
 	* We need the QName of the element for the DTD-lookup.
@@ -6622,7 +6623,7 @@ xmlGetPropNodeInternal (const xmlNode *node, const xmlChar *name,
                 return NULL;
             elemQName = tmpstr;
         } else
-            elemQName = const_drop(node->name);
+            elemQName = node->name;
         if (nsName == NULL) {
             /*
 	    * The common and nice case: Attr in no namespace.

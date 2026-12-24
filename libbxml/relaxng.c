@@ -282,8 +282,8 @@ struct _xmlRelaxNGValidState {
     int nbAttrs;       /* the number of attributes */
     int maxAttrs;      /* the size of attrs */
     int nbAttrLeft;    /* the number of attributes left to validate */
-    xmlChar *value;    /* the value when operating on string */
-    xmlChar *endvalue; /* the end value when operating on string */
+    const xmlChar *value;    /* the value when operating on string */
+    const xmlChar *endvalue; /* the end value when operating on string */
     xmlAttrPtr *attrs; /* the array of attributes */
 };
 
@@ -8279,11 +8279,11 @@ xmlRelaxNGValidateDatatype (xmlRelaxNGValidCtxtPtr ctxt, const xmlChar *value,
 
         oldvalue = ctxt->state->value;
         oldendvalue = ctxt->state->endvalue;
-        ctxt->state->value = const_drop(value);
+        ctxt->state->value = value;
         ctxt->state->endvalue = NULL;
         ret = xmlRelaxNGValidateValue(ctxt, define->content);
-        ctxt->state->value = const_drop(oldvalue);
-        ctxt->state->endvalue = const_drop(oldendvalue);
+        ctxt->state->value = oldvalue;
+        ctxt->state->endvalue = oldendvalue;
     }
     if (result != NULL && lib != NULL && lib->freef != NULL)
         lib->freef(lib->data, result);
@@ -8299,7 +8299,7 @@ xmlRelaxNGValidateDatatype (xmlRelaxNGValidCtxtPtr ctxt, const xmlChar *value,
 static int
 xmlRelaxNGNextValue (xmlRelaxNGValidCtxtPtr ctxt)
 {
-    xmlChar *cur;
+    const xmlChar *cur;
 
     cur = ctxt->state->value;
     if (cur == NULL || ctxt->state->endvalue == NULL) {
@@ -8352,7 +8352,7 @@ xmlRelaxNGValidateValue (xmlRelaxNGValidCtxtPtr ctxt,
                          xmlRelaxNGDefinePtr define)
 {
     int ret = 0, oldflags;
-    xmlChar *value;
+    const xmlChar *value;
 
     value = ctxt->state->value;
     switch (define->type) {
@@ -8421,7 +8421,7 @@ xmlRelaxNGValidateValue (xmlRelaxNGValidCtxtPtr ctxt,
     }
     case XML_RELAXNG_CHOICE: {
         xmlRelaxNGDefinePtr list = define->content;
-        xmlChar *oldvalue;
+        const xmlChar *oldvalue;
 
         oldflags = ctxt->flags;
         ctxt->flags |= FLAGS_IGNORABLE;
@@ -8447,7 +8447,8 @@ xmlRelaxNGValidateValue (xmlRelaxNGValidCtxtPtr ctxt,
     }
     case XML_RELAXNG_LIST: {
         xmlRelaxNGDefinePtr list = define->content;
-        xmlChar *oldvalue, *oldend, *val, *cur;
+        const xmlChar *oldvalue, *oldend;
+        xmlChar *val, *cur;
 
         oldvalue = ctxt->state->value;
         oldend = ctxt->state->endvalue;
@@ -8504,7 +8505,7 @@ xmlRelaxNGValidateValue (xmlRelaxNGValidCtxtPtr ctxt,
         }
         /* Falls through. */
     case XML_RELAXNG_ZEROORMORE: {
-        xmlChar *cur, *temp;
+        const xmlChar *cur, *temp;
 
         if (ctxt->state->value == NULL || *ctxt->state->value == 0) {
             ret = 0;
@@ -8531,7 +8532,7 @@ xmlRelaxNGValidateValue (xmlRelaxNGValidCtxtPtr ctxt,
         break;
     }
     case XML_RELAXNG_OPTIONAL: {
-        xmlChar *temp;
+        const xmlChar *temp;
 
         if (ctxt->state->value == NULL || *ctxt->state->value == 0) {
             ret = 0;
@@ -8697,7 +8698,8 @@ xmlRelaxNGValidateAttribute (xmlRelaxNGValidCtxtPtr ctxt,
                              xmlRelaxNGDefinePtr define)
 {
     int ret = 0, i;
-    xmlChar *value, *oldvalue;
+    xmlChar *value;
+    const xmlChar *oldvalue;
     xmlAttrPtr prop = NULL, tmp;
     xmlNodePtr oldseq;
 
@@ -8725,7 +8727,7 @@ xmlRelaxNGValidateAttribute (xmlRelaxNGValidCtxtPtr ctxt,
             ctxt->state->endvalue = NULL;
             ret = xmlRelaxNGValidateValueContent(ctxt, define->content);
             if (ctxt->state->value != NULL)
-                value = ctxt->state->value;
+                value = const_drop(ctxt->state->value);
             if (value != NULL)
                 xmlFree(value);
             ctxt->state->value = oldvalue;
@@ -8757,7 +8759,7 @@ xmlRelaxNGValidateAttribute (xmlRelaxNGValidCtxtPtr ctxt,
             ctxt->state->value = value;
             ret = xmlRelaxNGValidateValueContent(ctxt, define->content);
             if (ctxt->state->value != NULL)
-                value = ctxt->state->value;
+                value = const_drop(ctxt->state->value);
             if (value != NULL)
                 xmlFree(value);
             ctxt->state->value = oldvalue;
@@ -9973,7 +9975,7 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
     }
     case XML_RELAXNG_VALUE: {
         xmlChar *content = NULL;
-        xmlChar *oldvalue;
+        const xmlChar *oldvalue;
         xmlNodePtr child;
 
         child = node;
@@ -10024,7 +10026,7 @@ xmlRelaxNGValidateState (xmlRelaxNGValidCtxtPtr ctxt,
     case XML_RELAXNG_LIST: {
         xmlChar *content;
         xmlNodePtr child;
-        xmlChar *oldvalue, *oldendvalue;
+        const xmlChar *oldvalue, *oldendvalue;
         int len;
 
         /*

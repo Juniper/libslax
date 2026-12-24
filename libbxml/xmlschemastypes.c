@@ -2193,7 +2193,7 @@ xmlChar *
 xmlSchemaCollapseString (const xmlChar *value)
 {
     const xmlChar *start = value, *end, *f;
-    xmlChar *g;
+    xmlChar *g, *dup;
     int col = 0;
 
     if (value == NULL)
@@ -2221,10 +2221,10 @@ xmlSchemaCollapseString (const xmlChar *value)
             return NULL;
         return xmlStrndup(start, end - start);
     }
-    start = xmlStrdup(start);
-    if (start == NULL)
+    dup = xmlStrdup(start);
+    if (dup == NULL)
         return NULL;
-    g = (xmlChar *) const_drop(start) + col;
+    g = dup + col;
     end = g;
     while (*end != 0) {
         if (IS_BLANK_CH(*end)) {
@@ -2237,7 +2237,7 @@ xmlSchemaCollapseString (const xmlChar *value)
             *g++ = *end++;
     }
     *g = 0;
-    return const_drop(start);
+    return dup;
 }
 
 /**
@@ -3222,7 +3222,7 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
     }
     case XML_SCHEMAS_HEXBINARY: {
         const xmlChar *cur = value, *start;
-        xmlChar *base;
+        xmlChar *base, *dup;
         int total, i = 0;
 
         if (cur == NULL)
@@ -3256,8 +3256,8 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
 		    * Copy only the normalized piece.
 		    * CRITICAL TODO: Check this.
 		    */
-            cur = xmlStrndup(start, i);
-            if (cur == NULL) {
+            dup = xmlStrndup(start, i);
+            if (dup == NULL) {
                 xmlSchemaTypeErrMemory();
                 xmlFree(v);
                 goto return1;
@@ -3265,14 +3265,14 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
 
             total = i / 2; /* number of octets */
 
-            base = const_drop(cur);
+            base = dup;
             while (i-- > 0) {
                 if (*base >= 'a')
                     *base = *base - ('a' - 'A');
                 base++;
             }
 
-            v->value.hex.str = const_drop(cur);
+            v->value.hex.str = dup;
             v->value.hex.total = total;
             *val = v;
         }
