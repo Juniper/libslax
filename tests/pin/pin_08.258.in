@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.258.xml
+# quiet dump clean xml pin_08.258.xml param p=ovr
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Globals that read globals declared after them are built in
+    dependency order: a forward reference, a chain of three, a body
+    reading a later select global and a later body global, a later
+    mvar, and a later param (run 2 overrides it).  slaxproc gives:
+
+      <out><fwd>3</fwd><chain>abc2</chain><x>bee</x>
+      <y><z>zed</z></y><mvar>8</mvar><param>p:dflt</param></out>
+
+    and with p=ovr, <param>p:ovr</param>.
+  -->
+  <xsl:variable name="fwd" select="$two + 1"/>
+  <xsl:variable name="two" select="2"/>
+  <xsl:variable name="a" select="concat('a', $b)"/>
+  <xsl:variable name="b" select="concat('b', $c)"/>
+  <xsl:variable name="c" select="concat('c', count(/doc/i))"/>
+  <xsl:variable name="body">
+    <x>
+      <xsl:value-of select="$lit"/>
+    </x>
+    <y>
+      <xsl:copy-of select="$frag"/>
+    </y>
+  </xsl:variable>
+  <xsl:variable name="lit" select="'bee'"/>
+  <xsl:variable name="frag">
+    <z>zed</z>
+  </xsl:variable>
+  <xsl:variable name="m2" select="$m * 2"/>
+  <xsl:variable name="m" select="4" mutable="yes"/>
+  <xsl:variable name="pa" select="concat('p:', $p)"/>
+  <xsl:param name="p" select="'dflt'"/>
+  <xsl:template match="/">
+    <out>
+      <fwd>
+        <xsl:value-of select="$fwd"/>
+      </fwd>
+      <chain>
+        <xsl:value-of select="$a"/>
+      </chain>
+      <xsl:copy-of select="$body"/>
+      <mvar>
+        <xsl:value-of select="$m2"/>
+      </mvar>
+      <param>
+        <xsl:value-of select="$pa"/>
+      </param>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
