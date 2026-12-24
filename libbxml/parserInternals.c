@@ -3661,7 +3661,7 @@ xmlClearNodeInfoSeq (xmlParserNodeInfoSeq *seq)
  * @returns a long indicating the position of the record
  */
 unsigned long
-xmlParserFindNodeInfoIndex (xmlParserNodeInfoSeq *seq, xmlNode *node)
+xmlParserFindNodeInfoIndex (xmlParserNodeInfoSeq *seq, const xmlNode *node)
 {
     unsigned long upper, lower, middle;
     int found = 0;
@@ -3707,7 +3707,7 @@ xmlParserAddNodeInfo (xmlParserCtxt *ctxt, xmlParserNodeInfo *info)
         return;
 
     /* Find pos and check to see if node is already in the sequence */
-    pos = xmlParserFindNodeInfoIndex(&ctxt->node_seq, const_drop(info->node));
+    pos = xmlParserFindNodeInfoIndex(&ctxt->node_seq, info->node);
 
     if (pos < ctxt->node_seq.length && ctxt->node_seq.buffer != NULL
         && ctxt->node_seq.buffer[pos].node == info->node) {

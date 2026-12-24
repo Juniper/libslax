@@ -1560,7 +1560,7 @@ XML_DEPRECATED
 XMLPUBFUN void xmlClearNodeInfoSeq (xmlParserNodeInfoSeq *seq);
 XML_DEPRECATED
 XMLPUBFUN unsigned long xmlParserFindNodeInfoIndex (xmlParserNodeInfoSeq *seq,
-                                                    xmlNode *node);
+                                                    const xmlNode *node);
 XML_DEPRECATED
 XMLPUBFUN void xmlParserAddNodeInfo (xmlParserCtxt *ctxt,
                                      xmlParserNodeInfo *info);

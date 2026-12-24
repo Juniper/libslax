@@ -335,13 +335,20 @@ static const char xmlSchemaNoMsg[] = "none";
  * Misc macros.
  */
 #define IS_SCHEMA(node, type)                                   \
-    ((node != NULL) && ((node)->ns != NULL)		        \
-     && (xmlStrEqual((node)->name, (const xmlChar *) (type)))	\
+    ((node != NULL) && ((node)->ns != NULL)                     \
+     && (xmlStrEqual((node)->name, (const xmlChar *) (type)))   \
      && (xmlStrEqual((node)->ns->href, xmlSchemaNs)))
 
 #define FREE_AND_NULL(str)          \
     if ((str) != NULL) {            \
-        xmlFree(const_drop(str));   \
+        xmlFree(str);               \
+        str = NULL;                 \
+    }
+
+/* Use sparingly, where we're stuck calling const_drop on const strings */
+#define FREE_AND_NULL_CONST(str)    \
+    if ((str) != NULL) {            \
+	xmlFree(const_drop(str));   \
         str = NULL;                 \
     }
 
@@ -452,9 +459,9 @@ struct _xmlSchemaImport {
     /* For chameleon includes, @origTargetNamespace will be NULL */
     const xmlChar *origTargetNamespace;
     /*
-    * For chameleon includes, @targetNamespace will be the
-    * targetNamespace of the including schema.
-    */
+     * For chameleon includes, @targetNamespace will be the
+     * targetNamespace of the including schema.
+     */
     const xmlChar *targetNamespace;
     xmlDocPtr doc; /* The schema node-tree. */
     /* @relations will hold any included/imported/redefined schemas. */
@@ -539,9 +546,9 @@ struct _xmlSchemaAttributeUse {
     xmlSchemaAnnotPtr annot;
     xmlSchemaAttributeUsePtr next; /* The next attr. use. */
     /*
-    * The attr. decl. OR a QName-ref. to an attr. decl. OR
-    * a QName-ref. to an attribute group definition.
-    */
+     * The attr. decl. OR a QName-ref. to an attr. decl. OR
+     * a QName-ref. to an attribute group definition.
+     */
     xmlSchemaAttributePtr attrDecl;
 
     int flags;
@@ -612,10 +619,10 @@ struct _xmlSchemaParserCtxt {
 
     xmlSchemaConstructionCtxtPtr constructor;
     int ownsConstructor; /* This struct has no flags bitfield to
-                           * move single booleans like this into;
-                           * not worth adding one just for this. */
+                            * move single booleans like this into;
+                            * not worth adding one just for this. */
 
-    /* xmlSchemaPtr topschema;	*/
+    /* xmlSchemaPtr topschema; */
     /* xmlHashTablePtr namespaces;  */
 
     xmlSchemaPtr schema; /* The main schema in use */
@@ -629,8 +636,8 @@ struct _xmlSchemaParserCtxt {
     int size;
 
     /*
-     * Used to build complex element content models
-     */
+      * Used to build complex element content models
+      */
     xmlAutomataPtr am;
     xmlAutomataStatePtr start;
     xmlAutomataStatePtr end;
@@ -681,7 +688,7 @@ struct _xmlSchemaParticle {
     xmlSchemaAnnotPtr annot;
     xmlSchemaTreeItemPtr next;     /* next particle */
     xmlSchemaTreeItemPtr children; /* the "term" (e.g. a model group,
-	a group definition, a XML_SCHEMA_EXTRA_QNAMEREF (if a reference),
+        a group definition, a XML_SCHEMA_EXTRA_QNAMEREF (if a reference),
         etc.) */
     int minOccurs;
     int maxOccurs;
@@ -1046,11 +1053,7 @@ struct _xmlIDCHashEntry {
     int index;               /* index into associated item list */
 };
 
-/************************************************************************
- *									*
- *			Some predeclarations				*
- *									*
- ************************************************************************/
+/* Some predeclarations */
 
 static int xmlSchemaParseInclude (xmlSchemaParserCtxtPtr ctxt,
                                   xmlSchemaPtr schema, xmlNodePtr node);
@@ -1086,11 +1089,7 @@ static xmlSchemaQNameRefPtr
 xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
                                  xmlSchemaPtr schema, xmlNodePtr node);
 
-/************************************************************************
- *									*
- *			Helper functions			        *
- *									*
- ************************************************************************/
+/* Helper functions */
 
 /**
  * @param type  the type of the schema item
@@ -1287,8 +1286,8 @@ xmlSchemaGetComponentName (xmlSchemaBasicItemPtr item)
         return ((xmlSchemaNotationPtr) item)->name;
     default:
         /*
-	    * Other components cannot have names.
-	    */
+         * Other components cannot have names.
+         */
         break;
     }
     return NULL;
@@ -1347,8 +1346,8 @@ xmlSchemaGetComponentTargetNs (xmlSchemaBasicItemPtr item)
         return ((xmlSchemaNotationPtr) item)->targetNamespace;
     default:
         /*
-	    * Other components cannot have names.
-	    */
+         * Other components cannot have names.
+         */
         break;
     }
     return NULL;
@@ -1445,22 +1444,34 @@ xmlSchemaGetCanonValueWhtspExt_1 (xmlSchemaValPtr val,
             break;
         default:
             if (xmlSchemaGetCanonValue(val, &value2) == -1) {
-                if (value2 != NULL)
-                    xmlFree(const_drop(value2));
+                /*
+                 * Warning: const_drop() is required here because
+                 * value2 is typed const to match
+                 * xmlSchemaGetCanonValue(), but owns its buffer.
+                 */
+                FREE_AND_NULL_CONST(value2);
                 goto internal_error;
             }
+
             if (for_hash && valType == XML_SCHEMAS_DECIMAL) {
-                /* We can mostly use the canonical value for hashing,
-		       except in the case of decimal.  There the canonical
-		       representation requires a trailing '.0' even for
-		       non-fractional numbers, but for the derived integer
-		       types it forbids any decimal point.  Nevertheless they
-		       compare equal if the value is equal.  We need to generate
-		       the same hash value for this to work, and it's easiest
-		       to just cut off the useless '.0' suffix for the
-		       decimal type.  */
+                /*
+		 * We can mostly use the canonical value for hashing,
+		 * except in the case of decimal.  There the canonical
+		 * representation requires a trailing '.0' even for
+		 * non-fractional numbers, but for the derived integer
+		 * types it forbids any decimal point.  Nevertheless
+		 * they compare equal if the value is equal.  We need
+		 * to generate the same hash value for this to work,
+		 * and it's easiest to just cut off the useless '.0'
+		 * suffix for the decimal type.
+		 */
                 int len = xmlStrlen(value2);
                 if (len > 2 && value2[len - 1] == '0' && value2[len - 2] == '.')
+                    /*
+                     * Warning: const_drop() is required here because
+                     * value2 is const but this owned buffer is
+                     * trimmed in place here.
+                     */
                     ((xmlChar *) const_drop(value2))[len - 2] = 0;
             }
             value = value2;
@@ -1473,19 +1484,26 @@ xmlSchemaGetCanonValueWhtspExt_1 (xmlSchemaValPtr val,
                 *retValue = xmlStrdup(value);
         else if (value != NULL) {
             /* List. */
-            *retValue = xmlStrcat((xmlChar *) *retValue, xmlCharConstFromChar(" "));
+            *retValue = xmlStrcat((xmlChar *) *retValue,
+                                  xmlCharConstFromChar(" "));
             *retValue = xmlStrcat((xmlChar *) *retValue, value);
         }
-        FREE_AND_NULL(value2)
+
+        /*
+         * Warning: const_drop() is required here because value2
+         * is const but always owns its buffer when non-NULL.
+         */
+        FREE_AND_NULL_CONST(value2);
+
         val = xmlSchemaValueGetNext(val);
     } while (val != NULL);
 
     return 0;
+
 internal_error:
-    if (*retValue != NULL)
-        xmlFree((xmlChar *) (*retValue));
-    if (value2 != NULL)
-        xmlFree(const_drop(value2));
+    FREE_AND_NULL(*retValue);
+    FREE_AND_NULL_CONST(value2);
+
     return -1;
 }
 
@@ -1749,8 +1767,8 @@ xmlSchemaFormatFacetEnumSet (xmlSchemaAbstractCtxtPtr actxt, xmlChar **buf,
 
     do {
         /*
-	* Use the whitespace type of the base type.
-	*/
+         * Use the whitespace type of the base type.
+	 */
         ws = xmlSchemaGetWhiteSpaceFacetValue(type->baseType);
         for (facet = type->facets; facet != NULL; facet = facet->next) {
             if (facet->type != XML_SCHEMA_FACET_ENUMERATION)
@@ -1778,11 +1796,11 @@ xmlSchemaFormatFacetEnumSet (xmlSchemaAbstractCtxtPtr actxt, xmlChar **buf,
             }
         }
         /*
-	* The enumeration facet of a type restricts the enumeration
-	* facet of the ancestor type; i.e., such restricted enumerations
-	* do not belong to the set of the given type. Thus we break
-	* on the first found enumeration.
-	*/
+         * The enumeration facet of a type restricts the enumeration
+         * facet of the ancestor type; i.e., such restricted enumerations
+         * do not belong to the set of the given type. Thus we break
+         * on the first found enumeration.
+	 */
         if (found)
             break;
         type = type->baseType;
@@ -1791,11 +1809,7 @@ xmlSchemaFormatFacetEnumSet (xmlSchemaAbstractCtxtPtr actxt, xmlChar **buf,
     return (const xmlChar *) *buf;
 }
 
-/************************************************************************
- *									*
- *			Error functions				        *
- *									*
- ************************************************************************/
+/* Error functions */
 
 /**
  * Handle an out of memory condition
@@ -1932,11 +1946,7 @@ static void LIBXML_ATTR_FORMAT(7, 0)
                       strData2, strData3, 0, msg, str1, str2, str3, str4, str5);
 }
 
-/************************************************************************
- *									*
- *			Allround error functions			*
- *									*
- ************************************************************************/
+/* Allround error functions */
 
 /**
  * Handle an out of memory condition
@@ -2034,9 +2044,9 @@ static void LIBXML_ATTR_FORMAT(6, 0)
             int col = 0;
 
             /*
-	    * Error node. If we specify a line number, then
-	    * do not channel any node to the error function.
-	    */
+	     * Error node. If we specify a line number, then
+	     * do not channel any node to the error function.
+	     */
             if (line == 0) {
                 if (node == NULL && vctxt->depth >= 0
                     && vctxt->inode != NULL) {
@@ -2214,15 +2224,15 @@ xmlSchemaFormatNodeForError (xmlChar **msg, xmlSchemaAbstractCtxtPtr actxt,
     }
 
     /*
-     * xmlSchemaFormatItemForReport() also returns an escaped format
-     * string, so do this before calling it below (in the future).
-     */
+      * xmlSchemaFormatItemForReport() also returns an escaped format
+      * string, so do this before calling it below (in the future).
+      */
     xmlEscapeFormatString(msg);
 
     /*
-    * VAL TODO: The output of the given schema component is currently
-    * disabled.
-    */
+     * VAL TODO: The output of the given schema component is currently
+     * disabled.
+     */
 #if 0
     if ((type != NULL) && (xmlSchemaIsGlobalItem(type))) {
 	*msg = xmlStrcat(*msg, xmlCharConstFromChar(" ["));
@@ -2476,10 +2486,10 @@ static void LIBXML_ATTR_FORMAT(5, 0)
     msg = xmlStrcat(msg, (const xmlChar *) message);
     msg = xmlStrcat(msg, xmlCharConstFromChar("."));
     /*
-    * Note that is does not make sense to report that we have a
-    * wildcard here, since the wildcard might be unfolded into
-    * multiple transitions.
-    */
+     * Note that is does not make sense to report that we have a
+     * wildcard here, since the wildcard might be unfolded into
+     * multiple transitions.
+     */
     if (nbval + nbneg > 0) {
         if (nbval + nbneg > 1) {
             str = xmlStrdup(xmlCharConstFromChar(" Expected is one of ( "));
@@ -2497,8 +2507,8 @@ static void LIBXML_ATTR_FORMAT(5, 0)
                 str = xmlStrcat(str, xmlCharConstFromChar("##other"));
             }
             /*
-	    * Get the local name.
-	    */
+	     * Get the local name.
+	     */
             localName = NULL;
 
             end = cur;
@@ -2518,8 +2528,8 @@ static void LIBXML_ATTR_FORMAT(5, 0)
 		*/
                 if (nbneg == 0 || *end != '*' || *localName != '*') {
                     /*
-		    * Get the namespace name.
-		    */
+		     * Get the namespace name.
+		     */
                     cur = end;
                     if (*end == '*') {
                         nsName = xmlStrdup(xmlCharConstFromChar("{*}"));
@@ -2591,8 +2601,8 @@ static void LIBXML_ATTR_FORMAT(8, 0)
             char len[25], actLen[25];
 
             /* FIXME, TODO: What is the max expected string length of the
-	    * this value?
-	    */
+	     * this value?
+	     */
             if (nodeType == XML_ATTRIBUTE_NODE)
                 msg = xmlStrcat(
                     msg, xmlCharConstFromChar("The value '%s' has a length of '%s'; "));
@@ -3123,26 +3133,14 @@ xmlSchemaPContentErr (xmlSchemaParserCtxtPtr ctxt, xmlParserErrors error,
                            NULL);
         }
     }
-    FREE_AND_NULL(des)
+    FREE_AND_NULL(des);
 }
 
-/************************************************************************
- *									*
- *			Streamable error functions                      *
- *									*
- ************************************************************************/
+/* Streamable error functions */
 
-/************************************************************************
- *									*
- *			Validation helper functions			*
- *									*
- ************************************************************************/
+/* Validation helper functions */
 
-/************************************************************************
- *									*
- *			Allocation functions				*
- *									*
- ************************************************************************/
+/* Allocation functions */
 
 /**
  * Allocate a new Schema structure.
@@ -3270,9 +3268,9 @@ xmlSchemaItemListAddSize (xmlSchemaItemListPtr list, int initialSize,
 }
 
 static int
-xmlSchemaItemListAdd (xmlSchemaItemListPtr list, void *item)
+xmlSchemaItemListAdd (xmlSchemaItemListPtr list, const void *item)
 {
-    return xmlSchemaItemListAddSize(list, 20, item);
+    return xmlSchemaItemListAddSize(list, 20, const_drop(item));
 }
 
 static int
@@ -3286,8 +3284,8 @@ xmlSchemaItemListInsert (xmlSchemaItemListPtr list, void *item, int idx)
     }
 
     /*
-    * Just append if the index is greater/equal than the item count.
-    */
+     * Just append if the index is greater/equal than the item count.
+     */
     if (idx >= list->nbItems) {
         list->items[list->nbItems++] = item;
     } else {
@@ -3309,10 +3307,10 @@ xmlSchemaItemListRemove (xmlSchemaItemListPtr list, int idx)
 
     if (list->nbItems == 1) {
         /*
-         * Only the backing array is freed here; the list struct
-         * itself stays alive since its owner (e.g. schema->globals)
-         * keeps a pointer to it and may append to it again later.
-         */
+          * Only the backing array is freed here; the list struct
+          * itself stays alive since its owner (e.g. schema->globals)
+          * keeps a pointer to it and may append to it again later.
+	  */
         xmlFree(list->items);
         list->items = NULL;
         list->nbItems = 0;
@@ -3416,12 +3414,12 @@ xmlSchemaBucketCreate (xmlSchemaParserCtxtPtr pctxt, int type,
         return NULL;
     }
     /*
-    * The following will assure that only the first bucket is marked as
-    * XML_SCHEMA_SCHEMA_MAIN and it points to the *main* schema.
-    * For each following import buckets an xmlSchema will be created.
-    * An xmlSchema will be created for every distinct targetNamespace.
-    * We assign the targetNamespace to the schemata here.
-    */
+     * The following will assure that only the first bucket is marked as
+     * XML_SCHEMA_SCHEMA_MAIN and it points to the *main* schema.
+     * For each following import buckets an xmlSchema will be created.
+     * An xmlSchema will be created for every distinct targetNamespace.
+     * We assign the targetNamespace to the schemata here.
+     */
     if (!WXS_HAS_BUCKETS(pctxt)) {
         if (WXS_IS_BUCKET_INCREDEF(type)) {
             PERROR_INT("xmlSchemaBucketCreate",
@@ -3446,9 +3444,9 @@ xmlSchemaBucketCreate (xmlSchemaParserCtxtPtr pctxt, int type,
             return NULL;
         } else if (type == XML_SCHEMA_SCHEMA_IMPORT) {
             /*
-	    * Create a schema for imports and assign the
-	    * targetNamespace.
-	    */
+	     * Create a schema for imports and assign the
+	     * targetNamespace.
+	     */
             WXS_IMPBUCKET(ret)->schema = xmlSchemaNewSchema(pctxt);
             if (WXS_IMPBUCKET(ret)->schema == NULL) {
                 xmlSchemaBucketFree(ret);
@@ -3507,9 +3505,9 @@ xmlSchemaBucketCreate (xmlSchemaParserCtxtPtr pctxt, int type,
         }
     }
     /*
-    * Add to list of all buckets; this is used for lookup
-    * during schema construction time only.
-    */
+     * Add to list of all buckets; this is used for lookup
+     * during schema construction time only.
+     */
     if (xmlSchemaItemListAdd(WXS_CONSTRUCTOR(pctxt)->buckets, ret) == -1)
         return NULL;
     return ret;
@@ -3929,10 +3927,10 @@ xmlSchemaFree (xmlSchema *schema)
     if (schema == NULL)
         return;
     /*
-    * Note that those slots are not responsible for freeing
-    * schema components anymore; this will now be done by
-    * the schema buckets.
-    */
+     * Note that those slots are not responsible for freeing
+     * schema components anymore; this will now be done by
+     * the schema buckets.
+     */
     if (schema->notaDecl != NULL)
         xmlHashFree(schema->notaDecl, NULL);
     if (schema->attrDecl != NULL)
@@ -3966,11 +3964,7 @@ xmlSchemaFree (xmlSchema *schema)
     xmlFree(schema);
 }
 
-/************************************************************************
- *									*
- *			Debug functions					*
- *									*
- ************************************************************************/
+/* Debug functions */
 
 #ifdef LIBXML_DEBUG_ENABLED
 
@@ -4004,8 +3998,8 @@ xmlSchemaElementDump (void *payload, void *data, const xmlChar *name UNUSED,
         fprintf(output, "ns '%s'", namespace);
     fprintf(output, "\n");
     /*
-    * Misc other properties.
-    */
+     * Misc other properties.
+     */
     if ((elem->flags & XML_SCHEMAS_ELEM_NILLABLE)
         || (elem->flags & XML_SCHEMAS_ELEM_ABSTRACT)
         || (elem->flags & XML_SCHEMAS_ELEM_FIXED)
@@ -4022,13 +4016,13 @@ xmlSchemaElementDump (void *payload, void *data, const xmlChar *name UNUSED,
         fprintf(output, "\n");
     }
     /*
-    * Default/fixed value.
-    */
+     * Default/fixed value.
+     */
     if (elem->value != NULL)
         fprintf(output, "  value: '%s'\n", elem->value);
     /*
-    * Type.
-    */
+     * Type.
+     */
     if (elem->namedType != NULL) {
         fprintf(output, "  type: '%s' ", elem->namedType);
         if (elem->namedTypeNs != NULL)
@@ -4042,8 +4036,8 @@ xmlSchemaElementDump (void *payload, void *data, const xmlChar *name UNUSED,
         xmlSchemaTypeDump(elem->subtypes, output);
     }
     /*
-    * Substitution group.
-    */
+     * Substitution group.
+     */
     if (elem->substGroup != NULL) {
         fprintf(output, "  substitutionGroup: '%s' ", elem->substGroup);
         if (elem->substGroupNs != NULL)
@@ -4331,11 +4325,7 @@ xmlSchemaDump (FILE *output, xmlSchema *schema)
 
 #endif /* LIBXML_DEBUG_ENABLED */
 
-/************************************************************************
- *									*
- *			Utilities					*
- *									*
- ************************************************************************/
+/* Utilities */
 
 /**
  * Seeks an attribute with a name of `name` in
@@ -4403,10 +4393,10 @@ xmlSchemaGetNodeContent (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node)
     return ret;
 }
 
-static const xmlChar *
+static xmlChar *
 xmlSchemaGetNodeContentNoDict (xmlNodePtr node)
 {
-    return (const xmlChar *) xmlNodeGetContent(node);
+    return xmlNodeGetContent(node);
 }
 
 /**
@@ -4432,11 +4422,7 @@ xmlSchemaGetProp (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     return ret;
 }
 
-/************************************************************************
- *									*
- *			Parsing functions				*
- *									*
- ************************************************************************/
+/* Parsing functions */
 
 #define WXS_FIND_GLOBAL_ITEM(slot)                                  \
     if (xmlStrEqual(nsName, schema->targetNamespace)) {             \
@@ -4561,13 +4547,13 @@ xmlSchemaGetAttributeGroup (xmlSchemaPtr schema, const xmlChar *name,
     }
 exit:
     /*
-    * Redefinition resolution is already handled when components are
-    * registered: xmlSchemaCheckSRCRedefineFirst() flags the redefined
-    * (old) component, and xmlSchemaAddComponents() skips registering
-    * flagged components, so attrgrpDecl here already names only the
-    * latest redefinition. xmlSchemaAttributeGroup has no "redef" field
-    * for a pointer-chain walk.
-    */
+     * Redefinition resolution is already handled when components are
+     * registered: xmlSchemaCheckSRCRedefineFirst() flags the redefined
+     * (old) component, and xmlSchemaAddComponents() skips registering
+     * flagged components, so attrgrpDecl here already names only the
+     * latest redefinition. xmlSchemaAttributeGroup has no "redef" field
+     * for a pointer-chain walk.
+     */
     return ret;
 }
 
@@ -4646,20 +4632,16 @@ xmlSchemaGetNamedComponent (xmlSchemaPtr schema, xmlSchemaTypeType itemType,
         return (xmlSchemaBasicItemPtr) xmlSchemaGetElem(schema, name, targetNs);
     default:
         /*
-         * A particle's {term} can only reference a model group or
-         * an element declaration, and both callers only ever pass
-         * one of the two cases above, so no other itemType reaches
-         * here in practice.
-         */
+          * A particle's {term} can only reference a model group or
+          * an element declaration, and both callers only ever pass
+          * one of the two cases above, so no other itemType reaches
+          * here in practice.
+	  */
         return NULL;
     }
 }
 
-/************************************************************************
- *									*
- *			Parsing functions				*
- *									*
- ************************************************************************/
+/* Parsing functions */
 
 #define IS_BLANK_NODE(n) \
     (((n)->type == XML_TEXT_NODE) && (xmlSchemaIsBlank((n)->content, -1)))
@@ -4708,8 +4690,8 @@ xmlSchemaFindRedefCompInGraph (xmlSchemaBucketPtr bucket,
     if (bucket->globals == NULL || bucket->globals->nbItems == 0)
         goto subschemas;
     /*
-    * Search in global components.
-    */
+     * Search in global components.
+     */
     for (i = 0; i < bucket->globals->nbItems; i++) {
         ret = bucket->globals->items[i];
         if (ret->type == type) {
@@ -4748,8 +4730,8 @@ xmlSchemaFindRedefCompInGraph (xmlSchemaBucketPtr bucket,
     }
 subschemas:
     /*
-    * Process imported/included schemas.
-    */
+     * Process imported/included schemas.
+     */
     if (bucket->relations != NULL) {
         xmlSchemaSchemaRelationPtr rel = bucket->relations;
 
@@ -5068,8 +5050,8 @@ xmlSchemaNewQNameRef (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypeType refType,
     ret->item = NULL;
     ret->itemType = refType;
     /*
-    * Store the reference item in the schema.
-    */
+     * Store the reference item in the schema.
+     */
     WXS_ADD_LOCAL(pctxt, ret);
     return ret;
 }
@@ -5157,11 +5139,11 @@ xmlSchemaAddParticle (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min,
 
     WXS_ADD_LOCAL(ctxt, ret);
     /*
-    * Note that addition to pending components will be done locally
-    * to the specific parsing function, since the most particles
-    * need not to be fixed up (i.e. the reference to be resolved).
-    * REMOVED: WXS_ADD_PENDING(ctxt, ret);
-    */
+     * Note that addition to pending components will be done locally
+     * to the specific parsing function, since the most particles
+     * need not to be fixed up (i.e. the reference to be resolved).
+     * REMOVED: WXS_ADD_PENDING(ctxt, ret);
+     */
     return ret;
 }
 
@@ -5255,8 +5237,8 @@ xmlSchemaAddIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
 
     WXS_ADD_GLOBAL(ctxt, ret);
     /*
-    * Only keyrefs need to be fixup up.
-    */
+     * Only keyrefs need to be fixup up.
+     */
     if (category == XML_SCHEMA_TYPE_IDC_KEYREF)
         WXS_ADD_PENDING(ctxt, ret);
     return ret;
@@ -5383,11 +5365,7 @@ xmlSchemaAddElementSubstitutionMember (xmlSchemaParserCtxtPtr pctxt,
     return 0;
 }
 
-/************************************************************************
- *									*
- *		Utilities for parsing					*
- *									*
- ************************************************************************/
+/* Utilities for parsing */
 
 /**
  * Extracts the local name and the URI of a QName value and validates it.
@@ -5434,26 +5412,26 @@ xmlSchemaPValAttrNodeQNameValue (xmlSchemaParserCtxtPtr ctxt,
             *uri = xmlDictLookup(ctxt->dict, ns->href, -1);
         else if (schema->flags & XML_SCHEMAS_INCLUDING_CONVERT_NS) {
             /*
-	    * This flag lives on schema->flags rather than the parser
-	    * context, which is architecturally a bit odd since it's
-	    * only ever meaningful during one include/redefine
-	    * operation. It's safe as is: the save/restore around
-	    * setting it (xmlSchemaParseIncludeOrRedefine) is
-	    * nesting-aware via "wasChameleon", and schema construction
-	    * is single-threaded per xmlSchemaPtr.
-	    */
+	     * This flag lives on schema->flags rather than the parser
+	     * context, which is architecturally a bit odd since it's
+	     * only ever meaningful during one include/redefine
+	     * operation. It's safe as is: the save/restore around
+	     * setting it (xmlSchemaParseIncludeOrRedefine) is
+	     * nesting-aware via "wasChameleon", and schema construction
+	     * is single-threaded per xmlSchemaPtr.
+	     */
             /*
-	    * This one takes care of included schemas with no
-	    * target namespace.
-	    */
+	     * This one takes care of included schemas with no
+	     * target namespace.
+	     */
             *uri = ctxt->targetNamespace;
         }
         *local = xmlDictLookup(ctxt->dict, value, -1);
         return 0;
     }
     /*
-    * At this point xmlSplitQName3 has to return a local name.
-    */
+     * At this point xmlSplitQName3 has to return a local name.
+     */
     *local = xmlSplitQName3(value, &len);
     *local = xmlDictLookup(ctxt->dict, *local, -1);
     pref = xmlDictLookup(ctxt->dict, value, len);
@@ -5542,7 +5520,7 @@ static int
 xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
 {
     int ret;
-    const xmlChar *value;
+    xmlChar *value;
 
     if (attr == NULL)
         return 0;
@@ -5557,15 +5535,15 @@ xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
             int res;
 
             /*
-	    * xmlSchemaStrip (trim only) is static to xmlschemastypes.c
-	    * and not worth exporting just for this: value already
-	    * passed xmlValidateNCName(), so it has no internal
-	    * whitespace left to collapse and this gives the same
-	    * result as a plain trim.
-	    */
+	     * xmlSchemaStrip (trim only) is static to xmlschemastypes.c
+	     * and not worth exporting just for this: value already
+	     * passed xmlValidateNCName(), so it has no internal
+	     * whitespace left to collapse and this gives the same
+	     * result as a plain trim.
+	     */
             strip = xmlSchemaCollapseString(value);
             if (strip != NULL) {
-                xmlFree(const_drop(value));
+                xmlFree(value);
                 value = strip;
             }
             res = xmlAddIDSafe(attr, value);
@@ -5592,7 +5570,7 @@ xmlSchemaPValAttrNodeID (xmlSchemaParserCtxtPtr ctxt, xmlAttrPtr attr)
             value, NULL);
     }
     if (value != NULL)
-        xmlFree(const_drop(value));
+        xmlFree(value);
 
     return ret;
 }
@@ -5675,10 +5653,10 @@ xmlGetMaxOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
     while (IS_BLANK_CH(*cur))
         cur++;
     /*
-    * The lexical space of xs:nonNegativeInteger has no upper bound,
-    * but a value that overflows the "int" we store it in can't be
-    * honored, so reject it rather than silently clamping to INT_MAX.
-    */
+     * The lexical space of xs:nonNegativeInteger has no upper bound,
+     * but a value that overflows the "int" we store it in can't be
+     * honored, so reject it rather than silently clamping to INT_MAX.
+     */
     if (*cur != 0 || overflow || ret < min || (max != -1 && ret > max)) {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
@@ -5743,10 +5721,10 @@ xmlGetMinOccurs (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node, int min, int max,
     while (IS_BLANK_CH(*cur))
         cur++;
     /*
-    * The lexical space of xs:nonNegativeInteger has no upper bound,
-    * but a value that overflows the "int" we store it in can't be
-    * honored, so reject it rather than silently clamping to INT_MAX.
-    */
+     * The lexical space of xs:nonNegativeInteger has no upper bound,
+     * but a value that overflows the "int" we store it in can't be
+     * honored, so reject it rather than silently clamping to INT_MAX.
+     */
     if (*cur != 0 || overflow || ret < min || (max != -1 && ret > max)) {
         xmlSchemaPSimpleTypeErr(ctxt, XML_SCHEMAP_S4S_ATTR_INVALID_VALUE,
                                 /* XML_SCHEMAP_INVALID_MINOCCURS, */
@@ -5774,10 +5752,10 @@ xmlSchemaPGetBoolNodeValue (xmlSchemaParserCtxtPtr ctxt,
 
     value = xmlNodeGetContent(node);
     /*
-    * 3.2.2.1 Lexical representation
-    * An instance of a datatype that is defined as `boolean`
-    * can have the following legal literals {true, false, 1, 0}.
-    */
+     * 3.2.2.1 Lexical representation
+     * An instance of a datatype that is defined as `boolean`
+     * can have the following legal literals {true, false, 1, 0}.
+     */
     if (xmlStrEqual(value, xmlCharConstFromChar("true")))
         res = 1;
     else if (xmlStrEqual(value, xmlCharConstFromChar("false")))
@@ -5818,10 +5796,10 @@ xmlGetBooleanProp (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     if (val == NULL)
         return def;
     /*
-    * 3.2.2.1 Lexical representation
-    * An instance of a datatype that is defined as `boolean`
-    * can have the following legal literals {true, false, 1, 0}.
-    */
+     * 3.2.2.1 Lexical representation
+     * An instance of a datatype that is defined as `boolean`
+     * can have the following legal literals {true, false, 1, 0}.
+     */
     if (xmlStrEqual(val, xmlCharConstFromChar("true")))
         def = 1;
     else if (xmlStrEqual(val, xmlCharConstFromChar("false")))
@@ -5839,11 +5817,8 @@ xmlGetBooleanProp (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     return def;
 }
 
-/************************************************************************
- *									*
- *		Schema extraction from an Infoset			*
- *									*
- ************************************************************************/
+/* Schema extraction from an Infoset */
+
 static xmlSchemaTypePtr xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt,
                                                   xmlSchemaPtr schema,
                                                   xmlNodePtr node,
@@ -5887,9 +5862,9 @@ xmlSchemaPValAttrNodeValue (xmlSchemaParserCtxtPtr pctxt,
     int ret = 0;
 
     /*
-    * NOTE: Should we move this to xmlschematypes.c? Hmm, but this
-    * one is really meant to be used internally, so better not.
-    */
+     * NOTE: Should we move this to xmlschematypes.c? Hmm, but this
+     * one is really meant to be used internally, so better not.
+     */
     if (pctxt == NULL || type == NULL || attr == NULL)
         return -1;
     if (type->type != XML_SCHEMA_TYPE_BASIC) {
@@ -5913,8 +5888,8 @@ xmlSchemaPValAttrNodeValue (xmlSchemaParserCtxtPtr pctxt,
     }
     }
     /*
-    * TODO: Should we use the S4S error codes instead?
-    */
+     * TODO: Should we use the S4S error codes instead?
+     */
     if (ret < 0) {
         PERROR_INT("xmlSchemaPValAttrNodeValue",
                    "failed to validate a schema attribute value");
@@ -6015,8 +5990,8 @@ xmlSchemaCheckReference (xmlSchemaParserCtxtPtr pctxt,
     if (xmlStrEqual(xmlSchemaNs, namespaceName))
         return 0;
     /*
-    * Check if the referenced namespace was <import>ed.
-    */
+     * Check if the referenced namespace was <import>ed.
+     */
     if (WXS_BUCKET(pctxt)->relations != NULL) {
         xmlSchemaSchemaRelationPtr rel;
 
@@ -6029,8 +6004,8 @@ xmlSchemaCheckReference (xmlSchemaParserCtxtPtr pctxt,
         } while (rel != NULL);
     }
     /*
-    * No matching <import>ed namespace found.
-    */
+     * No matching <import>ed namespace found.
+     */
     {
         xmlNodePtr n = (attr != NULL) ? xmlAttrAsNode(attr) : node;
 
@@ -6120,13 +6095,13 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     int barked = 0;
 
     /*
-    * INFO: S4S completed.
-    */
+     * INFO: S4S completed.
+     */
     /*
-    * id = ID
-    * {any attributes with non-schema namespace . . .}>
-    * Content: (appinfo | documentation)*
-    */
+     * id = ID
+     * {any attributes with non-schema namespace . . .}>
+     * Content: (appinfo | documentation)*
+     */
     if (ctxt == NULL || node == NULL)
         return NULL;
     if (needed)
@@ -6145,17 +6120,17 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
     }
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     while (child != NULL) {
         if (IS_SCHEMA(child, "appinfo")) {
             /* TODO: make available the content of "appinfo". */
             /*
-	    * source = anyURI
-	    * {any attributes with non-schema namespace . . .}>
-	    * Content: ({any})*
-	    */
+	     * source = anyURI
+	     * {any attributes with non-schema namespace . . .}>
+	     * Content: ({any})*
+	     */
             attr = child->properties;
             while (attr != NULL) {
                 if ((attr->ns == NULL
@@ -6174,10 +6149,10 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
         } else if (IS_SCHEMA(child, "documentation")) {
             /* TODO: make available the content of "documentation". */
             /*
-	    * source = anyURI
-	    * {any attributes with non-schema namespace . . .}>
-	    * Content: ({any})*
-	    */
+	     * source = anyURI
+	     * {any attributes with non-schema namespace . . .}>
+	     * Content: ({any})*
+	     */
             attr = child->properties;
             while (attr != NULL) {
                 if (attr->ns == NULL) {
@@ -6197,8 +6172,8 @@ xmlSchemaParseAnnotation (xmlSchemaParserCtxtPtr ctxt, xmlNodePtr node,
                 attr = attr->next;
             }
             /*
-	    * Attribute "xml:lang".
-	    */
+	     * Attribute "xml:lang".
+	     */
             attr = xmlSchemaGetPropNodeNs(
                 child, (const char *) XML_XML_NAMESPACE, "lang");
             if (attr != NULL)
@@ -6389,8 +6364,8 @@ xmlSchemaParseWildcardNs (xmlSchemaParserCtxtPtr ctxt,
                     dictnsItem = NULL;
                 } else {
                     /*
-		    * Validate the item (anyURI).
-		    */
+		     * Validate the item (anyURI).
+		     */
                     xmlSchemaPValAttrNodeValue(
                         ctxt, NULL, attr, nsItem,
                         xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYURI));
@@ -6449,8 +6424,8 @@ xmlSchemaPCheckParticleCorrect_2 (xmlSchemaParserCtxtPtr ctxt,
 	*/
         if (maxOccurs < 1) {
             /*
-	    * 2.2 {max occurs} must be greater than or equal to 1.
-	    */
+	     * 2.2 {max occurs} must be greater than or equal to 1.
+	     */
             xmlSchemaPCustomAttrErr(
                 ctxt, XML_SCHEMAP_P_PROPS_CORRECT_2_2, NULL, NULL,
                 xmlSchemaGetPropNode(node, "maxOccurs"),
@@ -6458,8 +6433,8 @@ xmlSchemaPCheckParticleCorrect_2 (xmlSchemaParserCtxtPtr ctxt,
             return XML_SCHEMAP_P_PROPS_CORRECT_2_2;
         } else if (minOccurs > maxOccurs) {
             /*
-	    * 2.1 {min occurs} must not be greater than {max occurs}.
-	    */
+	     * 2.1 {min occurs} must not be greater than {max occurs}.
+	     */
             xmlSchemaPCustomAttrErr(
                 ctxt, XML_SCHEMAP_P_PROPS_CORRECT_2_1, NULL, NULL,
                 xmlSchemaGetPropNode(node, "minOccurs"),
@@ -6495,8 +6470,8 @@ xmlSchemaParseAny (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     if (ctxt == NULL || schema == NULL || node == NULL)
         return NULL;
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -6516,22 +6491,22 @@ xmlSchemaParseAny (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     }
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * minOccurs/maxOccurs.
-    */
+     * minOccurs/maxOccurs.
+     */
     max = xmlGetMaxOccurs(ctxt, node, 0, UNBOUNDED, 1,
                           "(xs:nonNegativeInteger | unbounded)");
     min = xmlGetMinOccurs(ctxt, node, 0, -1, 1, "xs:nonNegativeInteger");
     xmlSchemaPCheckParticleCorrect_2(ctxt, NULL, node, min, max);
     /*
-    * Create & parse the wildcard.
-    */
+     * Create & parse the wildcard.
+     */
     wild = xmlSchemaAddWildcard(ctxt, schema, XML_SCHEMA_TYPE_ANY, node);
     if (wild == NULL)
         return NULL;
     xmlSchemaParseWildcardNs(ctxt, schema, wild, node);
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -6542,15 +6517,15 @@ xmlSchemaParseAny (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                              child, NULL, "(annotation?)");
     }
     /*
-    * No component if minOccurs==maxOccurs==0.
-    */
+     * No component if minOccurs==maxOccurs==0.
+     */
     if (min == 0 && max == 0) {
         /* Don't free the wildcard, since it's already on the list. */
         return NULL;
     }
     /*
-    * Create the particle.
-    */
+     * Create the particle.
+     */
     particle = xmlSchemaAddParticle(ctxt, node, min, max);
     if (particle == NULL)
         return NULL;
@@ -6628,8 +6603,8 @@ xmlSchemaParseAnyAttribute (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         return NULL;
     }
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -6647,13 +6622,13 @@ xmlSchemaParseAnyAttribute (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     }
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * Parse the namespace list.
-    */
+     * Parse the namespace list.
+     */
     if (xmlSchemaParseWildcardNs(ctxt, schema, ret, node) != 0)
         return NULL;
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         ret->annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -6713,8 +6688,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
     }
     nberrors = pctxt->nberrors;
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -6737,8 +6712,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                     goto attr_next;
                 } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("form"))) {
                     /*
-		    * Evaluate the target namespace
-		    */
+		     * Evaluate the target namespace
+		     */
                     hasForm = 1;
                     attrValue
                         = xmlSchemaGetNodeContent(pctxt, xmlAttrAsNode(attr));
@@ -6823,10 +6798,10 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
     /*
-    * 3.2.3 : 2
-    * If default and use are both present, use must have
-    * the actual value optional.
-    */
+     * 3.2.3 : 2
+     * If default and use are both present, use must have
+     * the actual value optional.
+     */
     if (defValueType == WXS_ATTR_DEF_VAL_DEFAULT
         && occurs != XML_SCHEMAS_ATTR_USE_OPTIONAL) {
         xmlSchemaPSimpleTypeErr(
@@ -6837,8 +6812,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
             NULL, NULL);
     }
     /*
-    * We want correct attributes.
-    */
+     * We want correct attributes.
+     */
     if (nberrors != pctxt->nberrors)
         return NULL;
     if (!isRef) {
@@ -6945,8 +6920,8 @@ xmlSchemaParseLocalAttribute (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
 
 check_children:
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (occurs == XML_SCHEMAS_ATTR_USE_PROHIBITED) {
         xmlSchemaAttributeUseProhibPtr prohib;
@@ -7017,16 +6992,16 @@ check_children:
         prohib->targetNamespace = tmpNs;
         if (isRef) {
             /*
-	    * We need at least to resolve to the attribute declaration.
-	    */
+	     * We need at least to resolve to the attribute declaration.
+	     */
             WXS_ADD_PENDING(pctxt, prohib);
         }
         return WXS_BASIC_CAST prohib;
     } else {
         if (IS_SCHEMA(child, "annotation")) {
             /*
-	    * TODO: Should this go into the attr decl?
-	    */
+	     * TODO: Should this go into the attr decl?
+	     */
             use->annot = xmlSchemaParseAnnotation(pctxt, child, 1);
             child = child->next;
         }
@@ -7034,10 +7009,10 @@ check_children:
             if (child != NULL) {
                 if (IS_SCHEMA(child, "simpleType"))
                     /*
-		    * 3.2.3 : 3.2
-		    * If ref is present, then all of <simpleType>,
-		    * form and type must be absent.
-		    */
+		     * 3.2.3 : 3.2
+		     * If ref is present, then all of <simpleType>,
+		     * form and type must be absent.
+		     */
                     xmlSchemaPContentErr(pctxt, XML_SCHEMAP_SRC_ATTRIBUTE_3_2,
                                          NULL, node, child, NULL,
                                          "(annotation?)");
@@ -7050,9 +7025,9 @@ check_children:
             if (IS_SCHEMA(child, "simpleType")) {
                 if (WXS_ATTRUSE_DECL(use)->typeName != NULL) {
                     /*
-		    * 3.2.3 : 4
-		    * type and <simpleType> must not both be present.
-		    */
+		     * 3.2.3 : 4
+		     * type and <simpleType> must not both be present.
+		     */
                     xmlSchemaPContentErr(
                         pctxt, XML_SCHEMAP_SRC_ATTRIBUTE_4, NULL, node, child,
                         "The attribute 'type' and the <simpleType> child "
@@ -7090,9 +7065,9 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt == NULL || schema == NULL || node == NULL)
         return NULL;
     /*
-    * 3.2.3 : 3.1
-    * One of ref or name must be present, but not both
-    */
+     * 3.2.3 : 3.1
+     * One of ref or name must be present, but not both
+     */
     attr = xmlSchemaGetPropNode(node, "name");
     if (attr == NULL) {
         xmlSchemaPMissingAttrErr(pctxt, XML_SCHEMAP_S4S_ATTR_MISSING, NULL,
@@ -7106,9 +7081,9 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
         return NULL;
     }
     /*
-    * 3.2.6 Schema Component Constraint: xmlns Not Allowed
-    * TODO: Move this to the component layer.
-    */
+     * 3.2.6 Schema Component Constraint: xmlns Not Allowed
+     * TODO: Move this to the component layer.
+     */
     if (xmlStrEqual(attrValue, xmlCharConstFromChar("xmlns"))) {
         xmlSchemaPSimpleTypeErr(
             pctxt, XML_SCHEMAP_NO_XMLNS, NULL, xmlAttrAsNode(attr),
@@ -7117,11 +7092,11 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
         return NULL;
     }
     /*
-    * 3.2.6 Schema Component Constraint: xsi: Not Allowed
-    * TODO: Move this to the component layer.
-    *       Or better leave it here and add it to the component layer
-    *       if we have a schema construction API.
-    */
+     * 3.2.6 Schema Component Constraint: xsi: Not Allowed
+     * TODO: Move this to the component layer.
+     *       Or better leave it here and add it to the component layer
+     *       if we have a schema construction API.
+     */
     if (xmlStrEqual(pctxt->targetNamespace, xmlSchemaInstanceNs)) {
         xmlSchemaCustomErr(ACTXT_CAST pctxt, XML_SCHEMAP_NO_XSI, node, NULL,
                            "The target namespace must not match '%s'",
@@ -7135,8 +7110,8 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
     ret->flags |= XML_SCHEMAS_ATTR_GLOBAL;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -7159,14 +7134,14 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
 
     xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
     /*
-    * Attribute "fixed".
-    */
+     * Attribute "fixed".
+     */
     ret->defValue = xmlSchemaGetProp(pctxt, node, "fixed");
     if (ret->defValue != NULL)
         ret->flags |= XML_SCHEMAS_ATTR_FIXED;
     /*
-    * Attribute "default".
-    */
+     * Attribute "default".
+     */
     attr = xmlSchemaGetPropNode(node, "default");
     if (attr != NULL) {
         /*
@@ -7181,8 +7156,8 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
             ret->defValue = xmlSchemaGetNodeContent(pctxt, xmlAttrAsNode(attr));
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         ret->annot = xmlSchemaParseAnnotation(pctxt, child, 1);
@@ -7191,9 +7166,9 @@ xmlSchemaParseGlobalAttribute (xmlSchemaParserCtxtPtr pctxt,
     if (IS_SCHEMA(child, "simpleType")) {
         if (ret->typeName != NULL) {
             /*
-	    * 3.2.3 : 4
-	    * type and <simpleType> must not both be present.
-	    */
+	     * 3.2.3 : 4
+	     * type and <simpleType> must not both be present.
+	     */
             xmlSchemaPContentErr(
                 pctxt, XML_SCHEMAP_SRC_ATTRIBUTE_4, NULL, node, child,
                 "The attribute 'type' and the <simpleType> child "
@@ -7244,8 +7219,8 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
         return NULL;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -7264,8 +7239,8 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
     xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
 
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -7285,8 +7260,8 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
     }
 
     /*
-    * Handle attribute group redefinitions.
-    */
+     * Handle attribute group redefinitions.
+     */
     if (pctxt->isRedefine && pctxt->redef
         && pctxt->redef->item->type == XML_SCHEMA_TYPE_ATTRIBUTEGROUP
         && ref == pctxt->redef->refName
@@ -7368,8 +7343,8 @@ xmlSchemaParseAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
         return NULL;
     }
     /*
-    * The name is crucial, exit if invalid.
-    */
+     * The name is crucial, exit if invalid.
+     */
     if (xmlSchemaPValAttrNode(pctxt, NULL, attr,
                               xmlSchemaGetBuiltInType(XML_SCHEMAS_NCNAME),
                               &name)
@@ -7381,8 +7356,8 @@ xmlSchemaParseAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
     if (ret == NULL)
         return NULL;
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -7400,16 +7375,16 @@ xmlSchemaParseAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
     /* Attribute ID */
     xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         ret->annot = xmlSchemaParseAnnotation(pctxt, child, 1);
         child = child->next;
     }
     /*
-    * Parse contained attribute decls/refs.
-    */
+     * Parse contained attribute decls/refs.
+     */
     res = xmlSchemaParseLocalAttributes(
         pctxt, schema, &child, (xmlSchemaItemListPtr *) &(ret->attrUses),
         XML_SCHEMA_TYPE_ATTRIBUTEGROUP, &hasRefs);
@@ -7418,8 +7393,8 @@ xmlSchemaParseAttributeGroupDefinition (xmlSchemaParserCtxtPtr pctxt,
     if (res == -1)
         return NULL;
     /*
-    * Parse the attribute wildcard.
-    */
+     * Parse the attribute wildcard.
+     */
     if (IS_SCHEMA(child, "anyAttribute")) {
         ret->attributeWildcard
             = xmlSchemaParseAnyAttribute(pctxt, schema, child);
@@ -7551,8 +7526,8 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
     xmlNodePtr node;
 
     /*
-    * c-selector-xpath:
-    * Schema Component Constraint: Selector Value OK
+     * c-selector-xpath:
+     * Schema Component Constraint: Selector Value OK
     *
     * TODO: 1 The {selector} must be a valid XPath expression, as defined
     * in [XPath].
@@ -7613,8 +7588,8 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
         else
             selector->xpathComp = (void *) xmlPatterncompile(
                 selector->xpath, NULL, XML_PATTERN_XSSEL, nsArray);
-        if (nsArray != NULL)
-            xmlFree(const_drop(nsArray));
+
+        FREE_AND_NULL_CONST(nsArray);
 
         if (selector->xpathComp == NULL) {
             xmlSchemaPCustomErr(ctxt,
@@ -7765,8 +7740,8 @@ xmlSchemaParseIDCSelectorAndField (xmlSchemaParserCtxtPtr ctxt,
     xmlAttrPtr attr;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -7782,8 +7757,8 @@ xmlSchemaParseIDCSelectorAndField (xmlSchemaParserCtxtPtr ctxt,
         attr = attr->next;
     }
     /*
-    * Create the item.
-    */
+     * Create the item.
+     */
     item = (xmlSchemaIDCSelectPtr) xmlMalloc(sizeof(xmlSchemaIDCSelect));
     if (item == NULL) {
         xmlSchemaPErrMemory(ctxt);
@@ -7791,8 +7766,8 @@ xmlSchemaParseIDCSelectorAndField (xmlSchemaParserCtxtPtr ctxt,
     }
     memset(item, 0, sizeof(xmlSchemaIDCSelect));
     /*
-    * Attribute "xpath" (mandatory).
-    */
+     * Attribute "xpath" (mandatory).
+     */
     attr = xmlSchemaGetPropNode(node, "xpath");
     if (attr == NULL) {
         xmlSchemaPMissingAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_MISSING, NULL, node,
@@ -7814,8 +7789,8 @@ xmlSchemaParseIDCSelectorAndField (xmlSchemaParserCtxtPtr ctxt,
     }
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -7855,8 +7830,8 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     xmlSchemaIDCSelectPtr field = NULL, lastField = NULL;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -7874,8 +7849,8 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
     /*
-    * Attribute "name" (mandatory).
-    */
+     * Attribute "name" (mandatory).
+     */
     attr = xmlSchemaGetPropNode(node, "name");
     if (attr == NULL) {
         xmlSchemaPMissingAttrErr(ctxt, XML_SCHEMAP_S4S_ATTR_MISSING, NULL, node,
@@ -7904,8 +7879,8 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                                      node, "refer", NULL);
         } else {
             /*
-	    * Create a reference item.
-	    */
+	     * Create a reference item.
+	     */
             item->ref = xmlSchemaNewQNameRef(ctxt, XML_SCHEMA_TYPE_IDC_KEY,
                                              NULL, NULL);
             if (item->ref == NULL)
@@ -7918,8 +7893,8 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         item->annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -7931,8 +7906,8 @@ xmlSchemaParseIDC (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                              "(annotation?, (selector, field+))");
     }
     /*
-    * Child element <selector>.
-    */
+     * Child element <selector>.
+     */
     if (IS_SCHEMA(child, "selector")) {
         item->selector
             = xmlSchemaParseIDCSelectorAndField(ctxt, item, child, 0);
@@ -8001,10 +7976,10 @@ xmlSchemaParseElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     if (isElemRef != NULL)
         *isElemRef = 0;
     /*
-    * If we get a "ref" attribute on a local <element> we will assume it's
-    * a reference - even if there's a "name" attribute; this seems to be more
-    * robust.
-    */
+     * If we get a "ref" attribute on a local <element> we will assume it's
+     * a reference - even if there's a "name" attribute; this seems to be more
+     * robust.
+     */
     nameAttr = xmlSchemaGetPropNode(node, "name");
     attr = xmlSchemaGetPropNode(node, "ref");
     if (topLevel || attr == NULL) {
@@ -8023,13 +7998,13 @@ xmlSchemaParseElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         child = child->next;
     }
     /*
-    * Skip particle part if a global declaration.
-    */
+     * Skip particle part if a global declaration.
+     */
     if (topLevel)
         goto declaration_part;
     /*
-    * The particle part ==================================================
-    */
+     * The particle part ==================================================
+     */
     min = xmlGetMinOccurs(ctxt, node, 0, -1, 1, "xs:nonNegativeInteger");
     max = xmlGetMaxOccurs(ctxt, node, 0, UNBOUNDED, 1,
                           "(xs:nonNegativeInteger | unbounded)");
@@ -8110,8 +8085,8 @@ xmlSchemaParseElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         return (xmlSchemaBasicItemPtr) particle;
     }
     /*
-    * The declaration part ===============================================
-    */
+     * The declaration part ===============================================
+     */
 declaration_part: {
     const xmlChar *ns = NULL, *fixed, *name, *attrValue;
     xmlSchemaIDCPtr curIDC = NULL, lastIDC = NULL;
@@ -8184,8 +8159,8 @@ declaration_part: {
 	*/
     if (topLevel) {
         /*
-	    * Process top attributes of global element declarations here.
-	    */
+	 * Process top attributes of global element declarations here.
+	 */
         decl->flags |= XML_SCHEMAS_ELEM_GLOBAL;
         decl->flags |= XML_SCHEMAS_ELEM_TOPLEVEL;
         xmlSchemaPValAttrQName(ctxt, schema, NULL, node, "substitutionGroup",
@@ -8193,8 +8168,8 @@ declaration_part: {
         if (xmlGetBooleanProp(ctxt, node, "abstract", 0))
             decl->flags |= XML_SCHEMAS_ELEM_ABSTRACT;
         /*
-	    * Attribute "final".
-	    */
+	 * Attribute "final".
+	 */
         attr = xmlSchemaGetPropNode(node, "final");
         if (attr == NULL) {
             if (schema->flags & XML_SCHEMAS_FINAL_DEFAULT_EXTENSION)
@@ -8222,8 +8197,8 @@ declaration_part: {
     attr = xmlSchemaGetPropNode(node, "block");
     if (attr == NULL) {
         /*
-	    * Apply default "block" values.
-	    */
+	 * Apply default "block" values.
+	 */
         if (schema->flags & XML_SCHEMAS_BLOCK_DEFAULT_RESTRICTION)
             decl->flags |= XML_SCHEMAS_ELEM_BLOCK_RESTRICTION;
         if (schema->flags & XML_SCHEMAS_BLOCK_DEFAULT_EXTENSION)
@@ -8274,10 +8249,10 @@ declaration_part: {
 	*/
     if (IS_SCHEMA(child, "complexType")) {
         /*
-	    * 3.3.3 : 3
-	    * "type" and either <simpleType> or <complexType> are mutually
-	    * exclusive
-	    */
+	 * 3.3.3 : 3
+	 * "type" and either <simpleType> or <complexType> are mutually
+	 * exclusive
+	 */
         if (decl->namedType != NULL) {
             xmlSchemaPContentErr(
                 ctxt, XML_SCHEMAP_SRC_ELEMENT_3, NULL, node, child,
@@ -8290,10 +8265,10 @@ declaration_part: {
         child = child->next;
     } else if (IS_SCHEMA(child, "simpleType")) {
         /*
-	    * 3.3.3 : 3
-	    * "type" and either <simpleType> or <complexType> are
-	    * mutually exclusive
-	    */
+	 * 3.3.3 : 3
+	 * "type" and either <simpleType> or <complexType> are
+	 * mutually exclusive
+	 */
         if (decl->namedType != NULL) {
             xmlSchemaPContentErr(
                 ctxt, XML_SCHEMAP_SRC_ELEMENT_3, NULL, node, child,
@@ -8336,9 +8311,9 @@ declaration_part: {
     decl->annot = annot;
 }
     /*
-    * NOTE: Element Declaration Representation OK 4. will be checked at a
-    * different layer.
-    */
+     * NOTE: Element Declaration Representation OK 4. will be checked at a
+     * different layer.
+     */
     FREE_AND_NULL(des)
     if (topLevel)
         return (xmlSchemaBasicItemPtr) decl;
@@ -8383,17 +8358,17 @@ xmlSchemaParseUnion (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     /* Not a component, don't create it. */
     type = ctxt->ctxtType;
     /*
-    * Mark the simple type as being of variety "union".
-    */
+     * Mark the simple type as being of variety "union".
+     */
     type->flags |= XML_SCHEMAS_TYPE_VARIETY_UNION;
     /*
-    * SPEC (Base type) (2) "If the <list> or <union> alternative is chosen,
-    * then the `simple ur-type definition`."
-    */
+     * SPEC (Base type) (2) "If the <list> or <union> alternative is chosen,
+     * then the `simple ur-type definition`."
+     */
     type->baseType = xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYSIMPLETYPE);
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -8410,8 +8385,8 @@ xmlSchemaParseUnion (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     }
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * Attribute "memberTypes". This is a list of QNames.
-    */
+     * Attribute "memberTypes". This is a list of QNames.
+     */
     attr = xmlSchemaGetPropNode(node, "memberTypes");
     if (attr != NULL) {
         const xmlChar *end;
@@ -8480,8 +8455,8 @@ xmlSchemaParseUnion (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         } while (*cur != 0);
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -8559,17 +8534,17 @@ xmlSchemaParseList (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     /* Not a component, don't create it. */
     type = ctxt->ctxtType;
     /*
-    * Mark the type as being of variety "list".
-    */
+     * Mark the type as being of variety "list".
+     */
     type->flags |= XML_SCHEMAS_TYPE_VARIETY_LIST;
     /*
-    * SPEC (Base type) (2) "If the <list> or <union> alternative is chosen,
-    * then the `simple ur-type definition`."
-    */
+     * SPEC (Base type) (2) "If the <list> or <union> alternative is chosen,
+     * then the `simple ur-type definition`."
+     */
     type->baseType = xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYSIMPLETYPE);
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -8588,8 +8563,8 @@ xmlSchemaParseList (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
-    * Attribute "itemType". NOTE that we will use the "ref" and "refNs"
-    * fields for holding the reference to the itemType.
+     * Attribute "itemType". NOTE that we will use the "ref" and "refNs"
+     * fields for holding the reference to the itemType.
     *
     * REVAMP TODO: Use the "base" and "baseNs" fields, since we will remove
     * the "ref" fields.
@@ -8597,8 +8572,8 @@ xmlSchemaParseList (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     xmlSchemaPValAttrQName(ctxt, schema, NULL, node, "itemType",
                            &(type->baseNs), &(type->base));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         xmlSchemaAddAnnotation((xmlSchemaAnnotItemPtr) type,
@@ -8680,17 +8655,17 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                 != 0)
                 return NULL;
             /*
-	    * Skip built-in types.
-	    */
+	     * Skip built-in types.
+	     */
             if (ctxt->isS4S) {
                 xmlSchemaTypePtr biType;
 
                 if (ctxt->isRedefine) {
                     /*
-		    * REDEFINE: Disallow redefinition of built-in-types.
-		    * TODO: It seems that the spec does not say anything
-		    * about this case.
-		    */
+		     * REDEFINE: Disallow redefinition of built-in-types.
+		     * TODO: It seems that the spec does not say anything
+		     * about this case.
+		     */
                     xmlSchemaPCustomErr(
                         ctxt, XML_SCHEMAP_SRC_REDEFINE, NULL, node,
                         "Redefinition of built-in simple types is not "
@@ -8705,11 +8680,11 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
     }
     /*
-    * TargetNamespace:
-    * SPEC "The `actual value` of the targetNamespace [attribute]
-    * of the <schema> ancestor element information item if present,
-    * otherwise `absent`.
-    */
+     * TargetNamespace:
+     * SPEC "The `actual value` of the targetNamespace [attribute]
+     * of the <schema> ancestor element information item if present,
+     * otherwise `absent`.
+     */
     if (topLevel == 0) {
 #ifdef ENABLE_NAMED_LOCALS
         char buf[40];
@@ -8807,8 +8782,8 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     type->targetNamespace = ctxt->targetNamespace;
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     oldCtxtType = ctxt->ctxtType;
 
     ctxt->ctxtType = type;
@@ -8839,12 +8814,12 @@ xmlSchemaParseSimpleType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                              "(annotation?, (restriction | list | union))");
     }
     /*
-    * REDEFINE: SPEC src-redefine (5)
-    * "Within the [children], each <simpleType> must have a
-    * <restriction> among its [children] ... the `actual value` of whose
-    * base [attribute] must be the same as the `actual value` of its own
-    * name attribute plus target namespace;"
-    */
+     * REDEFINE: SPEC src-redefine (5)
+     * "Within the [children], each <simpleType> must have a
+     * <restriction> among its [children] ... the `actual value` of whose
+     * base [attribute] must be the same as the `actual value` of its own
+     * name attribute plus target namespace;"
+     */
     if (topLevel && ctxt->isRedefine && !hasRestriction) {
         xmlSchemaPCustomErr(ctxt, XML_SCHEMAP_SRC_REDEFINE, NULL, node,
                             "This is a redefinition, thus the "
@@ -8894,8 +8869,8 @@ xmlSchemaParseModelGroupDefRef (xmlSchemaParserCtxtPtr ctxt,
     max = xmlGetMaxOccurs(ctxt, node, 0, UNBOUNDED, 1,
                           "(xs:nonNegativeInteger | unbounded)");
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -8917,15 +8892,15 @@ xmlSchemaParseModelGroupDefRef (xmlSchemaParserCtxtPtr ctxt,
     if (item == NULL)
         return NULL;
     /*
-    * Create a qname-reference and set as the term; it will be substituted
-    * for the model group after the reference has been resolved.
-    */
+     * Create a qname-reference and set as the term; it will be substituted
+     * for the model group after the reference has been resolved.
+     */
     item->children = (xmlSchemaTreeItemPtr) xmlSchemaNewQNameRef(
         ctxt, XML_SCHEMA_TYPE_GROUP, ref, refNs);
     xmlSchemaPCheckParticleCorrect_2(ctxt, item, node, min, max);
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         item->annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -8936,8 +8911,8 @@ xmlSchemaParseModelGroupDefRef (xmlSchemaParserCtxtPtr ctxt,
                              child, NULL, "(annotation?)");
     }
     /*
-    * Corresponds to no component at all if minOccurs==maxOccurs==0.
-    */
+     * Corresponds to no component at all if minOccurs==maxOccurs==0.
+     */
     if (min == 0 && max == 0)
         return NULL;
 
@@ -8987,8 +8962,8 @@ xmlSchemaParseModelGroupDefinition (xmlSchemaParserCtxtPtr ctxt,
     if (item == NULL)
         return NULL;
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -9005,8 +8980,8 @@ xmlSchemaParseModelGroupDefinition (xmlSchemaParserCtxtPtr ctxt,
     }
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         item->annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -9144,17 +9119,17 @@ xmlSchemaParseSchemaElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     int res = 0, oldErrs = ctxt->nberrors;
 
     /*
-    * Those flags should be moved to the parser context flags,
-    * since they are not visible at the component level. I.e.
-    * they are used if processing schema *documents* only.
-    */
+     * Those flags should be moved to the parser context flags,
+     * since they are not visible at the component level. I.e.
+     * they are used if processing schema *documents* only.
+     */
     res = xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     HFAILURE;
 
     /*
-    * Since the version is of type xs:token, we won't bother to
-    * check it.
-    */
+     * Since the version is of type xs:token, we won't bother to
+     * check it.
+     */
     /* REMOVED:
     attr = xmlSchemaGetPropNode(node, "version");
     if (attr != NULL) {
@@ -9295,9 +9270,9 @@ xmlSchemaParseSchemaTopLevel (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         child = child->next;
     }
     /*
-    * URGENT TODO: Change the functions to return int results.
-    * We need especially to catch internal errors.
-    */
+     * URGENT TODO: Change the functions to return int results.
+     * We need especially to catch internal errors.
+     */
     while (child != NULL) {
         if (IS_SCHEMA(child, "complexType")) {
             xmlSchemaParseComplexType(ctxt, schema, child, 1);
@@ -9375,11 +9350,11 @@ static void
 xmlSchemaConstructionCtxtFree (xmlSchemaConstructionCtxtPtr con)
 {
     /*
-    * After the construction context has been freed, there will be
-    * no schema graph available any more. Only the schema buckets
-    * will stay alive, which are put into the "schemasImports" and
-    * "includes" slots of the xmlSchema.
-    */
+     * After the construction context has been freed, there will be
+     * no schema graph available any more. Only the schema buckets
+     * will stay alive, which are put into the "schemasImports" and
+     * "includes" slots of the xmlSchema.
+     */
     if (con->buckets != NULL)
         xmlSchemaItemListFree(con->buckets);
     if (con->pending != NULL)
@@ -9580,11 +9555,11 @@ xmlSchemaParseNewDocWithContext (xmlSchemaParserCtxtPtr pctxt,
     xmlSchemaBucketPtr oldbucket = pctxt->constructor->bucket;
 
     /*
-    * Save old values; reset the *main* schema.
-    * URGENT TODO: This is not good; move the per-document information
-    * to the parser. Get rid of passing the main schema to the
-    * parsing functions.
-    */
+     * Save old values; reset the *main* schema.
+     * URGENT TODO: This is not good; move the per-document information
+     * to the parser. Get rid of passing the main schema to the
+     * parsing functions.
+     */
     oldFlags = schema->flags;
     oldDoc = schema->doc;
     if (schema->flags != 0)
@@ -9592,9 +9567,9 @@ xmlSchemaParseNewDocWithContext (xmlSchemaParserCtxtPtr pctxt,
     schema->doc = bucket->doc;
     pctxt->schema = schema;
     /*
-    * Keep the current target namespace on the parser *not* on the
-    * main schema.
-    */
+     * Keep the current target namespace on the parser *not* on the
+     * main schema.
+     */
     pctxt->targetNamespace = bucket->targetNamespace;
     WXS_CONSTRUCTOR(pctxt)->bucket = bucket;
 
@@ -9620,10 +9595,10 @@ xmlSchemaParseNewDocWithContext (xmlSchemaParserCtxtPtr pctxt,
     if (ret != 0)
         goto exit;
     /*
-    * TODO: Not nice, but I'm not 100% sure we will get always an error
-    * as a result of the above functions; so better rely on pctxt->err
-    * as well.
-    */
+     * TODO: Not nice, but I'm not 100% sure we will get always an error
+     * as a result of the above functions; so better rely on pctxt->err
+     * as well.
+     */
     if (ret == 0 && oldErrs != pctxt->nberrors) {
         ret = pctxt->err;
         goto exit;
@@ -9666,10 +9641,10 @@ xmlSchemaParseNewDoc (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         return -1;
     newpctxt->constructor = pctxt->constructor;
     /*
-    * TODO: Can we avoid that the parser knows about the main schema?
-    * It would be better if he knows about the current schema bucket
-    * only.
-    */
+     * TODO: Can we avoid that the parser knows about the main schema?
+     * It would be better if he knows about the current schema bucket
+     * only.
+     */
     newpctxt->schema = schema;
     xmlSchemaSetParserErrors(newpctxt, pctxt->error, pctxt->warning,
                              pctxt->errCtxt);
@@ -9709,8 +9684,8 @@ xmlSchemaBuildAbsoluteURI (xmlDictPtr dict, const xmlChar *location,
                            xmlNodePtr ctxtNode, const xmlChar *baseURI)
 {
     /*
-    * Build an absolute location URI.
-    */
+     * Build an absolute location URI.
+     */
     if (location != NULL) {
         xmlChar *URI;
         const xmlChar *ret;
@@ -9788,9 +9763,9 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
     }
 
     /* Special handling for the main schema:
-    * skip the location and relation logic and just parse the doc.
-    * We need just a bucket to be returned in this case.
-    */
+     * skip the location and relation logic and just parse the doc.
+     * We need just a bucket to be returned in this case.
+     */
     if (type == XML_SCHEMA_SCHEMA_MAIN || !WXS_HAS_BUCKETS(pctxt))
         goto doc_load;
 
@@ -9808,8 +9783,8 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
         }
     }
     /*
-    * Create a relation for the graph of schemas.
-    */
+     * Create a relation for the graph of schemas.
+     */
     relation = xmlSchemaSchemaRelationCreate();
     if (relation == NULL)
         return -1;
@@ -9817,16 +9792,16 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
     relation->type = type;
 
     /*
-    * Save the namespace import information.
-    */
+     * Save the namespace import information.
+     */
     if (WXS_IS_BUCKET_IMPMAIN(type)) {
         relation->importNamespace = importNamespace;
         if (schemaLocation == NULL) {
             /*
-	    * No location; this is just an import of the namespace.
-	    * Note that we don't assign a bucket to the relation
-	    * in this case.
-	    */
+	     * No location; this is just an import of the namespace.
+	     * Note that we don't assign a bucket to the relation
+	     * in this case.
+	     */
             goto exit;
         }
         targetNamespace = importNamespace;
@@ -9836,9 +9811,9 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
     if (bkt != NULL) {
         if ((WXS_IS_BUCKET_IMPMAIN(type)) && !bkt->imported) {
             /*
-	    * We included/redefined and then try to import a schema,
-	    * but the new location provided for import was different.
-	    */
+	     * We included/redefined and then try to import a schema,
+	     * but the new location provided for import was different.
+	     */
             if (schemaLocation == NULL)
                 schemaLocation = xmlCharConstFromChar("in_memory_buffer");
             if (!xmlStrEqual(schemaLocation, bkt->schemaLocation)) {
@@ -9851,10 +9826,10 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
             }
         } else if (!WXS_IS_BUCKET_IMPMAIN(type) && bkt->imported) {
             /*
-	    * We imported and then try to include/redefine a schema,
-	    * but the new location provided for the include/redefine
-	    * was different.
-	    */
+	     * We imported and then try to include/redefine a schema,
+	     * but the new location provided for the include/redefine
+	     * was different.
+	     */
             if (schemaLocation == NULL)
                 schemaLocation = xmlCharConstFromChar("in_memory_buffer");
             if (!xmlStrEqual(schemaLocation, bkt->schemaLocation)) {
@@ -9903,10 +9878,10 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
             } else {
                 if (!xmlStrEqual(schemaLocation, bkt->schemaLocation)) {
                     /*
-		    * Additional location given; just skip it.
-		    * URGENT TODO: We should report a warning here.
-		    * res = XML_SCHEMAP_SRC_IMPORT;
-		    */
+		     * Additional location given; just skip it.
+		     * URGENT TODO: We should report a warning here.
+		     * res = XML_SCHEMAP_SRC_IMPORT;
+		     */
                     if (schemaLocation == NULL)
                         schemaLocation = xmlCharConstFromChar("in_memory_buffer");
 
@@ -9979,8 +9954,8 @@ xmlSchemaAddSchemaDoc (xmlSchemaParserCtxtPtr pctxt, int type,
 
 doc_load:
     /*
-    * Load the document.
-    */
+     * Load the document.
+     */
     if (schemaDoc != NULL) {
         doc = schemaDoc;
         /* Don' free this one, since it was provided by the caller. */
@@ -10007,13 +9982,13 @@ doc_load:
 
         if (pctxt->dict != NULL && parserCtxt->dict != NULL) {
             /*
-	    * Sharing the schema parser's dict with the imported doc's
-	    * parser grows it with that doc's content for the lifetime
-	    * of schema construction. This is a deliberate tradeoff for
-	    * safe pointer-equality interning across all included/
-	    * imported documents; scope it more tightly only if actual
-	    * memory growth is observed in practice.
-	    */
+	     * Sharing the schema parser's dict with the imported doc's
+	     * parser grows it with that doc's content for the lifetime
+	     * of schema construction. This is a deliberate tradeoff for
+	     * safe pointer-equality interning across all included/
+	     * imported documents; scope it more tightly only if actual
+	     * memory growth is observed in practice.
+	     */
             xmlDictFree(parserCtxt->dict);
             parserCtxt->dict = pctxt->dict;
             xmlDictReference(parserCtxt->dict);
@@ -10047,11 +10022,11 @@ doc_load:
             const xmlError *lerr;
             lerr = xmlGetLastError();
             /*
-	    * Check if this a parser error, or if the document could
-	    * just not be located.
-	    * TODO: Try to find specific error codes to react only on
-	    * localisation failures.
-	    */
+	     * Check if this a parser error, or if the document could
+	     * just not be located.
+	     * TODO: Try to find specific error codes to react only on
+	     * localisation failures.
+	     */
             if (lerr == NULL || lerr->domain != XML_FROM_IO) {
                 /*
 		* We assume a parser error here.
@@ -10075,8 +10050,8 @@ doc_load:
         goto exit_failure;
     }
     /*
-    * Preprocess the document.
-    */
+     * Preprocess the document.
+     */
     if (doc != NULL) {
         xmlNodePtr docElem = NULL;
 
@@ -10130,17 +10105,17 @@ doc_load:
         if (WXS_IS_BUCKET_IMPMAIN(type))
             bkt->imported++;
         /*
-	    * Add it to the graph of schemas.
-	    */
+	 * Add it to the graph of schemas.
+	 */
         if (relation != NULL)
             relation->bucket = bkt;
     }
 
 exit:
     /*
-    * Return the bucket explicitly; this is needed for the
-    * main schema.
-    */
+     * Return the bucket explicitly; this is needed for the
+     * main schema.
+     */
     if (bucket != NULL)
         *bucket = bkt;
     return 0;
@@ -10187,8 +10162,8 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         return -1;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -10205,8 +10180,8 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
     /*
-    * Extract and validate attributes.
-    */
+     * Extract and validate attributes.
+     */
     if (xmlSchemaPValAttr(pctxt, NULL, node, "namespace",
                           xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYURI),
                           &namespaceName)
@@ -10231,8 +10206,8 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         return pctxt->err;
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -10246,7 +10221,7 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
                              node, child, NULL, "(annotation?)");
     }
     /*
-    * Apply additional constraints.
+     * Apply additional constraints.
     *
     * Note that it is important to use the original @targetNamespace
     * (or none at all), to rule out imports of schemas _with_ a
@@ -10282,8 +10257,8 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         }
     }
     /*
-    * Locate and acquire the schema document.
-    */
+     * Locate and acquire the schema document.
+     */
     if (schemaLocation != NULL)
         schemaLocation = xmlSchemaBuildAbsoluteURI(pctxt->dict, schemaLocation,
                                                    node, NULL);
@@ -10295,12 +10270,12 @@ xmlSchemaParseImport (xmlSchemaParserCtxtPtr pctxt, xmlSchemaPtr schema,
         return ret;
 
     /*
-    * For <import>: "It is *not* an error for the application
-    * schema reference strategy to fail."
-    * So just don't parse if no schema document was found.
-    * Note that we will get no bucket if the schema could not be
-    * located or if there was no schemaLocation.
-    */
+     * For <import>: "It is *not* an error for the application
+     * schema reference strategy to fail."
+     * So just don't parse if no schema document was found.
+     * Note that we will get no bucket if the schema could not be
+     * located or if there was no schemaLocation.
+     */
     if (bucket == NULL && schemaLocation != NULL) {
         xmlSchemaCustomWarning(ACTXT_CAST pctxt,
                                XML_SCHEMAP_WARN_UNLOCATED_SCHEMA, node, NULL,
@@ -10329,9 +10304,9 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
 
     *schemaLocation = NULL;
     /*
-    * Check for illegal attributes.
-    * Applies for both <include> and <redefine>.
-    */
+     * Check for illegal attributes.
+     * Applies for both <include> and <redefine>.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -10348,12 +10323,12 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
     }
     xmlSchemaPValAttrID(pctxt, node, xmlCharConstFromChar("id"));
     /*
-    * Preliminary step, extract the URI-Reference and make an URI
-    * from the base.
-    */
+     * Preliminary step, extract the URI-Reference and make an URI
+     * from the base.
+     */
     /*
-    * Attribute "schemaLocation" is mandatory.
-    */
+     * Attribute "schemaLocation" is mandatory.
+     */
     attr = xmlSchemaGetPropNode(node, "schemaLocation");
     if (attr != NULL) {
         xmlChar *base = NULL;
@@ -10384,8 +10359,8 @@ xmlSchemaParseIncludeOrRedefineAttrs (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
     }
     /*
-    * Report self-inclusion and self-redefinition.
-    */
+     * Report self-inclusion and self-redefinition.
+     */
     if (xmlStrEqual(*schemaLocation, pctxt->URL)) {
         if (type == XML_SCHEMA_SCHEMA_REDEFINE) {
             xmlSchemaPCustomErr(
@@ -10422,46 +10397,46 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
         return -1;
 
     /*
-    * Parse attributes. Note that the returned schemaLocation will
-    * be already converted to an absolute URI.
-    */
+     * Parse attributes. Note that the returned schemaLocation will
+     * be already converted to an absolute URI.
+     */
     res = xmlSchemaParseIncludeOrRedefineAttrs(
         pctxt, schema, node, &schemaLocation, type);
     if (res != 0)
         return res;
     /*
-    * Load and add the schema document.
-    */
+     * Load and add the schema document.
+     */
     res = xmlSchemaAddSchemaDoc(pctxt, type, schemaLocation, NULL, NULL, 0,
                                 node, pctxt->targetNamespace, NULL, &bucket);
     if (res != 0)
         return res;
     /*
-    * If we get no schema bucket back, then this means that the schema
-    * document could not be located or was broken XML or was not
-    * a schema document.
-    */
+     * If we get no schema bucket back, then this means that the schema
+     * document could not be located or was broken XML or was not
+     * a schema document.
+     */
     if (bucket == NULL || bucket->doc == NULL) {
         if (type == XML_SCHEMA_SCHEMA_INCLUDE) {
             /*
-	    * WARNING for <include>:
-	    * We will raise an error if the schema cannot be located
-	    * for inclusions, since the that was the feedback from the
-	    * schema people. I.e. the following spec piece will *not* be
-	    * satisfied:
-	    * SPEC src-include: "It is not an error for the `actual value` of the
-	    * schemaLocation [attribute] to fail to resolve it all, in which
-	    * case no corresponding inclusion is performed.
-	    * So do we need a warning report here?"
-	    */
+	     * WARNING for <include>:
+	     * We will raise an error if the schema cannot be located
+	     * for inclusions, since the that was the feedback from the
+	     * schema people. I.e. the following spec piece will *not* be
+	     * satisfied:
+	     * SPEC src-include: "It is not an error for the `actual value` of the
+	     * schemaLocation [attribute] to fail to resolve it all, in which
+	     * case no corresponding inclusion is performed.
+	     * So do we need a warning report here?"
+	     */
             res = XML_SCHEMAP_SRC_INCLUDE;
             xmlSchemaCustomErr(ACTXT_CAST pctxt, res, node, NULL,
                                "Failed to load the document '%s' for inclusion",
                                schemaLocation, NULL);
         } else {
             /*
-	    * NOTE: This was changed to raise an error even if no redefinitions
-	    * are specified.
+	     * NOTE: This was changed to raise an error even if no redefinitions
+	     * are specified.
 	    *
 	    * SPEC src-redefine (1)
 	    * "If there are any element information items among the [children]
@@ -10484,11 +10459,11 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
 	*/
         if (bucket->origTargetNamespace != NULL) {
             /*
-	    * SPEC src-include (2.1)
-	    * "SII has a targetNamespace [attribute], and its `actual
-	    * value` is identical to the `actual value` of the targetNamespace
-	    * [attribute] of SII' (which must have such an [attribute])."
-	    */
+	     * SPEC src-include (2.1)
+	     * "SII has a targetNamespace [attribute], and its `actual
+	     * value` is identical to the `actual value` of the targetNamespace
+	     * [attribute] of SII' (which must have such an [attribute])."
+	     */
             if (pctxt->targetNamespace == NULL) {
                 xmlSchemaCustomErr(
                     ACTXT_CAST pctxt, XML_SCHEMAP_SRC_INCLUDE, node, NULL,
@@ -10517,16 +10492,16 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
             }
         } else if (pctxt->targetNamespace != NULL) {
             /*
-	    * Chameleons: the original target namespace will
-	    * differ from the resulting namespace.
-	    */
+	     * Chameleons: the original target namespace will
+	     * differ from the resulting namespace.
+	     */
             isChameleon = 1;
             bucket->targetNamespace = pctxt->targetNamespace;
         }
     }
     /*
-    * Parse the schema.
-    */
+     * Parse the schema.
+     */
     if (bucket && !bucket->parsed && bucket->doc != NULL) {
         if (isChameleon) {
             /* TODO: Get rid of this flag on the schema itself. */
@@ -10541,8 +10516,8 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
             schema->flags ^= XML_SCHEMAS_INCLUDING_CONVERT_NS;
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (type == XML_SCHEMA_SCHEMA_REDEFINE) {
         /*
@@ -10664,8 +10639,8 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     if (ctxt == NULL || schema == NULL || node == NULL)
         return NULL;
     /*
-    * Create a model group with the given compositor.
-    */
+     * Create a model group with the given compositor.
+     */
     item = xmlSchemaAddModelGroup(ctxt, schema, type, node);
     if (item == NULL)
         return NULL;
@@ -10727,12 +10702,12 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     }
 
     /*
-    * Extract and validate attributes.
-    */
+     * Extract and validate attributes.
+     */
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         item->annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -10745,10 +10720,10 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
             part = (xmlSchemaParticlePtr) xmlSchemaParseElement(
                 ctxt, schema, child, &isElemRef, 0);
             /*
-	    * SPEC cos-all-limited (2)
-	    * "The {max occurs} of all the particles in the {particles}
-	    * of the ('all') group must be 0 or 1.
-	    */
+	     * SPEC cos-all-limited (2)
+	     * "The {max occurs} of all the particles in the {particles}
+	     * of the ('all') group must be 0 or 1.
+	     */
             if (part != NULL) {
                 if (isElemRef)
                     hasRefs++;
@@ -10833,11 +10808,11 @@ xmlSchemaParseModelGroup (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                                    || (WXS_PARTICLE(part))->maxOccurs != 1) {
                             xmlChar *str = NULL;
                             /*
-			    * SPEC src-redefine:
-			    * (6.1.2) "The `actual value` of both that
-			    * group's minOccurs and maxOccurs [attribute]
-			    * must be 1 (or `absent`).
-			    */
+			     * SPEC src-redefine:
+			     * (6.1.2) "The `actual value` of both that
+			     * group's minOccurs and maxOccurs [attribute]
+			     * must be 1 (or `absent`).
+			     */
                             xmlSchemaCustomErr(
                                 ACTXT_CAST ctxt, XML_SCHEMAP_SRC_REDEFINE,
                                 child, NULL,
@@ -10920,8 +10895,8 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     type->flags |= XML_SCHEMAS_TYPE_DERIVATION_METHOD_RESTRICTION;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -10937,15 +10912,15 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         attr = attr->next;
     }
     /*
-    * Extract and validate attributes.
-    */
+     * Extract and validate attributes.
+     */
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
     /*
-    * Attribute
-    */
+     * Attribute
+     */
     /*
-    * Extract the base type. The "base" attribute is mandatory if inside
-    * a complex type or if redefining.
+     * Extract the base type. The "base" attribute is mandatory if inside
+     * a complex type or if redefining.
     *
     * SPEC (1.2) "...otherwise (<restriction> has no <simpleType> "
     * among its [children]), the simple type definition which is
@@ -10991,8 +10966,8 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         }
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -11058,9 +11033,9 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
             type->subtypes = (xmlSchemaTypePtr) xmlSchemaParseModelGroupDefRef(
                 ctxt, schema, child);
             /*
-	    * Note that the reference will be resolved in
-	    * xmlSchemaResolveTypeReferences();
-	    */
+	     * Note that the reference will be resolved in
+	     * xmlSchemaResolveTypeReferences();
+	     */
             child = child->next;
         }
     } else if (parentType == XML_SCHEMA_TYPE_SIMPLE_CONTENT) {
@@ -11072,9 +11047,9 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
 	*/
         if (IS_SCHEMA(child, "simpleType")) {
             /*
-	    * We will store the to-be-restricted simple type in
-	    * type->contentTypeDef *temporarily*.
-	    */
+	     * We will store the to-be-restricted simple type in
+	     * type->contentTypeDef *temporarily*.
+	     */
             type->contentTypeDef = (xmlSchemaTypePtr) xmlSchemaParseSimpleType(
                 ctxt, schema, child, 0);
             if (type->contentTypeDef == NULL)
@@ -11219,8 +11194,8 @@ xmlSchemaParseExtension (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     type->flags |= XML_SCHEMAS_TYPE_DERIVATION_METHOD_EXTENSION;
 
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -11239,8 +11214,8 @@ xmlSchemaParseExtension (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
-    * Attribute "base" - mandatory.
-    */
+     * Attribute "base" - mandatory.
+     */
     if (xmlSchemaPValAttrQName(ctxt, schema, NULL, node, "base",
                                 &(type->baseNs), &(type->base))
          == 0
@@ -11249,8 +11224,8 @@ xmlSchemaParseExtension (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                                  "base", NULL);
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -11282,9 +11257,9 @@ xmlSchemaParseExtension (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
             type->subtypes = (xmlSchemaTypePtr) xmlSchemaParseModelGroupDefRef(
                 ctxt, schema, child);
             /*
-	    * Note that the reference will be resolved in
-	    * xmlSchemaResolveTypeReferences();
-	    */
+	     * Note that the reference will be resolved in
+	     * xmlSchemaResolveTypeReferences();
+	     */
             child = child->next;
         }
     }
@@ -11351,8 +11326,8 @@ xmlSchemaParseSimpleContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     type = ctxt->ctxtType;
     type->contentType = XML_SCHEMA_CONTENT_SIMPLE;
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -11370,8 +11345,8 @@ xmlSchemaParseSimpleContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         /*
@@ -11435,8 +11410,8 @@ xmlSchemaParseComplexContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     /* Not a component, don't create it. */
     type = ctxt->ctxtType;
     /*
-    * Check for illegal attributes.
-    */
+     * Check for illegal attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -11455,8 +11430,8 @@ xmlSchemaParseComplexContent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     xmlSchemaPValAttrID(ctxt, node, xmlCharConstFromChar("id"));
 
     /*
-    * Set the 'mixed' on the complex type ancestor.
-    */
+     * Set the 'mixed' on the complex type ancestor.
+     */
     if (xmlGetBooleanProp(ctxt, node, "mixed", 0)) {
         if ((type->flags & XML_SCHEMAS_TYPE_MIXED) == 0)
             type->flags |= XML_SCHEMAS_TYPE_MIXED;
@@ -11575,8 +11550,8 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     }
     type->targetNamespace = ctxt->targetNamespace;
     /*
-    * Handle attributes.
-    */
+     * Handle attributes.
+     */
     attr = node->properties;
     while (attr != NULL) {
         if (attr->ns == NULL) {
@@ -11599,15 +11574,15 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                     /* Pass. */
                 } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("abstract"))) {
                     /*
-		    * Attribute "abstract".
-		    */
+		     * Attribute "abstract".
+		     */
                     if (xmlSchemaPGetBoolNodeValue(ctxt, NULL,
                                                    xmlAttrAsNode(attr)))
                         type->flags |= XML_SCHEMAS_TYPE_ABSTRACT;
                 } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("final"))) {
                     /*
-		    * Attribute "final".
-		    */
+		     * Attribute "final".
+		     */
                     attrValue
                         = xmlSchemaGetNodeContent(ctxt, xmlAttrAsNode(attr));
                     if (xmlSchemaPValAttrBlockFinal(
@@ -11624,8 +11599,8 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                         final = 1;
                 } else if (xmlStrEqual(attr->name, xmlCharConstFromChar("block"))) {
                     /*
-		    * Attribute "block".
-		    */
+		     * Attribute "block".
+		     */
                     attrValue
                         = xmlSchemaGetNodeContent(ctxt, xmlAttrAsNode(attr));
                     if (xmlSchemaPValAttrBlockFinal(
@@ -11673,8 +11648,8 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
             type->flags |= XML_SCHEMAS_TYPE_FINAL_EXTENSION;
     }
     /*
-    * And now for the children...
-    */
+     * And now for the children...
+     */
     child = node->children;
     if (IS_SCHEMA(child, "annotation")) {
         type->annot = xmlSchemaParseAnnotation(ctxt, child, 1);
@@ -11732,9 +11707,9 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
             type->subtypes = (xmlSchemaTypePtr) xmlSchemaParseModelGroupDefRef(
                 ctxt, schema, child);
             /*
-	    * Note that the reference will be resolved in
-	    * xmlSchemaResolveTypeReferences();
-	    */
+	     * Note that the reference will be resolved in
+	     * xmlSchemaResolveTypeReferences();
+	     */
             child = child->next;
         }
         /*
@@ -11763,8 +11738,8 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
             "attributeGroup)*, anyAttribute?))))");
     }
     /*
-    * REDEFINE: SPEC src-redefine (5)
-    */
+     * REDEFINE: SPEC src-redefine (5)
+     */
     if (topLevel && ctxt->isRedefine && !hasRestrictionOrExtension) {
         xmlSchemaPCustomErr(
             ctxt, XML_SCHEMAP_SRC_REDEFINE, NULL, node,
@@ -11777,17 +11752,9 @@ xmlSchemaParseComplexType (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     return type;
 }
 
-/************************************************************************
- *									*
- *			Validating using Schemas			*
- *									*
- ************************************************************************/
+/* Validating using Schemas */
 
-/************************************************************************
- *									*
- *			Reading/Writing Schemas				*
- *									*
- ************************************************************************/
+/* Reading/Writing Schemas */
 
 /**
  * Create an XML Schemas parse context for that file/resource expected
@@ -11887,11 +11854,7 @@ xmlSchemaFreeParserCtxt (xmlSchemaParserCtxt *ctxt)
     xmlFree(ctxt);
 }
 
-/************************************************************************
- *									*
- *			Building the content models			*
- *									*
- ************************************************************************/
+/* Building the content models */
 
 /**
  * @returns 1 if nillable, 0 otherwise
@@ -11909,8 +11872,8 @@ xmlSchemaBuildContentModelForSubstGroup (xmlSchemaParserCtxtPtr pctxt,
 
     elemDecl = (xmlSchemaElementPtr) particle->children;
     /*
-    * Wrap the substitution group with a CHOICE.
-    */
+     * Wrap the substitution group with a CHOICE.
+     */
     start = pctxt->state;
     if (end == NULL)
         end = xmlAutomataNewState(pctxt->am);
@@ -11957,17 +11920,17 @@ xmlSchemaBuildContentModelForSubstGroup (xmlSchemaParserCtxtPtr pctxt,
         for (i = 0; i < substGroup->members->nbItems; i++) {
             member = (xmlSchemaElementPtr) substGroup->members->items[i];
             /*
-	    * This fixes bug #341150. xmlAutomataNewOnceTrans2() was
-	    * incorrectly used instead of xmlAutomataNewTransition2()
-	    * here (a copy&paste bug from the XML_SCHEMA_TYPE_ALL
-	    * "counter" section above). That counter section builds its
-	    * own at-most-once semantics via a shared counted-transition
-	    * state (xmlAutomataNewCountedTrans()), which every subst.
-	    * group member's transition already routes through
-	    * (regular xmlAutomataNewTransition2() calls, no OnceTrans2
-	    * needed there either), so xs:all with substitutionGroup
-	    * members is already handled correctly by that mechanism.
-	    */
+	     * This fixes bug #341150. xmlAutomataNewOnceTrans2() was
+	     * incorrectly used instead of xmlAutomataNewTransition2()
+	     * here (a copy&paste bug from the XML_SCHEMA_TYPE_ALL
+	     * "counter" section above). That counter section builds its
+	     * own at-most-once semantics via a shared counted-transition
+	     * state (xmlAutomataNewCountedTrans()), which every subst.
+	     * group member's transition already routes through
+	     * (regular xmlAutomataNewTransition2() calls, no OnceTrans2
+	     * needed there either), so xs:all with substitutionGroup
+	     * members is already handled correctly by that mechanism.
+	     */
             tmp = xmlAutomataNewTransition2(pctxt->am, start, NULL,
                                             member->name,
                                             member->targetNamespace, member);
@@ -12112,7 +12075,7 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
         if (particle->maxOccurs == 1) {
             if (wild->any == 1) {
                 /*
-		    * We need to add both transitions:
+		 * We need to add both transitions:
 		    *
 		    * 1. the {"*", "*"} for elements in a namespace.
 		    */
@@ -12120,8 +12083,8 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
                     pctxt->am, start, NULL, xmlCharConstFromChar("*"), xmlCharConstFromChar("*"), wild);
                 xmlAutomataNewEpsilon(pctxt->am, pctxt->state, end);
                 /*
-		    * 2. the {"*"} for elements in no namespace.
-		    */
+		 * 2. the {"*"} for elements in no namespace.
+		 */
                 pctxt->state = xmlAutomataNewTransition2(
                     pctxt->am, start, NULL, xmlCharConstFromChar("*"), NULL, wild);
                 xmlAutomataNewEpsilon(pctxt->am, pctxt->state, end);
@@ -12192,9 +12155,9 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
 
         ret = 1;
         /*
-             * If max and min occurrences are default (1) then
-             * simply iterate over the particles of the <sequence>.
-             */
+	 * If max and min occurrences are default (1) then
+	 * simply iterate over the particles of the <sequence>.
+	 */
         if (particle->minOccurs == 1 && particle->maxOccurs == 1) {
             sub = particle->children->children;
 
@@ -12252,10 +12215,10 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
                     }
                     xmlAutomataNewEpsilon(pctxt->am, pctxt->state, oldstate);
                     /*
-                         * epsilon needed to block previous trans from
-                         * being allowed to enter back from another
-                         * construct
-                         */
+		     * epsilon needed to block previous trans from
+		     * being allowed to enter back from another
+		     * construct
+		     */
                     pctxt->state
                         = xmlAutomataNewEpsilon(pctxt->am, pctxt->state, NULL);
                     if (particle->minOccurs == 0) {
@@ -12302,10 +12265,10 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
                 }
 
                 /*
-		     * epsilon needed to block previous trans from
-		     * being allowed to enter back from another
-		     * construct
-		     */
+		 * epsilon needed to block previous trans from
+		 * being allowed to enter back from another
+		 * construct
+		 */
                 pctxt->state
                     = xmlAutomataNewEpsilon(pctxt->am, pctxt->state, NULL);
 
@@ -12326,9 +12289,9 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
         end = xmlAutomataNewState(pctxt->am);
 
         /*
-             * iterate over the subtypes and remerge the end with an
-             * epsilon transition
-             */
+	 * iterate over the subtypes and remerge the end with an
+	 * epsilon transition
+	 */
         if (particle->maxOccurs == 1) {
             sub = particle->children->children;
             while (sub != NULL) {
@@ -12350,9 +12313,9 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
                 = particle->minOccurs < 1 ? 0 : particle->minOccurs - 1;
 
             /*
-                 * use a counter to keep track of the number of transitions
-                 * which went through the choice.
-                 */
+	     * use a counter to keep track of the number of transitions
+	     * which went through the choice.
+	     */
             counter = xmlAutomataNewCounter(pctxt->am, minOccurs, maxOccurs);
             hop = xmlAutomataNewState(pctxt->am);
             base = xmlAutomataNewState(pctxt->am);
@@ -12407,19 +12370,19 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
                 return ret;
             };
             /*
-                * NOTE: The {max occurs} of all the particles in the
-                * {particles} of the group must be 0 or 1; this is
-                * already ensured during the parse of the content of
-                * <all>.
-                */
+	     * NOTE: The {max occurs} of all the particles in the
+	     * {particles} of the group must be 0 or 1; this is
+	     * already ensured during the parse of the content of
+	     * <all>.
+	     */
             if (elemDecl->flags & XML_SCHEMAS_ELEM_SUBST_GROUP_HEAD) {
                 int counter;
 
                 /*
-                     * This is an abstract group, we need to share
-                     * the same counter for all the element transitions
-                     * derived from the group
-                     */
+		 * This is an abstract group, we need to share
+		 * the same counter for all the element transitions
+		 * derived from the group
+		 */
                 counter = xmlAutomataNewCounter(pctxt->am, sub->minOccurs,
                                                 sub->maxOccurs);
                 xmlSchemaBuildContentModelForSubstGroup(pctxt, sub, counter,
@@ -12446,14 +12409,14 @@ xmlSchemaBuildAContentModel (xmlSchemaParserCtxtPtr pctxt,
     }
     case XML_SCHEMA_TYPE_GROUP:
         /*
-	    * If we hit a model group definition, then this means that
-	    * it was empty, thus was not substituted for the containing
-	    * model group. Treating it as empty here (ret = 1, no
-	    * transitions added) is the correct behavior for that one
-	    * reachable case; resolving it at the substitution step
-	    * instead would be a cosmetic refactor only, not a behavior
-	    * change.
-	    */
+	 * If we hit a model group definition, then this means that
+	 * it was empty, thus was not substituted for the containing
+	 * model group. Treating it as empty here (ret = 1, no
+	 * transitions added) is the correct behavior for that one
+	 * reachable case; resolving it at the substitution step
+	 * instead would be a cosmetic refactor only, not a behavior
+	 * change.
+	 */
         ret = 1;
         break;
     default:
@@ -12488,8 +12451,8 @@ xmlSchemaBuildContentModel (xmlSchemaTypePtr type, xmlSchemaParserCtxtPtr ctxt)
     }
     ctxt->state = xmlAutomataGetInitState(ctxt->am);
     /*
-    * Build the automaton.
-    */
+     * Build the automaton.
+     */
     xmlSchemaBuildAContentModel(ctxt, WXS_TYPE_PARTICLE(type));
     xmlAutomataSetFinalState(ctxt->am, ctxt->state);
     type->contModel = xmlAutomataCompile(ctxt->am);
@@ -12561,16 +12524,16 @@ xmlSchemaResolveElementReferences (xmlSchemaElementPtr elemDecl,
         } else {
             xmlSchemaResolveElementReferences(substHead, ctxt);
             /*
-	    * Set the "substitution group affiliation".
-	    * NOTE that now we use the "refDecl" field for this.
-	    */
+	     * Set the "substitution group affiliation".
+	     * NOTE that now we use the "refDecl" field for this.
+	     */
             WXS_SUBST_HEAD(elemDecl) = substHead;
             /*
-	    * The type definitions is set to:
-	    * SPEC "...the {type definition} of the element
-	    * declaration `resolved` to by the `actual value`
-	    * of the substitutionGroup [attribute], if present"
-	    */
+	     * The type definitions is set to:
+	     * SPEC "...the {type definition} of the element
+	     * declaration `resolved` to by the `actual value`
+	     * of the substitutionGroup [attribute], if present"
+	     */
             if (elemDecl->subtypes == NULL) {
                 if (substHead->subtypes == NULL) {
                     /*
@@ -12587,9 +12550,9 @@ xmlSchemaResolveElementReferences (xmlSchemaElementPtr elemDecl,
         }
     }
     /*
-    * SPEC "The definition of anyType serves as the default type definition
-    * for element declarations whose XML representation does not specify one."
-    */
+     * SPEC "The definition of anyType serves as the default type definition
+     * for element declarations whose XML representation does not specify one."
+     */
     if (elemDecl->subtypes == NULL && elemDecl->namedType == NULL
         && elemDecl->substGroup == NULL)
         elemDecl->subtypes = xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYTYPE);
@@ -12612,15 +12575,15 @@ xmlSchemaResolveUnionMemberTypes (xmlSchemaParserCtxtPtr ctxt,
     xmlSchemaTypePtr memberType;
 
     /*
-    * SPEC (1) "If the <union> alternative is chosen, then [Definition:]
-    * define the explicit members as the type definitions `resolved`
-    * to by the items in the `actual value` of the memberTypes [attribute],
-    * if any, followed by the type definitions corresponding to the
-    * <simpleType>s among the [children] of <union>, if any."
-    */
+     * SPEC (1) "If the <union> alternative is chosen, then [Definition:]
+     * define the explicit members as the type definitions `resolved`
+     * to by the items in the `actual value` of the memberTypes [attribute],
+     * if any, followed by the type definitions corresponding to the
+     * <simpleType>s among the [children] of <union>, if any."
+     */
     /*
-    * Resolve references.
-    */
+     * Resolve references.
+     */
     link = type->memberTypes;
     lastLink = NULL;
     while (link != NULL) {
@@ -12635,8 +12598,8 @@ xmlSchemaResolveUnionMemberTypes (xmlSchemaParserCtxtPtr ctxt,
                 ctxt, XML_SCHEMAP_SRC_RESOLVE, WXS_BASIC_CAST type, type->node,
                 "memberTypes", name, nsName, XML_SCHEMA_TYPE_SIMPLE, NULL);
             /*
-	    * Remove the member type link.
-	    */
+	     * Remove the member type link.
+	     */
             if (lastLink == NULL)
                 type->memberTypes = link->next;
             else
@@ -12651,8 +12614,8 @@ xmlSchemaResolveUnionMemberTypes (xmlSchemaParserCtxtPtr ctxt,
         }
     }
     /*
-    * Add local simple types,
-    */
+     * Add local simple types,
+     */
     memberType = type->subtypes;
     while (memberType != NULL) {
         link = (xmlSchemaTypeLinkPtr) xmlMalloc(sizeof(xmlSchemaTypeLink));
@@ -12782,9 +12745,9 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
     xmlSchemaWildcardNsPtr cur, curB, tmp;
 
     /*
-    * 1 If O1 and O2 are the same value, then that value must be the
-    * value.
-    */
+     * 1 If O1 and O2 are the same value, then that value must be the
+     * value.
+     */
     if (completeWild->any == curWild->any
         && (completeWild->nsSet == NULL) == (curWild->nsSet == NULL)
         && (completeWild->negNsSet == NULL) == (curWild->negNsSet == NULL)) {
@@ -12818,8 +12781,8 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
         }
     }
     /*
-    * 2 If either O1 or O2 is any, then any must be the value
-    */
+     * 2 If either O1 or O2 is any, then any must be the value
+     */
     if (completeWild->any != curWild->any) {
         if (completeWild->any == 0) {
             completeWild->any = 1;
@@ -12835,9 +12798,9 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
         return 0;
     }
     /*
-    * 3 If both O1 and O2 are sets of (namespace names or `absent`),
-    * then the union of those sets must be the value.
-    */
+     * 3 If both O1 and O2 are sets of (namespace names or `absent`),
+     * then the union of those sets must be the value.
+     */
     if (completeWild->nsSet != NULL && curWild->nsSet != NULL) {
         int found;
         xmlSchemaWildcardNsPtr start;
@@ -12868,9 +12831,9 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
         return 0;
     }
     /*
-    * 4 If the two are negations of different values (namespace names
-    * or `absent`), then a pair of not and `absent` must be the value.
-    */
+     * 4 If the two are negations of different values (namespace names
+     * or `absent`), then a pair of not and `absent` must be the value.
+     */
     if (completeWild->negNsSet != NULL && curWild->negNsSet != NULL
         && completeWild->negNsSet->value != curWild->negNsSet->value) {
         completeWild->negNsSet->value = NULL;
@@ -12906,9 +12869,9 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
 
         if (nsFound && absentFound) {
             /*
-	    * 5.1 If the set S includes both the negated namespace
-	    * name and `absent`, then any must be the value.
-	    */
+	     * 5.1 If the set S includes both the negated namespace
+	     * name and `absent`, then any must be the value.
+	     */
             completeWild->any = 1;
             if (completeWild->nsSet != NULL) {
                 xmlSchemaFreeWildcardNsSet(completeWild->nsSet);
@@ -12920,10 +12883,10 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
             }
         } else if (nsFound && !absentFound) {
             /*
-	    * 5.2 If the set S includes the negated namespace name
-	    * but not `absent`, then a pair of not and `absent` must
-	    * be the value.
-	    */
+	     * 5.2 If the set S includes the negated namespace name
+	     * but not `absent`, then a pair of not and `absent` must
+	     * be the value.
+	     */
             if (completeWild->nsSet != NULL) {
                 xmlSchemaFreeWildcardNsSet(completeWild->nsSet);
                 completeWild->nsSet = NULL;
@@ -12936,19 +12899,19 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
             completeWild->negNsSet->value = NULL;
         } else if (!nsFound && absentFound) {
             /*
-	    * 5.3 If the set S includes `absent` but not the negated
-	    * namespace name, then the union is not expressible.
-	    */
+	     * 5.3 If the set S includes `absent` but not the negated
+	     * namespace name, then the union is not expressible.
+	     */
             xmlSchemaPErr(
                 ctxt, completeWild->node, XML_SCHEMAP_UNION_NOT_EXPRESSIBLE,
                 "The union of the wildcard is not expressible.\n", NULL, NULL);
             return XML_SCHEMAP_UNION_NOT_EXPRESSIBLE;
         } else if (!nsFound && !absentFound) {
             /*
-	    * 5.4 If the set S does not include either the negated namespace
-	    * name or `absent`, then whichever of O1 or O2 is a pair of not
-	    * and a namespace name must be the value.
-	    */
+	     * 5.4 If the set S does not include either the negated namespace
+	     * name or `absent`, then whichever of O1 or O2 is a pair of not
+	     * and a namespace name must be the value.
+	     */
             if (completeWild->negNsSet == NULL) {
                 if (completeWild->nsSet != NULL) {
                     xmlSchemaFreeWildcardNsSet(completeWild->nsSet);
@@ -12995,9 +12958,9 @@ xmlSchemaUnionWildcards (xmlSchemaParserCtxtPtr ctxt,
         }
         if (completeWild->negNsSet == NULL) {
             /*
-	    * 6.2 If the set S does not include `absent`, then a pair of not
-	    * and `absent` must be the value.
-	    */
+	     * 6.2 If the set S does not include `absent`, then a pair of not
+	     * and `absent` must be the value.
+	     */
             if (completeWild->nsSet != NULL) {
                 xmlSchemaFreeWildcardNsSet(completeWild->nsSet);
                 completeWild->nsSet = NULL;
@@ -13030,9 +12993,9 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
     xmlSchemaWildcardNsPtr cur, curB, prev, tmp;
 
     /*
-    * 1 If O1 and O2 are the same value, then that value must be the
-    * value.
-    */
+     * 1 If O1 and O2 are the same value, then that value must be the
+     * value.
+     */
     if (completeWild->any == curWild->any
         && (completeWild->nsSet == NULL) == (curWild->nsSet == NULL)
         && (completeWild->negNsSet == NULL) == (curWild->negNsSet == NULL)) {
@@ -13066,8 +13029,8 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
         }
     }
     /*
-    * 2 If either O1 or O2 is any, then the other must be the value.
-    */
+     * 2 If either O1 or O2 is any, then the other must be the value.
+     */
     if (completeWild->any != curWild->any && completeWild->any) {
         if (xmlSchemaCloneWildcardNsConstraints(ctxt, completeWild, curWild)
             == -1)
@@ -13075,11 +13038,11 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
         return 0;
     }
     /*
-    * 3 If either O1 or O2 is a pair of not and a value (a namespace
-    * name or `absent`) and the other is a set of (namespace names or
-    * `absent`), then that set, minus the negated value if it was in
-    * the set, minus `absent` if it was in the set, must be the value.
-    */
+     * 3 If either O1 or O2 is a pair of not and a value (a namespace
+     * name or `absent`) and the other is a set of (namespace names or
+     * `absent`), then that set, minus the negated value if it was in
+     * the set, minus `absent` if it was in the set, must be the value.
+     */
     if ((completeWild->negNsSet != NULL && curWild->nsSet != NULL)
         || (curWild->negNsSet != NULL && completeWild->nsSet != NULL)) {
         const xmlChar *neg;
@@ -13128,9 +13091,9 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
         return 0;
     }
     /*
-    * 4 If both O1 and O2 are sets of (namespace names or `absent`),
-    * then the intersection of those sets must be the value.
-    */
+     * 4 If both O1 and O2 are sets of (namespace names or `absent`),
+     * then the intersection of those sets must be the value.
+     */
     if (completeWild->nsSet != NULL && curWild->nsSet != NULL) {
         int found;
 
@@ -13163,8 +13126,8 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
         return 0;
     }
     /* 5 If the two are negations of different namespace names,
-    * then the intersection is not expressible
-    */
+     * then the intersection is not expressible
+     */
     if (completeWild->negNsSet != NULL && curWild->negNsSet != NULL
         && completeWild->negNsSet->value != curWild->negNsSet->value
         && completeWild->negNsSet->value != NULL
@@ -13176,10 +13139,10 @@ xmlSchemaIntersectWildcards (xmlSchemaParserCtxtPtr ctxt,
         return XML_SCHEMAP_INTERSECTION_NOT_EXPRESSIBLE;
     }
     /*
-    * 6 If the one is a negation of a namespace name and the other
-    * is a negation of `absent`, then the one which is the negation
-    * of a namespace name must be the value.
-    */
+     * 6 If the one is a negation of a namespace name and the other
+     * is a negation of `absent`, then the one which is the negation
+     * of a namespace name must be the value.
+     */
     if (completeWild->negNsSet != NULL && curWild->negNsSet != NULL
         && completeWild->negNsSet->value != curWild->negNsSet->value
         && completeWild->negNsSet->value == NULL) {
@@ -13200,20 +13163,20 @@ static int
 xmlSchemaCheckCOSNSSubset (xmlSchemaWildcardPtr sub, xmlSchemaWildcardPtr super)
 {
     /*
-    * 1 super must be any.
-    */
+     * 1 super must be any.
+     */
     if (super->any)
         return 0;
     /*
-    * 2.1 sub must be a pair of not and a namespace name or `absent`.
-    * 2.2 super must be a pair of not and the same value.
-    */
+     * 2.1 sub must be a pair of not and a namespace name or `absent`.
+     * 2.2 super must be a pair of not and the same value.
+     */
     if (sub->negNsSet != NULL && super->negNsSet != NULL
         && sub->negNsSet->value == super->negNsSet->value)
         return 0;
     /*
-    * 3.1 sub must be a set whose members are either namespace names or `absent`.
-    */
+     * 3.1 sub must be a set whose members are either namespace names or `absent`.
+     */
     if (sub->nsSet != NULL) {
         /*
 	* 3.2.1 super must be the same set or a superset thereof.
@@ -13242,9 +13205,9 @@ xmlSchemaCheckCOSNSSubset (xmlSchemaWildcardPtr sub, xmlSchemaWildcardPtr super)
         } else if (super->negNsSet != NULL) {
             xmlSchemaWildcardNsPtr cur;
             /*
-	    * 3.2.2 super must be a pair of not and a namespace name or
-	    * `absent` and that value must not be in sub's set.
-	    */
+	     * 3.2.2 super must be a pair of not and a namespace name or
+	     * `absent` and that value must not be in sub's set.
+	     */
             cur = sub->nsSet;
             while (cur != NULL) {
                 if (cur->value == super->negNsSet->value)
@@ -13361,11 +13324,11 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
                     && WXS_ATTRUSE_DECL_TNS(cur)
                         == WXS_ATTRUSE_DECL_TNS(bcur)) {
                     /*
-		    * (2.1) "If there is an attribute use in the {attribute
-		    * uses} of the {base type definition} (call this B) whose
-		    * {attribute declaration} has the same {name} and {target
-		    * namespace}, then  all of the following must be true:"
-		    */
+		     * (2.1) "If there is an attribute use in the {attribute
+		     * uses} of the {base type definition} (call this B) whose
+		     * {attribute declaration} has the same {name} and {target
+		     * namespace}, then  all of the following must be true:"
+		     */
                     found = 1;
 
                     if (cur->occurs == XML_SCHEMAS_ATTR_USE_OPTIONAL
@@ -13439,12 +13402,12 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
                             xmlSchemaGetEffectiveValueConstraint(
                                 bcur, &effFixed, &rEffValue, NULL);
                             /*
-			    * 2.1.3.2 R's `effective value constraint` is
-			    * fixed with the same string as B's.
-			    * MAYBE TODO: Compare the computed values.
-			    *       Hmm, it says "same string" so
-			    *       string-equality might really be sufficient.
-			    */
+			     * 2.1.3.2 R's `effective value constraint` is
+			     * fixed with the same string as B's.
+			     * MAYBE TODO: Compare the computed values.
+			     *       Hmm, it says "same string" so
+			     *       string-equality might really be sufficient.
+			     */
                             if (effFixed == 0
                                 || !WXS_ARE_DEFAULT_STR_EQUAL(rEffValue,
                                                                bEffValue)) {
@@ -13499,13 +13462,13 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
         }
     }
     /*
-    * SPEC derivation-ok-restriction (3):
-    * (3) "For each attribute use in the {attribute uses} of the {base type
-    * definition} whose {required} is true, there must be an attribute
-    * use with an {attribute declaration} with the same {name} and
-    * {target namespace} as its {attribute declaration} in the {attribute
-    * uses} of the complex type definition itself whose {required} is true.
-    */
+     * SPEC derivation-ok-restriction (3):
+     * (3) "For each attribute use in the {attribute uses} of the {base type
+     * definition} whose {required} is true, there must be an attribute
+     * use with an {attribute declaration} with the same {name} and
+     * {target namespace} as its {attribute declaration} in the {attribute
+     * uses} of the complex type definition itself whose {required} is true.
+     */
     if (baseUses != NULL) {
         for (j = 0; j < baseUses->nbItems; j++) {
             bcur = baseUses->items[j];
@@ -13541,8 +13504,8 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
         }
     }
     /*
-    * derivation-ok-restriction (4)
-    */
+     * derivation-ok-restriction (4)
+     */
     if (wild != NULL) {
         /*
 	* (4) "If there is an {attribute wildcard}, all of the
@@ -13552,8 +13515,8 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
             xmlChar *str = NULL;
 
             /*
-	    * (4.1) "The {base type definition} must also have one."
-	    */
+	     * (4.1) "The {base type definition} must also have one."
+	     */
             xmlSchemaCustomErr4(
                 ACTXT_CAST pctxt, XML_SCHEMAP_DERIVATION_OK_RESTRICTION_4_1,
                 NULL, item,
@@ -13568,11 +13531,11 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
                    && xmlSchemaCheckCOSNSSubset(wild, baseWild)) {
             xmlChar *str = NULL;
             /*
-	    * (4.2) "The complex type definition's {attribute wildcard}'s
-	    * {namespace constraint} must be a subset of the {base type
-	    * definition}'s {attribute wildcard}'s {namespace constraint},
-	    * as defined by Wildcard Subset ($3.10.6)."
-	    */
+	     * (4.2) "The complex type definition's {attribute wildcard}'s
+	     * {namespace constraint} must be a subset of the {base type
+	     * definition}'s {attribute wildcard}'s {namespace constraint},
+	     * as defined by Wildcard Subset ($3.10.6)."
+	     */
             xmlSchemaCustomErr4(
                 ACTXT_CAST pctxt, XML_SCHEMAP_DERIVATION_OK_RESTRICTION_4_2,
                 NULL, item,
@@ -13640,16 +13603,16 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
     uses = type->attrUses;
     baseUses = baseType->attrUses;
     /*
-    * Expand attribute group references. And build the 'complete'
-    * wildcard, i.e. intersect multiple wildcards.
-    * Move attribute prohibitions into a separate list.
-    */
+     * Expand attribute group references. And build the 'complete'
+     * wildcard, i.e. intersect multiple wildcards.
+     * Move attribute prohibitions into a separate list.
+     */
     if (uses != NULL) {
         if (WXS_IS_RESTRICTION(type)) {
             /*
-	    * This one will transfer all attr. prohibitions
-	    * into pctxt->attrProhibs.
-	    */
+	     * This one will transfer all attr. prohibitions
+	     * into pctxt->attrProhibs.
+	     */
             if (xmlSchemaExpandAttributeGroupRefs(pctxt, WXS_BASIC_CAST type,
                                                   &(type->attributeWildcard),
                                                   uses, pctxt->attrProhibs)
@@ -13672,8 +13635,8 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * Inherit the attribute uses of the base type.
-    */
+     * Inherit the attribute uses of the base type.
+     */
     if (baseUses != NULL) {
         int i, j;
         xmlSchemaAttributeUseProhibPtr pro;
@@ -13692,8 +13655,8 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
                 use = baseUses->items[i];
                 if (prohibs) {
                     /*
-		    * Filter out prohibited uses.
-		    */
+		     * Filter out prohibited uses.
+		     */
                     for (j = 0; j < prohibs->nbItems; j++) {
                         pro = prohibs->items[j];
                         if (xmlStrEqual(WXS_ATTRUSE_DECL_NAME(use), pro->name)
@@ -13705,8 +13668,8 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
                 }
                 if (usesCount) {
                     /*
-		    * Filter out existing uses.
-		    */
+		     * Filter out existing uses.
+		     */
                     for (j = 0; j < usesCount; j++) {
                         tmp = uses->items[j];
                         if (xmlStrEqual(WXS_ATTRUSE_DECL_NAME(use),
@@ -13741,8 +13704,8 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * Shrink attr. uses.
-    */
+     * Shrink attr. uses.
+     */
     if (uses) {
         if (uses->nbItems == 0) {
             xmlSchemaItemListFree(uses);
@@ -13755,14 +13718,14 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
 	*/
     }
     /*
-    * Compute the complete wildcard.
-    */
+     * Compute the complete wildcard.
+     */
     if (WXS_IS_EXTENSION(type)) {
         if (baseType->attributeWildcard != NULL) {
             /*
-	    * (3.2.2.1) "If the `base wildcard` is non-`absent`, then
-	    * the appropriate case among the following:"
-	    */
+	     * (3.2.2.1) "If the `base wildcard` is non-`absent`, then
+	     * the appropriate case among the following:"
+	     */
             if (type->attributeWildcard != NULL) {
                 /*
 		* Union the complete wildcard with the base wildcard.
@@ -13787,10 +13750,10 @@ xmlSchemaFixupTypeAttributeUses (xmlSchemaParserCtxtPtr pctxt,
             }
         } else {
             /*
-	    * (3.2.2.2) "otherwise (the `base wildcard` is `absent`) the
-	    * `complete wildcard`"
-	    * NOOP
-	    */
+	     * (3.2.2.2) "otherwise (the `base wildcard` is `absent`) the
+	     * `complete wildcard`"
+	     * NOOP
+	     */
         }
     } else {
         /*
@@ -13895,15 +13858,15 @@ static int
 xmlSchemaIsParticleEmptiable (xmlSchemaParticlePtr particle)
 {
     /*
-    * SPEC (1) "Its {min occurs} is 0."
-    */
+     * SPEC (1) "Its {min occurs} is 0."
+     */
     if (particle == NULL || particle->minOccurs == 0
         || particle->children == NULL)
         return 1;
     /*
-    * SPEC (2) "Its {term} is a group and the minimum part of the
-    * effective total range of that group, [...] is 0."
-    */
+     * SPEC (2) "Its {term} is a group and the minimum part of the
+     * effective total range of that group, [...] is 0."
+     */
     if (WXS_IS_MODEL_GROUP(particle->children))
         return xmlSchemaGetParticleEmptiable(particle);
     return 0;
@@ -13928,14 +13891,14 @@ xmlSchemaCheckCOSSTDerivedOK (xmlSchemaAbstractCtxtPtr actxt,
                               int subset)
 {
     /*
-    * 1 They are the same type definition.
-    * TODO: The identity check might have to be more complex than this.
-    */
+     * 1 They are the same type definition.
+     * TODO: The identity check might have to be more complex than this.
+     */
     if (type == baseType)
         return 0;
     /*
-    * 2.1 restriction is not in the subset, or in the {final}
-    * of its own {base type definition};
+     * 2.1 restriction is not in the subset, or in the {final}
+     * of its own {base type definition};
     *
     * NOTE that this will be used also via "xsi:type".
     *
@@ -13961,10 +13924,10 @@ xmlSchemaCheckCOSSTDerivedOK (xmlSchemaAbstractCtxtPtr actxt,
         return 0;
     }
     /*
-    * 2.2.2 D's `base type definition` is not the `ur-type definition`
-    * and is validly derived from B given the subset, as defined by this
-    * constraint.
-    */
+     * 2.2.2 D's `base type definition` is not the `ur-type definition`
+     * and is validly derived from B given the subset, as defined by this
+     * constraint.
+     */
     if (!WXS_IS_ANYTYPE(type->baseType)
         && xmlSchemaCheckCOSSTDerivedOK(actxt, type->baseType, baseType,
                                          subset)
@@ -13972,17 +13935,17 @@ xmlSchemaCheckCOSSTDerivedOK (xmlSchemaAbstractCtxtPtr actxt,
         return 0;
     }
     /*
-    * 2.2.3 D's {variety} is list or union and B is the `simple ur-type
-    * definition`.
-    */
+     * 2.2.3 D's {variety} is list or union and B is the `simple ur-type
+     * definition`.
+     */
     if (WXS_IS_ANY_SIMPLE_TYPE(baseType)
         && (WXS_IS_LIST(type) || WXS_IS_UNION(type))) {
         return 0;
     }
     /*
-    * 2.2.4 B's {variety} is union and D is validly derived from a type
-    * definition in B's {member type definitions} given the subset, as
-    * defined by this constraint.
+     * 2.2.4 B's {variety} is union and D is validly derived from a type
+     * definition in B's {member type definitions} given the subset, as
+     * defined by this constraint.
     *
     * NOTE: This seems not to involve built-in types, since there is no
     * built-in Union Simple Type.
@@ -14139,8 +14102,8 @@ xmlSchemaResolveTypeReferences (xmlSchemaTypePtr typeDef,
         return;
 
     /*
-    * Resolve the base type.
-    */
+     * Resolve the base type.
+     */
     if (typeDef->baseType == NULL) {
         typeDef->baseType
             = xmlSchemaGetType(ctxt->schema, typeDef->base, typeDef->baseNs);
@@ -14155,14 +14118,14 @@ xmlSchemaResolveTypeReferences (xmlSchemaTypePtr typeDef,
     if (WXS_IS_SIMPLE(typeDef)) {
         if (WXS_IS_UNION(typeDef)) {
             /*
-	    * Resolve the memberTypes.
-	    */
+	     * Resolve the memberTypes.
+	     */
             xmlSchemaResolveUnionMemberTypes(ctxt, typeDef);
             return;
         } else if (WXS_IS_LIST(typeDef)) {
             /*
-	    * Resolve the itemType.
-	    */
+	     * Resolve the itemType.
+	     */
             if (typeDef->subtypes == NULL && typeDef->base != NULL) {
                 typeDef->subtypes = xmlSchemaGetType(
                     ctxt->schema, typeDef->base, typeDef->baseNs);
@@ -14180,10 +14143,10 @@ xmlSchemaResolveTypeReferences (xmlSchemaTypePtr typeDef,
         }
     }
     /*
-    * The ball of letters below means, that if we have a particle
-    * which has a QName-helper component as its {term}, we want
-    * to resolve it...
-    */
+     * The ball of letters below means, that if we have a particle
+     * which has a QName-helper component as its {term}, we want
+     * to resolve it...
+     */
     else if (WXS_TYPE_CONTENTTYPE(typeDef) != NULL
              && (WXS_TYPE_CONTENTTYPE(typeDef))->type
                  == XML_SCHEMA_TYPE_PARTICLE
@@ -14215,9 +14178,9 @@ xmlSchemaResolveTypeReferences (xmlSchemaTypePtr typeDef,
             WXS_TYPE_CONTENTTYPE(typeDef) = NULL;
         else {
             /*
-	    * Assign the MG definition's {model group} to the
-	    * particle's {term}.
-	    */
+	     * Assign the MG definition's {model group} to the
+	     * particle's {term}.
+	     */
             WXS_TYPE_PARTICLE_TERM(typeDef) = WXS_MODELGROUPDEF_MODEL(groupDef);
 
             if (WXS_MODELGROUPDEF_MODEL(groupDef)->type
@@ -14261,15 +14224,15 @@ xmlSchemaCheckSTPropsCorrect (xmlSchemaParserCtxtPtr ctxt,
 
     /* STATE: error funcs converted. */
     /*
-    * Schema Component Constraint: Simple Type Definition Properties Correct
+     * Schema Component Constraint: Simple Type Definition Properties Correct
     *
     * NOTE: This is somehow redundant, since we actually built a simple type
     * to have all the needed information; this acts as an self test.
     */
     /* Base type: If the datatype has been `derived` by `restriction`
-    * then the Simple Type Definition component from which it is `derived`,
-    * otherwise the Simple Type Definition for anySimpleType ($4.1.6).
-    */
+     * then the Simple Type Definition component from which it is `derived`,
+     * otherwise the Simple Type Definition for anySimpleType ($4.1.6).
+     */
     if (baseType == NULL) {
         /*
 	* TODO: Think about: "modulo the impact of Missing
@@ -14301,8 +14264,8 @@ xmlSchemaCheckSTPropsCorrect (xmlSchemaParserCtxtPtr ctxt,
         return XML_SCHEMAP_ST_PROPS_CORRECT_1;
     }
     /*
-    * Variety: One of {atomic, list, union}.
-    */
+     * Variety: One of {atomic, list, union}.
+     */
     if (!WXS_IS_ATOMIC(type) && !WXS_IS_UNION(type)
         && !WXS_IS_LIST(type)) {
         xmlSchemaPCustomErr(ctxt, XML_SCHEMAP_ST_PROPS_CORRECT_1,
@@ -14313,8 +14276,8 @@ xmlSchemaCheckSTPropsCorrect (xmlSchemaParserCtxtPtr ctxt,
     /* TODO: Finish this. Hmm, is this finished? */
 
     /*
-    * 3 The {final} of the {base type definition} must not contain restriction.
-    */
+     * 3 The {final} of the {base type definition} must not contain restriction.
+     */
     if (xmlSchemaTypeFinalContains(baseType,
                                    XML_SCHEMAS_TYPE_FINAL_RESTRICTION)) {
         xmlSchemaPCustomErr(
@@ -14327,10 +14290,10 @@ xmlSchemaCheckSTPropsCorrect (xmlSchemaParserCtxtPtr ctxt,
     }
 
     /*
-    * 2 All simple type definitions must be derived ultimately from the `simple
-    * ur-type definition` (so circular definitions are disallowed). That is, it
-    * must be possible to reach a built-in primitive datatype or the `simple
-    * ur-type definition` by repeatedly following the {base type definition}.
+     * 2 All simple type definitions must be derived ultimately from the `simple
+     * ur-type definition` (so circular definitions are disallowed). That is, it
+     * must be possible to reach a built-in primitive datatype or the `simple
+     * ur-type definition` by repeatedly following the {base type definition}.
     *
     * NOTE: this is done in xmlSchemaCheckTypeDefCircular().
     */
@@ -14474,13 +14437,13 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
         if (WXS_IS_ANY_SIMPLE_TYPE(type->baseType)) {
             xmlSchemaFacetPtr facet;
             /*
-	    * This is the case if we have: <simpleType><list ..
-	    */
+	     * This is the case if we have: <simpleType><list ..
+	     */
             /*
-	    * 2.3.1
-	    * 2.3.1.1 The {final} of the {item type definition} must not
-	    * contain list.
-	    */
+	     * 2.3.1
+	     * 2.3.1.1 The {final} of the {item type definition} must not
+	     * contain list.
+	     */
             if (xmlSchemaTypeFinalContains(itemType,
                                            XML_SCHEMAS_TYPE_FINAL_LIST)) {
                 xmlSchemaPCustomErr(
@@ -14492,11 +14455,11 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 return XML_SCHEMAP_COS_ST_RESTRICTS_2_3_1_1;
             }
             /*
-	    * 2.3.1.2 The {facets} must only contain the whiteSpace
-	    * facet component.
-	    * OPTIMIZE TODO: the S4S already disallows any facet
-	    * to be specified.
-	    */
+	     * 2.3.1.2 The {facets} must only contain the whiteSpace
+	     * facet component.
+	     * OPTIMIZE TODO: the S4S already disallows any facet
+	     * to be specified.
+	     */
             if (type->facets != NULL) {
                 facet = type->facets;
                 do {
@@ -14510,21 +14473,21 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 } while (facet != NULL);
             }
             /*
-	    * MAYBE TODO: (Hmm, not really) Datatypes states:
-	    * A `list` datatype can be `derived` from an `atomic` datatype
-	    * whose `lexical space` allows space (such as string or anyURI)or
-	    * a `union` datatype any of whose {member type definitions}'s
-	    * `lexical space` allows space.
-	    */
+	     * MAYBE TODO: (Hmm, not really) Datatypes states:
+	     * A `list` datatype can be `derived` from an `atomic` datatype
+	     * whose `lexical space` allows space (such as string or anyURI)or
+	     * a `union` datatype any of whose {member type definitions}'s
+	     * `lexical space` allows space.
+	     */
         } else {
             /*
-	    * This is the case if we have: <simpleType><restriction ...
-	    * I.e. the variety of "list" is inherited.
-	    */
+	     * This is the case if we have: <simpleType><restriction ...
+	     * I.e. the variety of "list" is inherited.
+	     */
             /*
-	    * 2.3.2
-	    * 2.3.2.1 The {base type definition} must have a {variety} of list.
-	    */
+	     * 2.3.2
+	     * 2.3.2.1 The {base type definition} must have a {variety} of list.
+	     */
             if (!WXS_IS_LIST(type->baseType)) {
                 xmlSchemaPCustomErr(
                     pctxt, XML_SCHEMAP_COS_ST_RESTRICTS_2_3_2_1,
@@ -14535,9 +14498,9 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 return XML_SCHEMAP_COS_ST_RESTRICTS_2_3_2_1;
             }
             /*
-	    * 2.3.2.2 The {final} of the {base type definition} must not
-	    * contain restriction.
-	    */
+	     * 2.3.2.2 The {final} of the {base type definition} must not
+	     * contain restriction.
+	     */
             if (xmlSchemaTypeFinalContains(
                     type->baseType, XML_SCHEMAS_TYPE_FINAL_RESTRICTION)) {
                 xmlSchemaPCustomErr(
@@ -14550,10 +14513,10 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 return XML_SCHEMAP_COS_ST_RESTRICTS_2_3_2_2;
             }
             /*
-	    * 2.3.2.3 The {item type definition} must be validly derived
-	    * from the {base type definition}'s {item type definition} given
-	    * the empty set, as defined in Type Derivation OK (Simple) ($3.14.6).
-	    */
+	     * 2.3.2.3 The {item type definition} must be validly derived
+	     * from the {base type definition}'s {item type definition} given
+	     * the empty set, as defined in Type Derivation OK (Simple) ($3.14.6).
+	     */
             {
                 xmlSchemaTypePtr baseItemType;
 
@@ -14599,9 +14562,9 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                     case XML_SCHEMA_FACET_MAXLENGTH:
                     case XML_SCHEMA_FACET_WHITESPACE:
                         /*
-			    * TODO: 2.5.1.2 List datatypes
-			    * The value of `whiteSpace` is fixed to the value collapse.
-			    */
+			 * TODO: 2.5.1.2 List datatypes
+			 * The value of `whiteSpace` is fixed to the value collapse.
+			 */
                     case XML_SCHEMA_FACET_PATTERN:
                     case XML_SCHEMA_FACET_ENUMERATION:
                         break;
@@ -14610,9 +14573,9 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                             pctxt, XML_SCHEMAP_COS_ST_RESTRICTS_2_3_2_4, type,
                             facet);
                         /*
-			    * We could return, but it's nicer to report all
-			    * invalid facets.
-			    */
+			 * We could return, but it's nicer to report all
+			 * invalid facets.
+			 */
                         ok = 0;
                     }
                     }
@@ -14659,9 +14622,9 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
 	*/
         if (type->baseType->builtInType == XML_SCHEMAS_ANYSIMPLETYPE) {
             /*
-	    * 3.3.1.1 All of the {member type definitions} must have a
-	    * {final} which does not contain union.
-	    */
+	     * 3.3.1.1 All of the {member type definitions} must have a
+	     * {final} which does not contain union.
+	     */
             member = type->memberTypes;
             while (member != NULL) {
                 if (xmlSchemaTypeFinalContains(member->type,
@@ -14677,8 +14640,8 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 member = member->next;
             }
             /*
-	    * 3.3.1.2 The {facets} must be empty.
-	    */
+	     * 3.3.1.2 The {facets} must be empty.
+	     */
             if (type->facetSet != NULL) {
                 xmlSchemaPCustomErr(pctxt, XML_SCHEMAP_COS_ST_RESTRICTS_3_3_1_2,
                                     WXS_BASIC_CAST type, NULL,
@@ -14687,9 +14650,9 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
             }
         } else {
             /*
-	    * 3.3.2.1 The {base type definition} must have a {variety} of union.
-	    * I.e. the variety of "list" is inherited.
-	    */
+	     * 3.3.2.1 The {base type definition} must have a {variety} of union.
+	     * I.e. the variety of "list" is inherited.
+	     */
             if (!WXS_IS_UNION(type->baseType)) {
                 xmlSchemaPCustomErr(
                     pctxt, XML_SCHEMAP_COS_ST_RESTRICTS_3_3_2_1,
@@ -14700,8 +14663,8 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 return XML_SCHEMAP_COS_ST_RESTRICTS_3_3_2_1;
             }
             /*
-	    * 3.3.2.2 The {final} of the {base type definition} must not contain restriction.
-	    */
+	     * 3.3.2.2 The {final} of the {base type definition} must not contain restriction.
+	     */
             if (xmlSchemaTypeFinalContains(
                     type->baseType, XML_SCHEMAS_TYPE_FINAL_RESTRICTION)) {
                 xmlSchemaPCustomErr(
@@ -14714,11 +14677,11 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 return XML_SCHEMAP_COS_ST_RESTRICTS_3_3_2_2;
             }
             /*
-	    * 3.3.2.3 The {member type definitions}, in order, must be validly
-	    * derived from the corresponding type definitions in the {base
-	    * type definition}'s {member type definitions} given the empty set,
-	    * as defined in Type Derivation OK (Simple) ($3.14.6).
-	    */
+	     * 3.3.2.3 The {member type definitions}, in order, must be validly
+	     * derived from the corresponding type definitions in the {base
+	     * type definition}'s {member type definitions} given the empty set,
+	     * as defined in Type Derivation OK (Simple) ($3.14.6).
+	     */
             {
                 xmlSchemaTypeLinkPtr baseMember;
 
@@ -14777,9 +14740,9 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                 }
             }
             /*
-	    * 3.3.2.4 Only pattern and enumeration facet components are
-	    * allowed among the {facets}.
-	    */
+	     * 3.3.2.4 Only pattern and enumeration facet components are
+	     * allowed among the {facets}.
+	     */
             if (type->facets != NULL) {
                 xmlSchemaFacetPtr facet;
                 int ok = 1;
@@ -14799,7 +14762,7 @@ xmlSchemaCheckCOSSTRestricts (xmlSchemaParserCtxtPtr pctxt,
                     return XML_SCHEMAP_COS_ST_RESTRICTS_3_3_2_4;
             }
             /*
-	    * SPEC (3.3.2.5) (same as 1.3.2)
+	     * SPEC (3.3.2.5) (same as 1.3.2)
 	    *
 	    * NOTE (3.3.2.5) This is currently done in
 	    * xmlSchemaDeriveAndValidateFacets()
@@ -14861,11 +14824,11 @@ xmlSchemaParseCheckCOSValidDefault (xmlSchemaParserCtxtPtr pctxt,
     int ret = 0;
 
     /*
-    * cos-valid-default:
-    * Schema Component Constraint: Element Default Valid (Immediate)
-    * For a string to be a valid default with respect to a type
-    * definition the appropriate case among the following must be true:
-    */
+     * cos-valid-default:
+     * Schema Component Constraint: Element Default Valid (Immediate)
+     * For a string to be a valid default with respect to a type
+     * definition the appropriate case among the following must be true:
+     */
     if WXS_IS_COMPLEX (type) {
         /*
 	* Complex type.
@@ -14890,9 +14853,9 @@ xmlSchemaParseCheckCOSValidDefault (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * 1 If the type definition is a simple type definition, then the string
-    * must be `valid` with respect to that definition as defined by String
-    * Valid ($3.14.4).
+     * 1 If the type definition is a simple type definition, then the string
+     * must be `valid` with respect to that definition as defined by String
+     * Valid ($3.14.4).
     *
     * AND
     *
@@ -14933,7 +14896,7 @@ xmlSchemaCheckCTPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
                               xmlSchemaTypePtr type)
 {
     /*
-    * TODO: Correct the error code; XML_SCHEMAP_SRC_CT_1 is used temporarily.
+     * TODO: Correct the error code; XML_SCHEMAP_SRC_CT_1 is used temporarily.
     *
     * SPEC (1) "The values of the properties of a complex type definition must
     * be as described in the property tableau in The Complex Type Definition
@@ -14954,18 +14917,18 @@ xmlSchemaCheckCTPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
         return XML_SCHEMAP_SRC_CT_1;
     }
     /*
-    * SPEC (3) "Circular definitions are disallowed, except for the `ur-type
-    * definition`. That is, it must be possible to reach the `ur-type
-    * definition` by repeatedly following the {base type definition}."
+     * SPEC (3) "Circular definitions are disallowed, except for the `ur-type
+     * definition`. That is, it must be possible to reach the `ur-type
+     * definition` by repeatedly following the {base type definition}."
     *
     * NOTE (3) is done in xmlSchemaCheckTypeDefCircular().
     */
     /*
-    * NOTE that (4) and (5) need the following:
-    *   - attribute uses need to be already inherited (apply attr. prohibitions)
-    *   - attribute group references need to be expanded already
-    *   - simple types need to be typefixed already
-    */
+     * NOTE that (4) and (5) need the following:
+     *   - attribute uses need to be already inherited (apply attr. prohibitions)
+     *   - attribute group references need to be expanded already
+     *   - simple types need to be typefixed already
+     */
     if (type->attrUses
         && ((xmlSchemaItemListPtr) type->attrUses)->nbItems > 1) {
         xmlSchemaItemListPtr uses = (xmlSchemaItemListPtr) type->attrUses;
@@ -14976,11 +14939,11 @@ xmlSchemaCheckCTPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
             use = uses->items[i];
 
             /*
-	    * SPEC ct-props-correct
-	    * (4) "Two distinct attribute declarations in the
-	    * {attribute uses} must not have identical {name}s and
-	    * {target namespace}s."
-	    */
+	     * SPEC ct-props-correct
+	     * (4) "Two distinct attribute declarations in the
+	     * {attribute uses} must not have identical {name}s and
+	     * {target namespace}s."
+	     */
             if (i > 0) {
                 for (j = i - 1; j >= 0; j--) {
                     tmp = uses->items[j];
@@ -15005,11 +14968,11 @@ xmlSchemaCheckCTPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
                 }
             }
             /*
-	    * SPEC ct-props-correct
-	    * (5) "Two distinct attribute declarations in the
-	    * {attribute uses} must not have {type definition}s which
-	    * are or are derived from ID."
-	    */
+	     * SPEC ct-props-correct
+	     * (5) "Two distinct attribute declarations in the
+	     * {attribute uses} must not have {type definition}s which
+	     * are or are derived from ID."
+	     */
             if (WXS_ATTRUSE_TYPEDEF(use) != NULL) {
                 if (xmlSchemaIsDerivedFromBuiltInType(WXS_ATTRUSE_TYPEDEF(use),
                                                       XML_SCHEMAS_ID)) {
@@ -15044,9 +15007,9 @@ static int
 xmlSchemaAreEqualTypes (xmlSchemaTypePtr typeA, xmlSchemaTypePtr typeB)
 {
     /*
-    * TODO: This should implement component-identity
-    * in the future.
-    */
+     * TODO: This should implement component-identity
+     * in the future.
+     */
     if (typeA == NULL || typeB == NULL)
         return 0;
     return typeA == typeB;
@@ -15073,11 +15036,11 @@ xmlSchemaCheckCOSCTDerivedOK (xmlSchemaAbstractCtxtPtr actxt,
     int equal = xmlSchemaAreEqualTypes(type, baseType);
     /* TODO: Error codes. */
     /*
-    * SPEC "For a complex type definition (call it D, for derived)
-    * to be validly derived from a type definition (call this
-    * B, for base) given a subset of {extension, restriction}
-    * all of the following must be true:"
-    */
+     * SPEC "For a complex type definition (call it D, for derived)
+     * to be validly derived from a type definition (call this
+     * B, for base) given a subset of {extension, restriction}
+     * all of the following must be true:"
+     */
     if (!equal) {
         /*
 	* SPEC (1) "If B and D are not the same type definition, then the
@@ -15093,14 +15056,14 @@ xmlSchemaCheckCOSCTDerivedOK (xmlSchemaAbstractCtxtPtr actxt,
         return 0;
     }
     /*
-    * SPEC (2.2) "B must be D's {base type definition}."
-    */
+     * SPEC (2.2) "B must be D's {base type definition}."
+     */
     if (type->baseType == baseType)
         return 0;
     /*
-    * SPEC (2.3.1) "D's {base type definition} must not be the `ur-type
-    * definition`."
-    */
+     * SPEC (2.3.1) "D's {base type definition} must not be the `ur-type
+     * definition`."
+     */
     if (WXS_IS_ANYTYPE(type->baseType))
         return 1;
 
@@ -15166,13 +15129,13 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
 {
     xmlSchemaTypePtr base = type->baseType;
     /*
-    * TODO: Correct the error code; XML_SCHEMAP_COS_CT_EXTENDS_1_1 is used
-    * temporarily only.
-    */
+     * TODO: Correct the error code; XML_SCHEMAP_COS_CT_EXTENDS_1_1 is used
+     * temporarily only.
+     */
     /*
-    * SPEC (1) "If the {base type definition} is a complex type definition,
-    * then all of the following must be true:"
-    */
+     * SPEC (1) "If the {base type definition} is a complex type definition,
+     * then all of the following must be true:"
+     */
     if (WXS_IS_COMPLEX(base)) {
         /*
 	* SPEC (1.1) "The {final} of the {base type definition} must not
@@ -15200,23 +15163,23 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
         if (type->contentTypeDef != NULL
             && type->contentTypeDef == base->contentTypeDef) {
             /*
-	    * SPEC (1.4.1) "The {content type} of the {base type definition}
-	    * and the {content type} of the complex type definition itself
-	    * must be the same simple type definition"
-	    * PASS
-	    */
+	     * SPEC (1.4.1) "The {content type} of the {base type definition}
+	     * and the {content type} of the complex type definition itself
+	     * must be the same simple type definition"
+	     * PASS
+	     */
         } else if (type->contentType == XML_SCHEMA_CONTENT_EMPTY
                    && base->contentType == XML_SCHEMA_CONTENT_EMPTY) {
             /*
-	    * SPEC (1.4.2) "The {content type} of both the {base type
-	    * definition} and the complex type definition itself must
-	    * be empty."
-	    * PASS
-	    */
+	     * SPEC (1.4.2) "The {content type} of both the {base type
+	     * definition} and the complex type definition itself must
+	     * be empty."
+	     * PASS
+	     */
         } else {
             /*
-	    * SPEC (1.4.3) "All of the following must be true:"
-	    */
+	     * SPEC (1.4.3) "All of the following must be true:"
+	     */
             if (type->subtypes == NULL) {
                 /*
 		* SPEC 1.4.3.1 The {content type} of the complex type
@@ -15228,8 +15191,8 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
                 return XML_SCHEMAP_COS_CT_EXTENDS_1_1;
             }
             /*
-	    * SPEC (1.4.3.2) "One of the following must be true:"
-	    */
+	     * SPEC (1.4.3.2) "One of the following must be true:"
+	     */
             if (base->contentType == XML_SCHEMA_CONTENT_EMPTY) {
                 /*
 		* SPEC (1.4.3.2.1) "The {content type} of the {base type
@@ -15245,9 +15208,9 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
                         && type->contentType
                             != XML_SCHEMA_CONTENT_ELEMENTS)) {
                     /*
-		    * SPEC (1.4.3.2.2.1) "Both {content type}s must be mixed
-		    * or both must be element-only."
-		    */
+		     * SPEC (1.4.3.2.2.1) "Both {content type}s must be mixed
+		     * or both must be element-only."
+		     */
                     xmlSchemaPCustomErr(
                         ctxt, XML_SCHEMAP_COS_CT_EXTENDS_1_1,
                         WXS_BASIC_CAST type, NULL,
@@ -15270,8 +15233,8 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
 		*/
             }
             /*
-	    * URGENT TODO (1.5)
-	    */
+	     * URGENT TODO (1.5)
+	     */
         }
     } else {
         /*
@@ -15280,9 +15243,9 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
 	*/
         if (type->contentTypeDef != base) {
             /*
-	    * SPEC (2.1) "The {content type} must be the same simple type
-	    * definition."
-	    */
+	     * SPEC (2.1) "The {content type} must be the same simple type
+	     * definition."
+	     */
             xmlSchemaPCustomErr(
                 ctxt, XML_SCHEMAP_COS_CT_EXTENDS_1_1, WXS_BASIC_CAST type, NULL,
                 "The content type must be the simple base type", NULL);
@@ -15290,10 +15253,10 @@ xmlSchemaCheckCOSCTExtends (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
         }
         if (base->flags & XML_SCHEMAS_TYPE_FINAL_EXTENSION) {
             /*
-	    * SPEC (2.2) "The {final} of the {base type definition} must not
-	    * contain extension"
-	    * NOTE that this is the same as (1.1).
-	    */
+	     * SPEC (2.2) "The {final} of the {base type definition} must not
+	     * contain extension"
+	     * NOTE that this is the same as (1.1).
+	     */
             xmlSchemaPCustomErr(ctxt, XML_SCHEMAP_COS_CT_EXTENDS_1_1,
                                 WXS_BASIC_CAST type, NULL,
                                 "The 'final' of the base type definition "
@@ -15331,9 +15294,9 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
     xmlSchemaTypePtr base;
 
     /*
-    * TODO: Correct the error code; XML_SCHEMAP_DERIVATION_OK_RESTRICTION_1 is used
-    * temporarily only.
-    */
+     * TODO: Correct the error code; XML_SCHEMAP_DERIVATION_OK_RESTRICTION_1 is used
+     * temporarily only.
+     */
     base = type->baseType;
     if (!WXS_IS_COMPLEX(base)) {
         xmlSchemaCustomErr(ACTXT_CAST ctxt,
@@ -15356,11 +15319,11 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
         return ctxt->err;
     }
     /*
-    * SPEC (2), (3) and (4)
-    * Those are handled in a separate function, since the
-    * same constraints are needed for redefinition of
-    * attribute groups as well.
-    */
+     * SPEC (2), (3) and (4)
+     * Those are handled in a separate function, since the
+     * same constraints are needed for redefinition of
+     * attribute groups as well.
+     */
     if (xmlSchemaCheckDerivationOKRestriction2to4(
             ctxt, XML_SCHEMA_ACTION_DERIVE, WXS_BASIC_CAST type,
             WXS_BASIC_CAST base, type->attrUses, base->attrUses,
@@ -15369,8 +15332,8 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
         return -1;
     }
     /*
-    * SPEC (5) "One of the following must be true:"
-    */
+     * SPEC (5) "One of the following must be true:"
+     */
     if (base->builtInType == XML_SCHEMAS_ANYTYPE) {
         /*
 	* SPEC (5.1) "The {base type definition} must be the
@@ -15389,10 +15352,10 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
             || base->contentType == XML_SCHEMA_CONTENT_BASIC) {
             int err;
             /*
-	    * SPEC (5.2.2.1) "The {content type} of the {base type
-	    * definition} must be a simple type definition from which
-	    * the {content type} is validly derived given the empty
-	    * set as defined in Type Derivation OK (Simple) ($3.14.6)."
+	     * SPEC (5.2.2.1) "The {content type} of the {base type
+	     * definition} must be a simple type definition from which
+	     * the {content type} is validly derived given the empty
+	     * set as defined in Type Derivation OK (Simple) ($3.14.6)."
 	    *
 	    * ATTENTION TODO: This seems not needed if the type implicitly
 	    * derived from the base type.
@@ -15422,11 +15385,11 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
                    && xmlSchemaIsParticleEmptiable(
                        (xmlSchemaParticlePtr) base->subtypes)) {
             /*
-	    * SPEC (5.2.2.2) "The {base type definition} must be mixed
-	    * and have a particle which is `emptiable` as defined in
-	    * Particle Emptiable ($3.9.6)."
-	    * PASS
-	    */
+	     * SPEC (5.2.2.2) "The {base type definition} must be mixed
+	     * and have a particle which is `emptiable` as defined in
+	     * Particle Emptiable ($3.9.6)."
+	     * PASS
+	     */
         } else {
             xmlSchemaPCustomErr(
                 ctxt, XML_SCHEMAP_DERIVATION_OK_RESTRICTION_1,
@@ -15443,20 +15406,20 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
 	*/
         if (base->contentType == XML_SCHEMA_CONTENT_EMPTY) {
             /*
-	    * SPEC (5.3.2.1) "The {content type} of the {base type
-	    * definition} must also be empty."
-	    * PASS
-	    */
+	     * SPEC (5.3.2.1) "The {content type} of the {base type
+	     * definition} must also be empty."
+	     * PASS
+	     */
         } else if (((base->contentType == XML_SCHEMA_CONTENT_ELEMENTS)
                     || (base->contentType == XML_SCHEMA_CONTENT_MIXED))
                    && xmlSchemaIsParticleEmptiable(
                        (xmlSchemaParticlePtr) base->subtypes)) {
             /*
-	    * SPEC (5.3.2.2) "The {content type} of the {base type
-	    * definition} must be elementOnly or mixed and have a particle
-	    * which is `emptiable` as defined in Particle Emptiable ($3.9.6)."
-	    * PASS
-	    */
+	     * SPEC (5.3.2.2) "The {content type} of the {base type
+	     * definition} must be elementOnly or mixed and have a particle
+	     * which is `emptiable` as defined in Particle Emptiable ($3.9.6)."
+	     * PASS
+	     */
         } else {
             xmlSchemaPCustomErr(
                 ctxt, XML_SCHEMAP_DERIVATION_OK_RESTRICTION_1,
@@ -15475,10 +15438,10 @@ xmlSchemaCheckDerivationOKRestriction (xmlSchemaParserCtxtPtr ctxt,
 	*/
         if (WXS_HAS_MIXED_CONTENT(type) && !WXS_HAS_MIXED_CONTENT(base)) {
             /*
-	    * SPEC (5.4.1.2) "The {content type} of the complex type
-	    * definition itself and of the {base type definition} must be
-	    * mixed"
-	    */
+	     * SPEC (5.4.1.2) "The {content type} of the complex type
+	     * definition itself and of the {base type definition} must be
+	     * mixed"
+	     */
             xmlSchemaPCustomErr(
                 ctxt, XML_SCHEMAP_DERIVATION_OK_RESTRICTION_1,
                 WXS_BASIC_CAST type, NULL,
@@ -15531,8 +15494,8 @@ xmlSchemaCheckCTComponent (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
 {
     int ret;
     /*
-    * Complex Type Definition Properties Correct
-    */
+     * Complex Type Definition Properties Correct
+     */
     ret = xmlSchemaCheckCTPropsCorrect(ctxt, type);
     if (ret != 0)
         return ret;
@@ -15630,16 +15593,16 @@ xmlSchemaCheckSRCCT (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
                     ret = XML_SCHEMAP_SRC_CT_1;
                 } else
                     /*
-		    * Attention: at this point the <simpleType> child is in
-		    * ->contentTypeDef (put there during parsing).
-		    */
+		     * Attention: at this point the <simpleType> child is in
+		     * ->contentTypeDef (put there during parsing).
+		     */
                     if (type->contentTypeDef == NULL) {
                         xmlChar *str = NULL;
                         /*
-		    * 2.2 If clause 2.1.2 above is satisfied, then there
-		    * must be a <simpleType> among the [children] of
-		    * <restriction>.
-		    */
+			 * 2.2 If clause 2.1.2 above is satisfied, then there
+			 * must be a <simpleType> among the [children] of
+			 * <restriction>.
+			 */
                         xmlSchemaPCustomErr(
                             ctxt, XML_SCHEMAP_SRC_CT_2_2, WXS_BASIC_CAST type,
                             NULL,
@@ -15679,18 +15642,18 @@ xmlSchemaCheckSRCCT (xmlSchemaParserCtxtPtr ctxt, xmlSchemaTypePtr type)
         }
     }
     /*
-    * SPEC (3) "The corresponding complex type definition component must
-    * satisfy the conditions set out in Constraints on Complex Type
-    * Definition Schema Components ($3.4.6);"
-    * NOTE (3) will be done in xmlSchemaTypeFixup().
-    */
+     * SPEC (3) "The corresponding complex type definition component must
+     * satisfy the conditions set out in Constraints on Complex Type
+     * Definition Schema Components ($3.4.6);"
+     * NOTE (3) will be done in xmlSchemaTypeFixup().
+     */
     /*
-    * SPEC (4) If clause 2.2.1 or clause 2.2.2 in the correspondence specification
-    * above for {attribute wildcard} is satisfied, the intensional
-    * intersection must be expressible, as defined in Attribute Wildcard
-    * Intersection ($3.10.6).
-    * NOTE (4) is done in xmlSchemaFixupTypeAttributeUses().
-    */
+     * SPEC (4) If clause 2.2.1 or clause 2.2.2 in the correspondence specification
+     * above for {attribute wildcard} is satisfied, the intensional
+     * intersection must be expressible, as defined in Attribute Wildcard
+     * Intersection ($3.10.6).
+     * NOTE (4) is done in xmlSchemaFixupTypeAttributeUses().
+     */
     return ret;
 }
 
@@ -15752,38 +15715,38 @@ xmlSchemaCheckRCaseNameAndTypeOK (xmlSchemaParserCtxtPtr ctxt,
     elemR = (xmlSchemaElementPtr) r->children;
     elemB = (xmlSchemaElementPtr) b->children;
     /*
-    * SPEC (1) "The declarations' {name}s and {target namespace}s are
-    * the same."
-    */
+     * SPEC (1) "The declarations' {name}s and {target namespace}s are
+     * the same."
+     */
     if ((elemR != elemB)
         && ((!xmlStrEqual(elemR->name, elemB->name))
             || (!xmlStrEqual(elemR->targetNamespace, elemB->targetNamespace))))
         return 1;
     /*
-    * SPEC (2) "R's occurrence range is a valid restriction of B's
-    * occurrence range as defined by Occurrence Range OK ($3.9.6)."
-    */
+     * SPEC (2) "R's occurrence range is a valid restriction of B's
+     * occurrence range as defined by Occurrence Range OK ($3.9.6)."
+     */
     if (xmlSchemaCheckParticleRangeOK(r->minOccurs, r->maxOccurs, b->minOccurs,
                                       b->maxOccurs)
         != 0)
         return 1;
     /*
-    * SPEC (3.1) "Both B's declaration's {scope} and R's declaration's
-    * {scope} are global."
-    */
+     * SPEC (3.1) "Both B's declaration's {scope} and R's declaration's
+     * {scope} are global."
+     */
     if (elemR == elemB)
         return 0;
     /*
-    * SPEC (3.2.1) "Either B's {nillable} is true or R's {nillable} is false."
-    */
+     * SPEC (3.2.1) "Either B's {nillable} is true or R's {nillable} is false."
+     */
     if (((elemB->flags & XML_SCHEMAS_ELEM_NILLABLE) == 0)
         && (elemR->flags & XML_SCHEMAS_ELEM_NILLABLE))
         return 1;
     /*
-    * SPEC (3.2.2) "either B's declaration's {value constraint} is absent,
-    * or is not fixed, or R's declaration's {value constraint} is fixed
-    * with the same value."
-    */
+     * SPEC (3.2.2) "either B's declaration's {value constraint} is absent,
+     * or is not fixed, or R's declaration's {value constraint} is fixed
+     * with the same value."
+     */
     if ((elemB->value != NULL) && (elemB->flags & XML_SCHEMAS_ELEM_FIXED)
         && ((elemR->value == NULL)
             || ((elemR->flags & XML_SCHEMAS_ELEM_FIXED) == 0) ||
@@ -15791,17 +15754,17 @@ xmlSchemaCheckRCaseNameAndTypeOK (xmlSchemaParserCtxtPtr ctxt,
             (!xmlStrEqual(elemR->value, elemB->value))))
         return 1;
     /*
-    * TODO: SPEC (3.2.3) "R's declaration's {identity-constraint
-    * definitions} is a subset of B's declaration's {identity-constraint
-    * definitions}, if any."
-    */
+     * TODO: SPEC (3.2.3) "R's declaration's {identity-constraint
+     * definitions} is a subset of B's declaration's {identity-constraint
+     * definitions}, if any."
+     */
     if (elemB->idcs != NULL) {
         /* TODO */
     }
     /*
-    * SPEC (3.2.4) "R's declaration's {disallowed substitutions} is a
-    * superset of B's declaration's {disallowed substitutions}."
-    */
+     * SPEC (3.2.4) "R's declaration's {disallowed substitutions} is a
+     * superset of B's declaration's {disallowed substitutions}."
+     */
     if (((elemB->flags & XML_SCHEMAS_ELEM_BLOCK_EXTENSION)
          && ((elemR->flags & XML_SCHEMAS_ELEM_BLOCK_EXTENSION) == 0))
         || ((elemB->flags & XML_SCHEMAS_ELEM_BLOCK_RESTRICTION)
@@ -15810,8 +15773,8 @@ xmlSchemaCheckRCaseNameAndTypeOK (xmlSchemaParserCtxtPtr ctxt,
             && ((elemR->flags & XML_SCHEMAS_ELEM_BLOCK_SUBSTITUTION) == 0)))
         return 1;
     /*
-    * SPEC (3.2.5) "R's {type definition} is validly derived given
-    * {extension, list, union} from B's {type definition}"
+     * SPEC (3.2.5) "R's {type definition} is validly derived given
+     * {extension, list, union} from B's {type definition}"
     *
     * BADSPEC TODO: What's the point of adding "list" and "union" to the
     * set, if the corresponding constraints handle "restriction" and
@@ -15852,8 +15815,8 @@ xmlSchemaCheckRCaseNSCompat (xmlSchemaParserCtxtPtr ctxt UNUSED,
 {
     /* TODO:Error codes (rcase-NSCompat). */
     /*
-    * SPEC "For an element declaration particle to be a `valid restriction`
-    * of a wildcard particle all of the following must be true:"
+     * SPEC "For an element declaration particle to be a `valid restriction`
+     * of a wildcard particle all of the following must be true:"
     *
     * SPEC (1) "The element declaration's {target namespace} is `valid`
     * with respect to the wildcard's {namespace constraint} as defined by
@@ -15865,9 +15828,9 @@ xmlSchemaCheckRCaseNSCompat (xmlSchemaParserCtxtPtr ctxt UNUSED,
         != 0)
         return 1;
     /*
-    * SPEC (2) "R's occurrence range is a valid restriction of B's
-    * occurrence range as defined by Occurrence Range OK ($3.9.6)."
-    */
+     * SPEC (2) "R's occurrence range is a valid restriction of B's
+     * occurrence range as defined by Occurrence Range OK ($3.9.6)."
+     */
     if (xmlSchemaCheckParticleRangeOK(r->minOccurs, r->maxOccurs, b->minOccurs,
                                       b->maxOccurs)
         != 0)
@@ -15956,25 +15919,25 @@ xmlSchemaCheckRCaseNSSubset (xmlSchemaParserCtxtPtr ctxt UNUSED,
 {
     /* TODO: Error codes (rcase-NSSubset). */
     /*
-    * SPEC (1) "R's occurrence range is a valid restriction of B's
-    * occurrence range as defined by Occurrence Range OK ($3.9.6)."
-    */
+     * SPEC (1) "R's occurrence range is a valid restriction of B's
+     * occurrence range as defined by Occurrence Range OK ($3.9.6)."
+     */
     if (xmlSchemaCheckParticleRangeOK(r->minOccurs, r->maxOccurs, b->minOccurs,
                                       b->maxOccurs))
         return 1;
     /*
-    * SPEC (2) "R's {namespace constraint} must be an intensional subset
-    * of B's {namespace constraint} as defined by Wildcard Subset ($3.10.6)."
-    */
+     * SPEC (2) "R's {namespace constraint} must be an intensional subset
+     * of B's {namespace constraint} as defined by Wildcard Subset ($3.10.6)."
+     */
     if (xmlSchemaCheckCOSNSSubset((xmlSchemaWildcardPtr) r->children,
                                   (xmlSchemaWildcardPtr) b->children))
         return 1;
     /*
-    * SPEC (3) "Unless B is the content model wildcard of the `ur-type
-    * definition`, R's {process contents} must be identical to or stronger
-    * than B's {process contents}, where strict is stronger than lax is
-    * stronger than skip."
-    */
+     * SPEC (3) "Unless B is the content model wildcard of the `ur-type
+     * definition`, R's {process contents} must be identical to or stronger
+     * than B's {process contents}, where strict is stronger than lax is
+     * stronger than skip."
+     */
     if (!isAnyTypeBase) {
         if (((xmlSchemaWildcardPtr) r->children)->processContents
             < ((xmlSchemaWildcardPtr) b->children)->processContents)
@@ -16032,10 +15995,10 @@ xmlSchemaCheckRCaseEffectiveTotalRange (xmlSchemaParticlePtr group,
         } else {
             aggMin += cmin;
             /*
-            * Once anyUnbounded is set, the final max is UNBOUNDED
-            * regardless of aggMax, so stop summing to avoid overflowing
-            * aggMax with repeated UNBOUNDED additions.
-            */
+	     * Once anyUnbounded is set, the final max is UNBOUNDED
+	     * regardless of aggMax, so stop summing to avoid overflowing
+	     * aggMax with repeated UNBOUNDED additions.
+	     */
             if (cmax != UNBOUNDED)
                 aggMax += cmax;
         }
@@ -16071,9 +16034,9 @@ xmlSchemaCheckRCaseNSRecurseCheckCardinality (xmlSchemaParserCtxtPtr ctxt,
     int effMin, effMax;
 
     /*
-    * SPEC (1) "Every particle in R's {particles} is a `valid
-    * restriction` of B, as defined by this constraint."
-    */
+     * SPEC (1) "Every particle in R's {particles} is a `valid
+     * restriction` of B, as defined by this constraint."
+     */
     for (part = WXS_MODELGROUP_PARTICLE(WXS_PARTICLE_MODEL(r)); part != NULL;
          part = WXS_PTC_CAST part->next) {
         int ret = xmlSchemaCheckCOSParticleRestrict(ctxt, part, b);
@@ -16084,12 +16047,12 @@ xmlSchemaCheckRCaseNSRecurseCheckCardinality (xmlSchemaParserCtxtPtr ctxt,
             return 1;
     }
     /*
-    * SPEC (2) "R's {effective total range}, as defined in Effective
-    * Total Range (all and sequence) ($3.8.6) (if R is an all or
-    * sequence) or Effective Total Range (choice) ($3.8.6) (if R is a
-    * choice) is a valid restriction of B's occurrence range as
-    * defined by Occurrence Range OK ($3.9.6)."
-    */
+     * SPEC (2) "R's {effective total range}, as defined in Effective
+     * Total Range (all and sequence) ($3.8.6) (if R is an all or
+     * sequence) or Effective Total Range (choice) ($3.8.6) (if R is a
+     * choice) is a valid restriction of B's occurrence range as
+     * defined by Occurrence Range OK ($3.9.6)."
+     */
     xmlSchemaCheckRCaseEffectiveTotalRange(r, &effMin, &effMax);
     if (xmlSchemaCheckParticleRangeOK(effMin, effMax, b->minOccurs,
                                       b->maxOccurs)
@@ -16122,8 +16085,8 @@ xmlSchemaCheckRCaseRecurse (xmlSchemaParserCtxtPtr ctxt, xmlSchemaParticlePtr r,
         || (r->children->type != b->children->type))
         return -1;
     /*
-    * SPEC "For an all or sequence group particle to be a `valid
-    * restriction` of another group particle with the same {compositor}..."
+     * SPEC "For an all or sequence group particle to be a `valid
+     * restriction` of another group particle with the same {compositor}..."
     *
     * SPEC (1) "R's occurrence range is a valid restriction of B's
     * occurrence range as defined by Occurrence Range OK ($3.9.6)."
@@ -16132,11 +16095,11 @@ xmlSchemaCheckRCaseRecurse (xmlSchemaParserCtxtPtr ctxt, xmlSchemaParticlePtr r,
                                       b->maxOccurs))
         return 1;
     /*
-    * SPEC (2), (3) "There is a complete order-preserving functional
-    * mapping from the particles in R's {particles} to the particles in
-    * B's {particles} such that each mapped pair is a `valid
-    * restriction` of its partner, and every particle in B's
-    * {particles} that is not mapped to is `emptiable`."
+     * SPEC (2), (3) "There is a complete order-preserving functional
+     * mapping from the particles in R's {particles} to the particles in
+     * B's {particles} such that each mapped pair is a `valid
+     * restriction` of its partner, and every particle in B's
+     * {particles} that is not mapped to is `emptiable`."
     *
     * This is found by a single left-to-right pass over B: each B
     * particle either consumes the next unmatched R particle (if it
@@ -16189,13 +16152,13 @@ xmlSchemaCheckRCaseRecurseLax (xmlSchemaParserCtxtPtr ctxt,
                                       b->maxOccurs))
         return 1;
     /*
-    * SPEC "There is a complete order-preserving functional mapping from
-    * the particles in R's {particles} to the particles in B's
-    * {particles} such that each mapped pair is a `valid restriction` of
-    * its partner."  Unlike Recurse, B's unmapped particles need not be
-    * `emptiable`, since only one alternative of a choice is ever
-    * required to be satisfiable.
-    */
+     * SPEC "There is a complete order-preserving functional mapping from
+     * the particles in R's {particles} to the particles in B's
+     * {particles} such that each mapped pair is a `valid restriction` of
+     * its partner."  Unlike Recurse, B's unmapped particles need not be
+     * `emptiable`, since only one alternative of a choice is ever
+     * required to be satisfiable.
+     */
     rp = WXS_MODELGROUP_PARTICLE(WXS_PARTICLE_MODEL(r));
     for (bp = WXS_MODELGROUP_PARTICLE(WXS_PARTICLE_MODEL(b));
          (rp != NULL) && (bp != NULL); bp = WXS_PTC_CAST bp->next) {
@@ -16253,14 +16216,14 @@ xmlSchemaCheckRCaseRecurseUnordered (xmlSchemaParserCtxtPtr ctxt,
         memset(used, 0, bCount);
     }
     /*
-    * SPEC "There is a complete functional mapping from the particles in
-    * R's {particles} to the particles in B's {particles} such that no
-    * particle in B's {particles} is mapped to more than once, each
-    * mapped pair is a `valid restriction` of its partner, and every
-    * particle in B's {particles} that is not mapped to is `emptiable`."
-    * Since B is an all group, order does not matter, only that the
-    * mapping is injective.
-    */
+     * SPEC "There is a complete functional mapping from the particles in
+     * R's {particles} to the particles in B's {particles} such that no
+     * particle in B's {particles} is mapped to more than once, each
+     * mapped pair is a `valid restriction` of its partner, and every
+     * particle in B's {particles} that is not mapped to is `emptiable`."
+     * Since B is an all group, order does not matter, only that the
+     * mapping is injective.
+     */
     for (rp = WXS_MODELGROUP_PARTICLE(WXS_PARTICLE_MODEL(r)); rp != NULL;
          rp = WXS_PTC_CAST rp->next) {
         int found = 0;
@@ -16322,13 +16285,13 @@ xmlSchemaCheckRCaseMapAndSum (xmlSchemaParserCtxtPtr ctxt,
     int n = 0, effMin, effMax;
 
     /*
-    * SPEC "There is a complete functional mapping from the particles in
-    * R's {particles} to the particles in B's {particles} such that
-    * each mapped pair is a `valid restriction` of its partner."  Since
-    * B is a choice, the same alternative may satisfy more than one
-    * particle of R, so unlike Recurse/RecurseUnordered no injectivity
-    * or ordering is required here.
-    */
+     * SPEC "There is a complete functional mapping from the particles in
+     * R's {particles} to the particles in B's {particles} such that
+     * each mapped pair is a `valid restriction` of its partner."  Since
+     * B is a choice, the same alternative may satisfy more than one
+     * particle of R, so unlike Recurse/RecurseUnordered no injectivity
+     * or ordering is required here.
+     */
     for (rp = WXS_MODELGROUP_PARTICLE(WXS_PARTICLE_MODEL(r)); rp != NULL;
          rp = WXS_PTC_CAST rp->next) {
         int found = 0;
@@ -16349,11 +16312,11 @@ xmlSchemaCheckRCaseMapAndSum (xmlSchemaParserCtxtPtr ctxt,
         n += 1;
     }
     /*
-    * SPEC "R's {min occurs} multiplied by the number of particles in
-    * R's {particles}, and (unless unbounded) R's {max occurs}
-    * similarly multiplied, is a valid restriction of B's occurrence
-    * range as defined by Occurrence Range OK ($3.9.6)."
-    */
+     * SPEC "R's {min occurs} multiplied by the number of particles in
+     * R's {particles}, and (unless unbounded) R's {max occurs}
+     * similarly multiplied, is a valid restriction of B's occurrence
+     * range as defined by Occurrence Range OK ($3.9.6)."
+     */
     effMin = r->minOccurs * n;
     effMax = (r->maxOccurs == UNBOUNDED) ? UNBOUNDED : r->maxOccurs * n;
     if (xmlSchemaCheckParticleRangeOK(effMin, effMax, b->minOccurs,
@@ -16391,8 +16354,8 @@ xmlSchemaCheckCOSParticleRestrict (xmlSchemaParserCtxtPtr ctxt,
     xmlSchemaTypeType rKind, bKind;
 
     /*
-    * SPEC (1) "They are the same particle."
-    */
+     * SPEC (1) "They are the same particle."
+     */
     if (r == b)
         return 0;
     if ((r == NULL) || (b == NULL) || (r->children == NULL)
@@ -16413,8 +16376,8 @@ xmlSchemaCheckCOSParticleRestrict (xmlSchemaParserCtxtPtr ctxt,
     }
     if (rKind == XML_SCHEMA_TYPE_ANY) {
         /*
-        * SPEC: a wildcard can only validly restrict another wildcard.
-        */
+	 * SPEC: a wildcard can only validly restrict another wildcard.
+	 */
         if (bKind == XML_SCHEMA_TYPE_ANY)
             return xmlSchemaCheckRCaseNSSubset(ctxt, r, b, 0);
         return 1;
@@ -16435,9 +16398,9 @@ xmlSchemaCheckCOSParticleRestrict (xmlSchemaParserCtxtPtr ctxt,
             && (bKind == XML_SCHEMA_TYPE_CHOICE))
             return xmlSchemaCheckRCaseMapAndSum(ctxt, r, b);
         /*
-        * SPEC: the remaining combinations (all:choice, choice:all) are
-        * not permitted restrictions.
-        */
+	 * SPEC: the remaining combinations (all:choice, choice:all) are
+	 * not permitted restrictions.
+	 */
         return 1;
     }
     return -1;
@@ -16518,28 +16481,28 @@ xmlSchemaDeriveAndValidateFacets (xmlSchemaParserCtxtPtr pctxt,
     int res; /* err = 0, fixedErr; */
 
     /*
-    * SPEC st-restrict-facets 1:
-    * "The {variety} of R is the same as that of B."
-    */
+     * SPEC st-restrict-facets 1:
+     * "The {variety} of R is the same as that of B."
+     */
     /*
-    * SPEC st-restrict-facets 2:
-    * "If {variety} is atomic, the {primitive type definition}
-    * of R is the same as that of B."
+     * SPEC st-restrict-facets 2:
+     * "If {variety} is atomic, the {primitive type definition}
+     * of R is the same as that of B."
     *
     * NOTE: we leave 1 & 2 out for now, since this will be
     * satisfied by the derivation process.
     * CONSTRUCTION TODO: Maybe needed if using a construction API.
     */
     /*
-    * SPEC st-restrict-facets 3:
-    * "The {facets} of R are the union of S and the {facets}
-    * of B, eliminating duplicates. To eliminate duplicates,
-    * when a facet of the same kind occurs in both S and the
-    * {facets} of B, the one in the {facets} of B is not
-    * included, with the exception of enumeration and pattern
-    * facets, for which multiple occurrences with distinct values
-    * are allowed."
-    */
+     * SPEC st-restrict-facets 3:
+     * "The {facets} of R are the union of S and the {facets}
+     * of B, eliminating duplicates. To eliminate duplicates,
+     * when a facet of the same kind occurs in both S and the
+     * {facets} of B, the one in the {facets} of B is not
+     * included, with the exception of enumeration and pattern
+     * facets, for which multiple occurrences with distinct values
+     * are allowed."
+     */
 
     if (type->facetSet == NULL && base->facetSet == NULL)
         return 0;
@@ -16618,8 +16581,8 @@ xmlSchemaDeriveAndValidateFacets (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * length and minLength or maxLength (2.2) + (3.2)
-    */
+     * length and minLength or maxLength (2.2) + (3.2)
+     */
     if (flength && (fminlen || fmaxlen)) {
         FACET_RESTR_ERR(
             flength,
@@ -16628,8 +16591,8 @@ xmlSchemaDeriveAndValidateFacets (xmlSchemaParserCtxtPtr pctxt,
             "the same type definition")
     }
     /*
-    * Mutual exclusions in the same derivation step.
-    */
+     * Mutual exclusions in the same derivation step.
+     */
     if (fmaxinc && fmaxexc) {
         /*
 	* SCC "maxInclusive and maxExclusive"
@@ -16686,8 +16649,8 @@ xmlSchemaDeriveAndValidateFacets (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * SCC "length and minLength or maxLength"
-    */
+     * SCC "length and minLength or maxLength"
+     */
     if (!flength)
         flength = bflength;
     if (flength) {
@@ -16959,8 +16922,8 @@ xmlSchemaDeriveAndValidateFacets (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * SCC "fractionDigits less than or equal to totalDigits"
-    */
+     * SCC "fractionDigits less than or equal to totalDigits"
+     */
     if (!ftotdig)
         ftotdig = bftotdig;
     if (!ffracdig)
@@ -16973,10 +16936,10 @@ xmlSchemaDeriveAndValidateFacets (xmlSchemaParserCtxtPtr pctxt,
             xmlSchemaDeriveFacetErr(pctxt, ffracdig, ftotdig, -1, 1, 0);
     }
     /*
-    * *Enumerations* won' be added here, since only the first set
-    * of enumerations in the ancestor-or-self axis is used
-    * for validation, plus we need to use the base type of those
-    * enumerations for whitespace.
+     * *Enumerations* won' be added here, since only the first set
+     * of enumerations in the ancestor-or-self axis is used
+     * for validation, plus we need to use the base type of those
+     * enumerations for whitespace.
     *
     * *Patterns*: won't be add here, since they are ORed at
     * type level and ANDed at ancestor level. This will
@@ -17059,9 +17022,9 @@ xmlSchemaFinishMemberTypeDefinitionsProperty (xmlSchemaParserCtxtPtr pctxt,
 {
     xmlSchemaTypeLinkPtr link, lastLink, prevLink, subLink, newLink;
     /*
-    * The actual value is then formed by replacing any union type
-    * definition in the `explicit members` with the members of their
-    * {member type definitions}, in order.
+     * The actual value is then formed by replacing any union type
+     * definition in the `explicit members` with the members of their
+     * {member type definitions}, in order.
     *
     * TODO: There's a bug entry at
     * "http://lists.w3.org/Archives/Public/www-xml-schema-comments/2005JulSep/0287.html"
@@ -17161,8 +17124,8 @@ static int
 xmlSchemaTypeFixupWhitespace (xmlSchemaTypePtr type)
 {
     /*
-    * Evaluate the whitespace-facet value.
-    */
+     * Evaluate the whitespace-facet value.
+     */
     if (WXS_IS_LIST(type)) {
         type->flags |= XML_SCHEMAS_TYPE_WHITESPACE_COLLAPSE;
         return 0;
@@ -17192,10 +17155,10 @@ xmlSchemaTypeFixupWhitespace (xmlSchemaTypePtr type)
         }
     }
     /*
-    * For all `atomic` datatypes other than string (and types `derived`
-    * by `restriction` from it) the value of whiteSpace is fixed to
-    * collapse
-    */
+     * For all `atomic` datatypes other than string (and types `derived`
+     * by `restriction` from it) the value of whiteSpace is fixed to
+     * collapse
+     */
     {
         xmlSchemaTypePtr anc;
 
@@ -17235,8 +17198,8 @@ xmlSchemaFixupSimpleTypeStageOne (xmlSchemaParserCtxtPtr pctxt,
 	*/
         if (type->subtypes == NULL) {
             /*
-	    * This one is really needed, so get out.
-	    */
+	     * This one is really needed, so get out.
+	     */
             PERROR_INT("xmlSchemaFixupSimpleTypeStageOne",
                        "list type has no item-type assigned");
             return -1;
@@ -17247,8 +17210,8 @@ xmlSchemaFixupSimpleTypeStageOne (xmlSchemaParserCtxtPtr pctxt,
 	*/
         if (type->memberTypes == NULL) {
             /*
-	    * This one is really needed, so get out.
-	    */
+	     * This one is really needed, so get out.
+	     */
             PERROR_INT("xmlSchemaFixupSimpleTypeStageOne",
                        "union type has no member-types assigned");
             return -1;
@@ -17275,16 +17238,16 @@ xmlSchemaFixupSimpleTypeStageOne (xmlSchemaParserCtxtPtr pctxt,
         else if (WXS_IS_LIST(type->baseType)) {
             type->flags |= XML_SCHEMAS_TYPE_VARIETY_LIST;
             /*
-	    * Inherit the itemType.
-	    */
+	     * Inherit the itemType.
+	     */
             type->subtypes = type->baseType->subtypes;
         } else if (WXS_IS_UNION(type->baseType)) {
             type->flags |= XML_SCHEMAS_TYPE_VARIETY_UNION;
             /*
-	    * NOTE that we won't assign the memberTypes of the base,
-	    * since this will make trouble when freeing them; we will
-	    * use a lookup function to access them instead.
-	    */
+	     * NOTE that we won't assign the memberTypes of the base,
+	     * since this will make trouble when freeing them; we will
+	     * use a lookup function to access them instead.
+	     */
         }
     }
     return 0;
@@ -17315,36 +17278,36 @@ xmlSchemaFixupSimpleTypeStageTwo (xmlSchemaParserCtxtPtr pctxt,
     if (WXS_IS_TYPE_NOT_FIXED(type->baseType))
         xmlSchemaTypeFixup(type->baseType, ACTXT_CAST pctxt);
     /*
-    * If a member type of a union is a union itself, we need to substitute
-    * that member type for its member types.
-    * NOTE that this might change in WXS 1.1; i.e. we will keep the union
-    * types in WXS 1.1.
-    */
+     * If a member type of a union is a union itself, we need to substitute
+     * that member type for its member types.
+     * NOTE that this might change in WXS 1.1; i.e. we will keep the union
+     * types in WXS 1.1.
+     */
     if (type->memberTypes != NULL
         && xmlSchemaFinishMemberTypeDefinitionsProperty(pctxt, type) == -1)
         return -1;
     /*
-    * SPEC src-simple-type 1
-    * "The corresponding simple type definition, if any, must satisfy
-    * the conditions set out in Constraints on Simple Type Definition
-    * Schema Components ($3.14.6)."
-    */
+     * SPEC src-simple-type 1
+     * "The corresponding simple type definition, if any, must satisfy
+     * the conditions set out in Constraints on Simple Type Definition
+     * Schema Components ($3.14.6)."
+     */
     /*
-    * Schema Component Constraint: Simple Type Definition Properties Correct
-    * (st-props-correct)
-    */
+     * Schema Component Constraint: Simple Type Definition Properties Correct
+     * (st-props-correct)
+     */
     res = xmlSchemaCheckSTPropsCorrect(pctxt, type);
     HFAILURE HERROR
         /*
-    * Schema Component Constraint: Derivation Valid (Restriction, Simple)
-    * (cos-st-restricts)
-    */
+	 * Schema Component Constraint: Derivation Valid (Restriction, Simple)
+	 * (cos-st-restricts)
+	 */
         res = xmlSchemaCheckCOSSTRestricts(pctxt, type);
     HFAILURE HERROR
         /*
-    * TODO: Removed the error report, since it got annoying to get an
-    * extra error report, if anything failed until now.
-    * Enable this if needed.
+	 * TODO: Removed the error report, since it got annoying to get an
+	 * extra error report, if anything failed until now.
+	 * Enable this if needed.
     *
     * xmlSchemaPErr(ctxt, type->node,
     *    XML_SCHEMAP_SRC_SIMPLE_TYPE_1,
@@ -17353,9 +17316,9 @@ xmlSchemaFixupSimpleTypeStageTwo (xmlSchemaParserCtxtPtr pctxt,
     *    type->name, NULL);
     */
         /*
-    * Schema Component Constraint: Simple Type Restriction (Facets)
-    * (st-restrict-facets)
-    */
+	 * Schema Component Constraint: Simple Type Restriction (Facets)
+	 * (st-restrict-facets)
+	 */
         res = xmlSchemaCheckFacetValues(type, pctxt);
     HFAILURE HERROR if (type->facetSet != NULL
                         || type->baseType->facetSet != NULL)
@@ -17364,8 +17327,8 @@ xmlSchemaFixupSimpleTypeStageTwo (xmlSchemaParserCtxtPtr pctxt,
         HFAILURE HERROR
     }
     /*
-    * Whitespace value.
-    */
+     * Whitespace value.
+     */
     res = xmlSchemaTypeFixupWhitespace(type);
     HFAILURE HERROR xmlSchemaTypeFixupOptimFacets(type);
 
@@ -17392,8 +17355,8 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
         goto exit_failure;
     }
     /*
-    * Fixup the base type.
-    */
+     * Fixup the base type.
+     */
     if (WXS_IS_TYPE_NOT_FIXED(baseType))
         xmlSchemaTypeFixup(baseType, ACTXT_CAST pctxt);
     if (baseType->flags & XML_SCHEMAS_TYPE_INTERNAL_INVALID) {
@@ -17404,13 +17367,13 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
         return 0;
     }
     /*
-    * This basically checks if the base type can be derived.
-    */
+     * This basically checks if the base type can be derived.
+     */
     res = xmlSchemaCheckSRCCT(pctxt, type);
     HFAILURE HERROR
         /*
-    * Fixup the content type.
-    */
+	 * Fixup the content type.
+	 */
         if (type->contentType == XML_SCHEMA_CONTENT_SIMPLE)
     {
         /*
@@ -17424,9 +17387,9 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
             const xmlChar *tmpname;
 #endif
             /*
-	    * SPEC (1) If <restriction> + base type is <complexType>,
-	    * "whose own {content type} is a simple type..."
-	    */
+	     * SPEC (1) If <restriction> + base type is <complexType>,
+	     * "whose own {content type} is a simple type..."
+	     */
             if (type->contentTypeDef != NULL) {
                 /*
 		* SPEC (1.1) "the simple type definition corresponding to the
@@ -17446,10 +17409,10 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                 contentBase = baseType->contentTypeDef;
             }
             /*
-	    * SPEC
-	    * "... a simple type definition which restricts the simple
-	    * type definition identified in clause 1.1 or clause 1.2
-	    * with a set of facet components"
+	     * SPEC
+	     * "... a simple type definition which restricts the simple
+	     * type definition identified in clause 1.1 or clause 1.2
+	     * with a set of facet components"
 	    *
 	    * Create the anonymous simple type, which will be the content
 	    * type of the complex type.
@@ -17468,15 +17431,15 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
             if (content == NULL)
                 goto exit_failure;
             /*
-	    * We will use the same node as for the <complexType>
-	    * to have it somehow anchored in the schema doc.
-	    */
+	     * We will use the same node as for the <complexType>
+	     * to have it somehow anchored in the schema doc.
+	     */
             content->type = XML_SCHEMA_TYPE_SIMPLE;
             content->baseType = contentBase;
             /*
-	    * Move the facets, previously anchored on the
-	    * complexType during parsing.
-	    */
+	     * Move the facets, previously anchored on the
+	     * complexType during parsing.
+	     */
             content->facets = type->facets;
             type->facets = NULL;
             content->facetSet = type->facetSet;
@@ -17486,9 +17449,9 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
             if (WXS_IS_TYPE_NOT_FIXED(contentBase))
                 xmlSchemaTypeFixup(contentBase, ACTXT_CAST pctxt);
             /*
-	    * Fixup the newly created type. We don't need to check
-	    * for circularity here.
-	    */
+	     * Fixup the newly created type. We don't need to check
+	     * for circularity here.
+	     */
             res = xmlSchemaFixupSimpleTypeStageOne(pctxt, content);
             HFAILURE HERROR res
                 = xmlSchemaFixupSimpleTypeStageTwo(pctxt, content);
@@ -17498,10 +17461,10 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                    && baseType->contentType == XML_SCHEMA_CONTENT_MIXED
                    && (WXS_IS_RESTRICTION(type))) {
             /*
-	    * SPEC (2) If <restriction> + base is a mixed <complexType> with
-	    * an emptiable particle, then a simple type definition which
-	    * restricts the <restriction>'s <simpleType> child.
-	    */
+	     * SPEC (2) If <restriction> + base is a mixed <complexType> with
+	     * an emptiable particle, then a simple type definition which
+	     * restricts the <restriction>'s <simpleType> child.
+	     */
             if (type->contentTypeDef == NULL
                 || type->contentTypeDef->baseType == NULL) {
                 /*
@@ -17518,10 +17481,10 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
             }
         } else if ((WXS_IS_COMPLEX(baseType)) && WXS_IS_EXTENSION(type)) {
             /*
-	    * SPEC (3) If <extension> + base is <complexType> with
-	    * <simpleType> content, "...then the {content type} of that
-	    * complex type definition"
-	    */
+	     * SPEC (3) If <extension> + base is <complexType> with
+	     * <simpleType> content, "...then the {content type} of that
+	     * complex type definition"
+	     */
             if (baseType->contentTypeDef == NULL) {
                 /*
 		* TODO: Check if this ever happens. xmlSchemaCheckSRCCT
@@ -17538,14 +17501,14 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
             type->contentTypeDef = baseType->contentTypeDef;
         } else if ((WXS_IS_SIMPLE(baseType)) && WXS_IS_EXTENSION(type)) {
             /*
-	    * SPEC (4) <extension> + base is <simpleType>
-	    * "... then that simple type definition"
-	    */
+	     * SPEC (4) <extension> + base is <simpleType>
+	     * "... then that simple type definition"
+	     */
             type->contentTypeDef = baseType;
         } else {
             /*
-	    * TODO: Check if this ever happens.
-	    */
+	     * TODO: Check if this ever happens.
+	     */
             xmlSchemaPCustomErr(
                 pctxt, XML_SCHEMAP_INTERNAL, WXS_BASIC_CAST type, NULL,
                 "Internal error: xmlSchemaTypeFixup, "
@@ -17590,14 +17553,14 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                 if (particle == NULL
                     || particle->children->type != XML_SCHEMA_TYPE_SEQUENCE) {
                     /*
-		    * Create the particle.
-		    */
+		     * Create the particle.
+		     */
                     particle = xmlSchemaAddParticle(pctxt, type->node, 1, 1);
                     if (particle == NULL)
                         goto exit_failure;
                     /*
-		    * Create the model group.
-		    */ /* URGENT TODO: avoid adding to pending items. */
+		     * Create the model group.
+		     */ /* URGENT TODO: avoid adding to pending items. */
                     particle->children
                         = (xmlSchemaTreeItemPtr) xmlSchemaAddModelGroup(
                             pctxt, pctxt->schema, XML_SCHEMA_TYPE_SEQUENCE,
@@ -17617,10 +17580,10 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
             }
         } else {
             /*
-	    * SPEC (2.2) "otherwise the particle corresponding to the
-	    * <all>, <choice>, <group> or <sequence> among the
-	    * [children]."
-	    */
+	     * SPEC (2.2) "otherwise the particle corresponding to the
+	     * <all>, <choice>, <group> or <sequence> among the
+	     * [children]."
+	     */
             type->contentType = XML_SCHEMA_CONTENT_ELEMENTS;
         }
         /*
@@ -17628,16 +17591,16 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
 	*/
         if (WXS_IS_RESTRICTION(type)) {
             /*
-	    * SPEC (3.1) "If <restriction>..."
-	    * (3.1.1) + (3.1.2) */
+	     * SPEC (3.1) "If <restriction>..."
+	     * (3.1.1) + (3.1.2) */
             if (type->contentType != XML_SCHEMA_CONTENT_EMPTY) {
                 if (type->flags & XML_SCHEMAS_TYPE_MIXED)
                     type->contentType = XML_SCHEMA_CONTENT_MIXED;
             }
         } else {
             /*
-	    * SPEC (3.2) "If <extension>..."
-	    */
+	     * SPEC (3.2) "If <extension>..."
+	     */
             if (type->contentType == XML_SCHEMA_CONTENT_EMPTY) {
                 /*
 		* SPEC (3.2.1)
@@ -17668,16 +17631,16 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                 if (type->flags & XML_SCHEMAS_TYPE_MIXED)
                     type->contentType = XML_SCHEMA_CONTENT_MIXED;
                 /*
-		    * "A model group whose {compositor} is sequence and whose
-		    * {particles} are..."
-		    */
+		 * "A model group whose {compositor} is sequence and whose
+		 * {particles} are..."
+		 */
                 if (WXS_TYPE_PARTICLE(type) != NULL
                     && WXS_TYPE_PARTICLE_TERM(type) != NULL
                     && (WXS_TYPE_PARTICLE_TERM(type))->type
                         == XML_SCHEMA_TYPE_ALL) {
                     /*
-		    * SPEC cos-all-limited (1)
-		    */
+		     * SPEC cos-all-limited (1)
+		     */
                     xmlSchemaCustomErr(
                         ACTXT_CAST pctxt,
                         /* TODO: error code */
@@ -17695,8 +17658,8 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                            && (WXS_TYPE_PARTICLE_TERM(baseType))->type
                                == XML_SCHEMA_TYPE_ALL) {
                     /*
-		    * SPEC cos-all-limited (1)
-		    */
+		     * SPEC cos-all-limited (1)
+		     */
                     xmlSchemaCustomErr(
                         ACTXT_CAST pctxt,
                         /* TODO: error code */
@@ -17713,14 +17676,14 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                     xmlSchemaTreeItemPtr effectiveContent
                         = (xmlSchemaTreeItemPtr) type->subtypes;
                     /*
-		    * Create the particle.
-		    */
+		     * Create the particle.
+		     */
                     particle = xmlSchemaAddParticle(pctxt, type->node, 1, 1);
                     if (particle == NULL)
                         goto exit_failure;
                     /*
-		    * Create the "sequence" model group.
-		    */
+		     * Create the "sequence" model group.
+		     */
                     particle->children
                         = (xmlSchemaTreeItemPtr) xmlSchemaAddModelGroup(
                             pctxt, pctxt->schema, XML_SCHEMA_TYPE_SEQUENCE,
@@ -17729,11 +17692,11 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                         goto exit_failure;
                     WXS_TYPE_CONTENTTYPE(type) = (xmlSchemaTypePtr) particle;
                     /*
-		    * SPEC "the particle of the {content type} of
-		    * the ... base ..."
-		    * Create a duplicate of the base type's particle
-		    * and assign its "term" to it.
-		    */
+		     * SPEC "the particle of the {content type} of
+		     * the ... base ..."
+		     * Create a duplicate of the base type's particle
+		     * and assign its "term" to it.
+		     */
                     particle->children->children
                         = (xmlSchemaTreeItemPtr) xmlSchemaAddParticle(
                             pctxt, type->node,
@@ -17748,29 +17711,29 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
                     particle->children
                         = ((xmlSchemaParticlePtr) baseType->subtypes)->children;
                     /*
-		    * SPEC "followed by the `effective content`."
-		    */
+		     * SPEC "followed by the `effective content`."
+		     */
                     particle->next = effectiveContent;
                     /*
-		    * This all will result in:
-		    * new-particle
-		    *   --> new-sequence(
-		    *         new-particle
-		    *           --> base-model,
-		    *         this-particle
-		    *	        --> this-model
-		    *	    )
-		    */
+		     * This all will result in:
+		     * new-particle
+		     *   --> new-sequence(
+		     *         new-particle
+		     *           --> base-model,
+		     *         this-particle
+		     *                --> this-model
+		     *            )
+		     */
                 } else {
                     /*
-		    * This is the case when there is already an empty
-		    * <sequence> with minOccurs==maxOccurs==1.
-		    * Just add the base types's content type.
-		    * NOTE that, although we miss to add an intermediate
-		    * <sequence>, this should produce no difference to
-		    * neither the regex compilation of the content model,
-		    * nor to the complex type constraints.
-		    */
+		     * This is the case when there is already an empty
+		     * <sequence> with minOccurs==maxOccurs==1.
+		     * Just add the base types's content type.
+		     * NOTE that, although we miss to add an intermediate
+		     * <sequence>, this should produce no difference to
+		     * neither the regex compilation of the content model,
+		     * nor to the complex type constraints.
+		     */
                     particle->children->children
                         = (xmlSchemaTreeItemPtr) baseType->subtypes;
                 }
@@ -17778,20 +17741,20 @@ xmlSchemaFixupComplexType (xmlSchemaParserCtxtPtr pctxt, xmlSchemaTypePtr type)
         }
     }
     /*
-    * Now fixup attribute uses:
-    *   - expand attr. group references
-    *     - intersect attribute wildcards
-    *   - inherit attribute uses of the base type
-    *   - inherit or union attr. wildcards if extending
-    *   - apply attr. use prohibitions if restricting
-    */
+     * Now fixup attribute uses:
+     *   - expand attr. group references
+     *     - intersect attribute wildcards
+     *   - inherit attribute uses of the base type
+     *   - inherit or union attr. wildcards if extending
+     *   - apply attr. use prohibitions if restricting
+     */
     res = xmlSchemaFixupTypeAttributeUses(pctxt, type);
     HFAILURE HERROR
         /*
-    * Apply the complex type component constraints; this will not
-    * check attributes, since this is done in
-    * xmlSchemaFixupTypeAttributeUses().
-    */
+	 * Apply the complex type component constraints; this will not
+	 * check attributes, since this is done in
+	 * xmlSchemaFixupTypeAttributeUses().
+	 */
         res = xmlSchemaCheckCTComponent(pctxt, type);
     HFAILURE HERROR
 
@@ -17852,9 +17815,9 @@ xmlSchemaCheckFacet (xmlSchemaFacet *facet, xmlSchemaType *typeDecl,
     if (facet == NULL || typeDecl == NULL)
         return -1;
     /*
-    * TODO: will the parser context be given if used from
-    * the relaxNG module?
-    */
+     * TODO: will the parser context be given if used from
+     * the relaxNG module?
+     */
     if (pctxt == NULL)
         ctxtGiven = 0;
     else
@@ -17867,29 +17830,29 @@ xmlSchemaCheckFacet (xmlSchemaFacet *facet, xmlSchemaType *typeDecl,
     case XML_SCHEMA_FACET_MAXEXCLUSIVE:
     case XML_SCHEMA_FACET_ENUMERATION: {
         /*
-                 * Okay we need to validate the value
-                 * at that point.
-                 */
+	 * Okay we need to validate the value
+	 * at that point.
+	 */
         xmlSchemaTypePtr base;
 
         /* 4.3.5.5 Constraints on enumeration Schema Components
-		* Schema Component Constraint: enumeration valid restriction
-		* It is an `error` if any member of {value} is not in the
-		* `value space` of {base type definition}.
-		*
-		* minInclusive, maxInclusive, minExclusive, maxExclusive:
-		* The value `must` be in the
-		* `value space` of the `base type`.
-		*/
+	 * Schema Component Constraint: enumeration valid restriction
+	 * It is an `error` if any member of {value} is not in the
+	 * `value space` of {base type definition}.
+                *
+                * minInclusive, maxInclusive, minExclusive, maxExclusive:
+                * The value `must` be in the
+                * `value space` of the `base type`.
+                */
         /*
-		* This function is intended to deliver a compiled value
-		* on the facet. In this implementation of XML Schemata the
-		* type holding a facet, won't be a built-in type.
-		* Thus to ensure that other API
-		* calls (relaxng) do work, if the given type is a built-in
-		* type, we will assume that the given built-in type *is
-		* already* the base type.
-		*/
+	 * This function is intended to deliver a compiled value
+	 * on the facet. In this implementation of XML Schemata the
+	 * type holding a facet, won't be a built-in type.
+	 * Thus to ensure that other API
+	 * calls (relaxng) do work, if the given type is a built-in
+	 * type, we will assume that the given built-in type *is
+	 * already* the base type.
+	 */
         if (typeDecl->type != XML_SCHEMA_TYPE_BASIC) {
             base = typeDecl->baseType;
             if (base == NULL) {
@@ -17902,19 +17865,19 @@ xmlSchemaCheckFacet (xmlSchemaFacet *facet, xmlSchemaType *typeDecl,
 
         if (!ctxtGiven) {
             /*
-		    * A context is needed if called from RelaxNG.
-		    */
+	     * A context is needed if called from RelaxNG.
+	     */
             pctxt = xmlSchemaNewParserCtxt("*");
             if (pctxt == NULL)
                 return -1;
         }
         /*
-		* NOTE: This call does not check the content nodes,
-		* since they are not available:
-		* facet->node is just the node holding the facet
-		* definition, *not* the attribute holding the *value*
-		* of the facet.
-		*/
+	 * NOTE: This call does not check the content nodes,
+	 * since they are not available:
+	 * facet->node is just the node holding the facet
+	 * definition, *not* the attribute holding the *value*
+	 * of the facet.
+	 */
         ret = xmlSchemaVCheckCVCSimpleType(ACTXT_CAST pctxt, facet->node, base,
                                            facet->value, &(facet->val), 1, 1,
                                            0);
@@ -18054,16 +18017,16 @@ xmlSchemaCheckFacetValues (xmlSchemaTypePtr typeDecl,
     int res, olderrs = pctxt->nberrors;
     const xmlChar *name = typeDecl->name;
     /*
-    * NOTE: It is intended to use the facets list, instead
-    * of facetSet.
-    */
+     * NOTE: It is intended to use the facets list, instead
+     * of facetSet.
+     */
     if (typeDecl->facets != NULL) {
         xmlSchemaFacetPtr facet = typeDecl->facets;
 
         /*
-	* Temporarily assign the "schema" to the validation context
-	* of the parser context. This is needed for NOTATION validation.
-	*/
+	 * Temporarily assign the "schema" to the validation context
+	 * of the parser context. This is needed for NOTATION validation.
+	 */
         if (pctxt->vctxt == NULL) {
             if (xmlSchemaCreateVCtxtOnPCtxt(pctxt) == -1)
                 return -1;
@@ -18110,9 +18073,9 @@ xmlSchemaGetCircModelGrDefRef (xmlSchemaModelGroupDefPtr groupDef,
             if (gdef == groupDef)
                 return particle;
             /*
-		* Mark this model group definition to avoid infinite
-		* recursion on circular references not yet examined.
-		*/
+	     * Mark this model group definition to avoid infinite
+	     * recursion on circular references not yet examined.
+	     */
             if (gdef->flags & XML_SCHEMA_MODEL_GROUP_DEF_MARKED)
                 continue;
             if (gdef->children != NULL) {
@@ -18149,11 +18112,11 @@ xmlSchemaCheckGroupDefCircular (xmlSchemaModelGroupDefPtr item,
                                 xmlSchemaParserCtxtPtr ctxt)
 {
     /*
-    * Schema Component Constraint: Model Group Correct
-    * 2 Circular groups are disallowed. That is, within the {particles}
-    * of a group there must not be at any depth a particle whose {term}
-    * is the group itself.
-    */
+     * Schema Component Constraint: Model Group Correct
+     * 2 Circular groups are disallowed. That is, within the {particles}
+     * of a group there must not be at any depth a particle whose {term}
+     * is the group itself.
+     */
     if (item == NULL || item->type != XML_SCHEMA_TYPE_GROUP
         || item->children == NULL)
         return;
@@ -18164,12 +18127,12 @@ xmlSchemaCheckGroupDefCircular (xmlSchemaModelGroupDefPtr item,
         if (circ != NULL) {
             xmlChar *str = NULL;
             /*
-	    * TODO: The error report is not adequate: this constraint
-	    * is defined for model groups but not definitions, but since
-	    * there cannot be any circular model groups without a model group
-	    * definition (if not using a construction API), we check those
-	    * definitions only.
-	    */
+	     * TODO: The error report is not adequate: this constraint
+	     * is defined for model groups but not definitions, but since
+	     * there cannot be any circular model groups without a model group
+	     * definition (if not using a construction API), we check those
+	     * definitions only.
+	     */
             xmlSchemaPCustomErr(
                 ctxt, XML_SCHEMAP_MG_PROPS_CORRECT_2, NULL, WXS_ITEM_NODE(circ),
                 "Circular reference to the model group definition '%s' "
@@ -18177,9 +18140,9 @@ xmlSchemaCheckGroupDefCircular (xmlSchemaModelGroupDefPtr item,
                 xmlSchemaFormatQName(&str, item->targetNamespace, item->name));
             FREE_AND_NULL(str)
             /*
-	    * NOTE: We will cut the reference to avoid further
-	    * confusion of the processor. This is a fatal error.
-	    */
+	     * NOTE: We will cut the reference to avoid further
+	     * confusion of the processor. This is a fatal error.
+	     */
             circ->children = NULL;
         }
     }
@@ -18211,15 +18174,15 @@ xmlSchemaModelGroupToModelGroupDefFixup (xmlSchemaParserCtxtPtr ctxt UNUSED,
         }
         if (WXS_MODELGROUPDEF_MODEL(WXS_PARTICLE_TERM(particle)) == NULL) {
             /*
-	    * TODO: Remove the particle.
-	    */
+	     * TODO: Remove the particle.
+	     */
             WXS_PARTICLE_TERM(particle) = NULL;
             particle = WXS_PTC_CAST particle->next;
             continue;
         }
         /*
-	* Assign the model group to the {term} of the particle.
-	*/
+	 * Assign the model group to the {term} of the particle.
+	 */
         WXS_PARTICLE_TERM(particle) = WXS_TREE_CAST WXS_MODELGROUPDEF_MODEL(
             WXS_PARTICLE_TERM(particle));
 
@@ -18243,9 +18206,9 @@ xmlSchemaCheckAttrGroupCircularRecur (xmlSchemaAttributeGroupPtr ctxtGr,
     xmlSchemaQNameRefPtr ref, circ;
     int i;
     /*
-    * We will search for an attribute group reference which
-    * references the context attribute group.
-    */
+     * We will search for an attribute group reference which
+     * references the context attribute group.
+     */
     for (i = 0; i < list->nbItems; i++) {
         ref = list->items[i];
         if (ref->type == XML_SCHEMA_EXTRA_QNAMEREF
@@ -18257,9 +18220,9 @@ xmlSchemaCheckAttrGroupCircularRecur (xmlSchemaAttributeGroupPtr ctxtGr,
             if (gr->flags & XML_SCHEMAS_ATTRGROUP_MARKED)
                 continue;
             /*
-	    * Mark as visited to avoid infinite recursion on
-	    * circular references not yet examined.
-	    */
+	     * Mark as visited to avoid infinite recursion on
+	     * circular references not yet examined.
+	     */
             if (gr->attrUses
                 && (gr->flags & XML_SCHEMAS_ATTRGROUP_HAS_REFS)) {
                 gr->flags |= XML_SCHEMAS_ATTRGROUP_MARKED;
@@ -18285,19 +18248,19 @@ xmlSchemaCheckAttrGroupCircular (xmlSchemaAttributeGroupPtr attrGr,
                                  xmlSchemaParserCtxtPtr ctxt)
 {
     /*
-    * Schema Representation Constraint:
-    * Attribute Group Definition Representation OK
-    * 3 Circular group reference is disallowed outside <redefine>.
-    * That is, unless this element information item's parent is
-    * <redefine>, then among the [children], if any, there must
-    * not be an <attributeGroup> with ref [attribute] which resolves
-    * to the component corresponding to this <attributeGroup>. Indirect
-    * circularity is also ruled out. That is, when QName resolution
-    * (Schema Document) ($3.15.3) is applied to a `QName` arising from
-    * any <attributeGroup>s with a ref [attribute] among the [children],
-    * it must not be the case that a `QName` is encountered at any depth
-    * which resolves to the component corresponding to this <attributeGroup>.
-    */
+     * Schema Representation Constraint:
+     * Attribute Group Definition Representation OK
+     * 3 Circular group reference is disallowed outside <redefine>.
+     * That is, unless this element information item's parent is
+     * <redefine>, then among the [children], if any, there must
+     * not be an <attributeGroup> with ref [attribute] which resolves
+     * to the component corresponding to this <attributeGroup>. Indirect
+     * circularity is also ruled out. That is, when QName resolution
+     * (Schema Document) ($3.15.3) is applied to a `QName` arising from
+     * any <attributeGroup>s with a ref [attribute] among the [children],
+     * it must not be the case that a `QName` is encountered at any depth
+     * which resolves to the component corresponding to this <attributeGroup>.
+     */
     if (attrGr->attrUses == NULL)
         return 0;
     else if ((attrGr->flags & XML_SCHEMAS_ATTRGROUP_HAS_REFS) == 0)
@@ -18310,8 +18273,8 @@ xmlSchemaCheckAttrGroupCircular (xmlSchemaAttributeGroupPtr attrGr,
         if (circ != NULL) {
             xmlChar *str = NULL;
             /*
-	    * TODO: Report the referenced attr group as QName.
-	    */
+	     * TODO: Report the referenced attr group as QName.
+	     */
             xmlSchemaPCustomErr(
                 ctxt, XML_SCHEMAP_SRC_ATTRIBUTE_GROUP_3, NULL,
                 WXS_ITEM_NODE(WXS_BASIC_CAST circ),
@@ -18320,10 +18283,10 @@ xmlSchemaCheckAttrGroupCircular (xmlSchemaAttributeGroupPtr attrGr,
                 xmlSchemaGetComponentQName(&str, attrGr));
             FREE_AND_NULL(str);
             /*
-	    * NOTE: We will cut the reference to avoid further
-	    * confusion of the processor.
-	    * BADSPEC TODO: The spec should define how to process in this case.
-	    */
+	     * NOTE: We will cut the reference to avoid further
+	     * confusion of the processor.
+	     * BADSPEC TODO: The spec should define how to process in this case.
+	     */
             circ->item = NULL;
             return ctxt->err;
         }
@@ -18375,18 +18338,18 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
                 return -1;
             }
             /*
-	    * Remove from attribute uses.
-	    */
+	     * Remove from attribute uses.
+	     */
             if (xmlSchemaItemListRemove(list, i) == -1)
                 return -1;
             i--;
             /*
-	    * Note that duplicate prohibitions were already
-	    * handled at parsing time.
-	    */
+	     * Note that duplicate prohibitions were already
+	     * handled at parsing time.
+	     */
             /*
-	    * Add to list of prohibitions.
-	    */
+	     * Add to list of prohibitions.
+	     */
             xmlSchemaItemListAddSize(prohibs, 2, use);
             continue;
         }
@@ -18397,18 +18360,18 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
                 return -1;
             gr = WXS_ATTR_GROUP_CAST(WXS_QNAME_CAST use)->item;
             /*
-	    * Expand the referenced attr. group.
-	    * TODO: remove this, this is done in a previous step, so
-	    * already done here.
-	    */
+	     * Expand the referenced attr. group.
+	     * TODO: remove this, this is done in a previous step, so
+	     * already done here.
+	     */
             if ((gr->flags & XML_SCHEMAS_ATTRGROUP_WILDCARD_BUILDED) == 0) {
                 if (xmlSchemaAttributeGroupExpandRefs(pctxt, gr) == -1)
                     return -1;
             }
             /*
-	    * Build the 'complete' wildcard; i.e. intersect multiple
-	    * wildcards.
-	    */
+	     * Build the 'complete' wildcard; i.e. intersect multiple
+	     * wildcards.
+	     */
             if (gr->attributeWildcard != NULL) {
                 if (*completeWild == NULL) {
                     *completeWild = gr->attributeWildcard;
@@ -18417,13 +18380,13 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
                         xmlSchemaWildcardPtr tmpWild;
 
                         /*
-			* Copy the first encountered wildcard as context,
-			* except for the annotation.
-			*
-			* Although the complete wildcard might not correspond
-			* to any node in the schema, we will anchor it on
-			* the node of the owner component.
-			*/
+			 * Copy the first encountered wildcard as context,
+			 * except for the annotation.
+                        *
+                        * Although the complete wildcard might not correspond
+                        * to any node in the schema, we will anchor it on
+                        * the node of the owner component.
+                        */
                         tmpWild = xmlSchemaAddWildcard(
                             pctxt, pctxt->schema, XML_SCHEMA_TYPE_ANY_ATTRIBUTE,
                             WXS_ITEM_NODE(item));
@@ -18446,9 +18409,9 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
                 }
             }
             /*
-	    * Just remove the reference if the referenced group does not
-	    * contain any attribute uses.
-	    */
+	     * Just remove the reference if the referenced group does not
+	     * contain any attribute uses.
+	     */
             sublist = ((xmlSchemaItemListPtr) gr->attrUses);
             if (sublist == NULL || sublist->nbItems == 0) {
                 if (xmlSchemaItemListRemove(list, i) == -1)
@@ -18457,8 +18420,8 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
                 continue;
             }
             /*
-	    * Add the attribute uses.
-	    */
+	     * Add the attribute uses.
+	     */
             list->items[i] = sublist->items[0];
             if (sublist->nbItems != 1) {
                 for (j = 1; j < sublist->nbItems; j++) {
@@ -18471,8 +18434,8 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * Handle pointless prohibitions of declared attributes.
-    */
+     * Handle pointless prohibitions of declared attributes.
+     */
     if (prohibs && prohibs->nbItems != 0 && list->nbItems != 0) {
         xmlSchemaAttributeUseProhibPtr prohib;
 
@@ -18496,8 +18459,8 @@ xmlSchemaExpandAttributeGroupRefs (xmlSchemaParserCtxtPtr pctxt,
                         NULL, NULL);
                     FREE_AND_NULL(str);
                     /*
-		    * Remove the prohibition.
-		    */
+		     * Remove the prohibition.
+		     */
                     if (xmlSchemaItemListRemove(prohibs, i) == -1)
                         return -1;
                     break;
@@ -18550,12 +18513,12 @@ xmlSchemaCheckAGPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
                               xmlSchemaAttributeGroupPtr attrGr)
 {
     /*
-    * SPEC ag-props-correct
-    * (1) "The values of the properties of an attribute group definition
-    * must be as described in the property tableau in The Attribute
-    * Group Definition Schema Component ($3.6.1), modulo the impact of
-    * Missing Sub-components ($5.3);"
-    */
+     * SPEC ag-props-correct
+     * (1) "The values of the properties of an attribute group definition
+     * must be as described in the property tableau in The Attribute
+     * Group Definition Schema Component ($3.6.1), modulo the impact of
+     * Missing Sub-components ($5.3);"
+     */
 
     if (attrGr->attrUses != NULL
         && (WXS_LIST_CAST attrGr->attrUses)->nbItems > 1) {
@@ -18566,11 +18529,11 @@ xmlSchemaCheckAGPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
         for (i = uses->nbItems - 1; i >= 0; i--) {
             use = uses->items[i];
             /*
-	    * SPEC ag-props-correct
-	    * (2) "Two distinct members of the {attribute uses} must not have
-	    * {attribute declaration}s both of whose {name}s match and whose
-	    * {target namespace}s are identical."
-	    */
+	     * SPEC ag-props-correct
+	     * (2) "Two distinct members of the {attribute uses} must not have
+	     * {attribute declaration}s both of whose {name}s match and whose
+	     * {target namespace}s are identical."
+	     */
             if (i > 0) {
                 for (j = i - 1; j >= 0; j--) {
                     tmp = uses->items[j];
@@ -18586,8 +18549,8 @@ xmlSchemaCheckAGPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
                             xmlSchemaGetComponentDesignation(&str, use), NULL);
                         FREE_AND_NULL(str);
                         /*
-			* Remove the duplicate.
-			*/
+			 * Remove the duplicate.
+			 */
                         if (xmlSchemaItemListRemove(uses, i) == -1)
                             return -1;
                         goto next_use;
@@ -18595,12 +18558,12 @@ xmlSchemaCheckAGPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
                 }
             }
             /*
-	    * SPEC ag-props-correct
-	    * (3) "Two distinct members of the {attribute uses} must not have
-	    * {attribute declaration}s both of whose {type definition}s are or
-	    * are derived from ID."
-	    * TODO: Does 'derived' include member-types of unions?
-	    */
+	     * SPEC ag-props-correct
+	     * (3) "Two distinct members of the {attribute uses} must not have
+	     * {attribute declaration}s both of whose {type definition}s are or
+	     * are derived from ID."
+	     * TODO: Does 'derived' include member-types of unions?
+	     */
             if (WXS_ATTRUSE_TYPEDEF(use) != NULL) {
                 if (xmlSchemaIsDerivedFromBuiltInType(WXS_ATTRUSE_TYPEDEF(use),
                                                       XML_SCHEMAS_ID)) {
@@ -18669,12 +18632,12 @@ xmlSchemaCheckAttrPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
                                 xmlSchemaAttributePtr attr)
 {
     /*
-    * SPEC a-props-correct (1)
-    * "The values of the properties of an attribute declaration must
-    * be as described in the property tableau in The Attribute
-    * Declaration Schema Component ($3.2.1), modulo the impact of
-    * Missing Sub-components ($5.3)."
-    */
+     * SPEC a-props-correct (1)
+     * "The values of the properties of an attribute declaration must
+     * be as described in the property tableau in The Attribute
+     * Declaration Schema Component ($3.2.1), modulo the impact of
+     * Missing Sub-components ($5.3)."
+     */
 
     if (WXS_ATTR_TYPEDEF(attr) == NULL)
         return 0;
@@ -18683,10 +18646,10 @@ xmlSchemaCheckAttrPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
         int ret;
 
         /*
-	* SPEC a-props-correct (3)
-	* "If the {type definition} is or is derived from ID then there
-	* must not be a {value constraint}."
-	*/
+	 * SPEC a-props-correct (3)
+	 * "If the {type definition} is or is derived from ID then there
+	 * must not be a {value constraint}."
+	 */
         if (xmlSchemaIsDerivedFromBuiltInType(WXS_ATTR_TYPEDEF(attr),
                                               XML_SCHEMAS_ID)) {
             xmlSchemaCustomErr(
@@ -18698,13 +18661,13 @@ xmlSchemaCheckAttrPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
             return pctxt->err;
         }
         /*
-	* SPEC a-props-correct (2)
-	* "if there is a {value constraint}, the canonical lexical
-	* representation of its value must be `valid` with respect
-	* to the {type definition} as defined in String Valid ($3.14.4)."
-	* TODO: Don't care about the *canonical* stuff here, this requirement
-	* will be removed in WXS 1.1 anyway.
-	*/
+	 * SPEC a-props-correct (2)
+	 * "if there is a {value constraint}, the canonical lexical
+	 * representation of its value must be `valid` with respect
+	 * to the {type definition} as defined in String Valid ($3.14.4)."
+	 * TODO: Don't care about the *canonical* stuff here, this requirement
+	 * will be removed in WXS 1.1 anyway.
+	 */
         ret = xmlSchemaVCheckCVCSimpleType(
             ACTXT_CAST pctxt, attr->node, WXS_ATTR_TYPEDEF(attr),
             attr->defValue, &(attr->defVal), 1, 1, 0);
@@ -18761,19 +18724,19 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
     int ret = 0;
     xmlSchemaTypePtr typeDef = WXS_ELEM_TYPEDEF(elemDecl);
     /*
-    * SPEC (1) "The values of the properties of an element declaration
-    * must be as described in the property tableau in The Element
-    * Declaration Schema Component ($3.3.1), modulo the impact of Missing
-    * Sub-components ($5.3)."
-    */
+     * SPEC (1) "The values of the properties of an element declaration
+     * must be as described in the property tableau in The Element
+     * Declaration Schema Component ($3.3.1), modulo the impact of Missing
+     * Sub-components ($5.3)."
+     */
     if (WXS_SUBST_HEAD(elemDecl) != NULL) {
         xmlSchemaElementPtr head = WXS_SUBST_HEAD(elemDecl), circ;
 
         xmlSchemaCheckElementDeclComponent(head, pctxt);
         /*
-	* SPEC (3) "If there is a non-`absent` {substitution group
-	* affiliation}, then {scope} must be global."
-	*/
+	 * SPEC (3) "If there is a non-`absent` {substitution group
+	 * affiliation}, then {scope} must be global."
+	 */
         if ((elemDecl->flags & XML_SCHEMAS_ELEM_GLOBAL) == 0) {
             xmlSchemaPCustomErr(pctxt, XML_SCHEMAP_E_PROPS_CORRECT_3,
                                 WXS_BASIC_CAST elemDecl, NULL,
@@ -18783,11 +18746,11 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
             ret = XML_SCHEMAP_E_PROPS_CORRECT_3;
         }
         /*
-	* TODO: SPEC (6) "Circular substitution groups are disallowed.
-	* That is, it must not be possible to return to an element declaration
-	* by repeatedly following the {substitution group affiliation}
-	* property."
-	*/
+	 * TODO: SPEC (6) "Circular substitution groups are disallowed.
+	 * That is, it must not be possible to return to an element declaration
+	 * by repeatedly following the {substitution group affiliation}
+	 * property."
+	 */
         if (head == elemDecl)
             circ = head;
         else if (WXS_SUBST_HEAD(head) != NULL)
@@ -18808,19 +18771,19 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
             ret = XML_SCHEMAP_E_PROPS_CORRECT_6;
         }
         /*
-	* SPEC (4) "If there is a {substitution group affiliation},
-	* the {type definition}
-	* of the element declaration must be validly derived from the {type
-	* definition} of the {substitution group affiliation}, given the value
-	* of the {substitution group exclusions} of the {substitution group
-	* affiliation}, as defined in Type Derivation OK (Complex) ($3.4.6)
-	* (if the {type definition} is complex) or as defined in
-	* Type Derivation OK (Simple) ($3.14.6) (if the {type definition} is
-	* simple)."
-	*
-	* NOTE: {substitution group exclusions} means the values of the
-	* attribute "final".
-	*/
+	 * SPEC (4) "If there is a {substitution group affiliation},
+	 * the {type definition}
+	 * of the element declaration must be validly derived from the {type
+	 * definition} of the {substitution group affiliation}, given the value
+	 * of the {substitution group exclusions} of the {substitution group
+	 * affiliation}, as defined in Type Derivation OK (Complex) ($3.4.6)
+	 * (if the {type definition} is complex) or as defined in
+	 * Type Derivation OK (Simple) ($3.14.6) (if the {type definition} is
+	 * simple)."
+        *
+        * NOTE: {substitution group exclusions} means the values of the
+        * attribute "final".
+        */
 
         if (typeDef != WXS_ELEM_TYPEDEF(WXS_SUBST_HEAD(elemDecl))) {
             int set = 0;
@@ -18853,12 +18816,12 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
         }
     }
     /*
-    * SPEC (5) "If the {type definition} or {type definition}'s
-    * {content type}
-    * is or is derived from ID then there must not be a {value constraint}.
-    * Note: The use of ID as a type definition for elements goes beyond
-    * XML 1.0, and should be avoided if backwards compatibility is desired"
-    */
+     * SPEC (5) "If the {type definition} or {type definition}'s
+     * {content type}
+     * is or is derived from ID then there must not be a {value constraint}.
+     * Note: The use of ID as a type definition for elements goes beyond
+     * XML 1.0, and should be avoided if backwards compatibility is desired"
+     */
     if (elemDecl->value != NULL
         && ((WXS_IS_SIMPLE(typeDef)
              && xmlSchemaIsDerivedFromBuiltInType(typeDef, XML_SCHEMAS_ID))
@@ -18877,11 +18840,11 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
         xmlNodePtr node = NULL;
 
         /*
-	* SPEC (2) "If there is a {value constraint}, the canonical lexical
-	* representation of its value must be `valid` with respect to the
-	* {type definition} as defined in Element Default Valid (Immediate)
-	* ($3.3.6)."
-	*/
+	 * SPEC (2) "If there is a {value constraint}, the canonical lexical
+	 * representation of its value must be `valid` with respect to the
+	 * {type definition} as defined in Element Default Valid (Immediate)
+	 * ($3.3.6)."
+	 */
         if (typeDef == NULL) {
             xmlSchemaPErr(pctxt, elemDecl->node, XML_SCHEMAP_INTERNAL,
                           "Internal error: xmlSchemaCheckElemPropsCorrect, "
@@ -18943,17 +18906,17 @@ xmlSchemaCheckElemSubstGroup (xmlSchemaParserCtxtPtr ctxt,
         xmlSchemaTypePtr headType, type;
         int set, methSet;
         /*
-	* SPEC (2) "It is validly substitutable for HEAD subject to HEAD's
-	* {disallowed substitutions} as the blocking constraint, as defined in
-	* Substitution Group OK (Transitive) ($3.3.6)."
-	*/
+	 * SPEC (2) "It is validly substitutable for HEAD subject to HEAD's
+	 * {disallowed substitutions} as the blocking constraint, as defined in
+	 * Substitution Group OK (Transitive) ($3.3.6)."
+	 */
         for (head = WXS_SUBST_HEAD(elemDecl); head != NULL;
              head = WXS_SUBST_HEAD(head)) {
             set = 0;
             methSet = 0;
             /*
-	    * The blocking constraints.
-	    */
+	     * The blocking constraints.
+	     */
             if (head->flags & XML_SCHEMAS_ELEM_BLOCK_SUBSTITUTION)
                 continue;
             headType = head->subtypes;
@@ -18965,23 +18928,23 @@ xmlSchemaCheckElemSubstGroup (xmlSchemaParserCtxtPtr ctxt,
             if (head->flags & XML_SCHEMAS_ELEM_BLOCK_EXTENSION)
                 set |= XML_SCHEMAS_TYPE_BLOCK_EXTENSION;
             /*
-	    * SPEC: Substitution Group OK (Transitive) (2.3)
-	    * "The set of all {derivation method}s involved in the
-	    * derivation of D's {type definition} from C's {type definition}
-	    * does not intersect with the union of the blocking constraint,
-	    * C's {prohibited substitutions} (if C is complex, otherwise the
-	    * empty set) and the {prohibited substitutions} (respectively the
-	    * empty set) of any intermediate {type definition}s in the
-	    * derivation of D's {type definition} from C's {type definition}."
-	    */
+	     * SPEC: Substitution Group OK (Transitive) (2.3)
+	     * "The set of all {derivation method}s involved in the
+	     * derivation of D's {type definition} from C's {type definition}
+	     * does not intersect with the union of the blocking constraint,
+	     * C's {prohibited substitutions} (if C is complex, otherwise the
+	     * empty set) and the {prohibited substitutions} (respectively the
+	     * empty set) of any intermediate {type definition}s in the
+	     * derivation of D's {type definition} from C's {type definition}."
+	     */
             /*
-	    * OPTIMIZE TODO: Optimize this a bit, since, if traversing the
-	    * subst.head axis, the methSet does not need to be computed for
-	    * the full depth over and over.
-	    */
+	     * OPTIMIZE TODO: Optimize this a bit, since, if traversing the
+	     * subst.head axis, the methSet does not need to be computed for
+	     * the full depth over and over.
+	     */
             /*
-	    * The set of all {derivation method}s involved in the derivation
-	    */
+	     * The set of all {derivation method}s involved in the derivation
+	     */
             while (type != NULL && type != headType
                    && type != type->baseType) {
                 if ((WXS_IS_EXTENSION(type))
@@ -18995,9 +18958,9 @@ xmlSchemaCheckElemSubstGroup (xmlSchemaParserCtxtPtr ctxt,
                 type = type->baseType;
             }
             /*
-	    * The {prohibited substitutions} of all intermediate types +
-	    * the head's type.
-	    */
+	     * The {prohibited substitutions} of all intermediate types +
+	     * the head's type.
+	     */
             type = elemDecl->subtypes->baseType;
             while (type != NULL) {
                 if (WXS_IS_COMPLEX(type)) {
@@ -19058,9 +19021,9 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
     }
     if (WXS_PARTICLE_TERM(curParticle) == NULL) {
         /*
-	* Just return in this case. A missing "term" of the particle
-	* might arise due to an invalid "term" component.
-	*/
+	 * Just return in this case. A missing "term" of the particle
+	 * might arise due to an invalid "term" component.
+	 */
         return 0;
     }
     while (cur != NULL) {
@@ -19077,15 +19040,15 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
                 xmlSchemaElementPtr elem
                     = WXS_ELEM_CAST(WXS_PARTICLE_TERM(cur));
                 /*
-		    * SPEC Element Declarations Consistent:
-		    * "If the {particles} contains, either directly,
-		    * indirectly (that is, within the {particles} of a
-		    * contained model group, recursively) or `implicitly`
-		    * two or more element declaration particles with
-		    * the same {name} and {target namespace}, then
-		    * all their type definitions must be the same
-		    * top-level definition [...]"
-		    */
+		 * SPEC Element Declarations Consistent:
+		 * "If the {particles} contains, either directly,
+		 * indirectly (that is, within the {particles} of a
+		 * contained model group, recursively) or `implicitly`
+		 * two or more element declaration particles with
+		 * the same {name} and {target namespace}, then
+		 * all their type definitions must be the same
+		 * top-level definition [...]"
+		 */
                 if (xmlStrEqual(WXS_PARTICLE_TERM_AS_ELEM(cur)->name,
                                 WXS_PARTICLE_TERM_AS_ELEM(searchParticle)->name)
                     && xmlStrEqual(
@@ -19117,17 +19080,17 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
         }
         case XML_SCHEMA_TYPE_CHOICE: {
             /*
-		xmlSchemaTreeItemPtr sub;
+                xmlSchemaTreeItemPtr sub;
 
-		sub = WXS_PARTICLE_TERM(particle)->children;  (xmlSchemaParticlePtr)
-		while (sub != NULL) {
-		    ret = xmlSchemaCheckElementDeclConsistent(pctxt, ctxtComponent,
-			ctxtParticle, ctxtElem);
-		    if (ret != 0)
-			return(ret);
-		    sub = sub->next;
-		}
-		*/
+                sub = WXS_PARTICLE_TERM(particle)->children;  (xmlSchemaParticlePtr)
+                while (sub != NULL) {
+                    ret = xmlSchemaCheckElementDeclConsistent(pctxt, ctxtComponent,
+                        ctxtParticle, ctxtElem);
+                    if (ret != 0)
+                        return(ret);
+                    sub = sub->next;
+                }
+	    */
             break;
         }
         case XML_SCHEMA_TYPE_ALL:
@@ -19169,8 +19132,8 @@ xmlSchemaCheckElementDeclComponent (xmlSchemaElementPtr elemDecl,
     elemDecl->flags |= XML_SCHEMAS_ELEM_INTERNAL_CHECKED;
     if (xmlSchemaCheckElemPropsCorrect(ctxt, elemDecl) == 0) {
         /*
-	* Adds substitution group members.
-	*/
+	 * Adds substitution group members.
+	 */
         xmlSchemaCheckElemSubstGroup(ctxt, elemDecl);
     }
 }
@@ -19191,8 +19154,8 @@ xmlSchemaResolveModelGroupParticleReferences (xmlSchemaParserCtxtPtr ctxt,
     xmlSchemaBasicItemPtr refItem;
 
     /*
-    * URGENT TODO: Test this.
-    */
+     * URGENT TODO: Test this.
+     */
     while (particle != NULL) {
         if (WXS_PARTICLE_TERM(particle) == NULL
             || (WXS_PARTICLE_TERM(particle))->type
@@ -19201,9 +19164,9 @@ xmlSchemaResolveModelGroupParticleReferences (xmlSchemaParserCtxtPtr ctxt,
         }
         ref = WXS_QNAME_CAST WXS_PARTICLE_TERM(particle);
         /*
-	* Resolve the reference.
-	* NULL the {term} by default.
-	*/
+	 * Resolve the reference.
+	 * NULL the {term} by default.
+	 */
         particle->children = NULL;
 
         refItem = xmlSchemaGetNamedComponent(ctxt->schema, ref->itemType,
@@ -19220,24 +19183,24 @@ xmlSchemaResolveModelGroupParticleReferences (xmlSchemaParserCtxtPtr ctxt,
                 /* TODO: remove the particle. */
                 goto next_particle;
             /*
-	    * NOTE that we will assign the model group definition
-	    * itself to the "term" of the particle. This will ease
-	    * the check for circular model group definitions. After
-	    * that the "term" will be assigned the model group of the
-	    * model group definition.
-	    */
+	     * NOTE that we will assign the model group definition
+	     * itself to the "term" of the particle. This will ease
+	     * the check for circular model group definitions. After
+	     * that the "term" will be assigned the model group of the
+	     * model group definition.
+	     */
             if ((WXS_MODELGROUPDEF_MODEL(refItem))->type
                 == XML_SCHEMA_TYPE_ALL) {
                 /*
-		* SPEC cos-all-limited (1)
-		* SPEC cos-all-limited (1.2)
-		* "It appears only as the value of one or both of the
-		* following properties:"
-		* (1.1) "the {model group} property of a model group
-		*        definition."
-		* (1.2) "the {term} property of a particle [... of] the "
-		* {content type} of a complex type definition."
-		*/
+		 * SPEC cos-all-limited (1)
+		 * SPEC cos-all-limited (1.2)
+		 * "It appears only as the value of one or both of the
+		 * following properties:"
+		 * (1.1) "the {model group} property of a model group
+		 *        definition."
+		 * (1.2) "the {term} property of a particle [... of] the "
+		 * {content type} of a complex type definition."
+		 */
                 xmlSchemaCustomErr(
                     ACTXT_CAST ctxt,
                     /* TODO: error code */
@@ -19252,9 +19215,9 @@ xmlSchemaResolveModelGroupParticleReferences (xmlSchemaParserCtxtPtr ctxt,
             particle->children = (xmlSchemaTreeItemPtr) refItem;
         } else {
             /*
-	    * TODO: Are referenced element declarations the only
-	    * other components we expect here?
-	    */
+	     * TODO: Are referenced element declarations the only
+	     * other components we expect here?
+	     */
             particle->children = (xmlSchemaTreeItemPtr) refItem;
         }
     next_particle:
@@ -19275,20 +19238,20 @@ xmlSchemaAreValuesEqual (xmlSchemaValPtr x, xmlSchemaValPtr y)
         ptx = xmlSchemaGetPrimitiveType(tx);
         pty = xmlSchemaGetPrimitiveType(ty);
         /*
-	* (1) if a datatype T' is `derived` by `restriction` from an
-	* atomic datatype T then the `value space` of T' is a subset of
-	* the `value space` of T. */
+	 * (1) if a datatype T' is `derived` by `restriction` from an
+	 * atomic datatype T then the `value space` of T' is a subset of
+	 * the `value space` of T. */
         /*
-	* (2) if datatypes T' and T'' are `derived` by `restriction`
-	* from a common atomic ancestor T then the `value space`s of T'
-	* and T'' may overlap.
-	*/
+	 * (2) if datatypes T' and T'' are `derived` by `restriction`
+	 * from a common atomic ancestor T then the `value space`s of T'
+	 * and T'' may overlap.
+	 */
         if (ptx != pty)
             return 0;
         /*
-	* We assume computed values to be normalized, so do a fast
-	* string comparison for string based types.
-	*/
+	 * We assume computed values to be normalized, so do a fast
+	 * string comparison for string based types.
+	 */
         if (ptx->builtInType == XML_SCHEMAS_STRING
             || WXS_IS_ANY_SIMPLE_TYPE(ptx)) {
             if (!xmlStrEqual(xmlSchemaValueGetAsString(x),
@@ -19304,8 +19267,8 @@ xmlSchemaAreValuesEqual (xmlSchemaValPtr x, xmlSchemaValPtr y)
                 return 0;
         }
         /*
-	* Lists.
-	*/
+	 * Lists.
+	 */
         x = xmlSchemaValueGetNext(x);
         if (x != NULL) {
             y = xmlSchemaValueGetNext(y);
@@ -19339,9 +19302,9 @@ xmlSchemaResolveAttrUseReferences (xmlSchemaAttributeUsePtr ause,
         xmlSchemaQNameRefPtr ref = WXS_QNAME_CAST ause->attrDecl;
 
         /*
-	* TODO: Evaluate, what errors could occur if the declaration is not
-	* found.
-	*/
+	 * TODO: Evaluate, what errors could occur if the declaration is not
+	 * found.
+	 */
         ause->attrDecl = xmlSchemaGetAttributeDecl(ctxt->schema, ref->name,
                                                    ref->targetNamespace);
         if (ause->attrDecl == NULL) {
@@ -19374,12 +19337,12 @@ xmlSchemaCheckAttrUsePropsCorrect (xmlSchemaParserCtxtPtr ctxt,
         return 0;
 
     /*
-    * SPEC au-props-correct (1)
-    * "The values of the properties of an attribute use must be as
-    * described in the property tableau in The Attribute Use Schema
-    * Component ($3.5.1), modulo the impact of Missing
-    * Sub-components ($5.3)."
-    */
+     * SPEC au-props-correct (1)
+     * "The values of the properties of an attribute use must be as
+     * described in the property tableau in The Attribute Use Schema
+     * Component ($3.5.1), modulo the impact of Missing
+     * Sub-components ($5.3)."
+     */
 
     if ((WXS_ATTRUSE_DECL(use))->defValue != NULL
         && ((WXS_ATTRUSE_DECL(use))->flags & XML_SCHEMAS_ATTR_FIXED)
@@ -19393,17 +19356,17 @@ xmlSchemaCheckAttrUsePropsCorrect (xmlSchemaParserCtxtPtr ctxt,
         return ctxt->err;
     }
     /*
-    * Compute and check the value constraint's value.
-    */
+     * Compute and check the value constraint's value.
+     */
     if (use->defVal != NULL && WXS_ATTRUSE_TYPEDEF(use) != NULL) {
         int ret;
         /*
-	* TODO: The spec seems to be missing a check of the
-	* value constraint of the attribute use. We will do it here.
-	*/
+	 * TODO: The spec seems to be missing a check of the
+	 * value constraint of the attribute use. We will do it here.
+	 */
         /*
-	* SPEC a-props-correct (3)
-	*/
+	 * SPEC a-props-correct (3)
+	 */
         if (xmlSchemaIsDerivedFromBuiltInType(WXS_ATTRUSE_TYPEDEF(use),
                                               XML_SCHEMAS_ID)) {
             xmlSchemaCustomErr(
@@ -19432,12 +19395,12 @@ xmlSchemaCheckAttrUsePropsCorrect (xmlSchemaParserCtxtPtr ctxt,
         }
     }
     /*
-    * SPEC au-props-correct (2)
-    * "If the {attribute declaration} has a fixed
-    * {value constraint}, then if the attribute use itself has a
-    * {value constraint}, it must also be fixed and its value must match
-    * that of the {attribute declaration}'s {value constraint}."
-    */
+     * SPEC au-props-correct (2)
+     * "If the {attribute declaration} has a fixed
+     * {value constraint}, then if the attribute use itself has a
+     * {value constraint}, it must also be fixed and its value must match
+     * that of the {attribute declaration}'s {value constraint}."
+     */
     if ((WXS_ATTRUSE_DECL(use))->defVal != NULL
         && ((WXS_ATTRUSE_DECL(use))->flags & XML_SCHEMA_ATTR_USE_FIXED)
             == 0) {
@@ -19466,11 +19429,11 @@ xmlSchemaResolveAttrTypeReferences (xmlSchemaAttributePtr item,
                                     xmlSchemaParserCtxtPtr ctxt)
 {
     /*
-    * The simple type definition corresponding to the <simpleType> element
-    * information item in the [children], if present, otherwise the simple
-    * type definition `resolved` to by the `actual value` of the type
-    * [attribute], if present, otherwise the `simple ur-type definition`.
-    */
+     * The simple type definition corresponding to the <simpleType> element
+     * information item in the [children], if present, otherwise the simple
+     * type definition `resolved` to by the `actual value` of the type
+     * [attribute], if present, otherwise the `simple ur-type definition`.
+     */
     if (item->flags & XML_SCHEMAS_ATTR_INTERNAL_RESOLVED)
         return 0;
     item->flags |= XML_SCHEMAS_ATTR_INTERNAL_RESOLVED;
@@ -19491,8 +19454,8 @@ xmlSchemaResolveAttrTypeReferences (xmlSchemaAttributePtr item,
 
     } else {
         /*
-	* The type defaults to the xs:anySimpleType.
-	*/
+	 * The type defaults to the xs:anySimpleType.
+	 */
         item->subtypes = xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYSIMPLETYPE);
     }
     return 0;
@@ -19517,9 +19480,9 @@ xmlSchemaResolveIDCKeyReferences (xmlSchemaIDCPtr idc,
             pctxt->schema, idc->ref->name, idc->ref->targetNamespace);
         if (idc->ref->item == NULL) {
             /*
-	    * TODO: It is actually not an error to fail to resolve
-	    * at this stage. BUT we need to be that strict!
-	    */
+	     * TODO: It is actually not an error to fail to resolve
+	     * at this stage. BUT we need to be that strict!
+	     */
             xmlSchemaPResCompAttrErr(pctxt, XML_SCHEMAP_SRC_RESOLVE,
                                      WXS_BASIC_CAST idc, idc->node, "refer",
                                      idc->ref->name, idc->ref->targetNamespace,
@@ -19527,8 +19490,8 @@ xmlSchemaResolveIDCKeyReferences (xmlSchemaIDCPtr idc,
             return pctxt->err;
         } else if (idc->ref->item->type == XML_SCHEMA_TYPE_IDC_KEYREF) {
             /*
-	    * SPEC c-props-correct (1)
-	    */
+	     * SPEC c-props-correct (1)
+	     */
             xmlSchemaCustomErr(ACTXT_CAST pctxt, XML_SCHEMAP_C_PROPS_CORRECT,
                                NULL, WXS_BASIC_CAST idc,
                                "The keyref references a keyref", NULL, NULL);
@@ -19541,11 +19504,11 @@ xmlSchemaResolveIDCKeyReferences (xmlSchemaIDCPtr idc,
 
                 refer = (xmlSchemaIDCPtr) idc->ref->item;
                 /*
-		* SPEC c-props-correct(2)
-		* "If the {identity-constraint category} is keyref,
-		* the cardinality of the {fields} must equal that of
-		* the {fields} of the {referenced key}.
-		*/
+		 * SPEC c-props-correct(2)
+		 * "If the {identity-constraint category} is keyref,
+		 * the cardinality of the {fields} must equal that of
+		 * the {fields} of the {referenced key}.
+		 */
                 xmlSchemaCustomErr(
                     ACTXT_CAST pctxt, XML_SCHEMAP_C_PROPS_CORRECT, NULL,
                     WXS_BASIC_CAST idc,
@@ -19603,18 +19566,18 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
     do {
         item = redef->item;
         /*
-	* First try to locate the redefined component in the
-	* schema graph starting with the redefined schema.
-	* NOTE: According to this schema bug entry:
-	*   http://lists.w3.org/Archives/Public/www-xml-schema-comments/2005OctDec/0019.html
-	*   it's not clear if the referenced component needs to originate
-	*   from the <redefine>d schema _document_ or the schema; the latter
-	*   would include all imported and included sub-schemas of the
-	*   <redefine>d schema. Currently the latter approach is used.
-	*   SUPPLEMENT: It seems that the WG moves towards the latter
-	*   approach, so we are doing it right.
-	*
-	*/
+	 * First try to locate the redefined component in the
+	 * schema graph starting with the redefined schema.
+	 * NOTE: According to this schema bug entry:
+	 *   http://lists.w3.org/Archives/Public/www-xml-schema-comments/2005OctDec/0019.html
+	 *   it's not clear if the referenced component needs to originate
+	 *   from the <redefine>d schema _document_ or the schema; the latter
+	 *   would include all imported and included sub-schemas of the
+	 *   <redefine>d schema. Currently the latter approach is used.
+	 *   SUPPLEMENT: It seems that the WG moves towards the latter
+	 *   approach, so we are doing it right.
+        *
+        */
         prev
             = xmlSchemaFindRedefCompInGraph(redef->targetBucket, item->type,
                                             redef->refName, redef->refTargetNs);
@@ -19623,20 +19586,20 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
             xmlNodePtr node;
 
             /*
-	    * SPEC src-redefine:
-	    * (6.2.1) "The `actual value` of its own name attribute plus
-	    * target namespace must successfully `resolve` to a model
-	    * group definition in I."
-	    * (7.2.1) "The `actual value` of its own name attribute plus
-	    * target namespace must successfully `resolve` to an attribute
-	    * group definition in I."
+	     * SPEC src-redefine:
+	     * (6.2.1) "The `actual value` of its own name attribute plus
+	     * target namespace must successfully `resolve` to a model
+	     * group definition in I."
+	     * (7.2.1) "The `actual value` of its own name attribute plus
+	     * target namespace must successfully `resolve` to an attribute
+	     * group definition in I."
 
-	    *
-	    * Note that, if we are redefining with the use of references
-	    * to components, the spec assumes the src-resolve to be used;
-	    * but this won't assure that we search only *inside* the
-	    * redefined schema.
-	    */
+            *
+            * Note that, if we are redefining with the use of references
+            * to components, the spec assumes the src-resolve to be used;
+            * but this won't assure that we search only *inside* the
+            * redefined schema.
+            */
             if (redef->reference)
                 node = WXS_ITEM_NODE(redef->reference);
             else
@@ -19644,10 +19607,10 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
             xmlSchemaCustomErr(
                 ACTXT_CAST pctxt,
                 /*
-		* TODO: error code.
-		* Probably XML_SCHEMAP_SRC_RESOLVE, if this is using the
-		* reference kind.
-		*/
+		 * TODO: error code.
+		 * Probably XML_SCHEMAP_SRC_RESOLVE, if this is using the
+		 * reference kind.
+		 */
                 XML_SCHEMAP_SRC_REDEFINE, node, NULL,
                 "The %s '%s' to be redefined could not be found in "
                 "the redefined schema",
@@ -19659,9 +19622,9 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
             continue;
         }
         /*
-	* TODO: Obtaining and setting the redefinition state is really
-	* clumsy.
-	*/
+	 * TODO: Obtaining and setting the redefinition state is really
+	 * clumsy.
+	 */
         wasRedefined = 0;
         switch (item->type) {
         case XML_SCHEMA_TYPE_COMPLEX:
@@ -19673,10 +19636,10 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
             /* Mark it as redefined. */
             (WXS_TYPE_CAST prev)->flags |= XML_SCHEMAS_TYPE_REDEFINED;
             /*
-		* Assign the redefined type to the
-		* base type of the redefining type.
-		* TODO: How
-		*/
+	     * Assign the redefined type to the
+	     * base type of the redefining type.
+	     * TODO: How
+	     */
             ((xmlSchemaTypePtr) item)->baseType = (xmlSchemaTypePtr) prev;
             break;
         case XML_SCHEMA_TYPE_GROUP:
@@ -19690,9 +19653,9 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
                 |= XML_SCHEMA_MODEL_GROUP_DEF_REDEFINED;
             if (redef->reference != NULL) {
                 /*
-		    * Overwrite the QName-reference with the
-		    * referenced model group def.
-		    */
+		 * Overwrite the QName-reference with the
+		 * referenced model group def.
+		 */
                 (WXS_PTC_CAST redef->reference)->children = WXS_TREE_CAST prev;
             }
             redef->target = prev;
@@ -19707,21 +19670,21 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
                 |= XML_SCHEMAS_ATTRGROUP_REDEFINED;
             if (redef->reference != NULL) {
                 /*
-		    * Assign the redefined attribute group to the
-		    * QName-reference component.
-		    * This is the easy case, since we will just
-		    * expand the redefined group.
-		    */
+		 * Assign the redefined attribute group to the
+		 * QName-reference component.
+		 * This is the easy case, since we will just
+		 * expand the redefined group.
+		 */
                 (WXS_QNAME_CAST redef->reference)->item = prev;
                 redef->target = NULL;
             } else {
                 /*
-		    * This is the complicated case: we need
-		    * to apply src-redefine (7.2.2) at a later
-		    * stage, i.e. when attribute group references
-		    * have been expanded and simple types have
-		    * been fixed.
-		    */
+		 * This is the complicated case: we need
+		 * to apply src-redefine (7.2.2) at a later
+		 * stage, i.e. when attribute group references
+		 * have been expanded and simple types have
+		 * been fixed.
+		 */
                 redef->target = prev;
             }
             break;
@@ -19778,42 +19741,42 @@ xmlSchemaCheckSRCRedefineSecond (xmlSchemaParserCtxtPtr pctxt)
         case XML_SCHEMA_TYPE_SIMPLE:
         case XML_SCHEMA_TYPE_COMPLEX:
             /*
-		* Since the spec wants the {name} of the redefined
-		* type to be 'absent', we'll NULL it.
-		*/
+	     * Since the spec wants the {name} of the redefined
+	     * type to be 'absent', we'll NULL it.
+	     */
             (WXS_TYPE_CAST redef->target)->name = NULL;
 
             /*
-		* TODO: Seems like there's nothing more to do. The normal
-		* inheritance mechanism is used. But not 100% sure.
-		*/
+	     * TODO: Seems like there's nothing more to do. The normal
+	     * inheritance mechanism is used. But not 100% sure.
+	     */
             break;
         case XML_SCHEMA_TYPE_GROUP:
             /*
-		* URGENT TODO:
-		* SPEC src-redefine:
-		* (6.2.2) "The {model group} of the model group definition
-		* which corresponds to it per XML Representation of Model
-		* Group Definition Schema Components ($3.7.2) must be a
-		* `valid restriction` of the {model group} of that model
-		* group definition in I, as defined in Particle Valid
-		* (Restriction) ($3.9.6)."
-		*/
+	     * URGENT TODO:
+	     * SPEC src-redefine:
+	     * (6.2.2) "The {model group} of the model group definition
+	     * which corresponds to it per XML Representation of Model
+	     * Group Definition Schema Components ($3.7.2) must be a
+	     * `valid restriction` of the {model group} of that model
+	     * group definition in I, as defined in Particle Valid
+	     * (Restriction) ($3.9.6)."
+	     */
             break;
         case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
             /*
-		* SPEC src-redefine:
-		* (7.2.2) "The {attribute uses} and {attribute wildcard} of
-		* the attribute group definition which corresponds to it
-		* per XML Representation of Attribute Group Definition Schema
-		* Components ($3.6.2) must be `valid restrictions` of the
-		* {attribute uses} and {attribute wildcard} of that attribute
-		* group definition in I, as defined in clause 2, clause 3 and
-		* clause 4 of Derivation Valid (Restriction, Complex)
-		* ($3.4.6) (where references to the base type definition are
-		* understood as references to the attribute group definition
-		* in I)."
-		*/
+	     * SPEC src-redefine:
+	     * (7.2.2) "The {attribute uses} and {attribute wildcard} of
+	     * the attribute group definition which corresponds to it
+	     * per XML Representation of Attribute Group Definition Schema
+	     * Components ($3.6.2) must be `valid restrictions` of the
+	     * {attribute uses} and {attribute wildcard} of that attribute
+	     * group definition in I, as defined in clause 2, clause 3 and
+	     * clause 4 of Derivation Valid (Restriction, Complex)
+	     * ($3.4.6) (where references to the base type definition are
+	     * understood as references to the attribute group definition
+	     * in I)."
+	     */
             err = xmlSchemaCheckDerivationOKRestriction2to4(
                 pctxt, XML_SCHEMA_ACTION_REDEFINE, item, redef->target,
                 (WXS_ATTR_GROUP_CAST item)->attrUses,
@@ -19849,17 +19812,17 @@ xmlSchemaAddComponents (xmlSchemaParserCtxtPtr pctxt, xmlSchemaBucketPtr bucket)
     }
 
     /*
-    * Add global components to the schema's hash tables.
-    * This is the place where duplicate components will be
-    * detected.
-    * TODO: I think normally we should support imports of the
-    *   same namespace from multiple locations. We don't do currently,
-    *   but if we do then according to:
-    *   http://www.w3.org/Bugs/Public/show_bug.cgi?id=2224
-    *   we would need, if imported directly, to import redefined
-    *   components as well to be able to catch clashing components.
-    *   (I hope I'll still know what this means after some months :-()
-    */
+     * Add global components to the schema's hash tables.
+     * This is the place where duplicate components will be
+     * detected.
+     * TODO: I think normally we should support imports of the
+     *   same namespace from multiple locations. We don't do currently,
+     *   but if we do then according to:
+     *   http://www.w3.org/Bugs/Public/show_bug.cgi?id=2224
+     *   we would need, if imported directly, to import redefined
+     *   components as well to be able to catch clashing components.
+     *   (I hope I'll still know what this means after some months :-()
+     */
     if (bucket == NULL)
         return -1;
     if (bucket->flags & XML_SCHEMA_BUCKET_COMPS_ADDED)
@@ -19933,8 +19896,8 @@ xmlSchemaAddComponents (xmlSchemaParserCtxtPtr pctxt, xmlSchemaBucketPtr bucket)
         }
     }
     /*
-    * Process imported/included schemas.
-    */
+     * Process imported/included schemas.
+     */
     if (bucket->relations != NULL) {
         xmlSchemaSchemaRelationPtr rel = bucket->relations;
         do {
@@ -19968,43 +19931,43 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         return 0;
 
     /*
-    * Since xmlSchemaFixupComplexType() will create new particles
-    * (local components), and those particle components need a bucket
-    * on the constructor, we'll assure here that the constructor has
-    * a bucket.
-    * TODO: Think about storing locals _only_ on the main bucket.
-    */
+     * Since xmlSchemaFixupComplexType() will create new particles
+     * (local components), and those particle components need a bucket
+     * on the constructor, we'll assure here that the constructor has
+     * a bucket.
+     * TODO: Think about storing locals _only_ on the main bucket.
+     */
     if (con->bucket == NULL)
         con->bucket = rootBucket;
 
     /* TODO:
-    * SPEC (src-redefine):
-    * (6.2) "If it has no such self-reference, then all of the
-    * following must be true:"
+     * SPEC (src-redefine):
+     * (6.2) "If it has no such self-reference, then all of the
+     * following must be true:"
 
-    * (6.2.2) The {model group} of the model group definition which
-    * corresponds to it per XML Representation of Model Group
-    * Definition Schema Components ($3.7.2) must be a `valid
-    * restriction` of the {model group} of that model group definition
-    * in I, as defined in Particle Valid (Restriction) ($3.9.6)."
-    */
+     * (6.2.2) The {model group} of the model group definition which
+     * corresponds to it per XML Representation of Model Group
+     * Definition Schema Components ($3.7.2) must be a `valid
+     * restriction` of the {model group} of that model group definition
+     * in I, as defined in Particle Valid (Restriction) ($3.9.6)."
+     */
     xmlSchemaCheckSRCRedefineFirst(pctxt);
 
     /*
-    * Add global components to the schemata's hash tables.
-    */
+     * Add global components to the schemata's hash tables.
+     */
     xmlSchemaAddComponents(pctxt, rootBucket);
 
     pctxt->ctxtType = NULL;
     items = (xmlSchemaTreeItemPtr *) con->pending->items;
     nbItems = con->pending->nbItems;
     /*
-    * Now that we have parsed *all* the schema document(s) and converted
-    * them to schema components, we can resolve references, apply component
-    * constraints, create the FSA from the content model, etc.
-    */
+     * Now that we have parsed *all* the schema document(s) and converted
+     * them to schema components, we can resolve references, apply component
+     * constraints, create the FSA from the content model, etc.
+     */
     /*
-    * Resolve references of..
+     * Resolve references of..
     *
     * 1. element declarations:
     *   - the type definition
@@ -20069,9 +20032,9 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
             break;
         case XML_SCHEMA_EXTRA_ATTR_USE_PROHIB:
             /*
-		* Handle attribute prohibition which had a
-		* "ref" attribute.
-		*/
+	     * Handle attribute prohibition which had a
+	     * "ref" attribute.
+	     */
             xmlSchemaResolveAttrUseProhibReferences(WXS_ATTR_PROHIB_CAST item,
                                                     pctxt);
             FIXHFAILURE;
@@ -20084,18 +20047,18 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
 
     /*
-    * Now that all references are resolved we
-    * can check for circularity of...
-    * 1. the base axis of type definitions
-    * 2. nested model group definitions
-    * 3. nested attribute group definitions
-    * TODO: check for circular substitution groups.
-    */
+     * Now that all references are resolved we
+     * can check for circularity of...
+     * 1. the base axis of type definitions
+     * 2. nested model group definitions
+     * 3. nested attribute group definitions
+     * TODO: check for circular substitution groups.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         /*
-	* Let's better stop on the first error here.
-	*/
+	 * Let's better stop on the first error here.
+	 */
         switch (item->type) {
         case XML_SCHEMA_TYPE_COMPLEX:
         case XML_SCHEMA_TYPE_SIMPLE:
@@ -20125,13 +20088,13 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * Model group definition references:
-    * Such a reference is reflected by a particle at the component
-    * level. Until now the 'term' of such particles pointed
-    * to the model group definition; this was done, in order to
-    * ease circularity checks. Now we need to set the 'term' of
-    * such particles to the model group of the model group definition.
-    */
+     * Model group definition references:
+     * Such a reference is reflected by a particle at the component
+     * level. Until now the 'term' of such particles pointed
+     * to the model group definition; this was done, in order to
+     * ease circularity checks. Now we need to set the 'term' of
+     * such particles to the model group of the model group definition.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20147,8 +20110,8 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * Expand attribute group references of attribute group definitions.
-    */
+     * Expand attribute group references of attribute group definitions.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20167,10 +20130,10 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * First compute the variety of simple types. This is needed as
-    * a separate step, since otherwise we won't be able to detect
-    * circular union types in all cases.
-    */
+     * First compute the variety of simple types. This is needed as
+     * a separate step, since otherwise we won't be able to detect
+     * circular union types in all cases.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20188,9 +20151,9 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * Detect circular union types. Note that this needs the variety to
-    * be already computed.
-    */
+     * Detect circular union types. Note that this needs the variety to
+     * be already computed.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20209,8 +20172,8 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
 
     /*
-    * Do the complete type fixup for simple types.
-    */
+     * Do the complete type fixup for simple types.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20227,11 +20190,11 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * At this point we need build and check all simple types.
-    */
+     * At this point we need build and check all simple types.
+     */
     /*
-    * Apply constraints for attribute declarations.
-    */
+     * Apply constraints for attribute declarations.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20246,8 +20209,8 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * Apply constraints for attribute uses.
-    */
+     * Apply constraints for attribute uses.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20266,8 +20229,8 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
 
     /*
-    * Apply constraints for attribute group definitions.
-    */
+     * Apply constraints for attribute group definitions.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20287,16 +20250,16 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
 
     /*
-    * Apply constraints for redefinitions.
-    */
+     * Apply constraints for redefinitions.
+     */
     if (WXS_CONSTRUCTOR(pctxt)->redefs != NULL)
         xmlSchemaCheckSRCRedefineSecond(pctxt);
     if (pctxt->nberrors != 0)
         goto exit_error;
 
     /*
-    * Complex types are built and checked.
-    */
+     * Complex types are built and checked.
+     */
     for (i = 0; i < nbItems; i++) {
         item = con->pending->items[i];
         switch (item->type) {
@@ -20314,15 +20277,15 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
 
     /*
-    * The list could have changed, since xmlSchemaFixupComplexType()
-    * will create particles and model groups in some cases.
-    */
+     * The list could have changed, since xmlSchemaFixupComplexType()
+     * will create particles and model groups in some cases.
+     */
     items = (xmlSchemaTreeItemPtr *) con->pending->items;
     nbItems = con->pending->nbItems;
 
     /*
-    * Apply some constraints for element declarations.
-    */
+     * Apply some constraints for element declarations.
+     */
     for (i = 0; i < nbItems; i++) {
         item = items[i];
         switch (item->type) {
@@ -20337,9 +20300,9 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
 
 #ifdef WXS_ELEM_DECL_CONS_ENABLED
             /*
-		* Schema Component Constraint: Element Declarations Consistent
-		* Apply this constraint to local types of element declarations.
-		*/
+	     * Schema Component Constraint: Element Declarations Consistent
+	     * Apply this constraint to local types of element declarations.
+	     */
             if ((WXS_ELEM_TYPEDEF(elemDecl) != NULL)
                 && (WXS_IS_COMPLEX(WXS_ELEM_TYPEDEF(elemDecl)))
                 && (WXS_TYPE_IS_LOCAL(WXS_ELEM_TYPEDEF(elemDecl)))) {
@@ -20358,9 +20321,9 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
         goto exit_error;
 
     /*
-    * Finally we can build the automaton from the content model of
-    * complex types.
-    */
+     * Finally we can build the automaton from the content model of
+     * complex types.
+     */
 
     for (i = 0; i < nbItems; i++) {
         item = items[i];
@@ -20376,8 +20339,8 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
     if (pctxt->nberrors != 0)
         goto exit_error;
     /*
-    * URGENT TODO: cos-element-consistent
-    */
+     * URGENT TODO: cos-element-consistent
+     */
     goto exit;
 
 exit_error:
@@ -20389,10 +20352,10 @@ exit_failure:
 
 exit:
     /*
-    * Reset the constructor. This is needed for XSI acquisition, since
-    * those items will be processed over and over again for every XSI
-    * if not cleared here.
-    */
+     * Reset the constructor. This is needed for XSI acquisition, since
+     * those items will be processed over and over again for every XSI
+     * if not cleared here.
+     */
     con->bucket = oldbucket;
     con->pending->nbItems = 0;
     if (con->substGroups != NULL) {
@@ -20421,9 +20384,9 @@ xmlSchemaParse (xmlSchemaParserCtxt *ctxt)
     int res;
 
     /*
-    * This one is used if the schema to be parsed was specified via
-    * the API; i.e. not automatically by the validated instance document.
-    */
+     * This one is used if the schema to be parsed was specified via
+     * the API; i.e. not automatically by the validated instance document.
+     */
 
     if (xmlSchemaInitTypes() < 0)
         return NULL;
@@ -20441,8 +20404,8 @@ xmlSchemaParse (xmlSchemaParserCtxt *ctxt)
     if (mainSchema == NULL)
         goto exit_failure;
     /*
-    * Create the schema constructor.
-    */
+     * Create the schema constructor.
+     */
     if (ctxt->constructor == NULL) {
         ctxt->constructor = xmlSchemaConstructionCtxtCreate(ctxt->dict);
         if (ctxt->constructor == NULL)
@@ -20452,8 +20415,8 @@ xmlSchemaParse (xmlSchemaParserCtxt *ctxt)
     }
     ctxt->constructor->mainSchema = mainSchema;
     /*
-    * Locate and add the schema document.
-    */
+     * Locate and add the schema document.
+     */
     res = xmlSchemaAddSchemaDoc(ctxt, XML_SCHEMA_SCHEMA_MAIN, ctxt->URL,
                                 ctxt->doc, ctxt->buffer, ctxt->size, NULL, NULL,
                                 NULL, &bucket);
@@ -20490,9 +20453,9 @@ xmlSchemaParse (xmlSchemaParserCtxt *ctxt)
         goto exit_failure;
 
     /*
-    * TODO: This is not nice, since we cannot distinguish from the
-    * result if there was an internal error or not.
-    */
+     * TODO: This is not nice, since we cannot distinguish from the
+     * result if there was an internal error or not.
+     */
 exit:
     if (ctxt->nberrors != 0) {
         if (mainSchema) {
@@ -20509,9 +20472,9 @@ exit:
     return mainSchema;
 exit_failure:
     /*
-    * Quite verbose, but should catch internal errors, which were
-    * not communicated.
-    */
+     * Quite verbose, but should catch internal errors, which were
+     * not communicated.
+     */
     if (mainSchema) {
         xmlSchemaFree(mainSchema);
         mainSchema = NULL;
@@ -20658,13 +20621,13 @@ static xmlSchemaWhitespaceValueType
 xmlSchemaGetWhiteSpaceFacetValue (xmlSchemaTypePtr type)
 {
     /*
-    * The normalization type can be changed only for types which are derived
-    * from xsd:string.
-    */
+     * The normalization type can be changed only for types which are derived
+     * from xsd:string.
+     */
     if (type->type == XML_SCHEMA_TYPE_BASIC) {
         /*
-	* Note that we assume a whitespace of preserve for anySimpleType.
-	*/
+	 * Note that we assume a whitespace of preserve for anySimpleType.
+	 */
         if (type->builtInType == XML_SCHEMAS_STRING
             || type->builtInType == XML_SCHEMAS_ANYSIMPLETYPE)
             return XML_SCHEMA_WHITESPACE_PRESERVE;
@@ -20672,17 +20635,17 @@ xmlSchemaGetWhiteSpaceFacetValue (xmlSchemaTypePtr type)
             return XML_SCHEMA_WHITESPACE_REPLACE;
         else {
             /*
-	    * For all `atomic` datatypes other than string (and types `derived`
-	    * by `restriction` from it) the value of whiteSpace is fixed to
-	    * collapse
-	    * Note that this includes built-in list datatypes.
-	    */
+	     * For all `atomic` datatypes other than string (and types `derived`
+	     * by `restriction` from it) the value of whiteSpace is fixed to
+	     * collapse
+	     * Note that this includes built-in list datatypes.
+	     */
             return XML_SCHEMA_WHITESPACE_COLLAPSE;
         }
     } else if (WXS_IS_LIST(type)) {
         /*
-	* For list types the facet "whiteSpace" is fixed to "collapse".
-	*/
+	 * For list types the facet "whiteSpace" is fixed to "collapse".
+	 */
         return XML_SCHEMA_WHITESPACE_COLLAPSE;
     } else if (WXS_IS_UNION(type)) {
         return XML_SCHEMA_WHITESPACE_UNKNOWN;
@@ -20697,17 +20660,9 @@ xmlSchemaGetWhiteSpaceFacetValue (xmlSchemaTypePtr type)
     return -1;
 }
 
-/************************************************************************
- *									*
- *			Simple type validation				*
- *									*
- ************************************************************************/
+/* Simple type validation */
 
-/************************************************************************
- *									*
- *			DOM Validation code				*
- *									*
- ************************************************************************/
+/* DOM Validation code */
 
 /**
  * Expands an existing schema by an additional schema.
@@ -20744,27 +20699,27 @@ xmlSchemaAssembleByLocation (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPtr schema,
         return -1;
     }
     /*
-    * Acquire the schema document.
-    * In streaming mode, node is NULL, so pass the input document's
-    * filename as the base URI for resolving relative locations.
-    */
+     * Acquire the schema document.
+     * In streaming mode, node is NULL, so pass the input document's
+     * filename as the base URI for resolving relative locations.
+     */
     if (node == NULL && vctxt->parserCtxt != NULL
         && vctxt->parserCtxt->input != NULL)
         baseURI = xmlCharConstFromChar(vctxt->parserCtxt->input->filename);
     location = xmlSchemaBuildAbsoluteURI(pctxt->dict, location, node, baseURI);
     /*
-    * Note that we pass XML_SCHEMA_SCHEMA_IMPORT here;
-    * the process will automatically change this to
-    * XML_SCHEMA_SCHEMA_MAIN if it is the first schema document.
-    */
+     * Note that we pass XML_SCHEMA_SCHEMA_IMPORT here;
+     * the process will automatically change this to
+     * XML_SCHEMA_SCHEMA_MAIN if it is the first schema document.
+     */
     ret = xmlSchemaAddSchemaDoc(pctxt, XML_SCHEMA_SCHEMA_IMPORT, location, NULL,
                                 NULL, 0, node, NULL, nsName, &bucket);
     if (ret != 0)
         return ret;
     if (bucket == NULL) {
         /*
-	* Generate a warning that the document could not be located.
-	*/
+	 * Generate a warning that the document could not be located.
+	 */
         xmlSchemaCustomWarning(
             ACTXT_CAST vctxt, XML_SCHEMAV_MISC, node, NULL,
             "The document at location '%s' could not be acquired", location,
@@ -20772,21 +20727,21 @@ xmlSchemaAssembleByLocation (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPtr schema,
         return ret;
     }
     /*
-    * The first located schema will be handled as if all other
-    * schemas imported by XSI were imported by this first schema.
-    */
+     * The first located schema will be handled as if all other
+     * schemas imported by XSI were imported by this first schema.
+     */
     if (bucket != NULL && WXS_CONSTRUCTOR(pctxt)->bucket == NULL)
         WXS_CONSTRUCTOR(pctxt)->bucket = bucket;
     /*
-    * TODO: Is this handled like an import? I.e. is it not an error
-    * if the schema cannot be located?
-    */
+     * TODO: Is this handled like an import? I.e. is it not an error
+     * if the schema cannot be located?
+     */
     if (bucket == NULL || !CAN_PARSE_SCHEMA(bucket))
         return 0;
     /*
-    * We will reuse the parser context for every schema imported
-    * directly via XSI. So reset the context.
-    */
+     * We will reuse the parser context for every schema imported
+     * directly via XSI. So reset the context.
+     */
     pctxt->nberrors = 0;
     pctxt->err = 0;
     pctxt->doc = bucket->doc;
@@ -20801,17 +20756,17 @@ xmlSchemaAssembleByLocation (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPtr schema,
         ret = pctxt->err;
     if (pctxt->nberrors == 0) {
         /*
-	* Only bother to fixup pending components, if there was
-	* no error yet.
-	* For every XSI acquired schema (and its sub-schemata) we will
-	* fixup the components.
-	*/
+	 * Only bother to fixup pending components, if there was
+	 * no error yet.
+	 * For every XSI acquired schema (and its sub-schemata) we will
+	 * fixup the components.
+	 */
         xmlSchemaFixupComponents(pctxt, bucket);
         ret = pctxt->err;
         /*
-	* Not nice, but we need somehow to channel the schema parser
-	* error to the validation context.
-	*/
+	 * Not nice, but we need somehow to channel the schema parser
+	 * error to the validation context.
+	 */
         if (ret != 0 && vctxt->err == 0)
             vctxt->err = ret;
         vctxt->nberrors += pctxt->nberrors;
@@ -20863,8 +20818,8 @@ xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
     xmlSchemaAttrInfoPtr iattr;
 
     /*
-    * Parse the value; we will assume an even number of values
-    * to be given (this is how Xerces and XSV work).
+     * Parse the value; we will assume an even number of values
+     * to be given (this is how Xerces and XSV work).
     *
     * URGENT TODO: !! This needs to work for both
     * @noNamespaceSchemaLocation AND @schemaLocation on the same
@@ -20880,12 +20835,12 @@ xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
     cur = iattr->value;
     do {
         /*
-	* TODO: Move the string parsing mechanism away from here.
-	*/
+	 * TODO: Move the string parsing mechanism away from here.
+	 */
         if (iattr->metaType == XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC) {
             /*
-	    * Get the namespace name.
-	    */
+	     * Get the namespace name.
+	     */
             while (IS_BLANK_CH(*cur))
                 cur++;
             end = cur;
@@ -20898,8 +20853,8 @@ xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
             cur = end;
         }
         /*
-	* Get the URI.
-	*/
+	 * Get the URI.
+	 */
         while (IS_BLANK_CH(*cur))
             cur++;
         end = cur;
@@ -20908,9 +20863,9 @@ xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
         if (end == cur) {
             if (iattr->metaType == XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC) {
                 /*
-		* If using @schemaLocation then tuples are expected.
-		* I.e. the namespace name *and* the document's URI.
-		*/
+		 * If using @schemaLocation then tuples are expected.
+		 * I.e. the namespace name *and* the document's URI.
+		 */
                 xmlSchemaCustomWarning(
                     ACTXT_CAST vctxt, XML_SCHEMAV_MISC, iattr->node, NULL,
                     "The value must consist of tuples: the target namespace "
@@ -20947,9 +20902,9 @@ xmlSchemaLookupNamespace (xmlSchemaValidCtxtPtr vctxt, const xmlChar *prefix)
                         || (prefix != NULL
                             && xmlStrEqual(prefix, inode->nsBindings[j]))) {
                         /*
-			* Note that the namespace bindings are already
-			* in a string dict.
-			*/
+			 * Note that the namespace bindings are already
+			 * in a string dict.
+			 */
                         return inode->nsBindings[j + 1];
                     }
                 }
@@ -21075,11 +21030,11 @@ xmlSchemaVAddNodeQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *lname,
     }
     /* Add new entry. */
     i = vctxt->nodeQNames->nbItems;
-    if (xmlSchemaItemListAdd(vctxt->nodeQNames, const_drop(lname)) < 0) {
+    if (xmlSchemaItemListAdd(vctxt->nodeQNames, lname) < 0) {
         xmlSchemaVErrMemory(vctxt);
         return -1;
     }
-    if (xmlSchemaItemListAdd(vctxt->nodeQNames, const_drop(nsname)) < 0) {
+    if (xmlSchemaItemListAdd(vctxt->nodeQNames, nsname) < 0) {
         vctxt->nodeQNames->nbItems--;
         xmlSchemaVErrMemory(vctxt);
         return -1;
@@ -21087,11 +21042,7 @@ xmlSchemaVAddNodeQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *lname,
     return i;
 }
 
-/************************************************************************
- *									*
- *  Validation of identity-constraints (IDC)                            *
- *									*
- ************************************************************************/
+/* Validation of identity-constraints (IDC) */
 
 /**
  * Creates an augmented IDC definition item.
@@ -21123,8 +21074,8 @@ xmlSchemaAugmentIDC (void *payload, void *data, const xmlChar *name UNUSED)
         vctxt->aidcs = aidc;
     }
     /*
-    * Save if we have keyrefs at all.
-    */
+     * Save if we have keyrefs at all.
+     */
     if (vctxt->hasKeyrefs == 0
         && idcDef->type == XML_SCHEMA_TYPE_IDC_KEYREF)
         vctxt->hasKeyrefs = 1;
@@ -21184,8 +21135,8 @@ xmlSchemaIDCStoreNodeTableItem (xmlSchemaValidCtxtPtr vctxt,
                                 xmlSchemaPSVIIDCNodePtr item)
 {
     /*
-    * Add to global list.
-    */
+     * Add to global list.
+     */
     if (vctxt->sizeIdcNodes <= vctxt->nbIdcNodes) {
         xmlSchemaPSVIIDCNodePtr *tmp;
         int newSize;
@@ -21221,8 +21172,8 @@ static int
 xmlSchemaIDCStoreKey (xmlSchemaValidCtxtPtr vctxt, xmlSchemaPSVIIDCKeyPtr key)
 {
     /*
-    * Add to global list.
-    */
+     * Add to global list.
+     */
     if (vctxt->sizeIdcKeys <= vctxt->nbIdcKeys) {
         xmlSchemaPSVIIDCKeyPtr *tmp;
         int newSize;
@@ -21414,10 +21365,10 @@ xmlSchemaIDCFreeMatcherList (xmlSchemaIDCMatcherPtr matcher)
                 int i;
                 xmlSchemaPSVIIDCNodePtr idcNode;
                 /*
-		* Node-table items for keyrefs are not stored globally
-		* to the validation context, since they are not bubbled.
-		* We need to free them here.
-		*/
+		 * Node-table items for keyrefs are not stored globally
+		 * to the validation context, since they are not bubbled.
+		 * We need to free them here.
+		 */
                 for (i = 0; i < matcher->targets->nbItems; i++) {
                     idcNode
                         = (xmlSchemaPSVIIDCNodePtr) matcher->targets->items[i];
@@ -21451,8 +21402,8 @@ xmlSchemaIDCReleaseMatcherList (xmlSchemaValidCtxtPtr vctxt,
         if (matcher->keySeqs != NULL) {
             int i;
             /*
-	    * Don't free the array, but only the content.
-	    */
+	     * Don't free the array, but only the content.
+	     */
             for (i = 0; i < matcher->sizeKeySeqs; i++)
                 if (matcher->keySeqs[i] != NULL) {
                     xmlFree(matcher->keySeqs[i]);
@@ -21464,10 +21415,10 @@ xmlSchemaIDCReleaseMatcherList (xmlSchemaValidCtxtPtr vctxt,
                 int i;
                 xmlSchemaPSVIIDCNodePtr idcNode;
                 /*
-		* Node-table items for keyrefs are not stored globally
-		* to the validation context, since they are not bubbled.
-		* We need to free them here.
-		*/
+		 * Node-table items for keyrefs are not stored globally
+		 * to the validation context, since they are not bubbled.
+		 * We need to free them here.
+		 */
                 for (i = 0; i < matcher->targets->nbItems; i++) {
                     idcNode
                         = (xmlSchemaPSVIIDCNodePtr) matcher->targets->items[i];
@@ -21484,8 +21435,8 @@ xmlSchemaIDCReleaseMatcherList (xmlSchemaValidCtxtPtr vctxt,
         }
         matcher->next = NULL;
         /*
-	* Cache the matcher.
-	*/
+	 * Cache the matcher.
+	 */
         if (vctxt->idcMatcherCache != NULL)
             matcher->nextCached = vctxt->idcMatcherCache;
         vctxt->idcMatcherCache = matcher;
@@ -21513,16 +21464,16 @@ xmlSchemaIDCAddStateObject (xmlSchemaValidCtxtPtr vctxt,
     xmlSchemaIDCStateObjPtr sto;
 
     /*
-    * Reuse the state objects from the pool.
-    */
+     * Reuse the state objects from the pool.
+     */
     if (vctxt->xpathStatePool != NULL) {
         sto = vctxt->xpathStatePool;
         vctxt->xpathStatePool = sto->next;
         sto->next = NULL;
     } else {
         /*
-	* Create a new state object.
-	*/
+	 * Create a new state object.
+	 */
         sto = (xmlSchemaIDCStateObjPtr) xmlMalloc(sizeof(xmlSchemaIDCStateObj));
         if (sto == NULL) {
             xmlSchemaVErrMemory(NULL);
@@ -21531,21 +21482,21 @@ xmlSchemaIDCAddStateObject (xmlSchemaValidCtxtPtr vctxt,
         memset(sto, 0, sizeof(xmlSchemaIDCStateObj));
     }
     /*
-    * Add to global list.
-    */
+     * Add to global list.
+     */
     if (vctxt->xpathStates != NULL)
         sto->next = vctxt->xpathStates;
     vctxt->xpathStates = sto;
 
     /*
-    * Free the old xpath validation context.
-    */
+     * Free the old xpath validation context.
+     */
     if (sto->xpathCtxt != NULL)
         xmlFreeStreamCtxt((xmlStreamCtxtPtr) sto->xpathCtxt);
 
     /*
-    * Create a new XPath (pattern) validation context.
-    */
+     * Create a new XPath (pattern) validation context.
+     */
     sto->xpathCtxt
         = (void *) xmlPatternGetStreamCtxt((xmlPatternPtr) sel->xpathComp);
     if (sto->xpathCtxt == NULL) {
@@ -21582,8 +21533,8 @@ xmlSchemaXPathEvaluate (xmlSchemaValidCtxtPtr vctxt, xmlElementType nodeType)
     if (nodeType == XML_ATTRIBUTE_NODE)
         depth++;
     /*
-    * Process all active XPath state objects.
-    */
+     * Process all active XPath state objects.
+     */
     first = vctxt->xpathStates;
     sto = first;
     while (sto != head) {
@@ -21602,11 +21553,11 @@ xmlSchemaXPathEvaluate (xmlSchemaValidCtxtPtr vctxt, xmlElementType nodeType)
         if (res == 0)
             goto next_sto;
         /*
-	* Full match.
-	*/
+	 * Full match.
+	 */
         /*
-	* Register a match in the state object history.
-	*/
+	 * Register a match in the state object history.
+	 */
         if (sto->sizeHistory <= sto->nbHistory) {
             int *tmp;
             int newSize;
@@ -21631,9 +21582,9 @@ xmlSchemaXPathEvaluate (xmlSchemaValidCtxtPtr vctxt, xmlElementType nodeType)
         if (sto->type == XPATH_STATE_OBJ_TYPE_IDC_SELECTOR) {
             xmlSchemaIDCSelectPtr sel;
             /*
-	    * Activate state objects for the IDC fields of
-	    * the IDC selector.
-	    */
+	     * Activate state objects for the IDC fields of
+	     * the IDC selector.
+	     */
             sel = sto->matcher->aidc->def->fields;
             while (sel != NULL) {
                 if (xmlSchemaIDCAddStateObject(vctxt, sto->matcher, sel,
@@ -21644,12 +21595,12 @@ xmlSchemaXPathEvaluate (xmlSchemaValidCtxtPtr vctxt, xmlElementType nodeType)
             }
         } else if (sto->type == XPATH_STATE_OBJ_TYPE_IDC_FIELD) {
             /*
-	    * An IDC key node was found by the IDC field.
-	    */
+	     * An IDC key node was found by the IDC field.
+	     */
             /*
-	    * Notify that the character value of this node is
-	    * needed.
-	    */
+	     * Notify that the character value of this node is
+	     * needed.
+	     */
             if (resolved == 0) {
                 if ((vctxt->inode->flags & XML_SCHEMA_NODE_INFO_VALUE_NEEDED)
                     == 0)
@@ -21660,8 +21611,8 @@ xmlSchemaXPathEvaluate (xmlSchemaValidCtxtPtr vctxt, xmlElementType nodeType)
     next_sto:
         if (sto->next == NULL) {
             /*
-	    * Evaluate field state objects created on this node as well.
-	    */
+	     * Evaluate field state objects created on this node as well.
+	     */
             head = first;
             sto = vctxt->xpathStates;
         } else
@@ -21768,8 +21719,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
     sto = vctxt->xpathStates;
 
     /*
-    * Evaluate the state objects.
-    */
+     * Evaluate the state objects.
+     */
     while (sto != NULL) {
         res = xmlStreamPop((xmlStreamCtxtPtr) sto->xpathCtxt);
         if (res == -1) {
@@ -21783,24 +21734,24 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
         matchDepth = sto->history[sto->nbHistory - 1];
 
         /*
-	* Only matches at the current depth are of interest.
-	*/
+	 * Only matches at the current depth are of interest.
+	 */
         if (matchDepth != depth) {
             sto = sto->next;
             continue;
         }
         if (sto->type == XPATH_STATE_OBJ_TYPE_IDC_FIELD) {
             /*
-	    * NOTE: According to
-	    *   http://www.w3.org/Bugs/Public/show_bug.cgi?id=2198
-	    *   ... the simple-content of complex types is also allowed.
-	    */
+	     * NOTE: According to
+	     *   http://www.w3.org/Bugs/Public/show_bug.cgi?id=2198
+	     *   ... the simple-content of complex types is also allowed.
+	     */
 
             if (WXS_IS_COMPLEX(type)) {
                 if (WXS_HAS_SIMPLE_CONTENT(type)) {
                     /*
-		    * Sanity check for complex types with simple content.
-		    */
+		     * Sanity check for complex types with simple content.
+		     */
                     simpleType = type->contentTypeDef;
                     if (simpleType == NULL) {
                         VERROR_INT("xmlSchemaXPathProcessHistory",
@@ -21816,9 +21767,9 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 xmlChar *str = NULL;
 
                 /*
-		* Not qualified if the field resolves to a node of non
-		* simple type.
-		*/
+		 * Not qualified if the field resolves to a node of non
+		 * simple type.
+		 */
                 xmlSchemaCustomErr(
                     ACTXT_CAST vctxt, XML_SCHEMAV_CVC_IDC, NULL,
                     WXS_BASIC_CAST sto->matcher->aidc->def,
@@ -21834,9 +21785,9 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
 
             if (key == NULL && vctxt->inode->val == NULL) {
                 /*
-		* Failed to provide the normalized value; maybe
-		* the value was invalid.
-		*/
+		 * Failed to provide the normalized value; maybe
+		 * the value was invalid.
+		 */
                 VERROR(XML_SCHEMAV_CVC_IDC,
                        WXS_BASIC_CAST sto->matcher->aidc->def,
                        "Warning: No precomputed value available, the value "
@@ -21849,29 +21800,29 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 int pos, idx;
 
                 /*
-		* The key will be anchored on the matcher's list of
-		* key-sequences. The position in this list is determined
-		* by the target node's depth relative to the matcher's
-		* depth of creation (i.e. the depth of the scope element).
-		*
-		* Element        Depth    Pos   List-entries
-		* <scope>          0              NULL
-		*   <bar>          1              NULL
-		*     <target/>    2       2      target
-		*   <bar>
+		 * The key will be anchored on the matcher's list of
+		 * key-sequences. The position in this list is determined
+		 * by the target node's depth relative to the matcher's
+		 * depth of creation (i.e. the depth of the scope element).
+                *
+                * Element        Depth    Pos   List-entries
+                * <scope>          0              NULL
+                *   <bar>          1              NULL
+                *     <target/>    2       2      target
+                *   <bar>
                 * </scope>
-		*
-		* The size of the list is only dependent on the depth of
-		* the tree.
-		* An entry will be NULLed in selector_leave, i.e. when
-		* we hit the target's
-		*/
+                *
+                * The size of the list is only dependent on the depth of
+                * the tree.
+                * An entry will be NULLed in selector_leave, i.e. when
+                * we hit the target's
+                */
                 pos = sto->depth - matcher->depth;
                 idx = sto->sel->index;
 
                 /*
-		* Create/grow the array of key-sequences.
-		*/
+		 * Create/grow the array of key-sequences.
+		 */
                 if (pos >= matcher->sizeKeySeqs) {
                     xmlSchemaPSVIIDCKeyPtr **tmp;
                     int oldSize = matcher->sizeKeySeqs;
@@ -21894,31 +21845,31 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                     matcher->sizeKeySeqs = newSize;
 
                     /*
-		    * The array needs to be NULLed.
-		    * TODO: Use memset?
-		    */
+		     * The array needs to be NULLed.
+		     * TODO: Use memset?
+		     */
                     for (i = oldSize; i < newSize; i++)
                         matcher->keySeqs[i] = NULL;
                 }
 
                 /*
-		* Get/create the key-sequence.
-		*/
+		 * Get/create the key-sequence.
+		 */
                 keySeq = matcher->keySeqs[pos];
                 if (keySeq == NULL) {
                     goto create_sequence;
                 } else if (keySeq[idx] != NULL) {
                     xmlChar *str = NULL;
                     /*
-		    * cvc-identity-constraint:
-		    * 3 For each node in the `target node set` all
-		    * of the {fields}, with that node as the context
-		    * node, evaluate to either an empty node-set or
-		    * a node-set with exactly one member, which must
-		    * have a simple type.
-		    *
-		    * The key was already set; report an error.
-		    */
+		     * cvc-identity-constraint:
+		     * 3 For each node in the `target node set` all
+		     * of the {fields}, with that node as the context
+		     * node, evaluate to either an empty node-set or
+		     * a node-set with exactly one member, which must
+		     * have a simple type.
+                    *
+                    * The key was already set; report an error.
+                    */
                     xmlSchemaCustomErr(
                         ACTXT_CAST vctxt, XML_SCHEMAV_CVC_IDC, NULL,
                         WXS_BASIC_CAST matcher->aidc->def,
@@ -21934,8 +21885,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
 
             create_sequence:
                 /*
-		* Create a key-sequence.
-		*/
+		 * Create a key-sequence.
+		 */
                 keySeq = (xmlSchemaPSVIIDCKeyPtr *) xmlMalloc(
                     matcher->aidc->def->nbFields
                     * sizeof(xmlSchemaPSVIIDCKeyPtr));
@@ -21945,12 +21896,12 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 }
                 memset(keySeq, 0,
                        matcher->aidc->def->nbFields
-                           * sizeof(xmlSchemaPSVIIDCKeyPtr));
+		       * sizeof(xmlSchemaPSVIIDCKeyPtr));
                 matcher->keySeqs[pos] = keySeq;
             create_key:
                 /*
-		* Create a key once per node only.
-		*/
+		 * Create a key once per node only.
+		 */
                 if (key == NULL) {
                     key = (xmlSchemaPSVIIDCKeyPtr) xmlMalloc(
                         sizeof(xmlSchemaPSVIIDCKey));
@@ -21961,14 +21912,14 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                         return -1;
                     }
                     /*
-		    * Consume the compiled value.
-		    */
+		     * Consume the compiled value.
+		     */
                     key->type = simpleType;
                     key->val = vctxt->inode->val;
                     vctxt->inode->val = NULL;
                     /*
-		    * Store the key in a global list.
-		    */
+		     * Store the key in a global list.
+		     */
                     if (xmlSchemaIDCStoreKey(vctxt, key) == -1) {
                         xmlSchemaIDCFreeKey(key);
                         return -1;
@@ -21985,24 +21936,24 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
             xmlSchemaItemListPtr targets;
             int pos, i, j, nbKeys;
             /*
-	    * Here we have the following scenario:
-	    * An IDC 'selector' state object resolved to a target node,
-	    * during the time this target node was in the
-	    * ancestor-or-self axis, the 'field' state object(s) looked
-	    * out for matching nodes to create a key-sequence for this
-	    * target node. Now we are back to this target node and need
-	    * to put the key-sequence, together with the target node
-	    * itself, into the node-table of the corresponding IDC
-	    * binding.
-	    */
+	     * Here we have the following scenario:
+	     * An IDC 'selector' state object resolved to a target node,
+	     * during the time this target node was in the
+	     * ancestor-or-self axis, the 'field' state object(s) looked
+	     * out for matching nodes to create a key-sequence for this
+	     * target node. Now we are back to this target node and need
+	     * to put the key-sequence, together with the target node
+	     * itself, into the node-table of the corresponding IDC
+	     * binding.
+	     */
             matcher = sto->matcher;
             idc = matcher->aidc->def;
             nbKeys = idc->nbFields;
             pos = depth - matcher->depth;
             /*
-	    * Check if the matcher has any key-sequences at all, plus
-	    * if it has a key-sequence for the current target node.
-	    */
+	     * Check if the matcher has any key-sequences at all, plus
+	     * if it has a key-sequence for the current target node.
+	     */
             if (matcher->keySeqs == NULL || matcher->sizeKeySeqs <= pos) {
                 if (idc->type == XML_SCHEMA_TYPE_IDC_KEY)
                     goto selector_key_error;
@@ -22021,30 +21972,30 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
             for (i = 0; i < nbKeys; i++) {
                 if ((*keySeq)[i] == NULL) {
                     /*
-		    * Not qualified, if not all fields did resolve.
-		    */
+		     * Not qualified, if not all fields did resolve.
+		     */
                     if (idc->type == XML_SCHEMA_TYPE_IDC_KEY) {
                         /*
-			* All fields of a "key" IDC must resolve.
-			*/
+			 * All fields of a "key" IDC must resolve.
+			 */
                         goto selector_key_error;
                     }
                     goto selector_leave;
                 }
             }
             /*
-	    * All fields did resolve.
-	    */
+	     * All fields did resolve.
+	     */
 
             /*
-	    * 4.1 If the {identity-constraint category} is unique(/key),
-	    * then no two members of the `qualified node set` have
-	    * `key-sequences` whose members are pairwise equal, as
-	    * defined by Equal in [XML Schemas: Datatypes].
-	    *
-	    * Get the IDC binding from the matcher and check for
-	    * duplicate key-sequences.
-	    */
+	     * 4.1 If the {identity-constraint category} is unique(/key),
+	     * then no two members of the `qualified node set` have
+	     * `key-sequences` whose members are pairwise equal, as
+	     * defined by Equal in [XML Schemas: Datatypes].
+            *
+            * Get the IDC binding from the matcher and check for
+            * duplicate key-sequences.
+            */
             targets = xmlSchemaIDCAcquireTargetList(vctxt, matcher);
             if (targets == NULL)
                 return -1;
@@ -22066,8 +22017,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 }
 
                 /*
-		* Compare the key-sequences, key by key.
-		*/
+		 * Compare the key-sequences, key by key.
+		 */
                 for (; e; e = e->next) {
                     bkeySeq
                         = ((xmlSchemaPSVIIDCNodePtr) targets->items[e->index])
@@ -22080,24 +22031,24 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                             return -1;
                         } else if (res == 0) {
                             /*
-			    * One of the keys differs, so the key-sequence
-			    * won't be equal; get out.
-			    */
+			     * One of the keys differs, so the key-sequence
+			     * won't be equal; get out.
+			     */
                             break;
                         }
                     }
                     if (res == 1) {
                         /*
-			* Duplicate key-sequence found.
-			*/
+			 * Duplicate key-sequence found.
+			 */
                         break;
                     }
                 }
                 if (e) {
                     xmlChar *str = NULL, *strB = NULL;
                     /*
-		    * TODO: Try to report the key-sequence.
-		    */
+		     * TODO: Try to report the key-sequence.
+		     */
                     xmlSchemaCustomErr(ACTXT_CAST vctxt, XML_SCHEMAV_CVC_IDC,
                                        NULL, WXS_BASIC_CAST idc,
                                        "Duplicate key-sequence %s in %s",
@@ -22110,8 +22061,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 }
             }
             /*
-	    * Add a node-table item to the IDC binding.
-	    */
+	     * Add a node-table item to the IDC binding.
+	     */
             ntItem = (xmlSchemaPSVIIDCNodePtr) xmlMalloc(
                 sizeof(xmlSchemaPSVIIDCNode));
             if (ntItem == NULL) {
@@ -22123,8 +22074,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
             memset(ntItem, 0, sizeof(xmlSchemaPSVIIDCNode));
 
             /*
-	    * Store the node-table item in a global list.
-	    */
+	     * Store the node-table item in a global list.
+	     */
             if (idc->type != XML_SCHEMA_TYPE_IDC_KEYREF) {
                 if (xmlSchemaIDCStoreNodeTableItem(vctxt, ntItem) == -1) {
                     xmlFree(ntItem);
@@ -22135,9 +22086,9 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 ntItem->nodeQNameID = -1;
             } else {
                 /*
-		* Save a cached QName for this node on the IDC node, to be
-		* able to report it, even if the node is not saved.
-		*/
+		 * Save a cached QName for this node on the IDC node, to be
+		 * able to report it, even if the node is not saved.
+		 */
                 ntItem->nodeQNameID = xmlSchemaVAddNodeQName(
                     vctxt, vctxt->inode->localName, vctxt->inode->nsName);
                 if (ntItem->nodeQNameID == -1) {
@@ -22148,9 +22099,9 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
                 }
             }
             /*
-	    * Init the node-table item: Save the node, position and
-	    * consume the key-sequence.
-	    */
+	     * Init the node-table item: Save the node, position and
+	     * consume the key-sequence.
+	     */
             ntItem->node = vctxt->node;
             ntItem->nodeLine = vctxt->inode->nodeLine;
             ntItem->keys = *keySeq;
@@ -22158,9 +22109,9 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
             if (xmlSchemaItemListAdd(targets, ntItem) == -1) {
                 if (idc->type == XML_SCHEMA_TYPE_IDC_KEYREF) {
                     /*
-		    * Free the item, since keyref items won't be
-		    * put on a global list.
-		    */
+		     * Free the item, since keyref items won't be
+		     * put on a global list.
+		     */
                     xmlFree(ntItem->keys);
                     xmlFree(ntItem);
                 }
@@ -22197,11 +22148,11 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
         selector_key_error: {
             xmlChar *str = NULL;
             /*
-		* 4.2.1 (KEY) The `target node set` and the
-		* `qualified node set` are equal, that is, every
-		* member of the `target node set` is also a member
-		* of the `qualified node set` and vice versa.
-		*/
+	     * 4.2.1 (KEY) The `target node set` and the
+	     * `qualified node set` are equal, that is, every
+	     * member of the `target node set` is also a member
+	     * of the `qualified node set` and vice versa.
+	     */
             xmlSchemaCustomErr(ACTXT_CAST vctxt, XML_SCHEMAV_CVC_IDC, NULL,
                                WXS_BASIC_CAST idc,
                                "Not all fields of %s evaluate to a node",
@@ -22210,8 +22161,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
         }
         selector_leave:
             /*
-	    * Free the key-sequence if not added to the IDC table.
-	    */
+	     * Free the key-sequence if not added to the IDC table.
+	     */
             if (keySeq != NULL && *keySeq != NULL) {
                 xmlFree(*keySeq);
                 *keySeq = NULL;
@@ -22222,8 +22173,8 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
 
     deregister_check:
         /*
-	* Deregister state objects if they reach the depth of creation.
-	*/
+	 * Deregister state objects if they reach the depth of creation.
+	 */
         if (sto->nbHistory == 0 && sto->depth == depth) {
             if (vctxt->xpathStates != sto) {
                 VERROR_INT("xmlSchemaXPathProcessHistory",
@@ -22232,13 +22183,13 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
             }
             nextsto = sto->next;
             /*
-	    * Unlink from the list of active XPath state objects.
-	    */
+	     * Unlink from the list of active XPath state objects.
+	     */
             vctxt->xpathStates = sto->next;
             sto->next = vctxt->xpathStatePool;
             /*
-	    * Link it to the pool of reusable state objects.
-	    */
+	     * Link it to the pool of reusable state objects.
+	     */
             vctxt->xpathStatePool = sto;
             sto = nextsto;
         } else
@@ -22275,21 +22226,21 @@ xmlSchemaIDCRegisterMatchers (xmlSchemaValidCtxtPtr vctxt,
     do {
         if (idc->type == XML_SCHEMA_TYPE_IDC_KEYREF) {
             /*
-	    * Since IDCs bubbles are expensive we need to know the
-	    * depth at which the bubbles should stop; this will be
-	    * the depth of the top-most keyref IDC. If no keyref
-	    * references a key/unique IDC, the keyrefDepth will
-	    * be -1, indicating that no bubbles are needed.
-	    */
+	     * Since IDCs bubbles are expensive we need to know the
+	     * depth at which the bubbles should stop; this will be
+	     * the depth of the top-most keyref IDC. If no keyref
+	     * references a key/unique IDC, the keyrefDepth will
+	     * be -1, indicating that no bubbles are needed.
+	     */
             refIdc = (xmlSchemaIDCPtr) idc->ref->item;
             if (refIdc != NULL) {
                 /*
-		* Remember that we have keyrefs on this node.
-		*/
+		 * Remember that we have keyrefs on this node.
+		 */
                 vctxt->inode->hasKeyrefs = 1;
                 /*
-		* Lookup the referenced augmented IDC info.
-		*/
+		 * Lookup the referenced augmented IDC info.
+		 */
                 aidc = vctxt->aidcs;
                 while (aidc != NULL) {
                     if (aidc->def == refIdc)
@@ -22309,8 +22260,8 @@ xmlSchemaIDCRegisterMatchers (xmlSchemaValidCtxtPtr vctxt,
             }
         }
         /*
-	* Lookup the augmented IDC item for the IDC definition.
-	*/
+	 * Lookup the augmented IDC item for the IDC definition.
+	 */
         aidc = vctxt->aidcs;
         while (aidc != NULL) {
             if (aidc->def == idc)
@@ -22324,12 +22275,12 @@ xmlSchemaIDCRegisterMatchers (xmlSchemaValidCtxtPtr vctxt,
             return -1;
         }
         /*
-	* Create an IDC matcher for every IDC definition.
-	*/
+	 * Create an IDC matcher for every IDC definition.
+	 */
         if (vctxt->idcMatcherCache != NULL) {
             /*
-	    * Reuse a cached matcher.
-	    */
+	     * Reuse a cached matcher.
+	     */
             matcher = vctxt->idcMatcherCache;
             vctxt->idcMatcherCache = matcher->nextCached;
             matcher->nextCached = NULL;
@@ -22353,8 +22304,8 @@ xmlSchemaIDCRegisterMatchers (xmlSchemaValidCtxtPtr vctxt,
         matcher->aidc = aidc;
         matcher->idcType = aidc->def->type;
         /*
-	* Init the automaton state object.
-	*/
+	 * Init the automaton state object.
+	 */
         if (xmlSchemaIDCAddStateObject(vctxt, matcher, idc->selector,
                                        XPATH_STATE_OBJ_TYPE_IDC_SELECTOR)
             == -1)
@@ -22378,17 +22329,17 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
     /* vctxt->createIDCNodeTables */
     while (matcher != NULL) {
         /*
-	* Skip keyref IDCs and empty IDC target-lists.
-	*/
+	 * Skip keyref IDCs and empty IDC target-lists.
+	 */
         if (matcher->aidc->def->type == XML_SCHEMA_TYPE_IDC_KEYREF
             || WXS_ILIST_IS_EMPTY(matcher->targets)) {
             matcher = matcher->next;
             continue;
         }
         /*
-	* If we _want_ the IDC node-table to be created in any case
-	* then do so. Otherwise create them only if keyrefs need them.
-	*/
+	 * If we _want_ the IDC node-table to be created in any case
+	 * then do so. Otherwise create them only if keyrefs need them.
+	 */
         if (!vctxt->createIDCNodeTables
             && ((matcher->aidc->keyrefDepth == -1)
                 || (matcher->aidc->keyrefDepth > vctxt->depth))) {
@@ -22396,8 +22347,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
             continue;
         }
         /*
-	* Get/create the IDC binding on this element for the IDC definition.
-	*/
+	 * Get/create the IDC binding on this element for the IDC definition.
+	 */
         bind = xmlSchemaIDCAcquireBinding(vctxt, matcher);
         if (bind == NULL)
             goto internal_error;
@@ -22417,8 +22368,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
 
         if (nbNodeTable == 0 && nbDupls == 0) {
             /*
-	    * Transfer all IDC target-nodes to the IDC node-table.
-	    */
+	     * Transfer all IDC target-nodes to the IDC node-table.
+	     */
             if (bind->nodeTable != NULL)
                 xmlFree(bind->nodeTable);
             bind->nodeTable
@@ -22435,8 +22386,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
             }
         } else {
             /*
-	    * Compare the key-sequences and add to the IDC node-table.
-	    */
+	     * Compare the key-sequences and add to the IDC node-table.
+	     */
             nbTargets = matcher->targets->nbItems;
             targets = (xmlSchemaPSVIIDCNodePtr *) matcher->targets->items;
             nbFields = matcher->aidc->def->nbFields;
@@ -22445,8 +22396,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                 keys = targets[i]->keys;
                 if (nbDupls) {
                     /*
-		    * Search in already found duplicates first.
-		    */
+		     * Search in already found duplicates first.
+		     */
                     j = 0;
                     do {
                         if (nbFields == 1) {
@@ -22456,8 +22407,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                                 goto internal_error;
                             if (res == 1) {
                                 /*
-				* Equal key-sequence.
-				*/
+				 * Equal key-sequence.
+				 */
                                 goto next_target;
                             }
                         } else {
@@ -22470,15 +22421,15 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                                     goto internal_error;
                                 if (res == 0) {
                                     /*
-				    * One of the keys differs.
-				    */
+				     * One of the keys differs.
+				     */
                                     break;
                                 }
                             }
                             if (res == 1) {
                                 /*
-				* Equal key-sequence found.
-				*/
+				 * Equal key-sequence found.
+				 */
                                 goto next_target;
                             }
                         }
@@ -22495,8 +22446,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                                 goto internal_error;
                             if (res == 0) {
                                 /*
-				* The key-sequence differs.
-				*/
+				 * The key-sequence differs.
+				 */
                                 goto next_node_table_entry;
                             }
                         } else {
@@ -22509,15 +22460,15 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                                     goto internal_error;
                                 if (res == 0) {
                                     /*
-				    * One of the keys differs.
-				    */
+				     * One of the keys differs.
+				     */
                                     goto next_node_table_entry;
                                 }
                             }
                         }
                         /*
-			* Add the duplicate to the list of duplicates.
-			*/
+			 * Add the duplicate to the list of duplicates.
+			 */
                         if (bind->dupls == NULL) {
                             bind->dupls = xmlSchemaItemListCreate();
                             if (bind->dupls == NULL)
@@ -22529,8 +22480,8 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                             goto internal_error;
                         dupls = (xmlSchemaPSVIIDCNodePtr *) bind->dupls->items;
                         /*
-			* Remove the duplicate entry from the IDC node-table.
-			*/
+			 * Remove the duplicate entry from the IDC node-table.
+			 */
                         bind->nodeTable[j] = bind->nodeTable[bind->nbNodes - 1];
                         bind->nbNodes--;
 
@@ -22541,9 +22492,9 @@ xmlSchemaIDCFillNodeTables (xmlSchemaValidCtxtPtr vctxt,
                     } while (j < bind->nbNodes);
                 }
                 /*
-		* If everything is fine, then add the IDC target-node to
-		* the IDC node-table.
-		*/
+		 * If everything is fine, then add the IDC target-node to
+		 * the IDC node-table.
+		 */
                 if (xmlSchemaIDCAppendNodeTableItem(bind, targets[i]) == -1)
                     goto internal_error;
 
@@ -22587,15 +22538,15 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
 
     parTable = &(vctxt->elemInfos[vctxt->depth - 1]->idcTable);
     /*
-    * Walk all bindings; create new or add to existing bindings.
-    * Remove duplicate key-sequences.
-    */
+     * Walk all bindings; create new or add to existing bindings.
+     * Remove duplicate key-sequences.
+     */
     while (bind != NULL) {
         if (bind->nbNodes == 0 && WXS_ILIST_IS_EMPTY(bind->dupls))
             goto next_binding;
         /*
-	* Check if the key/unique IDC table needs to be bubbled.
-	*/
+	 * Check if the key/unique IDC table needs to be bubbled.
+	 */
         if (!vctxt->createIDCNodeTables) {
             aidc = vctxt->aidcs;
             do {
@@ -22613,9 +22564,9 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
         if (parTable != NULL)
             parBind = *parTable;
         /*
-	* Search a matching parent binding for the
-	* IDC definition.
-	*/
+	 * Search a matching parent binding for the
+	 * IDC definition.
+	 */
         while (parBind != NULL) {
             if (parBind->definition == bind->definition)
                 break;
@@ -22624,9 +22575,9 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
 
         if (parBind != NULL) {
             /*
-	    * Compare every node-table entry of the child node,
-	    * i.e. the key-sequence within, ...
-	    */
+	     * Compare every node-table entry of the child node,
+	     * i.e. the key-sequence within, ...
+	     */
             oldNum = parBind->nbNodes; /* Skip newly added items. */
 
             if (!WXS_ILIST_IS_EMPTY(parBind->dupls)) {
@@ -22645,9 +22596,9 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
                 if (node == NULL)
                     continue;
                 /*
-		* ...with every key-sequence of the parent node, already
-		* evaluated to be a duplicate key-sequence.
-		*/
+		 * ...with every key-sequence of the parent node, already
+		 * evaluated to be a duplicate key-sequence.
+		 */
                 if (oldDupls) {
                     j = 0;
                     while (j < oldDupls) {
@@ -22682,8 +22633,8 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
                     }
                 }
                 /*
-		* ... and with every key-sequence of the parent node.
-		*/
+		 * ... and with every key-sequence of the parent node.
+		 */
                 if (oldNum) {
                     j = 0;
                     while (j < oldNum) {
@@ -22714,22 +22665,22 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
                     }
                     if (j != oldNum) {
                         /*
-			* Handle duplicates. Move the duplicate in
-			* the parent's node-table to the list of
-			* duplicates.
-			*/
+			 * Handle duplicates. Move the duplicate in
+			 * the parent's node-table to the list of
+			 * duplicates.
+			 */
                         oldNum--;
                         parBind->nbNodes--;
                         /*
-			* Move last old item to pos of duplicate.
-			*/
+			 * Move last old item to pos of duplicate.
+			 */
                         parNodes[j] = parNodes[oldNum];
 
                         if (parBind->nbNodes != oldNum) {
                             /*
-			    * If new items exist, move last new item to
-			    * last of old items.
-			    */
+			     * If new items exist, move last new item to
+			     * last of old items.
+			     */
                             parNodes[oldNum] = parNodes[parBind->nbNodes];
                         }
                         if (parBind->dupls == NULL) {
@@ -22742,9 +22693,9 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
                             = (xmlSchemaPSVIIDCNodePtr *) parBind->dupls->items;
                     } else {
                         /*
-			* Add the node-table entry (node and key-sequence) of
-			* the child node to the node table of the parent node.
-			*/
+			 * Add the node-table entry (node and key-sequence) of
+			 * the child node to the node table of the parent node.
+			 */
                         if (parBind->nbNodes >= parBind->sizeNodes) {
                             xmlSchemaPSVIIDCNodePtr *tmp;
                             int newSize;
@@ -22768,37 +22719,37 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
                         }
                         parNodes = parBind->nodeTable;
                         /*
-			* Append the new node-table entry to the 'new node-table
-			* entries' section.
-			*/
+			 * Append the new node-table entry to the 'new node-table
+			 * entries' section.
+			 */
                         parNodes[parBind->nbNodes++] = node;
                     }
                 }
             }
         } else {
             /*
-	    * No binding for the IDC was found: create a new one and
-	    * copy all node-tables.
-	    */
+	     * No binding for the IDC was found: create a new one and
+	     * copy all node-tables.
+	     */
             parBind = xmlSchemaIDCNewBinding(bind->definition);
             if (parBind == NULL)
                 goto internal_error;
 
             /*
-	    * TODO: Hmm, how to optimize the initial number of
-	    * allocated entries?
-	    */
+	     * TODO: Hmm, how to optimize the initial number of
+	     * allocated entries?
+	     */
             if (bind->nbNodes != 0) {
                 /*
-		* Add all IDC node-table entries.
-		*/
+		 * Add all IDC node-table entries.
+		 */
                 if (!vctxt->psviExposeIDCNodeTables) {
                     /*
-		    * Just move the entries.
-		    * NOTE: this is quite save here, since
-		    * all the keyref lookups have already been
-		    * performed.
-		    */
+		     * Just move the entries.
+		     * NOTE: this is quite save here, since
+		     * all the keyref lookups have already been
+		     * performed.
+		     */
                     parBind->nodeTable = bind->nodeTable;
                     bind->nodeTable = NULL;
                     parBind->sizeNodes = bind->sizeNodes;
@@ -22807,8 +22758,8 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
                     bind->nbNodes = 0;
                 } else {
                     /*
-		    * Copy the entries.
-		    */
+		     * Copy the entries.
+		     */
                     parBind->nodeTable = (xmlSchemaPSVIIDCNodePtr *) xmlMalloc(
                         bind->nbNodes * sizeof(xmlSchemaPSVIIDCNodePtr));
                     if (parBind->nodeTable == NULL) {
@@ -22824,8 +22775,8 @@ xmlSchemaBubbleIDCNodeTables (xmlSchemaValidCtxtPtr vctxt)
             }
             if (bind->dupls) {
                 /*
-		* Move the duplicates.
-		*/
+		 * Move the duplicates.
+		 */
                 if (parBind->dupls != NULL)
                     xmlSchemaItemListFree(parBind->dupls);
                 parBind->dupls = bind->dupls;
@@ -22863,8 +22814,8 @@ xmlSchemaCheckCVCIDCKeyRef (xmlSchemaValidCtxtPtr vctxt)
 
     matcher = vctxt->inode->idcMatchers;
     /*
-    * Find a keyref.
-    */
+     * Find a keyref.
+     */
     while (matcher != NULL) {
         if (matcher->idcType == XML_SCHEMA_TYPE_IDC_KEYREF && matcher->targets
             && matcher->targets->nbItems) {
@@ -22876,8 +22827,8 @@ xmlSchemaCheckCVCIDCKeyRef (xmlSchemaValidCtxtPtr vctxt)
             nbFields = matcher->aidc->def->nbFields;
 
             /*
-	    * Find the IDC node-table for the referenced IDC key/unique.
-	    */
+	     * Find the IDC node-table for the referenced IDC key/unique.
+	     */
             bind = vctxt->inode->idcTable;
             while (bind != NULL) {
                 if ((xmlSchemaIDCPtr) matcher->aidc->def->ref->item
@@ -22887,8 +22838,8 @@ xmlSchemaCheckCVCIDCKeyRef (xmlSchemaValidCtxtPtr vctxt)
             }
             hasDupls = (bind && bind->dupls && bind->dupls->nbItems) ? 1 : 0;
             /*
-	    * Search for a matching key-sequences.
-	    */
+	     * Search for a matching key-sequences.
+	     */
             if (bind) {
                 table = xmlHashCreate(bind->nbNodes * 2);
                 for (j = 0; j < bind->nbNodes; j++) {
@@ -22941,15 +22892,15 @@ xmlSchemaCheckCVCIDCKeyRef (xmlSchemaValidCtxtPtr vctxt)
                         }
                         if (res == 1) {
                             /*
-			     * Match found.
-			     */
+                             * Match found.
+                             */
                             break;
                         }
                     }
                     if (res == 0 && hasDupls) {
                         /*
-			* Search in duplicates
-			*/
+			 * Search in duplicates
+			 */
                         for (j = 0; j < bind->dupls->nbItems; j++) {
                             keys = ((xmlSchemaPSVIIDCNodePtr)
                                         bind->dupls->items[j])
@@ -22965,8 +22916,8 @@ xmlSchemaCheckCVCIDCKeyRef (xmlSchemaValidCtxtPtr vctxt)
                             }
                             if (res == 1) {
                                 /*
-				* Match in duplicates found.
-				*/
+				 * Match in duplicates found.
+				 */
                                 xmlChar *str = NULL, *strB = NULL;
                                 xmlSchemaKeyrefErr(
                                     vctxt, XML_SCHEMAV_CVC_IDC, refNode,
@@ -23008,19 +22959,15 @@ xmlSchemaCheckCVCIDCKeyRef (xmlSchemaValidCtxtPtr vctxt)
     return 0;
 }
 
-/************************************************************************
- *									*
- *			XML Reader validation code                      *
- *									*
- ************************************************************************/
+/* XML Reader validation code */
 
 static xmlSchemaAttrInfoPtr
 xmlSchemaGetFreshAttrInfo (xmlSchemaValidCtxtPtr vctxt)
 {
     xmlSchemaAttrInfoPtr iattr;
     /*
-    * Grow/create list of attribute infos.
-    */
+     * Grow/create list of attribute infos.
+     */
     if (vctxt->sizeAttrInfos <= vctxt->nbAttrInfos) {
         xmlSchemaAttrInfoPtr *tmp;
         int oldSize = vctxt->sizeAttrInfos;
@@ -23056,8 +23003,8 @@ xmlSchemaGetFreshAttrInfo (xmlSchemaValidCtxtPtr vctxt)
     }
 
     /*
-    * Create an attribute info.
-    */
+     * Create an attribute info.
+     */
     iattr = (xmlSchemaAttrInfoPtr) xmlMalloc(sizeof(xmlSchemaAttrInfo));
     if (iattr == NULL) {
         xmlSchemaVErrMemory(vctxt);
@@ -23093,8 +23040,8 @@ xmlSchemaValidatorPushAttribute (xmlSchemaValidCtxtPtr vctxt,
     if (ownedNames)
         attr->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES;
     /*
-    * Evaluate if it's an XSI attribute.
-    */
+     * Evaluate if it's an XSI attribute.
+     */
     if (nsName != NULL) {
         if (xmlStrEqual(localName, xmlCharConstFromChar("nil"))) {
             if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
@@ -23135,37 +23082,52 @@ xmlSchemaClearElemInfo (xmlSchemaValidCtxtPtr vctxt, xmlSchemaNodeInfoPtr ielem)
     ielem->hasKeyrefs = 0;
     ielem->appliedXPath = 0;
     if (ielem->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
-        FREE_AND_NULL(ielem->localName);
-        FREE_AND_NULL(ielem->nsName);
+        /*
+         * Warning: const_drop() is required here because localName
+         * and nsName sometimes own an allocated copy despite being
+         * const.
+         */
+        FREE_AND_NULL_CONST(ielem->localName);
+        FREE_AND_NULL_CONST(ielem->nsName);
+
     } else {
         ielem->localName = NULL;
         ielem->nsName = NULL;
     }
+
     if (ielem->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-        FREE_AND_NULL(ielem->value);
+        /*
+         * Warning: const_drop() is required here because value
+         * sometimes owns an allocated copy despite being a const
+         * field.
+         */
+        FREE_AND_NULL_CONST(ielem->value);
+
     } else {
         ielem->value = NULL;
     }
+
     if (ielem->val != NULL) {
         /*
-	* PSVI TODO: Be careful not to free it when the value is
-	* exposed via PSVI.
-	*/
+	 * PSVI TODO: Be careful not to free it when the value is
+	 * exposed via PSVI.
+	 */
         xmlSchemaFreeValue(ielem->val);
         ielem->val = NULL;
     }
+
     if (ielem->idcMatchers != NULL) {
         /*
-	* REVISIT OPTIMIZE TODO: Use a pool of IDC matchers.
-	*   Does it work?
-	*/
+	 * REVISIT OPTIMIZE TODO: Use a pool of IDC matchers.
+	 *   Does it work?
+	 */
         xmlSchemaIDCReleaseMatcherList(vctxt, ielem->idcMatchers);
         ielem->idcMatchers = NULL;
     }
     if (ielem->idcTable != NULL) {
         /*
-	* OPTIMIZE TODO: Use a pool of IDC tables??.
-	*/
+	 * OPTIMIZE TODO: Use a pool of IDC tables??.
+	 */
         xmlSchemaIDCFreeIDCTable(ielem->idcTable);
         ielem->idcTable = NULL;
     }
@@ -23174,8 +23136,7 @@ xmlSchemaClearElemInfo (xmlSchemaValidCtxtPtr vctxt, xmlSchemaNodeInfoPtr ielem)
         ielem->regexCtxt = NULL;
     }
     if (ielem->nsBindings != NULL) {
-        xmlFree(const_drop(ielem->nsBindings));
-        ielem->nsBindings = NULL;
+        FREE_AND_NULL_CONST(ielem->nsBindings);
         ielem->nbNsBindings = 0;
         ielem->sizeNsBindings = 0;
     }
@@ -23218,9 +23179,9 @@ xmlSchemaGetFreshElemInfo (xmlSchemaValidCtxtPtr vctxt)
         vctxt->sizeElemInfos = newSize;
 
         /*
-	* We need the new memory to be NULLed.
-	* TODO: Use memset instead?
-	*/
+	 * We need the new memory to be NULLed.
+	 * TODO: Use memset instead?
+	 */
         for (i = oldSize; i < newSize; i++)
             vctxt->elemInfos[i] = NULL;
     } else
@@ -23266,16 +23227,16 @@ xmlSchemaValidateFacets (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     xmlSchemaWhitespaceValueType ws;
 
     /*
-    * In Libxml2, derived built-in types have currently no explicit facets.
-    */
+     * In Libxml2, derived built-in types have currently no explicit facets.
+     */
     if (type->type == XML_SCHEMA_TYPE_BASIC)
         return 0;
 
     /*
-    * NOTE: Do not jump away, if the facetSet of the given type is
-    * empty: until now, "pattern" and "enumeration" facets of the
-    * *base types* need to be checked as well.
-    */
+     * NOTE: Do not jump away, if the facetSet of the given type is
+     * empty: until now, "pattern" and "enumeration" facets of the
+     * *base types* need to be checked as well.
+     */
     if (type->facetSet == NULL)
         goto pattern_and_enum;
 
@@ -23287,9 +23248,9 @@ xmlSchemaValidateFacets (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     }
 
     /*
-    * Whitespace handling is only of importance for string-based
-    * types.
-    */
+     * Whitespace handling is only of importance for string-based
+     * types.
+     */
     tmpType = xmlSchemaGetPrimitiveType(type);
     if (tmpType->builtInType == XML_SCHEMAS_STRING
         || WXS_IS_ANY_SIMPLE_TYPE(tmpType)) {
@@ -23298,10 +23259,10 @@ xmlSchemaValidateFacets (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         ws = XML_SCHEMA_WHITESPACE_COLLAPSE;
 
     /*
-    * If the value was not computed (for string or
-    * anySimpleType based types), then use the provided
-    * type.
-    */
+     * If the value was not computed (for string or
+     * anySimpleType based types), then use the provided
+     * type.
+     */
     if (val != NULL)
         valType = xmlSchemaGetValType(val);
 
@@ -23309,9 +23270,9 @@ xmlSchemaValidateFacets (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     for (facetLink = type->facetSet; facetLink != NULL;
          facetLink = facetLink->next) {
         /*
-	* Skip the pattern "whiteSpace": it is used to
-	* format the character content beforehand.
-	*/
+	 * Skip the pattern "whiteSpace": it is used to
+	 * format the character content beforehand.
+	 */
         switch (facetLink->facet->type) {
         case XML_SCHEMA_FACET_WHITESPACE:
         case XML_SCHEMA_FACET_PATTERN:
@@ -23349,8 +23310,8 @@ WXS_IS_LIST:
     if (!WXS_IS_LIST(type))
         goto pattern_and_enum;
     /*
-    * "length", "minLength" and "maxLength" of list types.
-    */
+     * "length", "minLength" and "maxLength" of list types.
+     */
     ret = 0;
     for (facetLink = type->facetSet; facetLink != NULL;
          facetLink = facetLink->next) {
@@ -23384,12 +23345,12 @@ WXS_IS_LIST:
 pattern_and_enum:
     found = 0;
     /*
-    * Process enumerations. Facet values are in the value space
-    * of the defining type's base type. This seems to be a bug in the
-    * XML Schema 1.0 spec. Use the whitespace type of the base type.
-    * Only the first set of enumerations in the ancestor-or-self axis
-    * is used for validation.
-    */
+     * Process enumerations. Facet values are in the value space
+     * of the defining type's base type. This seems to be a bug in the
+     * XML Schema 1.0 spec. Use the whitespace type of the base type.
+     * Only the first set of enumerations in the ancestor-or-self axis
+     * is used for validation.
+     */
     ret = 0;
     tmpType = type;
     do {
@@ -23409,11 +23370,11 @@ pattern_and_enum:
         if (ret != 0)
             break;
         /*
-        * Break on the first set of enumerations. Any additional
-        *  enumerations which might be existent on the ancestors
-        *  of the current type are restricted by this set; thus
-        *  *must* *not* be taken into account.
-        */
+	 * Break on the first set of enumerations. Any additional
+	 *  enumerations which might be existent on the ancestors
+	 *  of the current type are restricted by this set; thus
+	 *  *must* *not* be taken into account.
+	 */
         if (found)
             break;
         tmpType = tmpType->baseType;
@@ -23430,9 +23391,9 @@ pattern_and_enum:
     }
 
     /*
-    * Process patters. Pattern facets are ORed at type level
-    * and ANDed if derived. Walk the base type axis.
-    */
+     * Process patters. Pattern facets are ORed at type level
+     * and ANDed if derived. Walk the base type axis.
+     */
     tmpType = type;
     facet = NULL;
     do {
@@ -23443,9 +23404,9 @@ pattern_and_enum:
                 continue;
             found = 1;
             /*
-            * NOTE that for patterns, @value needs to be the
-            * normalized value.
-            */
+	     * NOTE that for patterns, @value needs to be the
+	     * normalized value.
+	     */
             ret = xmlRegexpExec(facetLink->facet->regexp, value);
             if (ret == 1)
                 break;
@@ -23455,8 +23416,8 @@ pattern_and_enum:
                 return -1;
             } else {
                 /*
-                * Save the last non-validating facet.
-                */
+		 * Save the last non-validating facet.
+		 */
                 facet = facetLink->facet;
             }
         }
@@ -23508,33 +23469,33 @@ xmlSchemaValidateQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *value,
         return XML_SCHEMAV_CVC_DATATYPE_VALID_1_2_1;
     }
     /*
-    * NOTE: xmlSplitQName2 will always return a duplicated
-    * strings.
-    */
+     * NOTE: xmlSplitQName2 will always return a duplicated
+     * strings.
+     */
     /*
-    * xmlSchemaStrip (trim only) is static to xmlschemastypes.c and
-    * not worth exporting just for this: value already passed
-    * xmlValidateQName(), so it has no internal whitespace left to
-    * collapse and this gives the same result as a plain trim.
-    */
+     * xmlSchemaStrip (trim only) is static to xmlschemastypes.c and
+     * not worth exporting just for this: value already passed
+     * xmlValidateQName(), so it has no internal whitespace left to
+     * collapse and this gives the same result as a plain trim.
+     */
     stripped = xmlSchemaCollapseString(value);
     local = xmlSplitQName2(stripped ? stripped : value, &prefix);
     xmlFree(stripped);
     if (local == NULL)
         local = xmlStrdup(value);
     /*
-    * OPTIMIZE TODO: Use flags for:
-    *  - is there any namespace binding?
-    *  - is there a default namespace?
-    */
+     * OPTIMIZE TODO: Use flags for:
+     *  - is there any namespace binding?
+     *  - is there a default namespace?
+     */
     nsName = xmlSchemaLookupNamespace(vctxt, prefix);
 
     if (prefix != NULL) {
         xmlFree(prefix);
         /*
-	* A namespace must be found if the prefix is
-	* NOT NULL.
-	*/
+	 * A namespace must be found if the prefix is
+	 * NOT NULL.
+	 */
         if (nsName == NULL) {
             ret = XML_SCHEMAV_CVC_DATATYPE_VALID_1_2_1;
             xmlSchemaCustomErr(
@@ -23588,27 +23549,27 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         *retVal = NULL;
     }
     /*
-    * 3.14.4 Simple Type Definition Validation Rules
-    * Validation Rule: String Valid
-    */
+     * 3.14.4 Simple Type Definition Validation Rules
+     * Validation Rule: String Valid
+     */
     /*
-    * 1 It is schema-valid with respect to that definition as defined
-    * by Datatype Valid in [XML Schemas: Datatypes].
-    */
+     * 1 It is schema-valid with respect to that definition as defined
+     * by Datatype Valid in [XML Schemas: Datatypes].
+     */
     /*
-    * 2.1 If The definition is ENTITY or is validly derived from ENTITY given
-    * the empty set, as defined in Type Derivation OK (Simple) ($3.14.6), then
-    * the string must be a `declared entity name`.
-    */
+     * 2.1 If The definition is ENTITY or is validly derived from ENTITY given
+     * the empty set, as defined in Type Derivation OK (Simple) ($3.14.6), then
+     * the string must be a `declared entity name`.
+     */
     /*
-    * 2.2 If The definition is ENTITIES or is validly derived from ENTITIES
-    * given the empty set, as defined in Type Derivation OK (Simple) ($3.14.6),
-    * then every whitespace-delimited substring of the string must be a `declared
-    * entity name`.
-    */
+     * 2.2 If The definition is ENTITIES or is validly derived from ENTITIES
+     * given the empty set, as defined in Type Derivation OK (Simple) ($3.14.6),
+     * then every whitespace-delimited substring of the string must be a `declared
+     * entity name`.
+     */
     /*
-    * 2.3 otherwise no further condition applies.
-    */
+     * 2.3 otherwise no further condition applies.
+     */
     if (!valNeeded && (type->flags & XML_SCHEMAS_TYPE_FACETSNEEDVALUE))
         valNeeded = 1;
     if (value == NULL)
@@ -23616,17 +23577,17 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     if (WXS_IS_ANY_SIMPLE_TYPE(type) || WXS_IS_ATOMIC(type)) {
         xmlSchemaTypePtr biType; /* The built-in type. */
         /*
-	* SPEC (1.2.1) "if {variety} is `atomic` then the string must `match`
-	* a literal in the `lexical space` of {base type definition}"
-	*/
+	 * SPEC (1.2.1) "if {variety} is `atomic` then the string must `match`
+	 * a literal in the `lexical space` of {base type definition}"
+	 */
         /*
-	* Whitespace-normalize.
-	*/
+	 * Whitespace-normalize.
+	 */
         NORMALIZE(type);
         if (type->type != XML_SCHEMA_TYPE_BASIC) {
             /*
-	    * Get the built-in type.
-	    */
+	     * Get the built-in type.
+	     */
             biType = type->baseType;
             while (biType != NULL && biType->type != XML_SCHEMA_TYPE_BASIC)
                 biType = biType->baseType;
@@ -23639,9 +23600,9 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         } else
             biType = type;
         /*
-	* NOTATIONs need to be processed here, since they need
-	* to lookup in the hashtable of NOTATION declarations of the schema.
-	*/
+	 * NOTATIONs need to be processed here, since they need
+	 * to lookup in the hashtable of NOTATION declarations of the schema.
+	 */
         if (actxt->type == XML_SCHEMA_CTXT_VALIDATOR) {
             switch (biType->builtInType) {
             case XML_SCHEMAS_NOTATION:
@@ -23683,8 +23644,8 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
             }
         } else {
             /*
-	    * Validation via a public API is not implemented yet.
-	    */
+	     * Validation via a public API is not implemented yet.
+	     */
             goto internal_error;
         }
         if (ret != 0) {
@@ -23700,8 +23661,8 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         }
         if (ret == 0 && (type->flags & XML_SCHEMAS_TYPE_HAS_FACETS)) {
             /*
-	    * Check facets.
-	    */
+	     * Check facets.
+	     */
             ret = xmlSchemaValidateFacets(
                 actxt, node, type, (xmlSchemaValType) biType->builtInType,
                 value, val, 0, fireErrors);
@@ -23725,18 +23686,18 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         unsigned long len = 0;
         xmlSchemaValPtr prevVal = NULL, curVal = NULL;
         /* 1.2.2 if {variety} is `list` then the string must be a sequence
-	* of white space separated tokens, each of which `match`es a literal
-	* in the `lexical space` of {item type definition}
-	*/
+	 * of white space separated tokens, each of which `match`es a literal
+	 * in the `lexical space` of {item type definition}
+	 */
         /*
-	* Note that XML_SCHEMAS_TYPE_NORMVALUENEEDED will be set if
-	* the list type has an enum or pattern facet.
-	*/
+	 * Note that XML_SCHEMAS_TYPE_NORMVALUENEEDED will be set if
+	 * the list type has an enum or pattern facet.
+	 */
         NORMALIZE(type);
         /*
-	* VAL TODO: Optimize validation of empty values.
-	* VAL TODO: We do not have computed values for lists.
-	*/
+	 * VAL TODO: Optimize validation of empty values.
+	 * VAL TODO: We do not have computed values for lists.
+	 */
         itemType = WXS_LIST_ITEMTYPE(type);
         cur = value;
         do {
@@ -23759,8 +23720,8 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
             FREE_AND_NULL(tmpValue);
             if (curVal != NULL) {
                 /*
-		* Add to list of computed values.
-		*/
+		 * Add to list of computed values.
+		 */
                 if (val == NULL)
                     val = curVal;
                 else
@@ -23782,8 +23743,8 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         FREE_AND_NULL(tmpValue);
         if (ret == 0 && (type->flags & XML_SCHEMAS_TYPE_HAS_FACETS)) {
             /*
-	    * Apply facets (pattern, enumeration).
-	    */
+	     * Apply facets (pattern, enumeration).
+	     */
             ret = xmlSchemaValidateFacets(actxt, node, type,
                                           XML_SCHEMAS_UNKNOWN, value, val, len,
                                           fireErrors);
@@ -23798,8 +23759,8 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
         }
         if (fireErrors && ret > 0) {
             /*
-	    * Report the normalized value.
-	    */
+	     * Report the normalized value.
+	     */
             normalize = 1;
             NORMALIZE(type);
             xmlSchemaSimpleTypeErr(actxt, ret, node, value, type, 1);
@@ -23807,21 +23768,21 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     } else if (WXS_IS_UNION(type)) {
         xmlSchemaTypeLinkPtr memberLink;
         /*
-	* TODO: For all datatypes `derived` by `union`  whiteSpace does
-	* not apply directly; however, the normalization behavior of `union`
-	* types is controlled by the value of whiteSpace on that one of the
-	* `memberTypes` against which the `union` is successfully validated.
-	*
-	* This means that the value is normalized by the first validating
-	* member type, then the facets of the union type are applied. This
-	* needs changing of the value!
-	*/
+	 * TODO: For all datatypes `derived` by `union`  whiteSpace does
+	 * not apply directly; however, the normalization behavior of `union`
+	 * types is controlled by the value of whiteSpace on that one of the
+	 * `memberTypes` against which the `union` is successfully validated.
+        *
+        * This means that the value is normalized by the first validating
+        * member type, then the facets of the union type are applied. This
+        * needs changing of the value!
+        */
 
         /*
-	* 1.2.3 if {variety} is `union` then the string must `match` a
-	* literal in the `lexical space` of at least one member of
-	* {member type definitions}
-	*/
+	 * 1.2.3 if {variety} is `union` then the string must `match` a
+	 * literal in the `lexical space` of at least one member of
+	 * {member type definitions}
+	 */
         memberLink = xmlSchemaGetUnionSimpleTypeMemberTypes(type);
         if (memberLink == NULL) {
             AERROR_INT("xmlSchemaVCheckCVCSimpleType",
@@ -23829,11 +23790,11 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
             goto internal_error;
         }
         /*
-	* Always normalize union type values, since we currently
-	* cannot store the whitespace information with the value
-	* itself; otherwise a later value-comparison would be
-	* not possible.
-	*/
+	 * Always normalize union type values, since we currently
+	 * cannot store the whitespace information with the value
+	 * itself; otherwise a later value-comparison would be
+	 * not possible.
+	 */
         while (memberLink != NULL) {
             if (valNeeded)
                 ret = xmlSchemaVCheckCVCSimpleType(
@@ -23854,14 +23815,14 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
             ret = XML_SCHEMAV_CVC_DATATYPE_VALID_1_2_3;
         }
         /*
-	* Apply facets (pattern, enumeration).
-	*/
+	 * Apply facets (pattern, enumeration).
+	 */
         if (ret == 0 && (type->flags & XML_SCHEMAS_TYPE_HAS_FACETS)) {
             /*
-	    * The normalization behavior of `union` types is controlled by
-	    * the value of whiteSpace on that one of the `memberTypes`
-	    * against which the `union` is successfully validated.
-	    */
+	     * The normalization behavior of `union` types is controlled by
+	     * the value of whiteSpace on that one of the `memberTypes`
+	     * against which the `union` is successfully validated.
+	     */
             NORMALIZE(memberLink->type);
             ret = xmlSchemaValidateFacets(actxt, node, type,
                                           XML_SCHEMAS_UNKNOWN, value, val, 0,
@@ -23922,9 +23883,9 @@ xmlSchemaVExpandQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *value,
         xmlChar *prefix;
 
         /*
-	* NOTE: xmlSplitQName2 will return a duplicated
-	* string.
-	*/
+	 * NOTE: xmlSplitQName2 will return a duplicated
+	 * string.
+	 */
         local = xmlSplitQName2(value, &prefix);
         if (local == NULL)
             *localName = xmlDictLookup(vctxt->dict, value, -1);
@@ -23938,8 +23899,8 @@ xmlSchemaVExpandQName (xmlSchemaValidCtxtPtr vctxt, const xmlChar *value,
         if (prefix != NULL) {
             xmlFree(prefix);
             /*
-	    * A namespace must be found if the prefix is NOT NULL.
-	    */
+	     * A namespace must be found if the prefix is NOT NULL.
+	     */
             if (*nsName == NULL) {
                 xmlSchemaCustomErr(
                     ACTXT_CAST vctxt, XML_SCHEMAV_CVC_DATATYPE_VALID_1_2_1,
@@ -23963,12 +23924,12 @@ xmlSchemaProcessXSIType (xmlSchemaValidCtxtPtr vctxt,
 {
     int ret = 0;
     /*
-    * cvc-elt (3.3.4) : (4)
-    * AND
-    * Schema-Validity Assessment (Element) (cvc-assess-elt)
-    *   (1.2.1.2.1) - (1.2.1.2.4)
-    * Handle 'xsi:type'.
-    */
+     * cvc-elt (3.3.4) : (4)
+     * AND
+     * Schema-Validity Assessment (Element) (cvc-assess-elt)
+     *   (1.2.1.2.1) - (1.2.1.2.4)
+     * Handle 'xsi:type'.
+     */
     if (localType == NULL)
         return -1;
     *localType = NULL;
@@ -23979,9 +23940,9 @@ xmlSchemaProcessXSIType (xmlSchemaValidCtxtPtr vctxt,
 
         ACTIVATE_ATTRIBUTE(iattr);
         /*
-	* (cvc-elt) (3.3.4) : (4.1)
-	* (cvc-assess-elt) (1.2.1.2.2)
-	*/
+	 * (cvc-elt) (3.3.4) : (4.1)
+	 * (cvc-assess-elt) (1.2.1.2.2)
+	 */
         ret = xmlSchemaVExpandQName(vctxt, iattr->value, &nsName, &local);
         if (ret != 0) {
             if (ret < 0) {
@@ -23993,9 +23954,9 @@ xmlSchemaProcessXSIType (xmlSchemaValidCtxtPtr vctxt,
             goto exit;
         }
         /*
-	* (cvc-elt) (3.3.4) : (4.2)
-	* (cvc-assess-elt) (1.2.1.2.3)
-	*/
+	 * (cvc-elt) (3.3.4) : (4.2)
+	 * (cvc-assess-elt) (1.2.1.2.3)
+	 */
         *localType = xmlSchemaGetType(vctxt->schema, local, nsName);
         if (*localType == NULL) {
             xmlChar *str = NULL;
@@ -24014,25 +23975,25 @@ xmlSchemaProcessXSIType (xmlSchemaValidCtxtPtr vctxt,
             int set = 0;
 
             /*
-	    * SPEC cvc-elt (3.3.4) : (4.3) (Type Derivation OK)
-	    * "The `local type definition` must be validly
-	    * derived from the {type definition} given the union of
-	    * the {disallowed substitutions} and the {type definition}'s
-	    * {prohibited substitutions}, as defined in
-	    * Type Derivation OK (Complex) ($3.4.6)
-	    * (if it is a complex type definition),
-	    * or given {disallowed substitutions} as defined in Type
-	    * Derivation OK (Simple) ($3.14.6) (if it is a simple type
-	    * definition)."
-	    *
-	    * {disallowed substitutions}: the "block" on the element decl.
-	    * {prohibited substitutions}: the "block" on the type def.
-	    */
+	     * SPEC cvc-elt (3.3.4) : (4.3) (Type Derivation OK)
+	     * "The `local type definition` must be validly
+	     * derived from the {type definition} given the union of
+	     * the {disallowed substitutions} and the {type definition}'s
+	     * {prohibited substitutions}, as defined in
+	     * Type Derivation OK (Complex) ($3.4.6)
+	     * (if it is a complex type definition),
+	     * or given {disallowed substitutions} as defined in Type
+	     * Derivation OK (Simple) ($3.14.6) (if it is a simple type
+	     * definition)."
+            *
+            * {disallowed substitutions}: the "block" on the element decl.
+            * {prohibited substitutions}: the "block" on the type def.
+            */
             /*
-	    * OPTIMIZE TODO: We could map types already evaluated
-	    * to be validly derived from other types to avoid checking
-	    * this over and over for the same types.
-	    */
+	     * OPTIMIZE TODO: We could map types already evaluated
+	     * to be validly derived from other types to avoid checking
+	     * this over and over for the same types.
+	     */
             if ((elemDecl->flags & XML_SCHEMAS_ELEM_BLOCK_EXTENSION)
                 || (elemDecl->subtypes->flags
                     & XML_SCHEMAS_TYPE_BLOCK_EXTENSION))
@@ -24044,15 +24005,15 @@ xmlSchemaProcessXSIType (xmlSchemaValidCtxtPtr vctxt,
                 set |= SUBSET_RESTRICTION;
 
             /*
-	    * REMOVED and CHANGED since this produced a parser context
-	    * which adds to the string dict of the schema. So this would
-	    * change the schema and we don't want this. We don't need
-	    * the parser context anymore.
-	    *
-	    * if ((vctxt->pctxt == NULL) &&
-	    *	(xmlSchemaCreatePCtxtOnVCtxt(vctxt) == -1))
-	    *	    return (-1);
-	    */
+	     * REMOVED and CHANGED since this produced a parser context
+	     * which adds to the string dict of the schema. So this would
+	     * change the schema and we don't want this. We don't need
+	     * the parser context anymore.
+            *
+            * if ((vctxt->pctxt == NULL) &&
+            *        (xmlSchemaCreatePCtxtOnVCtxt(vctxt) == -1))
+            *            return (-1);
+            */
 
             if (xmlSchemaCheckCOSDerivedOK(ACTXT_CAST vctxt, *localType,
                                            elemDecl->subtypes, set)
@@ -24076,12 +24037,12 @@ xmlSchemaProcessXSIType (xmlSchemaValidCtxtPtr vctxt,
                 xmlChar *str = NULL;
 
                 /*
-                * Only warn when the override wasn't mandatory: if the
-                * declaration's own type is abstract, xsi:type picking
-                * a concrete substitute is the only valid way to use
-                * it (see the abstract-type check in type_validation
-                * below), not a surprise worth flagging.
-                */
+		 * Only warn when the override wasn't mandatory: if the
+		 * declaration's own type is abstract, xsi:type picking
+		 * a concrete substitute is the only valid way to use
+		 * it (see the abstract-type check in type_validation
+		 * below), not a surprise worth flagging.
+		 */
                 xmlSchemaCustomWarning(
                     ACTXT_CAST vctxt, XML_SCHEMAP_WARN_XSI_TYPE_OVERRIDE,
                     iattr->node, NULL,
@@ -24109,8 +24070,8 @@ xmlSchemaValidateElemDecl (xmlSchemaValidCtxtPtr vctxt)
     xmlSchemaTypePtr actualType;
 
     /*
-    * cvc-elt (3.3.4) : 1
-    */
+     * cvc-elt (3.3.4) : 1
+     */
     if (elemDecl == NULL) {
         VERROR(XML_SCHEMAV_CVC_ELT_1, NULL,
                "No matching declaration available");
@@ -24118,8 +24079,8 @@ xmlSchemaValidateElemDecl (xmlSchemaValidCtxtPtr vctxt)
     }
     actualType = WXS_ELEM_TYPEDEF(elemDecl);
     /*
-    * cvc-elt (3.3.4) : 2
-    */
+     * cvc-elt (3.3.4) : 2
+     */
     if (elemDecl->flags & XML_SCHEMAS_ELEM_ABSTRACT) {
         VERROR(XML_SCHEMAV_CVC_ELT_2, NULL,
                "The element declaration is abstract");
@@ -24133,16 +24094,16 @@ xmlSchemaValidateElemDecl (xmlSchemaValidCtxtPtr vctxt)
         int ret;
         xmlSchemaAttrInfoPtr iattr;
         /*
-	* cvc-elt (3.3.4) : 3
-	* Handle 'xsi:nil'.
-	*/
+	 * cvc-elt (3.3.4) : 3
+	 * Handle 'xsi:nil'.
+	 */
         iattr = xmlSchemaGetMetaAttrInfo(vctxt,
                                          XML_SCHEMA_ATTR_INFO_META_XSI_NIL);
         if (iattr) {
             ACTIVATE_ATTRIBUTE(iattr);
             /*
-	    * Validate the value.
-	    */
+	     * Validate the value.
+	     */
             ret = xmlSchemaVCheckCVCSimpleType(
                 ACTXT_CAST vctxt, NULL,
                 xmlSchemaGetBuiltInType(XML_SCHEMAS_BOOLEAN), iattr->value,
@@ -24157,16 +24118,16 @@ xmlSchemaValidateElemDecl (xmlSchemaValidCtxtPtr vctxt)
             if (ret == 0) {
                 if ((elemDecl->flags & XML_SCHEMAS_ELEM_NILLABLE) == 0) {
                     /*
-		    * cvc-elt (3.3.4) : 3.1
-		    */
+		     * cvc-elt (3.3.4) : 3.1
+		     */
                     VERROR(XML_SCHEMAV_CVC_ELT_3_1, NULL,
                            "The element is not 'nillable'");
                     /* Does not return an error on purpose. */
                 } else {
                     if (xmlSchemaValueGetAsBoolean(iattr->val)) {
                         /*
-			* cvc-elt (3.3.4) : 3.2.2
-			*/
+			 * cvc-elt (3.3.4) : 3.2.2
+			 */
                         if ((elemDecl->flags & XML_SCHEMAS_ELEM_FIXED)
                             && elemDecl->value != NULL) {
                             VERROR(XML_SCHEMAV_CVC_ELT_3_2_2, NULL,
@@ -24181,9 +24142,9 @@ xmlSchemaValidateElemDecl (xmlSchemaValidCtxtPtr vctxt)
             }
         }
         /*
-	* cvc-elt (3.3.4) : 4
-	* Handle 'xsi:type'.
-	*/
+	 * cvc-elt (3.3.4) : 4
+	 * Handle 'xsi:type'.
+	 */
         iattr = xmlSchemaGetMetaAttrInfo(vctxt,
                                          XML_SCHEMA_ATTR_INFO_META_XSI_TYPE);
         if (iattr) {
@@ -24206,21 +24167,21 @@ xmlSchemaValidateElemDecl (xmlSchemaValidCtxtPtr vctxt)
         }
     }
     /*
-    * IDC: Register identity-constraint XPath matchers.
-    */
+     * IDC: Register identity-constraint XPath matchers.
+     */
     if (elemDecl->idcs != NULL
         && xmlSchemaIDCRegisterMatchers(vctxt, elemDecl) == -1)
         return -1;
     /*
-    * No actual type definition.
-    */
+     * No actual type definition.
+     */
     if (actualType == NULL) {
         VERROR(XML_SCHEMAV_CVC_TYPE_1, NULL, "The type definition is absent");
         return XML_SCHEMAV_CVC_TYPE_1;
     }
     /*
-    * Remember the actual type definition.
-    */
+     * Remember the actual type definition.
+     */
     vctxt->inode->typeDef = actualType;
 
     return 0;
@@ -24233,12 +24194,12 @@ xmlSchemaVAttributesSimple (xmlSchemaValidCtxtPtr vctxt)
     int ret = 0, i;
 
     /*
-    * SPEC cvc-type (3.1.1)
-    * "The attributes of must be empty, excepting those whose namespace
-    * name is identical to http://www.w3.org/2001/XMLSchema-instance and
-    * whose local name is one of type, nil, schemaLocation or
-    * noNamespaceSchemaLocation."
-    */
+     * SPEC cvc-type (3.1.1)
+     * "The attributes of must be empty, excepting those whose namespace
+     * name is identical to http://www.w3.org/2001/XMLSchema-instance and
+     * whose local name is one of type, nil, schemaLocation or
+     * noNamespaceSchemaLocation."
+     */
     if (vctxt->nbAttrInfos == 0)
         return 0;
     for (i = 0; i < vctxt->nbAttrInfos; i++) {
@@ -24268,14 +24229,21 @@ xmlSchemaClearAttrInfos (xmlSchemaValidCtxtPtr vctxt)
     for (i = 0; i < vctxt->nbAttrInfos; i++) {
         attr = vctxt->attrInfos[i];
         if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
-            if (attr->localName != NULL)
-                xmlFree(const_drop(attr->localName));
-            if (attr->nsName != NULL)
-                xmlFree(const_drop(attr->nsName));
+            /*
+             * Warning: const_drop() is required here because
+             * localName and nsName sometimes own an allocated copy
+             * despite being const.
+             */
+            FREE_AND_NULL_CONST(attr->localName);
+            FREE_AND_NULL_CONST(attr->nsName);
         }
         if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-            if (attr->value != NULL)
-                xmlFree(const_drop(attr->value));
+            /*
+             * Warning: const_drop() is required here because value
+             * sometimes owns an allocated copy despite being a const
+             * field.
+             */
+            FREE_AND_NULL_CONST(attr->value);
         }
         if (attr->val != NULL) {
             xmlSchemaFreeValue(attr->val);
@@ -24309,28 +24277,28 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
     xmlNodePtr defAttrOwnerElem = NULL;
 
     /*
-    * SPEC (cvc-attribute)
-    * (1) "The declaration must not be `absent` (see Missing
-    * Sub-components ($5.3) for how this can fail to be
-    * the case)."
-    * (2) "Its {type definition} must not be absent."
-    *
-    * NOTE (1) + (2): This is not handled here, since we currently do not
-    * allow validation against schemas which have missing sub-components.
-    *
-    * SPEC (cvc-complex-type)
-    * (3) "For each attribute information item in the element information
-    * item's [attributes] excepting those whose [namespace name] is
-    * identical to http://www.w3.org/2001/XMLSchema-instance and whose
-    * [local name] is one of type, nil, schemaLocation or
-    * noNamespaceSchemaLocation, the appropriate case among the following
-    * must be true:
-    *
-    */
+     * SPEC (cvc-attribute)
+     * (1) "The declaration must not be `absent` (see Missing
+     * Sub-components ($5.3) for how this can fail to be
+     * the case)."
+     * (2) "Its {type definition} must not be absent."
+     *
+     * NOTE (1) + (2): This is not handled here, since we currently do not
+     * allow validation against schemas which have missing sub-components.
+     *
+     * SPEC (cvc-complex-type)
+     * (3) "For each attribute information item in the element information
+     * item's [attributes] excepting those whose [namespace name] is
+     * identical to http://www.w3.org/2001/XMLSchema-instance and whose
+     * [local name] is one of type, nil, schemaLocation or
+     * noNamespaceSchemaLocation, the appropriate case among the following
+     * must be true:
+     */
     attrUseList = (xmlSchemaItemListPtr) type->attrUses;
+
     /*
-    * @nbAttrs is the number of attributes present in the instance.
-    */
+     * @nbAttrs is the number of attributes present in the instance.
+     */
     nbAttrs = vctxt->nbAttrInfos;
     if (attrUseList != NULL)
         nbUses = attrUseList->nbItems;
@@ -24343,9 +24311,9 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
         for (j = 0; j < nbAttrs; j++) {
             iattr = vctxt->attrInfos[j];
             /*
-	    * SPEC (cvc-complex-type) (3)
-	    * Skip meta attributes.
-	    */
+	     * SPEC (cvc-complex-type) (3)
+	     * Skip meta attributes.
+	     */
             if (iattr->metaType)
                 continue;
             if (iattr->localName[0] != attrDecl->name[0])
@@ -24356,26 +24324,27 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                 continue;
             found = 1;
             /*
-	    * SPEC (cvc-complex-type)
-	    * (3.1) "If there is among the {attribute uses} an attribute
-	    * use with an {attribute declaration} whose {name} matches
-	    * the attribute information item's [local name] and whose
-	    * {target namespace} is identical to the attribute information
-	    * item's [namespace name] (where an `absent` {target namespace}
-	    * is taken to be identical to a [namespace name] with no value),
-	    * then the attribute information must be `valid` with respect
-	    * to that attribute use as per Attribute Locally Valid (Use)
-	    * ($3.5.4). In this case the {attribute declaration} of that
-	    * attribute use is the `context-determined declaration` for the
-	    * attribute information item with respect to Schema-Validity
-	    * Assessment (Attribute) ($3.2.4) and
-	    * Assessment Outcome (Attribute) ($3.2.5).
-	    */
+	     * SPEC (cvc-complex-type)
+	     * (3.1) "If there is among the {attribute uses} an attribute
+	     * use with an {attribute declaration} whose {name} matches
+	     * the attribute information item's [local name] and whose
+	     * {target namespace} is identical to the attribute information
+	     * item's [namespace name] (where an `absent` {target namespace}
+	     * is taken to be identical to a [namespace name] with no value),
+	     * then the attribute information must be `valid` with respect
+	     * to that attribute use as per Attribute Locally Valid (Use)
+	     * ($3.5.4). In this case the {attribute declaration} of that
+	     * attribute use is the `context-determined declaration` for the
+	     * attribute information item with respect to Schema-Validity
+	     * Assessment (Attribute) ($3.2.4) and
+	     * Assessment Outcome (Attribute) ($3.2.5).
+	     */
             iattr->state = XML_SCHEMAS_ATTR_ASSESSED;
             iattr->use = attrUse;
+
             /*
-	    * Context-determined declaration.
-	    */
+	     * Context-determined declaration.
+	     */
             iattr->decl = attrDecl;
             iattr->typeDef = attrDecl->subtypes;
             break;
@@ -24386,14 +24355,14 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 
         if (attrUse->occurs == XML_SCHEMAS_ATTR_USE_REQUIRED) {
             /*
-	    * Handle non-existent, required attributes.
-	    *
-	    * SPEC (cvc-complex-type)
-	    * (4) "The {attribute declaration} of each attribute use in
-	    * the {attribute uses} whose {required} is true matches one
-	    * of the attribute information items in the element information
-	    * item's [attributes] as per clause 3.1 above."
-	    */
+	     * Handle non-existent, required attributes.
+	     *
+	     * SPEC (cvc-complex-type)
+	     * (4) "The {attribute declaration} of each attribute use in
+	     * the {attribute uses} whose {required} is true matches one
+	     * of the attribute information items in the element information
+	     * item's [attributes] as per clause 3.1 above."
+	     */
             tmpiattr = xmlSchemaGetFreshAttrInfo(vctxt);
             if (tmpiattr == NULL) {
                 VERROR_INT("xmlSchemaVAttributesComplex",
@@ -24407,8 +24376,8 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                    && ((attrUse->defValue != NULL)
                        || (attrDecl->defValue != NULL))) {
             /*
-	    * Handle non-existent, optional, default/fixed attributes.
-	    */
+	     * Handle non-existent, optional, default/fixed attributes.
+	     */
             tmpiattr = xmlSchemaGetFreshAttrInfo(vctxt);
             if (tmpiattr == NULL) {
                 VERROR_INT("xmlSchemaVAttributesComplex",
@@ -24427,82 +24396,82 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
     if (vctxt->nbAttrInfos == 0)
         return 0;
     /*
-    * Validate against the wildcard.
-    */
+     * Validate against the wildcard.
+     */
     if (type->attributeWildcard != NULL) {
         /*
-	* SPEC (cvc-complex-type)
-	* (3.2.1) "There must be an {attribute wildcard}."
-	*/
+	 * SPEC (cvc-complex-type)
+	 * (3.2.1) "There must be an {attribute wildcard}."
+	 */
         for (i = 0; i < nbAttrs; i++) {
             iattr = vctxt->attrInfos[i];
             /*
-	    * SPEC (cvc-complex-type) (3)
-	    * Skip meta attributes.
-	    */
+	     * SPEC (cvc-complex-type) (3)
+	     * Skip meta attributes.
+	     */
             if (iattr->state != XML_SCHEMAS_ATTR_UNKNOWN)
                 continue;
             /*
-	    * SPEC (cvc-complex-type)
-	    * (3.2.2) "The attribute information item must be `valid` with
-	    * respect to it as defined in Item Valid (Wildcard) ($3.10.4)."
-	    *
-	    * SPEC Item Valid (Wildcard) (cvc-wildcard)
-	    * "... its [namespace name] must be `valid` with respect to
-	    * the wildcard constraint, as defined in Wildcard allows
-	    * Namespace Name ($3.10.4)."
-	    */
+	     * SPEC (cvc-complex-type)
+	     * (3.2.2) "The attribute information item must be `valid` with
+	     * respect to it as defined in Item Valid (Wildcard) ($3.10.4)."
+	     *
+	     * SPEC Item Valid (Wildcard) (cvc-wildcard)
+	     * "... its [namespace name] must be `valid` with respect to
+	     * the wildcard constraint, as defined in Wildcard allows
+	     * Namespace Name ($3.10.4)."
+	     */
             if (xmlSchemaCheckCVCWildcardNamespace(type->attributeWildcard,
                                                    iattr->nsName)
                 == 0) {
                 /*
-		* Handle processContents.
-		*
-		* SPEC (cvc-wildcard):
-		* processContents | context-determined declaration:
-		* "strict"          "mustFind"
-		* "lax"             "none"
-		* "skip"            "skip"
-		*/
+		 * Handle processContents.
+		 *
+		 * SPEC (cvc-wildcard):
+		 * processContents | context-determined declaration:
+		 * "strict"          "mustFind"
+		 * "lax"             "none"
+		 * "skip"            "skip"
+		 */
                 if (type->attributeWildcard->processContents
                     == XML_SCHEMAS_ANY_SKIP) {
                     /*
-		    * context-determined declaration = "skip"
-		    *
-		    * SPEC PSVI Assessment Outcome (Attribute)
-		    * [validity] = "notKnown"
-		    * [validation attempted] = "none"
-		    */
+		     * context-determined declaration = "skip"
+		     *
+		     * SPEC PSVI Assessment Outcome (Attribute)
+		     * [validity] = "notKnown"
+		     * [validation attempted] = "none"
+		     */
                     iattr->state = XML_SCHEMAS_ATTR_WILD_SKIP;
                     continue;
                 }
                 /*
-		* Find an attribute declaration.
-		*/
+		 * Find an attribute declaration.
+		 */
                 iattr->decl = xmlSchemaGetAttributeDecl(
                     vctxt->schema, iattr->localName, iattr->nsName);
                 if (iattr->decl != NULL) {
                     iattr->state = XML_SCHEMAS_ATTR_ASSESSED;
                     /*
-		    * SPEC (cvc-complex-type)
-		    * (5) "Let [Definition:]  the wild IDs be the set of
-		    * all attribute information item to which clause 3.2
-		    * applied and whose `validation` resulted in a
-		    * `context-determined declaration` of mustFind or no
-		    * `context-determined declaration` at all, and whose
-		    * [local name] and [namespace name] resolve (as
-		    * defined by QName resolution (Instance) ($3.15.4)) to
-		    * an attribute declaration whose {type definition} is
-		    * or is derived from ID. Then all of the following
-		    * must be true:"
-		    */
+		     * SPEC (cvc-complex-type)
+		     * (5) "Let [Definition:]  the wild IDs be the set of
+		     * all attribute information item to which clause 3.2
+		     * applied and whose `validation` resulted in a
+		     * `context-determined declaration` of mustFind or no
+		     * `context-determined declaration` at all, and whose
+		     * [local name] and [namespace name] resolve (as
+		     * defined by QName resolution (Instance) ($3.15.4)) to
+		     * an attribute declaration whose {type definition} is
+		     * or is derived from ID. Then all of the following
+		     * must be true:"
+		     */
                     iattr->typeDef = WXS_ATTR_TYPEDEF(iattr->decl);
                     if (xmlSchemaIsDerivedFromBuiltInType(iattr->typeDef,
                                                           XML_SCHEMAS_ID)) {
                         /*
-			* SPEC (5.1) "There must be no more than one
-			* item in `wild IDs`."
-			*/
+			 * SPEC (5.1) "There must be no more than one
+			 * item in `wild IDs`."
+			 */
                         if (wildIDs != 0) {
                             /* VAL TODO */
                             iattr->state
@@ -24511,12 +24480,12 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                         }
                         wildIDs++;
                         /*
-			* SPEC (cvc-complex-type)
-			* (5.2) "If `wild IDs` is non-empty, there must not
-			* be any attribute uses among the {attribute uses}
-			* whose {attribute declaration}'s {type definition}
-			* is or is derived from ID."
-			*/
+			 * SPEC (cvc-complex-type)
+			 * (5.2) "If `wild IDs` is non-empty, there must not
+			 * be any attribute uses among the {attribute uses}
+			 * whose {attribute declaration}'s {type definition}
+			 * is or is derived from ID."
+			 */
                         if (attrUseList != NULL) {
                             for (j = 0; j < attrUseList->nbItems; j++) {
                                 if (xmlSchemaIsDerivedFromBuiltInType(
@@ -24535,10 +24504,10 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                            == XML_SCHEMAS_ANY_LAX) {
                     iattr->state = XML_SCHEMAS_ATTR_WILD_LAX_NO_DECL;
                     /*
-		    * SPEC PSVI Assessment Outcome (Attribute)
-		    * [validity] = "notKnown"
-		    * [validation attempted] = "none"
-		    */
+		     * SPEC PSVI Assessment Outcome (Attribute)
+		     * [validity] = "notKnown"
+		     * [validation attempted] = "none"
+		     */
                 } else {
                     iattr->state = XML_SCHEMAS_ATTR_ERR_WILD_STRICT_NO_DECL;
                 }
@@ -24550,30 +24519,30 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
         return 0;
 
     /*
-    * Get the owner element; needed for creation of default attributes.
-    * This fixes bug #341337, reported by David Grohmann.
-    */
+     * Get the owner element; needed for creation of default attributes.
+     * This fixes bug #341337, reported by David Grohmann.
+     */
     if (vctxt->options & XML_SCHEMA_VAL_VC_I_CREATE) {
         xmlSchemaNodeInfoPtr ielem = vctxt->elemInfos[vctxt->depth];
         if (ielem && ielem->node && ielem->node->doc)
             defAttrOwnerElem = ielem->node;
     }
     /*
-    * Validate values, create default attributes, evaluate IDCs.
-    */
+     * Validate values, create default attributes, evaluate IDCs.
+     */
     for (i = 0; i < vctxt->nbAttrInfos; i++) {
         iattr = vctxt->attrInfos[i];
         /*
-	* VAL TODO: Note that we won't try to resolve IDCs to
-	* "lax" and "skip" validated attributes. Check what to
-	* do in this case.
-	*/
+	 * VAL TODO: Note that we won't try to resolve IDCs to
+	 * "lax" and "skip" validated attributes. Check what to
+	 * do in this case.
+	 */
         if (iattr->state != XML_SCHEMAS_ATTR_ASSESSED
             && iattr->state != XML_SCHEMAS_ATTR_DEFAULT)
             continue;
         /*
-	* VAL TODO: What to do if the type definition is missing?
-	*/
+	 * VAL TODO: What to do if the type definition is missing?
+	 */
         if (iattr->typeDef == NULL) {
             iattr->state = XML_SCHEMAS_ATTR_ERR_NO_TYPE;
             continue;
@@ -24585,8 +24554,8 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 
         if (vctxt->xpathStates != NULL) {
             /*
-	    * Evaluate IDCs.
-	    */
+	     * Evaluate IDCs.
+	     */
             xpathRes = xmlSchemaXPathEvaluate(vctxt, XML_ATTRIBUTE_NODE);
             if (xpathRes == -1) {
                 VERROR_INT("xmlSchemaVAttributesComplex",
@@ -24597,22 +24566,22 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 
         if (iattr->state == XML_SCHEMAS_ATTR_DEFAULT) {
             /*
-	    * Default/fixed attributes.
-	    * We need the value only if we need to resolve IDCs or
-	    * will create default attributes.
-	    */
+	     * Default/fixed attributes.
+	     * We need the value only if we need to resolve IDCs or
+	     * will create default attributes.
+	     */
             if (xpathRes || defAttrOwnerElem) {
                 if (iattr->use->defValue != NULL) {
-                    iattr->value = const_drop(iattr->use->defValue);
+                    iattr->value = iattr->use->defValue;
                     iattr->val = iattr->use->defVal;
                 } else {
-                    iattr->value = const_drop(iattr->decl->defValue);
+                    iattr->value = iattr->decl->defValue;
                     iattr->val = iattr->decl->defVal;
                 }
                 /*
-		* IDCs will consume the precomputed default value,
-		* so we need to clone it.
-		*/
+		 * IDCs will consume the precomputed default value,
+		 * so we need to clone it.
+		 */
                 if (iattr->val == NULL) {
                     VERROR_INT("xmlSchemaVAttributesComplex",
                                "default/fixed value on an attribute use was "
@@ -24627,10 +24596,10 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                 }
             }
             /*
-	    * PSVI: Add the default attribute to the current element.
-	    * VAL TODO: Should we use the *normalized* value? This currently
-	    *   uses the *initial* value.
-	    */
+	     * PSVI: Add the default attribute to the current element.
+	     * VAL TODO: Should we use the *normalized* value? This currently
+	     *   uses the *initial* value.
+	     */
 
             if (defAttrOwnerElem) {
                 xmlChar *normValue;
@@ -24638,8 +24607,8 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
 
                 value = iattr->value;
                 /*
-		* Normalize the value.
-		*/
+		 * Normalize the value.
+		 */
                 normValue
                     = xmlSchemaNormalizeValue(iattr->typeDef, iattr->value);
                 if (normValue != NULL)
@@ -24664,9 +24633,9 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                         int counter = 0;
 
                         /*
-			* Create a namespace declaration on the validation
-			* root node if no namespace declaration is in scope.
-			*/
+			 * Create a namespace declaration on the validation
+			 * root node if no namespace declaration is in scope.
+			 */
                         do {
                             snprintf((char *) prefix, 13, "p%d", counter++);
                             ns = xmlSearchNs(defAttrOwnerElem->doc,
@@ -24685,35 +24654,35 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                                       prefix);
                     }
                     /*
-		    * TODO:
-		    * http://lists.w3.org/Archives/Public/www-xml-schema-comments/2005JulSep/0406.html
-		    * If we have QNames: do we need to ensure there's a
-		    * prefix defined for the QName?
-		    */
+		     * TODO:
+		     * http://lists.w3.org/Archives/Public/www-xml-schema-comments/2005JulSep/0406.html
+		     * If we have QNames: do we need to ensure there's a
+		     * prefix defined for the QName?
+		     */
                     xmlNewNsProp(defAttrOwnerElem, ns, iattr->localName, value);
                 }
                 if (normValue != NULL)
                     xmlFree(normValue);
             }
             /*
-	    * Go directly to IDC evaluation.
-	    */
+	     * Go directly to IDC evaluation.
+	     */
             goto eval_idcs;
         }
         /*
-	* Validate the value.
-	*/
+	 * Validate the value.
+	 */
         if (vctxt->value != NULL) {
             /*
-	    * Free last computed value; just for safety reasons.
-	    */
+	     * Free last computed value; just for safety reasons.
+	     */
             xmlSchemaFreeValue(vctxt->value);
             vctxt->value = NULL;
         }
         /*
-	* Note that the attribute *use* can be unavailable, if
-	* the attribute was a wild attribute.
-	*/
+	 * Note that the attribute *use* can be unavailable, if
+	 * the attribute was a wild attribute.
+	 */
         if ((iattr->decl->flags & XML_SCHEMAS_ATTR_FIXED)
             || (iattr->use != NULL
                 && (iattr->use->flags & XML_SCHEMAS_ATTR_FIXED)))
@@ -24721,20 +24690,20 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
         else
             fixed = 0;
         /*
-	* SPEC (cvc-attribute)
-	* (3) "The item's `normalized value` must be locally `valid`
-	* with respect to that {type definition} as per
-	* String Valid ($3.14.4)."
-	*
-	* Yes: both calls below pass normalize=1, so
-	* xmlSchemaVCheckCVCSimpleType() normalizes iattr->value
-	* internally regardless of the type's own whitespace facet.
-	*/
+	 * SPEC (cvc-attribute)
+	 * (3) "The item's `normalized value` must be locally `valid`
+	 * with respect to that {type definition} as per
+	 * String Valid ($3.14.4)."
+        *
+        * Yes: both calls below pass normalize=1, so
+        * xmlSchemaVCheckCVCSimpleType() normalizes iattr->value
+        * internally regardless of the type's own whitespace facet.
+        */
         if (xpathRes || fixed) {
             iattr->flags |= XML_SCHEMA_NODE_INFO_VALUE_NEEDED;
             /*
-	    * Request a computed value.
-	    */
+	     * Request a computed value.
+	     */
             res = xmlSchemaVCheckCVCSimpleType(ACTXT_CAST vctxt, iattr->node,
                                                iattr->typeDef, iattr->value,
                                                &(iattr->val), 1, 1, 0);
@@ -24752,29 +24721,29 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
             }
             iattr->state = XML_SCHEMAS_ATTR_INVALID_VALUE;
             /*
-	    * SPEC PSVI Assessment Outcome (Attribute)
-	    * [validity] = "invalid"
-	    */
+	     * SPEC PSVI Assessment Outcome (Attribute)
+	     * [validity] = "invalid"
+	     */
             goto eval_idcs;
         }
 
         if (fixed) {
             /*
-	    * SPEC Attribute Locally Valid (Use) (cvc-au)
-	    * "For an attribute information item to be `valid`
-	    * with respect to an attribute use its *normalized*
-	    * value must match the *canonical* lexical
-	    * representation of the attribute use's {value
-	    * constraint}value, if it is present and fixed."
-	    *
-	    * VAL TODO: The requirement for the *canonical* value
-	    * will be removed in XML Schema 1.1.
-	    */
+	     * SPEC Attribute Locally Valid (Use) (cvc-au)
+	     * "For an attribute information item to be `valid`
+	     * with respect to an attribute use its *normalized*
+	     * value must match the *canonical* lexical
+	     * representation of the attribute use's {value
+	     * constraint}value, if it is present and fixed."
+            *
+            * VAL TODO: The requirement for the *canonical* value
+            * will be removed in XML Schema 1.1.
+            */
             /*
-	    * SPEC Attribute Locally Valid (cvc-attribute)
-	    * (4) "The item's *actual* value must match the *value* of
-	    * the {value constraint}, if it is present and fixed."
-	    */
+	     * SPEC Attribute Locally Valid (cvc-attribute)
+	     * (4) "The item's *actual* value must match the *value* of
+	     * the {value constraint}, if it is present and fixed."
+	     */
             if (iattr->val == NULL) {
                 /* VAL TODO: A value was not precomputed. */
                 goto eval_idcs;
@@ -24786,11 +24755,11 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                 }
                 iattr->vcValue = iattr->use->defValue;
                 /*
-		if (xmlSchemaCompareValuesWhtsp(attr->val,
-		    (xmlSchemaWhitespaceValueType) ws,
-		    attr->use->defVal,
-		    (xmlSchemaWhitespaceValueType) ws) != 0) {
-		*/
+                if (xmlSchemaCompareValuesWhtsp(attr->val,
+                    (xmlSchemaWhitespaceValueType) ws,
+                    attr->use->defVal,
+                    (xmlSchemaWhitespaceValueType) ws) != 0) {
+                */
                 if (!xmlSchemaAreValuesEqual(iattr->val, iattr->use->defVal))
                     iattr->state = XML_SCHEMAS_ATTR_ERR_FIXED_VALUE;
             } else {
@@ -24800,22 +24769,22 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
                 }
                 iattr->vcValue = iattr->decl->defValue;
                 /*
-		if (xmlSchemaCompareValuesWhtsp(attr->val,
-		    (xmlSchemaWhitespaceValueType) ws,
-		    attrDecl->defVal,
-		    (xmlSchemaWhitespaceValueType) ws) != 0) {
-		*/
+                if (xmlSchemaCompareValuesWhtsp(attr->val,
+                    (xmlSchemaWhitespaceValueType) ws,
+                    attrDecl->defVal,
+                    (xmlSchemaWhitespaceValueType) ws) != 0) {
+                */
                 if (!xmlSchemaAreValuesEqual(iattr->val, iattr->decl->defVal))
                     iattr->state = XML_SCHEMAS_ATTR_ERR_FIXED_VALUE;
             }
             /*
-	    * [validity] = "valid"
-	    */
+	     * [validity] = "valid"
+	     */
         }
     eval_idcs:
         /*
-	* Evaluate IDCs.
-	*/
+	 * Evaluate IDCs.
+	 */
         if (xpathRes) {
             if (xmlSchemaXPathProcessHistory(vctxt, vctxt->depth + 1) == -1) {
                 VERROR_INT("xmlSchemaVAttributesComplex",
@@ -24827,8 +24796,8 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
     }
 
     /*
-    * Report errors.
-    */
+     * Report errors.
+     */
     for (i = 0; i < vctxt->nbAttrInfos; i++) {
         iattr = vctxt->attrInfos[i];
         if (iattr->state == XML_SCHEMAS_ATTR_META
@@ -24869,9 +24838,9 @@ xmlSchemaVAttributesComplex (xmlSchemaValidCtxtPtr vctxt)
             if (iattr->metaType)
                 break;
             /*
-		* MAYBE VAL TODO: One might report different error messages
-		* for the following errors.
-		*/
+	     * MAYBE VAL TODO: One might report different error messages
+	     * for the following errors.
+	     */
             if (type->attributeWildcard == NULL) {
                 xmlSchemaIllegalAttrErr(ACTXT_CAST vctxt,
                                         XML_SCHEMAV_CVC_COMPLEX_TYPE_3_2_1,
@@ -24899,9 +24868,9 @@ xmlSchemaValidateElemWildcard (xmlSchemaValidCtxtPtr vctxt, int *skip)
 {
     xmlSchemaWildcardPtr wild = (xmlSchemaWildcardPtr) vctxt->inode->decl;
     /*
-    * The namespace of the element was already identified to be
-    * matching the wildcard.
-    */
+     * The namespace of the element was already identified to be
+     * matching the wildcard.
+     */
     if (skip == NULL || wild == NULL
         || wild->type != XML_SCHEMA_TYPE_ANY) {
         VERROR_INT("xmlSchemaValidateElemWildcard", "bad arguments");
@@ -24910,9 +24879,9 @@ xmlSchemaValidateElemWildcard (xmlSchemaValidCtxtPtr vctxt, int *skip)
     *skip = 0;
     if (wild->processContents == XML_SCHEMAS_ANY_SKIP) {
         /*
-	* URGENT VAL TODO: Either we need to position the stream to the
-	* next sibling, or walk the whole subtree.
-	*/
+	 * URGENT VAL TODO: Either we need to position the stream to the
+	 * next sibling, or walk the whole subtree.
+	 */
         *skip = 1;
         return 0;
     }
@@ -24935,11 +24904,11 @@ xmlSchemaValidateElemWildcard (xmlSchemaValidCtxtPtr vctxt, int *skip)
     if (vctxt->nbAttrInfos != 0) {
         xmlSchemaAttrInfoPtr iattr;
         /*
-	* SPEC Validation Rule: Schema-Validity Assessment (Element)
-	* (1.2.1.2.1) - (1.2.1.2.3 )
-	*
-	* Use the xsi:type attribute for the type definition.
-	*/
+	 * SPEC Validation Rule: Schema-Validity Assessment (Element)
+	 * (1.2.1.2.1) - (1.2.1.2.3 )
+        *
+        * Use the xsi:type attribute for the type definition.
+        */
         iattr = xmlSchemaGetMetaAttrInfo(vctxt,
                                          XML_SCHEMA_ATTR_INFO_META_XSI_TYPE);
         if (iattr != NULL) {
@@ -24952,13 +24921,13 @@ xmlSchemaValidateElemWildcard (xmlSchemaValidCtxtPtr vctxt, int *skip)
                 return -1;
             }
             /*
-	    * Don't return an error on purpose.
-	    */
+	     * Don't return an error on purpose.
+	     */
             return 0;
         }
     }
     /*
-    * SPEC Validation Rule: Schema-Validity Assessment (Element)
+     * SPEC Validation Rule: Schema-Validity Assessment (Element)
     *
     * Fallback to "anyType".
     */
@@ -24981,21 +24950,21 @@ xmlSchemaCheckCOSValidDefault (xmlSchemaValidCtxtPtr vctxt,
     xmlSchemaNodeInfoPtr inode = vctxt->inode;
 
     /*
-    * cos-valid-default:
-    * Schema Component Constraint: Element Default Valid (Immediate)
-    * For a string to be a valid default with respect to a type
-    * definition the appropriate case among the following must be true:
-    */
+     * cos-valid-default:
+     * Schema Component Constraint: Element Default Valid (Immediate)
+     * For a string to be a valid default with respect to a type
+     * definition the appropriate case among the following must be true:
+     */
     if WXS_IS_COMPLEX (inode->typeDef) {
         /*
-	* Complex type.
-	*
-	* SPEC (2.1) "its {content type} must be a simple type definition
-	* or mixed."
-	* SPEC (2.2.2) "If the {content type} is mixed, then the {content
-	* type}'s particle must be `emptiable` as defined by
-	* Particle Emptiable ($3.9.6)."
-	*/
+	 * Complex type.
+        *
+        * SPEC (2.1) "its {content type} must be a simple type definition
+        * or mixed."
+        * SPEC (2.2.2) "If the {content type} is mixed, then the {content
+        * type}'s particle must be `emptiable` as defined by
+        * Particle Emptiable ($3.9.6)."
+        */
         if (!WXS_HAS_SIMPLE_CONTENT(inode->typeDef)
             && ((!WXS_HAS_MIXED_CONTENT(inode->typeDef))
                 || (!WXS_EMPTIABLE(inode->typeDef)))) {
@@ -25010,9 +24979,9 @@ xmlSchemaCheckCOSValidDefault (xmlSchemaValidCtxtPtr vctxt,
         }
     }
     /*
-    * 1 If the type definition is a simple type definition, then the string
-    * must be `valid` with respect to that definition as defined by String
-    * Valid ($3.14.4).
+     * 1 If the type definition is a simple type definition, then the string
+     * must be `valid` with respect to that definition as defined by String
+     * Valid ($3.14.4).
     *
     * AND
     *
@@ -25085,30 +25054,30 @@ xmlSchemaValidatorPopElem (xmlSchemaValidCtxtPtr vctxt)
         xmlSchemaClearAttrInfos(vctxt);
     if (inode->flags & XML_SCHEMA_NODE_INFO_ERR_NOT_EXPECTED) {
         /*
-	* This element was not expected;
-	* we will not validate child elements of broken parents.
-	* Skip validation of all content of the parent.
-	*/
+	 * This element was not expected;
+	 * we will not validate child elements of broken parents.
+	 * Skip validation of all content of the parent.
+	 */
         vctxt->skipDepth = vctxt->depth - 1;
         goto end_elem;
     }
     if (inode->typeDef == NULL
         || (inode->flags & XML_SCHEMA_NODE_INFO_ERR_BAD_TYPE)) {
         /*
-	* 1. the type definition might be missing if the element was
-	*    error prone
-	* 2. it might be abstract.
-	*/
+	 * 1. the type definition might be missing if the element was
+	 *    error prone
+	 * 2. it might be abstract.
+	 */
         goto end_elem;
     }
     /*
-    * Check the content model.
-    */
+     * Check the content model.
+     */
     if (inode->typeDef->contentType == XML_SCHEMA_CONTENT_MIXED
         || inode->typeDef->contentType == XML_SCHEMA_CONTENT_ELEMENTS) {
         /*
-	* Workaround for "anyType".
-	*/
+	 * Workaround for "anyType".
+	 */
         if (inode->typeDef->builtInType == XML_SCHEMAS_ANYTYPE)
             goto character_content;
 
@@ -25118,8 +25087,8 @@ xmlSchemaValidatorPopElem (xmlSchemaValidCtxtPtr vctxt)
 
             if (inode->regexCtxt == NULL) {
                 /*
-		* Create the regex context.
-		*/
+		 * Create the regex context.
+		 */
                 inode->regexCtxt
                     = xmlRegNewExecCtxt(inode->typeDef->contModel,
                                         xmlSchemaVContentModelCallback, vctxt);
@@ -25131,24 +25100,24 @@ xmlSchemaValidatorPopElem (xmlSchemaValidCtxtPtr vctxt)
             }
 
             /*
-	     * Do not check further content if the node has been nilled
-	     */
+             * Do not check further content if the node has been nilled
+             */
             if (INODE_NILLED(inode)) {
                 ret = 0;
                 goto skip_nilled;
             }
 
             /*
-	    * Get hold of the still expected content, since a further
-	    * call to xmlRegExecPushString() will lose this information.
-	    */
+	     * Get hold of the still expected content, since a further
+	     * call to xmlRegExecPushString() will lose this information.
+	     */
             xmlRegExecNextValues(inode->regexCtxt, &nbval, &nbneg, &values[0],
                                  &terminal);
             ret = xmlRegExecPushString(inode->regexCtxt, NULL, NULL);
             if (ret < 0 || (ret == 0 && !INODE_NILLED(inode))) {
                 /*
-		* Still missing something.
-		*/
+		 * Still missing something.
+		 */
                 ret = 1;
                 inode->flags |= XML_SCHEMA_ELEM_INFO_ERR_BAD_CONTENT;
                 xmlSchemaComplexTypeErr(
@@ -25156,8 +25125,8 @@ xmlSchemaValidatorPopElem (xmlSchemaValidCtxtPtr vctxt)
                     "Missing child element(s)", nbval, nbneg, values);
             } else {
                 /*
-		* Content model is satisfied.
-		*/
+		 * Content model is satisfied.
+		 */
                 ret = 0;
             }
         }
@@ -25175,12 +25144,12 @@ character_content:
         vctxt->value = NULL;
     }
     /*
-    * Check character content.
-    */
+     * Check character content.
+     */
     if (inode->decl == NULL) {
         /*
-	* Speedup if no declaration exists.
-	*/
+	 * Speedup if no declaration exists.
+	 */
         if (WXS_IS_SIMPLE(inode->typeDef)) {
             ret = xmlSchemaVCheckINodeDataType(vctxt, inode, inode->typeDef,
                                                inode->value);
@@ -25196,31 +25165,31 @@ character_content:
         goto end_elem;
     }
     /*
-    * cvc-elt (3.3.4) : 5
-    * The appropriate case among the following must be true:
-    */
+     * cvc-elt (3.3.4) : 5
+     * The appropriate case among the following must be true:
+     */
     /*
-    * cvc-elt (3.3.4) : 5.1
-    * If the declaration has a {value constraint},
-    * the item has neither element nor character [children] and
-    * clause 3.2 has not applied, then all of the following must be true:
-    */
+     * cvc-elt (3.3.4) : 5.1
+     * If the declaration has a {value constraint},
+     * the item has neither element nor character [children] and
+     * clause 3.2 has not applied, then all of the following must be true:
+     */
     if (inode->decl->value != NULL
         && (inode->flags & XML_SCHEMA_ELEM_INFO_EMPTY)
         && !INODE_NILLED(inode)) {
         /*
-	* cvc-elt (3.3.4) : 5.1.1
-	* If the `actual type definition` is a `local type definition`
-	* then the canonical lexical representation of the {value constraint}
-	* value must be a valid default for the `actual type definition` as
-	* defined in Element Default Valid (Immediate) ($3.3.6).
-	*/
+	 * cvc-elt (3.3.4) : 5.1.1
+	 * If the `actual type definition` is a `local type definition`
+	 * then the canonical lexical representation of the {value constraint}
+	 * value must be a valid default for the `actual type definition` as
+	 * defined in Element Default Valid (Immediate) ($3.3.6).
+	 */
         /*
-	* NOTE: 'local' above means types acquired by xsi:type.
-	* NOTE: Although the *canonical* value is stated, it is not
-	* relevant if canonical or not. Additionally XML Schema 1.1
-	* will removed this requirement as well.
-	*/
+	 * NOTE: 'local' above means types acquired by xsi:type.
+	 * NOTE: Although the *canonical* value is stated, it is not
+	 * relevant if canonical or not. Additionally XML Schema 1.1
+	 * will removed this requirement as well.
+	 */
         if (inode->flags & XML_SCHEMA_ELEM_INFO_LOCAL_TYPE) {
             ret = xmlSchemaCheckCOSValidDefault(vctxt, inode->decl->value,
                                                 &(inode->val));
@@ -25233,19 +25202,19 @@ character_content:
                 goto end_elem;
             }
             /*
-	    * Stop here, to avoid redundant validation of the value
-	    * (see following).
-	    */
+	     * Stop here, to avoid redundant validation of the value
+	     * (see following).
+	     */
             goto default_psvi;
         }
         /*
-	* cvc-elt (3.3.4) : 5.1.2
-	* The element information item with the canonical lexical
-	* representation of the {value constraint} value used as its
-	* `normalized value` must be `valid` with respect to the
-	* `actual type definition` as defined by Element Locally Valid (Type)
-	* ($3.3.4).
-	*/
+	 * cvc-elt (3.3.4) : 5.1.2
+	 * The element information item with the canonical lexical
+	 * representation of the {value constraint} value used as its
+	 * `normalized value` must be `valid` with respect to the
+	 * `actual type definition` as defined by Element Locally Valid (Type)
+	 * ($3.3.4).
+	 */
         if (WXS_IS_SIMPLE(inode->typeDef)) {
             ret = xmlSchemaVCheckINodeDataType(vctxt, inode, inode->typeDef,
                                                inode->decl->value);
@@ -25265,15 +25234,15 @@ character_content:
 
     default_psvi:
         /*
-	* PSVI: Create a text node on the instance element.
-	*/
+	 * PSVI: Create a text node on the instance element.
+	 */
         if ((vctxt->options & XML_SCHEMA_VAL_VC_I_CREATE)
             && inode->node != NULL) {
             xmlNodePtr textChild;
             xmlChar *normValue;
             /*
-	    * VAL TODO: Normalize the value.
-	    */
+	     * VAL TODO: Normalize the value.
+	     */
             normValue
                 = xmlSchemaNormalizeValue(inode->typeDef, inode->decl->value);
             if (normValue != NULL) {
@@ -25291,34 +25260,34 @@ character_content:
 
     } else if (!INODE_NILLED(inode)) {
         /*
-	* 5.2.1 The element information item must be `valid` with respect
-	* to the `actual type definition` as defined by Element Locally
-	* Valid (Type) ($3.3.4).
-	*/
+	 * 5.2.1 The element information item must be `valid` with respect
+	 * to the `actual type definition` as defined by Element Locally
+	 * Valid (Type) ($3.3.4).
+	 */
         if (WXS_IS_SIMPLE(inode->typeDef)) {
             /*
-	    * SPEC (cvc-type) (3.1)
-	    * "If the type definition is a simple type definition, ..."
-	    * (3.1.3) "If clause 3.2 of Element Locally Valid
-	    * (Element) ($3.3.4) did not apply, then the `normalized value`
-	    * must be `valid` with respect to the type definition as defined
-	    * by String Valid ($3.14.4).
-	    */
+	     * SPEC (cvc-type) (3.1)
+	     * "If the type definition is a simple type definition, ..."
+	     * (3.1.3) "If clause 3.2 of Element Locally Valid
+	     * (Element) ($3.3.4) did not apply, then the `normalized value`
+	     * must be `valid` with respect to the type definition as defined
+	     * by String Valid ($3.14.4).
+	     */
             ret = xmlSchemaVCheckINodeDataType(vctxt, inode, inode->typeDef,
                                                inode->value);
         } else if (WXS_HAS_SIMPLE_CONTENT(inode->typeDef)) {
             /*
-	    * SPEC (cvc-type) (3.2) "If the type definition is a complex type
-	    * definition, then the element information item must be
-	    * `valid` with respect to the type definition as per
-	    * Element Locally Valid (Complex Type) ($3.4.4);"
-	    *
-	    * SPEC (cvc-complex-type) (2.2)
-	    * "If the {content type} is a simple type definition, ...
-	    * the `normalized value` of the element information item is
-	    * `valid` with respect to that simple type definition as
-	    * defined by String Valid ($3.14.4)."
-	    */
+	     * SPEC (cvc-type) (3.2) "If the type definition is a complex type
+	     * definition, then the element information item must be
+	     * `valid` with respect to the type definition as per
+	     * Element Locally Valid (Complex Type) ($3.4.4);"
+            *
+            * SPEC (cvc-complex-type) (2.2)
+            * "If the {content type} is a simple type definition, ...
+            * the `normalized value` of the element information item is
+            * `valid` with respect to that simple type definition as
+            * defined by String Valid ($3.14.4)."
+            */
             if (inode->decl != NULL && inode->decl->value != NULL
                     && (inode->decl->flags & XML_SCHEMAS_ELEM_FIXED))
                 inode->flags |= XML_SCHEMA_NODE_INFO_VALUE_NEEDED;
@@ -25335,19 +25304,19 @@ character_content:
             goto end_elem;
         }
         /*
-	* 5.2.2 If there is a fixed {value constraint} and clause 3.2 has
-	* not applied, all of the following must be true:
-	*/
+	 * 5.2.2 If there is a fixed {value constraint} and clause 3.2 has
+	 * not applied, all of the following must be true:
+	 */
         if (inode->decl->value != NULL
             && (inode->decl->flags & XML_SCHEMAS_ELEM_FIXED)) {
             /*
-	    * TODO: We will need a computed value, when comparison is
-	    * done on computed values.
-	    */
+	     * TODO: We will need a computed value, when comparison is
+	     * done on computed values.
+	     */
             /*
-	    * 5.2.2.1 The element information item must have no element
-	    * information item [children].
-	    */
+	     * 5.2.2.1 The element information item must have no element
+	     * information item [children].
+	     */
             if (inode->flags & XML_SCHEMA_ELEM_INFO_HAS_ELEM_CONTENT) {
                 ret = XML_SCHEMAV_CVC_ELT_5_2_2_1;
                 VERROR(ret, NULL,
@@ -25356,26 +25325,26 @@ character_content:
                 goto end_elem;
             } else {
                 /*
-		* 5.2.2.2 The appropriate case among the following must
-		* be true:
-		*/
+		 * 5.2.2.2 The appropriate case among the following must
+		 * be true:
+		 */
                 if (WXS_HAS_MIXED_CONTENT(inode->typeDef)) {
                     /*
-		    * 5.2.2.2.1 If the {content type} of the `actual type
-		    * definition` is mixed, then the *initial value* of the
-		    * item must match the canonical lexical representation
-		    * of the {value constraint} value.
-		    *
-		    * ... the *initial value* of an element information
-		    * item is the string composed of, in order, the
-		    * [character code] of each character information item in
-		    * the [children] of that element information item.
-		    */
+		     * 5.2.2.2.1 If the {content type} of the `actual type
+		     * definition` is mixed, then the *initial value* of the
+		     * item must match the canonical lexical representation
+		     * of the {value constraint} value.
+                    *
+                    * ... the *initial value* of an element information
+                    * item is the string composed of, in order, the
+                    * [character code] of each character information item in
+                    * the [children] of that element information item.
+                    */
                     if (!xmlStrEqual(inode->value, inode->decl->value)) {
                         /*
-			* VAL TODO: Report invalid & expected values as well.
-			* VAL TODO: Implement the canonical stuff.
-			*/
+			 * VAL TODO: Report invalid & expected values as well.
+			 * VAL TODO: Implement the canonical stuff.
+			 */
                         ret = XML_SCHEMAV_CVC_ELT_5_2_2_2_1;
                         xmlSchemaCustomErr(
                             ACTXT_CAST vctxt, ret, NULL, NULL,
@@ -25386,16 +25355,16 @@ character_content:
                     }
                 } else if (WXS_HAS_SIMPLE_CONTENT(inode->typeDef)) {
                     /*
-		    * 5.2.2.2.2 If the {content type} of the `actual type
-		    * definition` is a simple type definition, then the
-		    * *actual value* of the item must match the canonical
-		    * lexical representation of the {value constraint} value.
-		    */
+		     * 5.2.2.2.2 If the {content type} of the `actual type
+		     * definition` is a simple type definition, then the
+		     * *actual value* of the item must match the canonical
+		     * lexical representation of the {value constraint} value.
+		     */
                     /*
-		    * VAL TODO: *actual value* is the normalized value, impl.
-		    *           this.
-		    * VAL TODO: Report invalid & expected values as well.
-		    */
+		     * VAL TODO: *actual value* is the normalized value, impl.
+		     *           this.
+		     * VAL TODO: Report invalid & expected values as well.
+		     */
                     if (inode->val != NULL && inode->decl->defVal != NULL) {
                         if (!xmlSchemaAreValuesEqual(inode->val,
                                                       inode->decl->defVal)) {
@@ -25429,77 +25398,77 @@ end_elem:
     if (vctxt->depth == vctxt->skipDepth)
         vctxt->skipDepth = -1;
     /*
-    * Evaluate the history of XPath state objects.
-    */
+     * Evaluate the history of XPath state objects.
+     */
     if (inode->appliedXPath
         && xmlSchemaXPathProcessHistory(vctxt, vctxt->depth) == -1)
         goto internal_error;
     /*
-    * MAYBE TODO:
-    * SPEC (6) "The element information item must be `valid` with
-    * respect to each of the {identity-constraint definitions} as per
-    * Identity-constraint Satisfied ($3.11.4)."
-    */
+     * MAYBE TODO:
+     * SPEC (6) "The element information item must be `valid` with
+     * respect to each of the {identity-constraint definitions} as per
+     * Identity-constraint Satisfied ($3.11.4)."
+     */
     /*
-    * PSVI TODO: If we expose IDC node-tables via PSVI then the tables
-    *   need to be built in any case.
-    *   We will currently build IDC node-tables and bubble them only if
-    *   keyrefs do exist.
-    */
+     * PSVI TODO: If we expose IDC node-tables via PSVI then the tables
+     *   need to be built in any case.
+     *   We will currently build IDC node-tables and bubble them only if
+     *   keyrefs do exist.
+     */
 
     /*
-    * Add the current IDC target-nodes to the IDC node-tables.
-    */
+     * Add the current IDC target-nodes to the IDC node-tables.
+     */
     if (inode->idcMatchers != NULL
         && (vctxt->hasKeyrefs || vctxt->createIDCNodeTables)) {
         if (xmlSchemaIDCFillNodeTables(vctxt, inode) == -1)
             goto internal_error;
     }
     /*
-    * Validate IDC keyrefs.
-    */
+     * Validate IDC keyrefs.
+     */
     if (vctxt->inode->hasKeyrefs)
         if (xmlSchemaCheckCVCIDCKeyRef(vctxt) == -1)
             goto internal_error;
     /*
-    * Merge/free the IDC table.
-    */
+     * Merge/free the IDC table.
+     */
     if (inode->idcTable != NULL) {
         if (vctxt->depth > 0
             && (vctxt->hasKeyrefs || vctxt->createIDCNodeTables)) {
             /*
-	    * Merge the IDC node table with the table of the parent node.
-	    */
+	     * Merge the IDC node table with the table of the parent node.
+	     */
             if (xmlSchemaBubbleIDCNodeTables(vctxt) == -1)
                 goto internal_error;
         }
     }
     /*
-    * Clear the current ielem.
-    * VAL TODO: Don't free the PSVI IDC tables if they are
-    * requested for the PSVI.
-    */
+     * Clear the current ielem.
+     * VAL TODO: Don't free the PSVI IDC tables if they are
+     * requested for the PSVI.
+     */
     xmlSchemaClearElemInfo(vctxt, inode);
     /*
-    * Skip further processing if we are on the validation root.
-    */
+     * Skip further processing if we are on the validation root.
+     */
     if (vctxt->depth == 0) {
         vctxt->depth--;
         vctxt->inode = NULL;
         return 0;
     }
     /*
-    * Reset the keyrefDepth if needed.
-    */
+     * Reset the keyrefDepth if needed.
+     */
     if (vctxt->aidcs != NULL) {
         xmlSchemaIDCAugPtr aidc = vctxt->aidcs;
         do {
             if (aidc->keyrefDepth == vctxt->depth) {
                 /*
-		* A 'keyrefDepth' of a key/unique IDC matches the current
-		* depth, this means that we are leaving the scope of the
-		* top-most keyref IDC which refers to this IDC.
-		*/
+		 * A 'keyrefDepth' of a key/unique IDC matches the current
+		 * depth, this means that we are leaving the scope of the
+		 * top-most keyref IDC which refers to this IDC.
+		 */
                 aidc->keyrefDepth = -1;
             }
             aidc = aidc->next;
@@ -25508,9 +25477,9 @@ end_elem:
     vctxt->depth--;
     vctxt->inode = vctxt->elemInfos[vctxt->depth];
     /*
-    * VAL TODO: 7 If the element information item is the `validation root`, it must be
-    * `valid` per Validation Root Valid (ID/IDREF) ($3.3.4).
-    */
+     * VAL TODO: 7 If the element information item is the `validation root`, it must be
+     * `valid` per Validation Root Valid (ID/IDREF) ($3.3.4).
+     */
     return ret;
 
 internal_error:
@@ -25538,12 +25507,12 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
     if (pielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY)
         pielem->flags ^= XML_SCHEMA_ELEM_INFO_EMPTY;
     /*
-    * Handle 'nilled' elements.
-    */
+     * Handle 'nilled' elements.
+     */
     if (INODE_NILLED(pielem)) {
         /*
-	* SPEC (cvc-elt) (3.3.4) : (3.2.1)
-	*/
+	 * SPEC (cvc-elt) (3.3.4) : (3.2.1)
+	 */
         ACTIVATE_PARENT_ELEM;
         ret = XML_SCHEMAV_CVC_ELT_3_2_1;
         VERROR(ret, NULL,
@@ -25557,19 +25526,19 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
 
     if (ptype->builtInType == XML_SCHEMAS_ANYTYPE) {
         /*
-	* Workaround for "anyType": we have currently no content model
-	* assigned for "anyType", so handle it explicitly.
-	* "anyType" has an unbounded, lax "any" wildcard.
-	*/
+	 * Workaround for "anyType": we have currently no content model
+	 * assigned for "anyType", so handle it explicitly.
+	 * "anyType" has an unbounded, lax "any" wildcard.
+	 */
         vctxt->inode->decl = xmlSchemaGetElem(
             vctxt->schema, vctxt->inode->localName, vctxt->inode->nsName);
 
         if (vctxt->inode->decl == NULL) {
             xmlSchemaAttrInfoPtr iattr;
             /*
-	    * Process "xsi:type".
-	    * SPEC (cvc-assess-elt) (1.2.1.2.1) - (1.2.1.2.3)
-	    */
+	     * Process "xsi:type".
+	     * SPEC (cvc-assess-elt) (1.2.1.2.1) - (1.2.1.2.3)
+	     */
             iattr = xmlSchemaGetMetaAttrInfo(
                 vctxt, XML_SCHEMA_ATTR_INFO_META_XSI_TYPE);
             if (iattr != NULL) {
@@ -25586,15 +25555,15 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
                 }
             } else {
                 /*
-		 * Fallback to "anyType".
-		 *
-		 * SPEC (cvc-assess-elt)
-		 * "If the item cannot be `strictly assessed`, [...]
-		 * an element information item's schema validity may be laxly
-		 * assessed if its `context-determined declaration` is not
-		 * skip by `validating` with respect to the `ur-type
-		 * definition` as per Element Locally Valid (Type) ($3.3.4)."
-		*/
+                 * Fallback to "anyType".
+                 *
+                 * SPEC (cvc-assess-elt)
+                 * "If the item cannot be `strictly assessed`, [...]
+                 * an element information item's schema validity may be laxly
+                 * assessed if its `context-determined declaration` is not
+                 * skip by `validating` with respect to the `ur-type
+                 * definition` as per Element Locally Valid (Type) ($3.3.4)."
+		 */
                 vctxt->inode->typeDef
                     = xmlSchemaGetBuiltInType(XML_SCHEMAS_ANYTYPE);
             }
@@ -25605,10 +25574,10 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
     switch (ptype->contentType) {
     case XML_SCHEMA_CONTENT_EMPTY:
         /*
-	    * SPEC (2.1) "If the {content type} is empty, then the
-	    * element information item has no character or element
-	    * information item [children]."
-	    */
+	 * SPEC (2.1) "If the {content type} is empty, then the
+	 * element information item has no character or element
+	 * information item [children]."
+	 */
         ACTIVATE_PARENT_ELEM
         ret = XML_SCHEMAV_CVC_COMPLEX_TYPE_2_1;
         VERROR(ret, NULL,
@@ -25632,9 +25601,9 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
             return -1;
         }
         /*
-	    * Safety belt for evaluation if the cont. model was already
-	    * examined to be invalid.
-	    */
+	 * Safety belt for evaluation if the cont. model was already
+	 * examined to be invalid.
+	 */
         if (pielem->flags & XML_SCHEMA_ELEM_INFO_ERR_BAD_CONTENT) {
             VERROR_INT("xmlSchemaValidateChildElem",
                        "validating elem, but elem content is already invalid");
@@ -25644,8 +25613,8 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
         regexCtxt = pielem->regexCtxt;
         if (regexCtxt == NULL) {
             /*
-		* Create the regex context.
-		*/
+	     * Create the regex context.
+	     */
             regexCtxt = xmlRegNewExecCtxt(
                 ptype->contModel, xmlSchemaVContentModelCallback, vctxt);
             if (regexCtxt == NULL) {
@@ -25657,13 +25626,13 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
         }
 
         /*
-	    * SPEC (2.4) "If the {content type} is element-only or mixed,
-	    * then the sequence of the element information item's
-	    * element information item [children], if any, taken in
-	    * order, is `valid` with respect to the {content type}'s
-	    * particle, as defined in Element Sequence Locally Valid
-	    * (Particle) ($3.9.4)."
-	    */
+	 * SPEC (2.4) "If the {content type} is element-only or mixed,
+	 * then the sequence of the element information item's
+	 * element information item [children], if any, taken in
+	 * order, is `valid` with respect to the {content type}'s
+	 * particle, as defined in Element Sequence Locally Valid
+	 * (Particle) ($3.9.4)."
+	 */
         ret = xmlRegExecPushString2(regexCtxt, vctxt->inode->localName,
                                     vctxt->inode->nsName, vctxt->inode);
         if (vctxt->err == XML_SCHEMAV_INTERNAL) {
@@ -25687,20 +25656,20 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
         ACTIVATE_PARENT_ELEM
         if (WXS_IS_COMPLEX(ptype)) {
             /*
-		* SPEC (cvc-complex-type) (2.2)
-		* "If the {content type} is a simple type definition, then
-		* the element information item has no element information
-		* item [children], ..."
-		*/
+	     * SPEC (cvc-complex-type) (2.2)
+	     * "If the {content type} is a simple type definition, then
+	     * the element information item has no element information
+	     * item [children], ..."
+	     */
             ret = XML_SCHEMAV_CVC_COMPLEX_TYPE_2_2;
             VERROR(ret, NULL,
                    "Element content is not allowed, "
                    "because the content type is a simple type definition");
         } else {
             /*
-		* SPEC (cvc-type) (3.1.2) "The element information item must
-		* have no element information item [children]."
-		*/
+	     * SPEC (cvc-type) (3.1.2) "The element information item must
+	     * have no element information item [children]."
+	     */
             ret = XML_SCHEMAV_CVC_TYPE_3_1_2;
             VERROR(ret, NULL,
                    "Element content is not allowed, "
@@ -25717,9 +25686,9 @@ xmlSchemaValidateChildElem (xmlSchemaValidCtxtPtr vctxt)
     return ret;
 unexpected_elem:
     /*
-    * Pop this element and set the skipDepth to skip
-    * all further content of the parent element.
-    */
+     * Pop this element and set the skipDepth to skip
+     * all further content of the parent element.
+     */
     vctxt->skipDepth = vctxt->depth;
     vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_ERR_NOT_EXPECTED;
     pielem->flags |= XML_SCHEMA_ELEM_INFO_ERR_BAD_CONTENT;
@@ -25735,11 +25704,11 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
                     const xmlChar *value, int len, int mode, int *consumed)
 {
     /*
-    * Unfortunately we have to duplicate the text sometimes.
-    * OPTIMIZE: Maybe we could skip it, if:
-    *   1. content type is simple
-    *   2. whitespace is "collapse"
-    *   3. it consists of whitespace only
+     * Unfortunately we have to duplicate the text sometimes.
+     * OPTIMIZE: Maybe we could skip it, if:
+     *   1. content type is simple
+     *   2. whitespace is "collapse"
+     *   3. it consists of whitespace only
     *
     * Process character content.
     */
@@ -25747,20 +25716,20 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
         *consumed = 0;
     if (INODE_NILLED(vctxt->inode)) {
         /*
-	* SPEC cvc-elt (3.3.4 - 3.2.1)
-	* "The element information item must have no character or
-	* element information item [children]."
-	*/
+	 * SPEC cvc-elt (3.3.4 - 3.2.1)
+	 * "The element information item must have no character or
+	 * element information item [children]."
+	 */
         VERROR(XML_SCHEMAV_CVC_ELT_3_2_1, NULL,
                "Neither character nor element content is allowed "
                "because the element is 'nilled'");
         return vctxt->err;
     }
     /*
-    * SPEC (2.1) "If the {content type} is empty, then the
-    * element information item has no character or element
-    * information item [children]."
-    */
+     * SPEC (2.1) "If the {content type} is empty, then the
+     * element information item has no character or element
+     * information item [children]."
+     */
     if (vctxt->inode->typeDef->contentType == XML_SCHEMA_CONTENT_EMPTY) {
         VERROR(XML_SCHEMAV_CVC_COMPLEX_TYPE_2_1, NULL,
                "Character content is not allowed, "
@@ -25772,13 +25741,13 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
         if (nodeType != XML_TEXT_NODE
             || !xmlSchemaIsBlank(value, len)) {
             /*
-	    * SPEC cvc-complex-type (2.3)
-	    * "If the {content type} is element-only, then the
-	    * element information item has no character information
-	    * item [children] other than those whose [character
-	    * code] is defined as a white space in [XML 1.0 (Second
-	    * Edition)]."
-	    */
+	     * SPEC cvc-complex-type (2.3)
+	     * "If the {content type} is element-only, then the
+	     * element information item has no character information
+	     * item [children] other than those whose [character
+	     * code] is defined as a white space in [XML 1.0 (Second
+	     * Edition)]."
+	     */
             VERROR(XML_SCHEMAV_CVC_COMPLEX_TYPE_2_3, NULL,
                    "Character content other than whitespace is not allowed "
                    "because the content type is 'element-only'");
@@ -25790,10 +25759,10 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
     if (value == NULL || value[0] == 0)
         return 0;
     /*
-    * Save the value.
-    * NOTE that even if the content type is *mixed*, we need the
-    * *initial value* for default/fixed value constraints.
-    */
+     * Save the value.
+     * NOTE that even if the content type is *mixed*, we need the
+     * *initial value* for default/fixed value constraints.
+     */
     if (vctxt->inode->typeDef->contentType == XML_SCHEMA_CONTENT_MIXED
         && ((vctxt->inode->decl == NULL)
             || (vctxt->inode->decl->value == NULL)))
@@ -25801,21 +25770,21 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 
     if (vctxt->inode->value == NULL) {
         /*
-	* Set the value.
-	*/
+	 * Set the value.
+	 */
         switch (mode) {
         case XML_SCHEMA_PUSH_TEXT_PERSIST:
             /*
-		* When working on a tree.
-		*/
+	     * When working on a tree.
+	     */
             vctxt->inode->value = value;
             vctxt->inode->flags &= ~XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
             break;
         case XML_SCHEMA_PUSH_TEXT_CREATED:
             /*
-		* When working with the reader.
-		* The value will be freed by the element info.
-		*/
+	     * When working with the reader.
+	     * The value will be freed by the element info.
+	     */
             vctxt->inode->value = value;
             if (consumed != NULL)
                 *consumed = 1;
@@ -25823,9 +25792,9 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
             break;
         case XML_SCHEMA_PUSH_TEXT_VOLATILE:
             /*
-		* When working with SAX.
-		* The value will be freed by the element info.
-		*/
+	     * When working with SAX.
+	     * The value will be freed by the element info.
+	     */
             if (len != -1)
                 vctxt->inode->value = xmlStrndup(value, len);
             else
@@ -25839,8 +25808,8 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
         if (len < 0)
             len = xmlStrlen(value);
         /*
-	* Concat the value.
-	*/
+	 * Concat the value.
+	 */
         if (vctxt->inode->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
             vctxt->inode->value = xmlStrncat(
                 const_drop(vctxt->inode->value), value, len);
@@ -25865,15 +25834,15 @@ xmlSchemaValidateElem (xmlSchemaValidCtxtPtr vctxt)
     }
     if (vctxt->xsiAssemble) {
         /*
-	* We will stop validation if there was an error during
-	* dynamic schema construction.
-	* Note that we simply set @skipDepth to 0, this could
-	* mean that a streaming document via SAX would be
-	* still read to the end but it won't be validated any more.
-	* TODO: If we are sure how to stop the validation at once
-	*   for all input scenarios, then this should be changed to
-	*   instantly stop the validation.
-	*/
+	 * We will stop validation if there was an error during
+	 * dynamic schema construction.
+	 * Note that we simply set @skipDepth to 0, this could
+	 * mean that a streaming document via SAX would be
+	 * still read to the end but it won't be validated any more.
+	 * TODO: If we are sure how to stop the validation at once
+	 *   for all input scenarios, then this should be changed to
+	 *   instantly stop the validation.
+	 */
         ret = xmlSchemaAssembleByXSI(vctxt);
         if (ret != 0) {
             if (ret == -1)
@@ -25890,9 +25859,9 @@ xmlSchemaValidateElem (xmlSchemaValidCtxtPtr vctxt)
     }
     if (vctxt->depth > 0) {
         /*
-	* Validate this element against the content model
-	* of the parent.
-	*/
+	 * Validate this element against the content model
+	 * of the parent.
+	 */
         ret = xmlSchemaValidateChildElem(vctxt);
         if (ret != 0) {
             if (ret < 0) {
@@ -25912,8 +25881,8 @@ xmlSchemaValidateElem (xmlSchemaValidCtxtPtr vctxt)
         }
     } else {
         /*
-	* Get the declaration of the validation root.
-	*/
+	 * Get the declaration of the validation root.
+	 */
         vctxt->inode->decl = xmlSchemaGetElem(
             vctxt->schema, vctxt->inode->localName, vctxt->inode->nsName);
         if (vctxt->inode->decl == NULL) {
@@ -25931,8 +25900,8 @@ xmlSchemaValidateElem (xmlSchemaValidCtxtPtr vctxt)
     if (vctxt->inode->decl->type == XML_SCHEMA_TYPE_ANY) {
         int skip;
         /*
-	* Wildcards.
-	*/
+	 * Wildcards.
+	 */
         ret = xmlSchemaValidateElemWildcard(vctxt, &skip);
         if (ret != 0) {
             if (ret < 0) {
@@ -25947,20 +25916,20 @@ xmlSchemaValidateElem (xmlSchemaValidCtxtPtr vctxt)
             goto exit;
         }
         /*
-	* The declaration might be set by the wildcard validation,
-	* when the processContents is "lax" or "strict".
-	*/
+	 * The declaration might be set by the wildcard validation,
+	 * when the processContents is "lax" or "strict".
+	 */
         if (vctxt->inode->decl->type != XML_SCHEMA_TYPE_ELEMENT) {
             /*
-	    * Clear the "decl" field to not confuse further processing.
-	    */
+	     * Clear the "decl" field to not confuse further processing.
+	     */
             vctxt->inode->decl = NULL;
             goto type_validation;
         }
     }
     /*
-    * Validate against the declaration.
-    */
+     * Validate against the declaration.
+     */
     ret = xmlSchemaValidateElemDecl(vctxt);
     if (ret != 0) {
         if (ret < 0) {
@@ -25971,8 +25940,8 @@ xmlSchemaValidateElem (xmlSchemaValidCtxtPtr vctxt)
         goto exit;
     }
     /*
-    * Validate against the type definition.
-    */
+     * Validate against the type definition.
+     */
 type_validation:
 
     if (vctxt->inode->typeDef == NULL) {
@@ -25988,10 +25957,10 @@ type_validation:
         goto exit;
     }
     /*
-    * Evaluate IDCs. Do it here, since new IDC matchers are registered
-    * during validation against the declaration. This must be done
-    * _before_ attribute validation.
-    */
+     * Evaluate IDCs. Do it here, since new IDC matchers are registered
+     * during validation against the declaration. This must be done
+     * _before_ attribute validation.
+     */
     if (vctxt->xpathStates != NULL) {
         ret = xmlSchemaXPathEvaluate(vctxt, XML_ELEMENT_NODE);
         vctxt->inode->appliedXPath = 1;
@@ -26002,8 +25971,8 @@ type_validation:
         }
     }
     /*
-    * Validate attributes.
-    */
+     * Validate attributes.
+     */
     if (WXS_IS_COMPLEX(vctxt->inode->typeDef)) {
         if (vctxt->nbAttrInfos != 0
             || vctxt->inode->typeDef->attrUses != NULL) {
@@ -26013,8 +25982,8 @@ type_validation:
         ret = xmlSchemaVAttributesSimple(vctxt);
     }
     /*
-    * Clear registered attributes.
-    */
+     * Clear registered attributes.
+     */
     if (vctxt->nbAttrInfos != 0)
         xmlSchemaClearAttrInfos(vctxt);
     if (ret == -1) {
@@ -26022,8 +25991,8 @@ type_validation:
         goto internal_error;
     }
     /*
-    * Don't return an error if attributes are invalid on purpose.
-    */
+     * Don't return an error if attributes are invalid on purpose.
+     */
     ret = 0;
 
 exit:
@@ -26045,8 +26014,8 @@ xmlSchemaVReaderWalk (xmlSchemaValidCtxtPtr vctxt)
     vctxt->depth = -1;
     ret = xmlTextReaderRead(vctxt->reader);
     /*
-    * Move to the document element.
-    */
+     * Move to the document element.
+     */
     while (ret == 1) {
         nodeType = xmlTextReaderNodeType(vctxt->reader);
         if (nodeType == XML_ELEMENT_NODE)
@@ -26073,8 +26042,8 @@ root_found:
             ielem->nsName = xmlTextReaderNamespaceUri(vctxt->reader);
             ielem->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES;
             /*
-	    * Is the element empty?
-	    */
+	     * Is the element empty?
+	     */
             ret = xmlTextReaderIsEmptyElement(vctxt->reader);
             if (ret == -1) {
                 VERROR_INT("xmlSchemaVReaderWalk",
@@ -26085,8 +26054,8 @@ root_found:
                 ielem->flags |= XML_SCHEMA_ELEM_INFO_EMPTY;
             }
             /*
-	    * Register attributes.
-	    */
+	     * Register attributes.
+	     */
             vctxt->nbAttrInfos = 0;
             ret = xmlTextReaderMoveToFirstAttribute(vctxt->reader);
             if (ret == -1) {
@@ -26097,9 +26066,9 @@ root_found:
             if (ret == 1) {
                 do {
                     /*
-		    * VAL TODO: How do we know that the reader works on a
-		    * node tree, to be able to pass a node here?
-		    */
+		     * VAL TODO: How do we know that the reader works on a
+		     * node tree, to be able to pass a node here?
+		     */
                     if (xmlSchemaValidatorPushAttribute(
                             vctxt, NULL,
                             (const xmlChar *) xmlTextReaderLocalName(
@@ -26120,8 +26089,8 @@ root_found:
                     }
                 } while (ret == 1);
                 /*
-		* Back to element position.
-		*/
+		 * Back to element position.
+		 */
                 ret = xmlTextReaderMoveToElement(vctxt->reader);
                 if (ret == -1) {
                     VERROR_INT("xmlSchemaVReaderWalk",
@@ -26130,8 +26099,8 @@ root_found:
                 }
             }
             /*
-	    * Validate the element.
-	    */
+	     * Validate the element.
+	     */
             ret = xmlSchemaValidateElem(vctxt);
             if (ret != 0) {
                 if (ret == -1) {
@@ -26144,8 +26113,8 @@ root_found:
             if (vctxt->depth == vctxt->skipDepth) {
                 int curDepth;
                 /*
-		* Skip all content.
-		*/
+		 * Skip all content.
+		 */
                 if ((ielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY) == 0) {
                     ret = xmlTextReaderRead(vctxt->reader);
                     curDepth = xmlTextReaderDepth(vctxt->reader);
@@ -26155,8 +26124,8 @@ root_found:
                     }
                     if (ret < 0) {
                         /*
-			* VAL TODO: A reader error occurred; what to do here?
-			*/
+			 * VAL TODO: A reader error occurred; what to do here?
+			 */
                         ret = 1;
                         goto exit;
                     }
@@ -26164,15 +26133,15 @@ root_found:
                 goto leave_elem;
             }
             /*
-	    * READER VAL TODO: Is an END_ELEM really never called
-	    * if the elem is empty?
-	    */
+	     * READER VAL TODO: Is an END_ELEM really never called
+	     * if the elem is empty?
+	     */
             if (ielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY)
                 goto leave_elem;
         } else if (nodeType == END_ELEM) {
             /*
-	    * Process END of element.
-	    */
+	     * Process END of element.
+	     */
         leave_elem:
             ret = xmlSchemaValidatorPopElem(vctxt);
             if (ret != 0) {
@@ -26191,8 +26160,8 @@ root_found:
                    || (nodeType == XML_CDATA_SECTION_NODE)
                    || (nodeType == WHTSP) || (nodeType == SIGN_WHTSP)) {
             /*
-	    * Process character content.
-	    */
+	     * Process character content.
+	     */
             xmlChar *value;
 
             if ((nodeType == WHTSP) || (nodeType == SIGN_WHTSP))
@@ -26211,13 +26180,13 @@ root_found:
         } else if ((nodeType == XML_ENTITY_NODE)
                    || (nodeType == XML_ENTITY_REF_NODE)) {
             /*
-	    * VAL TODO: What to do with entities?
-	    */
+	     * VAL TODO: What to do with entities?
+	     */
             TODO
         }
         /*
-	* Read next node.
-	*/
+	 * Read next node.
+	 */
         ret = xmlTextReaderRead(vctxt->reader);
     } while (ret == 1);
 
@@ -26228,11 +26197,7 @@ internal_error:
 }
 #endif
 
-/************************************************************************
- *									*
- *			SAX validation handlers				*
- *									*
- ************************************************************************/
+/* SAX validation handlers */
 
 /*
 * Process text content.
@@ -26308,17 +26273,17 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
     int i, j;
 
     /*
-    * SAX VAL TODO: What to do with nb_defaulted?
-    */
+     * SAX VAL TODO: What to do with nb_defaulted?
+     */
     /*
-    * Skip elements if inside a "skip" wildcard or invalid.
-    */
+     * Skip elements if inside a "skip" wildcard or invalid.
+     */
     vctxt->depth++;
     if (vctxt->skipDepth != -1 && vctxt->depth >= vctxt->skipDepth)
         return;
     /*
-    * Push the element.
-    */
+     * Push the element.
+     */
     if (xmlSchemaValidatorPushElem(vctxt) == -1) {
         VERROR_INT("xmlSchemaSAXHandleStartElementNs",
                    "calling xmlSchemaValidatorPushElem()");
@@ -26326,24 +26291,24 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
     }
     ielem = vctxt->inode;
     /*
-    * TODO: Is this OK?
-    */
+     * TODO: Is this OK?
+     */
     ielem->nodeLine = xmlSAX2GetLineNumber(vctxt->parserCtxt);
     ielem->localName = localname;
     ielem->nsName = URI;
     ielem->flags |= XML_SCHEMA_ELEM_INFO_EMPTY;
     /*
-    * Register namespaces on the elem info.
-    */
+     * Register namespaces on the elem info.
+     */
     if (nb_namespaces != 0) {
         /*
-	* Although the parser builds its own namespace list,
-	* we have no access to it, so we'll use an own one.
-	*/
+	 * Although the parser builds its own namespace list,
+	 * we have no access to it, so we'll use an own one.
+	 */
         for (i = 0, j = 0; i < nb_namespaces; i++, j += 2) {
             /*
-	    * Store prefix and namespace name.
-	    */
+	     * Store prefix and namespace name.
+	     */
             if (ielem->sizeNsBindings <= ielem->nbNsBindings) {
                 const xmlChar **tmp;
                 size_t elemSize = 2 * sizeof(tmp[0]);
@@ -26368,8 +26333,8 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
             ielem->nsBindings[ielem->nbNsBindings * 2] = namespaces[j];
             if (namespaces[j + 1][0] == 0) {
                 /*
-		* Handle xmlns="".
-		*/
+		 * Handle xmlns="".
+		 */
                 ielem->nsBindings[ielem->nbNsBindings * 2 + 1] = NULL;
             } else
                 ielem->nsBindings[ielem->nbNsBindings * 2 + 1]
@@ -26378,23 +26343,23 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
         }
     }
     /*
-    * Register attributes.
-    * SAX VAL TODO: We are not adding namespace declaration
-    * attributes yet.
-    */
+     * Register attributes.
+     * SAX VAL TODO: We are not adding namespace declaration
+     * attributes yet.
+     */
     if (nb_attributes != 0) {
         int valueLen, k, l;
         xmlChar *value;
 
         for (j = 0, i = 0; i < nb_attributes; i++, j += 5) {
             /*
-	    * Duplicate the value, changing any &#38; to a literal ampersand.
-	    *
-	    * libxml2 differs from normal SAX here in that it escapes all ampersands
-	    * as &#38; instead of delivering the raw converted string. Changing the
-	    * behavior at this point would break applications that use this API, so
-	    * we are forced to work around it.
-	    */
+	     * Duplicate the value, changing any &#38; to a literal ampersand.
+            *
+            * libxml2 differs from normal SAX here in that it escapes all ampersands
+            * as &#38; instead of delivering the raw converted string. Changing the
+            * behavior at this point would break applications that use this API, so
+            * we are forced to work around it.
+            */
             valueLen = attributes[j + 4] - attributes[j + 3];
             value = xmlMalloc(valueLen + 1);
             if (value == NULL) {
@@ -26416,10 +26381,10 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
             }
             value[l] = '\0';
             /*
-	    * The SAX "attributes" array carries no per-attribute line
-	    * number, so the enclosing element's line is the best
-	    * approximation available here.
-	    */
+	     * The SAX "attributes" array carries no per-attribute line
+	     * number, so the enclosing element's line is the best
+	     * approximation available here.
+	     */
             ret = xmlSchemaValidatorPushAttribute(
                 vctxt, NULL, ielem->nodeLine, attributes[j], attributes[j + 2],
                 0, value, 1);
@@ -26431,8 +26396,8 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
         }
     }
     /*
-    * Validate the element.
-    */
+     * Validate the element.
+     */
     ret = xmlSchemaValidateElem(vctxt);
     if (ret != 0) {
         if (ret == -1) {
@@ -26459,8 +26424,8 @@ xmlSchemaSAXHandleEndElementNs (void *ctx, const xmlChar *localname UNUSED,
     int res;
 
     /*
-    * Skip elements if inside a "skip" wildcard or if invalid.
-    */
+     * Skip elements if inside a "skip" wildcard or if invalid.
+     */
     if (vctxt->skipDepth != -1) {
         if (vctxt->depth > vctxt->skipDepth) {
             vctxt->depth--;
@@ -26469,8 +26434,8 @@ xmlSchemaSAXHandleEndElementNs (void *ctx, const xmlChar *localname UNUSED,
             vctxt->skipDepth = -1;
     }
     /*
-    * SAX VAL TODO: Just a temporary check.
-    */
+     * SAX VAL TODO: Just a temporary check.
+     */
     if (!xmlStrEqual(vctxt->inode->localName, localname)
         || !xmlStrEqual(vctxt->inode->nsName, URI)) {
         VERROR_INT("xmlSchemaSAXHandleEndElementNs", "elem pop mismatch");
@@ -26491,11 +26456,7 @@ internal_error:
     xmlStopParser(vctxt->parserCtxt);
 }
 
-/************************************************************************
- *									*
- *			Validation interfaces				*
- *									*
- ************************************************************************/
+/* Validation interfaces */
 
 /**
  * Create an XML Schemas validation context based on the given schema.
@@ -26562,10 +26523,10 @@ xmlSchemaClearValidCtxt (xmlSchemaValidCtxtPtr vctxt)
         return;
 
     /*
-    * TODO: Should we clear the flags?
-    *   Might be problematic if one reuses the context
-    *   and assumes that the options remain the same.
-    */
+     * TODO: Should we clear the flags?
+     *   Might be problematic if one reuses the context
+     *   and assumes that the options remain the same.
+     */
     vctxt->flags = 0;
     vctxt->validationRoot = NULL;
     vctxt->doc = NULL;
@@ -26579,8 +26540,8 @@ xmlSchemaClearValidCtxt (xmlSchemaValidCtxtPtr vctxt)
         vctxt->value = NULL;
     }
     /*
-    * Augmented IDC information.
-    */
+     * Augmented IDC information.
+     */
     if (vctxt->aidcs != NULL) {
         xmlSchemaIDCAugPtr cur = vctxt->aidcs, next;
         do {
@@ -26617,21 +26578,21 @@ xmlSchemaClearValidCtxt (xmlSchemaValidCtxtPtr vctxt)
     }
 
     /*
-    * Note that we won't delete the XPath state pool here.
-    */
+     * Note that we won't delete the XPath state pool here.
+     */
     if (vctxt->xpathStates != NULL) {
         xmlSchemaFreeIDCStateObjList(vctxt->xpathStates);
         vctxt->xpathStates = NULL;
     }
     /*
-    * Attribute info.
-    */
+     * Attribute info.
+     */
     if (vctxt->nbAttrInfos != 0) {
         xmlSchemaClearAttrInfos(vctxt);
     }
     /*
-    * Element info.
-    */
+     * Element info.
+     */
     if (vctxt->elemInfos != NULL) {
         int i;
         xmlSchemaNodeInfoPtr ei;
@@ -26647,9 +26608,9 @@ xmlSchemaClearValidCtxt (xmlSchemaValidCtxtPtr vctxt)
     /* Recreate the dict. */
     xmlDictFree(vctxt->dict);
     /*
-    * TODO: Is is save to recreate it? Do we have a scenario
-    * where the user provides the dict?
-    */
+     * TODO: Is is save to recreate it? Do we have a scenario
+     * where the user provides the dict?
+     */
     vctxt->dict = xmlDictCreate();
 
     if (vctxt->filename != NULL) {
@@ -26715,8 +26676,8 @@ xmlSchemaFreeValidCtxt (xmlSchemaValidCtxt *ctxt)
     }
 
     /*
-    * Augmented IDC information.
-    */
+     * Augmented IDC information.
+     */
     if (ctxt->aidcs != NULL) {
         xmlSchemaIDCAugPtr cur = ctxt->aidcs, next;
         do {
@@ -26848,7 +26809,7 @@ xmlSchemaGetValidErrors (xmlSchemaValidCtxt *ctxt,
 /**
  * Sets the options to be used during the validation.
  *
- * @param ctxt  	a schema validation context
+ * @param ctxt          a schema validation context
  * @param options  a combination of xmlSchemaValidOption
  * @returns 0 in case of success, -1 in case of an
  * API error.
@@ -26862,11 +26823,11 @@ xmlSchemaSetValidOptions (xmlSchemaValidCtxt *ctxt, int options)
     if (ctxt == NULL)
         return -1;
     /*
-    * WARNING: Change the start value if adding to the
-    * xmlSchemaValidOption.
-    * TODO: Is there an other, more easy to maintain,
-    * way?
-    */
+     * WARNING: Change the start value if adding to the
+     * xmlSchemaValidOption.
+     * TODO: Is there an other, more easy to maintain,
+     * way?
+     */
     for (i = 1; i < (int) sizeof(int) * 8; i++) {
         if (options & 1 << i)
             return -1;
@@ -26918,8 +26879,8 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
             goto next_sibling;
         if (node->type == XML_ELEMENT_NODE) {
             /*
-	    * Init the node-info.
-	    */
+	     * Init the node-info.
+	     */
             vctxt->depth++;
             if (xmlSchemaValidatorPushElem(vctxt) == -1)
                 goto internal_error;
@@ -26931,10 +26892,10 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
                 ielem->nsName = node->ns->href;
             ielem->flags |= XML_SCHEMA_ELEM_INFO_EMPTY;
             /*
-	    * Register attributes.
-	    * DOC VAL TODO: We do not register namespace declaration
-	    * attributes yet.
-	    */
+	     * Register attributes.
+	     * DOC VAL TODO: We do not register namespace declaration
+	     * attributes yet.
+	     */
             vctxt->nbAttrInfos = 0;
             if (node->properties != NULL) {
                 attr = node->properties;
@@ -26950,9 +26911,9 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
                     ret = xmlSchemaValidatorPushAttribute(
                         vctxt, xmlAttrAsNode(attr),
                         /*
-			* Note that we give it the line number of the
-			* parent element.
-			*/
+			 * Note that we give it the line number of the
+			 * parent element.
+			 */
                         ielem->nodeLine, attr->name, nsName, 0, content, 1);
                     if (ret == -1) {
                         VERROR_INT("xmlSchemaDocWalk",
@@ -26964,8 +26925,8 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
                 } while (attr);
             }
             /*
-	    * Validate the element.
-	    */
+	     * Validate the element.
+	     */
             ret = xmlSchemaValidateElem(vctxt);
             if (ret != 0) {
                 if (ret == -1) {
@@ -26974,9 +26935,9 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
                     goto internal_error;
                 }
                 /*
-		* Don't stop validation; just skip the content
-		* of this element.
-		*/
+		 * Don't stop validation; just skip the content
+		 * of this element.
+		 */
                 goto leave_node;
             }
             if (vctxt->skipDepth != -1 && vctxt->depth >= vctxt->skipDepth)
@@ -26984,8 +26945,8 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
         } else if (node->type == XML_TEXT_NODE
                    || node->type == XML_CDATA_SECTION_NODE) {
             /*
-	    * Process character content.
-	    */
+	     * Process character content.
+	     */
             if (ielem != NULL && (ielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY))
                 ielem->flags ^= XML_SCHEMA_ELEM_INFO_EMPTY;
             ret = xmlSchemaVPushText(vctxt, node->type, node->content, -1,
@@ -26995,14 +26956,14 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
                 goto internal_error;
             }
             /*
-	    * DOC VAL TODO: Should we skip further validation of the
-	    * element content here?
-	    */
+	     * DOC VAL TODO: Should we skip further validation of the
+	     * element content here?
+	     */
         } else if (node->type == XML_ENTITY_NODE
                    || node->type == XML_ENTITY_REF_NODE) {
             /*
-	    * DOC VAL TODO: What to do with entities?
-	    */
+	     * DOC VAL TODO: What to do with entities?
+	     */
             VERROR_INT(
                 "xmlSchemaVDocWalk",
                 "there is at least one entity reference in the node-tree "
@@ -27013,12 +26974,12 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
         } else {
             goto leave_node;
             /*
-	    * DOC VAL TODO: XInclude nodes, etc.
-	    */
+	     * DOC VAL TODO: XInclude nodes, etc.
+	     */
         }
         /*
-	* Walk the doc.
-	*/
+	 * Walk the doc.
+	 */
         if (node->children != NULL) {
             node = node->children;
             continue;
@@ -27026,8 +26987,8 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
     leave_node:
         if (node->type == XML_ELEMENT_NODE) {
             /*
-	    * Leaving the scope of an element.
-	    */
+	     * Leaving the scope of an element.
+	     */
             if (node != vctxt->inode->node) {
                 VERROR_INT("xmlSchemaVDocWalk", "element position mismatch");
                 goto internal_error;
@@ -27062,8 +27023,8 @@ static int
 xmlSchemaPreRun (xmlSchemaValidCtxtPtr vctxt)
 {
     /*
-    * Some initialization.
-    */
+     * Some initialization.
+     */
     vctxt->err = 0;
     vctxt->nberrors = 0;
     vctxt->depth = -1;
@@ -27075,45 +27036,45 @@ xmlSchemaPreRun (xmlSchemaValidCtxtPtr vctxt)
     vctxt->createIDCNodeTables = 0;
 #endif
     /*
-    * Create a schema + parser if necessary.
-    */
+     * Create a schema + parser if necessary.
+     */
     if (vctxt->schema == NULL) {
         xmlSchemaParserCtxtPtr pctxt;
 
         vctxt->xsiAssemble = 1;
         /*
-	* If not schema was given then we will create a schema
-	* dynamically using XSI schema locations.
-	*
-	* Create the schema parser context.
-	*/
+	 * If not schema was given then we will create a schema
+	 * dynamically using XSI schema locations.
+        *
+        * Create the schema parser context.
+        */
         if (vctxt->pctxt == NULL
             && xmlSchemaCreatePCtxtOnVCtxt(vctxt) == -1)
             return -1;
         pctxt = vctxt->pctxt;
         pctxt->xsiAssemble = 1;
         /*
-	* Create the schema.
-	*/
+	 * Create the schema.
+	 */
         vctxt->schema = xmlSchemaNewSchema(pctxt);
         if (vctxt->schema == NULL)
             return -1;
         /*
-	* Create the schema construction context.
-	*/
+	 * Create the schema construction context.
+	 */
         pctxt->constructor = xmlSchemaConstructionCtxtCreate(pctxt->dict);
         if (pctxt->constructor == NULL)
             return -1;
         pctxt->constructor->mainSchema = vctxt->schema;
         /*
-	* Take ownership of the constructor to be able to free it.
-	*/
+	 * Take ownership of the constructor to be able to free it.
+	 */
         pctxt->ownsConstructor = 1;
     }
     /*
-    * Augment the IDC definitions for the main schema and all imported ones
-    * NOTE: main schema if the first in the imported list
-    */
+     * Augment the IDC definitions for the main schema and all imported ones
+     * NOTE: main schema if the first in the imported list
+     */
     xmlHashScan(vctxt->schema->schemasImports, xmlSchemaAugmentImportedIDC,
                 vctxt);
 
@@ -27142,22 +27103,22 @@ xmlSchemaVStart (xmlSchemaValidCtxtPtr vctxt)
 
     if (vctxt->doc != NULL) {
         /*
-	 * Tree validation.
-	 */
+         * Tree validation.
+         */
         ret = xmlSchemaVDocWalk(vctxt);
 #ifdef LIBXML_READER_ENABLED
     } else if (vctxt->reader != NULL) {
         /*
-	 * XML Reader validation.
-	 */
+         * XML Reader validation.
+         */
 #ifdef XML_SCHEMA_READER_ENABLED
         ret = xmlSchemaVReaderWalk(vctxt);
 #endif
 #endif
     } else if (vctxt->sax != NULL && vctxt->parserCtxt != NULL) {
         /*
-	 * SAX validation.
-	 */
+         * SAX validation.
+         */
         ret = xmlParseDocument(vctxt->parserCtxt);
     } else {
         VERROR_INT("xmlSchemaVStart", "no instance to validate");
@@ -27220,11 +27181,8 @@ xmlSchemaValidateDoc (xmlSchemaValidCtxt *ctxt, xmlDoc *doc)
     return xmlSchemaVStart(ctxt);
 }
 
-/************************************************************************
- *									*
- *		Function and data for SAX streaming API			*
- *									*
- ************************************************************************/
+/* Function and data for SAX streaming API */
+
 typedef struct _xmlSchemaSplitSAXData xmlSchemaSplitSAXData;
 typedef xmlSchemaSplitSAXData *xmlSchemaSplitSAXDataPtr;
 
@@ -27605,14 +27563,14 @@ xmlSchemaSAXPlug (xmlSchemaValidCtxt *ctxt, xmlSAXHandler **sax,
     ret->user_sax = old_sax;
     if (old_sax == NULL) {
         /*
-	 * go direct, no need for the split block and functions.
-	 */
+         * go direct, no need for the split block and functions.
+         */
         ret->schemas_sax.startElementNs = xmlSchemaSAXHandleStartElementNs;
         ret->schemas_sax.endElementNs = xmlSchemaSAXHandleEndElementNs;
         /*
-	 * Note that we use the same text-function for both, to prevent
-	 * the parser from testing for ignorable whitespace.
-	 */
+         * Note that we use the same text-function for both, to prevent
+         * the parser from testing for ignorable whitespace.
+         */
         ret->schemas_sax.ignorableWhitespace = xmlSchemaSAXHandleText;
         ret->schemas_sax.characters = xmlSchemaSAXHandleText;
 
@@ -27623,10 +27581,10 @@ xmlSchemaSAXPlug (xmlSchemaValidCtxt *ctxt, xmlSAXHandler **sax,
         *user_data = ctxt;
     } else {
         /*
-        * for each callback unused by Schemas initialize it to the Split
-	* routine only if non NULL in the user block, this can speed up
-	* things at the SAX level.
-	*/
+	 * for each callback unused by Schemas initialize it to the Split
+	 * routine only if non NULL in the user block, this can speed up
+	 * things at the SAX level.
+	 */
         if (old_sax->internalSubset != NULL)
             ret->schemas_sax.internalSubset = internalSubsetSplit;
         if (old_sax->isStandalone != NULL)
@@ -27671,11 +27629,11 @@ xmlSchemaSAXPlug (xmlSchemaValidCtxt *ctxt, xmlSAXHandler **sax,
             ret->schemas_sax.externalSubset = externalSubsetSplit;
 
         /*
-	 * the 6 schemas callback have to go to the splitter functions
-	 * Note that we use the same text-function for ignorableWhitespace
-	 * if possible, to prevent the parser from testing for ignorable
-	 * whitespace.
-	 */
+         * the 6 schemas callback have to go to the splitter functions
+         * Note that we use the same text-function for ignorableWhitespace
+         * if possible, to prevent the parser from testing for ignorable
+         * whitespace.
+         */
         ret->schemas_sax.characters = charactersSplit;
         if (old_sax->ignorableWhitespace != NULL
             && old_sax->ignorableWhitespace != old_sax->characters)
