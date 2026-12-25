@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.274.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A for-each over "*:item" streams, like one over a plain name:
+    the store's high-water mark doesn't grow with the number of
+    items.  The input is in a default namespace, so a plain "item"
+    would match nothing here.  The same loop over
+    *[local-name()='item'] buffers all of <top>.
+    Expected: [a0][d0][a1][d1]...[a9][d9], and a high-water mark of
+    a handful of nodes.
+  -->
+  <xsl:template match="*:top">
+    <out><xsl:for-each select="*:item">[<xsl:value-of select="*:v"/>]</xsl:for-each></out>
+  </xsl:template>
+</xsl:stylesheet>

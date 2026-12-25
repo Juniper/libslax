@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.271.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:p="urn:a" exclude-result-prefixes="p">
+
+  <!--
+    "*:name" in expressions run by the evaluator: steps, "//",
+    attributes, predicates, and "*" after a step still being
+    multiplication.  <r> is the plain name tests, for comparison:
+    foo, p:foo, p:*, * and d (d is in urn:d, so it's 0).
+    Expected (by hand, and agreeing with *[local-name()='x']):
+      <c>5</c> <e>[A][B][C]</e> <n>2</n> <s>a:foo</s> <p>C</p>
+      <q>1</q> <m>6</m> <r>11260</r> <a>2</a>
+  -->
+  <xsl:template match="/">
+    <out>
+      <c><xsl:value-of select="count(//*:foo)"/></c>
+      <e><xsl:for-each select="top/*:foo">[<xsl:value-of select="."/>]</xsl:for-each></e>
+      <n><xsl:value-of select="count(top/*:foo/@*:x)"/></n>
+      <s><xsl:value-of select="name(top/*[@*:y])"/></s>
+      <p><xsl:value-of select="top/*:foo[self::*:foo][3]"/></p>
+      <q><xsl:value-of select="count(top/*:d/*:foo)"/></q>
+      <m><xsl:value-of select="count(top/*:foo)*2"/></m>
+      <r><xsl:value-of select="concat(count(top/foo), count(top/p:foo),
+                               count(top/p:*), count(top/*), count(top/d))"/></r>
+      <a><xsl:value-of select="top/*:foo/@*:y"/></a>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

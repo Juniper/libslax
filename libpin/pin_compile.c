@@ -463,7 +463,9 @@ pin_xexpr_path_kind (struct xo_xparse_data_s *xdp, ssize_t node,
                 || (xesp->xes_flags & XESF_DESCENDANT))
             return true;
 
-        if (xesp->xes_ntest == XO_NTEST_STAR)
+        /* "*" and "*:name" don't say which name the step takes */
+        if (xesp->xes_ntest == XO_NTEST_STAR
+                || xesp->xes_ntest == XO_NTEST_NAME_ANY_NS)
             names = false;
         else if (xesp->xes_ntest != XO_NTEST_NAME)
             return true;
@@ -2169,7 +2171,7 @@ pin_xexpr_anchored (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
  * item at a time rather than the whole element.  This needs:
  *
  *   - no top-level call-template and exactly one reader;
- *   - select is a path of child steps, each a name or "*"
+ *   - select is a path of child steps, each a name, "*:name" or "*"
  *     (PXF_CHILD_STEPS), with no xsl:sort;
  *   - the loop body, and any template it calls, looks only inside the
  *     item (no absolute paths, last(), or apply-templates), which the
@@ -5557,8 +5559,9 @@ typedef struct pin_match_walk_s {
 
 /*
  * Return the default priority of one match pattern alternative (XSLT
- * 5.5): 0 for a name, -0.25 for "p:*", -0.5 for "*" or a node-type
- * test, and 0.5 for anything with more than one step or a predicate.
+ * 5.5): 0 for a name, -0.25 for "p:*" or "*:name" (as XSLT 2.0 gives
+ * it), -0.5 for "*" or a node-type test, and 0.5 for anything with
+ * more than one step or a predicate.
  */
 static float
 pin_match_priority (struct xo_xparse_data_s *xdp, ssize_t alt)
@@ -5578,6 +5581,9 @@ pin_match_priority (struct xo_xparse_data_s *xdp, ssize_t alt)
 
     case XO_NTEST_STAR:
 	return step.xes_prefix ? -0.25f : -0.5f;
+
+    case XO_NTEST_NAME_ANY_NS:
+        return -0.25f;
 
     default:
 	return -0.5f;

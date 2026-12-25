@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.275.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    An absolute "/*:top" pattern, with the built-in rules taking the
+    elements no template matches.
+    Expected (by hand):
+      [T][fA][fB][fC][fE][fD]F
+  -->
+  <xsl:template match="/*:top">[T]<xsl:apply-templates/></xsl:template>
+  <xsl:template match="*:foo">[f<xsl:value-of select="."/>]</xsl:template>
+</xsl:stylesheet>

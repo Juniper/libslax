@@ -87,7 +87,8 @@ nus_nav_node_ns (nus_workspace_t *pwp, nus_node_t *nodep,
 /*
  * Walk a slash-separated element path from start, returning the node
  * at the end of the path.  Each step descends to the first direct
- * child element in no namespace with that name; a "." step leaves the
+ * child element in no namespace with that name, or, for a "*:name"
+ * step, with that local name in any namespace; a "." step leaves the
  * current node unchanged, and ".." moves to its parent.  Returns null
  * if any non-trivial step is not found.
  */
@@ -147,7 +148,8 @@ nus_nav_has_ancestor (nus_workspace_t *pwp, nus_node_id_t id,
  * on the attribute axis and element everywhere else, so "*" and a
  * name only match that type.  A name test also needs the namespace
  * URI to match: null for an unprefixed name, which matches only a
- * node in no namespace.  "p:*" (nnvt_ns_star) needs only the URI.
+ * node in no namespace.  "p:*" (nnvt_ns_star) needs only the URI,
+ * and "*:name" (nnvt_any_ns) only the local name.
  */
 typedef uint8_t nus_nav_test_type_t; /* NUS_NAV_TEST_* */
 
@@ -164,6 +166,7 @@ typedef struct nus_nav_test_s {
     nus_name_id_t nnvt_name;	/* NUS_NAV_TEST_NAME: the local name */
     nus_name_id_t nnvt_uri;	/* NUS_NAV_TEST_NAME: namespace URI, or null */
     int nnvt_ns_star;		/* NUS_NAV_TEST_NAME: "p:*" (any local name) */
+    int nnvt_any_ns;            /* NUS_NAV_TEST_NAME: "*:name" (any namespace) */
 } nus_nav_test_t;
 
 /*

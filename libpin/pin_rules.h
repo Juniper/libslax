@@ -289,7 +289,7 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_STEPS	(1<<7)	/* Has a path other than a plain "@name" */
 #define PXF_CALLS	(1<<8)	/* Calls a function that isn't a string op */
 #define PXF_SCALAR	(1<<9)	/* One call whose value is never a node-set */
-#define PXF_CHILD_STEPS	(1<<10)	/* Child steps, each a name or a star */
+#define PXF_CHILD_STEPS (1<<10) /* Child steps: name, "*:name" or star */
 #define PXF_KEY		(1<<11)	/* Calls key() */
 #define PXF_PCALL	(1<<12)	/* Calls a prefixed function */
 

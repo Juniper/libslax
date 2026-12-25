@@ -167,12 +167,12 @@ nus_nav_node_ns (nus_workspace_t *pwp, nus_node_t *nodep,
 }
 
 /*
- * Return the first direct child element of nodep in no namespace
- * named step_name, or null.
+ * Return the first direct child element of nodep named step_name, or
+ * null.  It must be in no namespace, unless any_ns is set.
  */
 static nus_node_id_t
 nus_nav_child_named (nus_workspace_t *pwp, nus_node_t *nodep,
-                     nus_name_id_t step_name)
+                     nus_name_id_t step_name, int any_ns)
 {
     nus_depth_t depth = nodep->nn_depth;
 
@@ -183,7 +183,7 @@ nus_nav_child_named (nus_workspace_t *pwp, nus_node_t *nodep,
             break;
 
         if (child->nn_type == NUS_TYPE_ELT
-                && child->nn_ns_map == PA_NULL_ATOM
+                && (any_ns || child->nn_ns_map == PA_NULL_ATOM)
                 && nus_name_id_equal(child->nn_name, step_name))
             return cid;
 
@@ -216,12 +216,16 @@ nus_nav_node_at_path (nus_workspace_t *pwp, nus_node_id_t start,
             memcpy(stepbuf, cp, step_len);
             stepbuf[step_len] = '\0';
 
-            nus_name_id_t step_name = nus_namepool_atom(pwp, stepbuf, FALSE);
+            /* "*:name": the local name, in any namespace */
+            int any_ns = (step_len > 2 && cp[0] == '*' && cp[1] == ':');
+            const char *local = any_ns ? stepbuf + 2 : stepbuf;
+
+            nus_name_id_t step_name = nus_namepool_atom(pwp, local, FALSE);
             nus_node_t *nodep = nus_node_addr(pwp, target);
             if (nodep == NULL || nus_name_id_is_null(step_name))
                 return nus_node_id_null_atom();
 
-            target = nus_nav_child_named(pwp, nodep, step_name);
+            target = nus_nav_child_named(pwp, nodep, step_name, any_ns);
             if (nus_node_id_is_null(target))
                 return target;
         }
@@ -390,6 +394,8 @@ nus_nav_test_node (nus_workspace_t *pwp, const nus_nav_test_t *ptp,
         if (!ptp->nnvt_ns_star
                 && !nus_name_id_equal(nodep->nn_name, ptp->nnvt_name))
             return FALSE;
+        if (ptp->nnvt_any_ns)
+            return TRUE;
         return nus_name_id_equal(nus_nav_node_uri(pwp, nodep),
                                  ptp->nnvt_uri);
     }

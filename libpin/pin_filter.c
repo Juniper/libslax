@@ -223,6 +223,38 @@ pin_filter_data_event_close (xo_filter_data_t *dp,
 }
 
 /*
+ * Return TRUE if name ('len' bytes) is a "*:local" name test.
+ */
+static int
+pin_filter_is_any_ns (const char *name, ssize_t len)
+{
+    return len > 2 && name[0] == '*' && name[1] == ':';
+}
+
+/*
+ * Return TRUE if the raw attribute key ('klen' bytes) has the local
+ * name 'local' ('llen' bytes), with any prefix or none.  A namespace
+ * declaration is not an attribute, so "xmlns" and "xmlns:local" never
+ * match.
+ */
+static int
+pin_filter_key_any_ns_eq (const char *key, ssize_t klen,
+                          const char *local, ssize_t llen)
+{
+    if (klen < llen || memcmp(key + klen - llen, local, (size_t) llen) != 0)
+        return FALSE;
+
+    if (klen == llen)
+        return (llen != 5 || memcmp(key, "xmlns", 5) != 0);
+
+    if (key[klen - llen - 1] != ':')
+        return FALSE;
+
+    ssize_t plen = klen - llen - 1;
+    return !(plen == 5 && memcmp(key, "xmlns", 5) == 0);
+}
+
+/*
  * Resolve a '/'-separated element path from the retained-tree node at the
  * current filter depth, returning its text content copied into
  * xfd_value_buf.  Handles a trailing attribute step (e.g. "b/@x") by
@@ -264,10 +296,16 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
 	memcpy(abuf, at + 1, alen);
 	abuf[alen] = '\0';
 
+        /*
+         * Attributes are found by local name alone, so "@*:x" is
+         * just "@x" here.
+         */
+        const char *aloc = pin_filter_is_any_ns(abuf, alen) ? abuf + 2 : abuf;
+
 	nus_node_t *tnodep = nus_node_addr(pwp, target);
 	if (tnodep == NULL)
 	    return NULL;
-	nus_name_id_t aname = nus_namepool_atom(pwp, abuf, FALSE);
+        nus_name_id_t aname = nus_namepool_atom(pwp, aloc, FALSE);
 	if (nus_name_id_is_null(aname))
 	    return NULL;
 	result = nus_get_attrib_string(pwp, tnodep, aname);
@@ -302,6 +340,9 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
  * Quotes may be double or single.  Values are copied into xfd_value_buf
  * (NUL-terminated) so the caller gets a stable pointer without allocation.
  *
+ * A "*:x" name matches a key whose local name is "x", with any prefix
+ * or none, but not a namespace declaration ("xmlns:x").
+ *
  * 'name' may also be a '/'-separated compound path (e.g. "life-span/born")
  * naming a descendant element (or its attribute, as a trailing "/@x" step)
  * of the current element.  Such paths can never match a raw XML attribute
@@ -329,6 +370,7 @@ pin_filter_data_value_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 	bare++;
 	blen--;
     }
+    int any_ns = pin_filter_is_any_ns(bare, blen);
 
     const char *cp = dp->xfd_attribs;
     while (cp && *cp) {
@@ -361,7 +403,8 @@ pin_filter_data_value_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
 	if (vend == NULL)
 	    break;
 
-	if (klen == blen && strncmp(cp, bare, (size_t) blen) == 0) {
+        if (any_ns ? pin_filter_key_any_ns_eq(cp, klen, bare + 2, blen - 2)
+                : (klen == blen && strncmp(cp, bare, (size_t) blen) == 0)) {
 	    /* copy value to scratch buffer so caller gets NUL-terminated str */
 	    size_t vlen = (size_t)(vend - vp);
 	    if (pin_filter_data_value_buf_grow(dp, vlen + 1) < 0)
@@ -682,6 +725,7 @@ pin_filter_test_type (xo_eval_ntest_t ntest)
 {
     switch (ntest) {
     case XO_NTEST_NAME:
+    case XO_NTEST_NAME_ANY_NS:
         return NUS_NAV_TEST_NAME;
 
     case XO_NTEST_STAR:
@@ -744,8 +788,9 @@ pin_filter_axis (xo_eval_axis_t axis)
 
 /*
  * Take one step for the evaluator.  A name test's prefix is resolved
- * here, against the expression's namespace bindings; the walk itself
- * is nus_nav_step.
+ * here, against the expression's namespace bindings; a "*:name" test
+ * (XO_NTEST_NAME_ANY_NS, given just the local name) needs none.  The
+ * walk itself is nus_nav_step.
  */
 static int
 pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
@@ -791,6 +836,19 @@ pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
 	    if (nus_name_id_is_null(test.nnvt_name))
 		return 0;
 	}
+
+    } else if (ntest == XO_NTEST_NAME_ANY_NS) {
+        if (name == NULL || len < 0 || len >= 1024)
+            return -1;
+
+        char nbuf[len + 1];
+        memcpy(nbuf, name, (size_t) len);
+        nbuf[len] = '\0';
+
+        test.nnvt_any_ns = TRUE;
+        test.nnvt_name = nus_namepool_atom(pwp, nbuf, FALSE);
+        if (nus_name_id_is_null(test.nnvt_name))
+            return 0;
     }
 
     return nus_nav_step(pwp, nus_node_id(node), pin_filter_axis(axis), &test,
