@@ -1,0 +1,9 @@
+//*:foo
+//foo
+//*:item
+//item
+count(//*:foo)
+count(//foo)
+//*:item/@*:n
+//@*:n
+/doc/*:foo

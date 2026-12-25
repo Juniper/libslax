@@ -62,7 +62,7 @@ Successfully tested 2123 inputs
 ## Regexp regression tests
 ## Automata regression tests
 ## xmlCopyEntity children test
-Total 3892 tests, no errors
+Total 3901 tests, no errors
 ./testrecurse
 ## Parsing recursive test cases
 ## Parsing recursive test cases (no substitution)
