@@ -58,6 +58,12 @@ xmlCharConstFromChar (const char *str)
 static inline xmlChar *
 xmlCharFromConstChar (const char *str)
 {
+    /*
+     * Warning: this is the reusable EVIL-cast wrapper itself (see the
+     * const_drop() comment in psucommon.h); callers use it instead of
+     * calling const_drop() directly for exactly the same legacy-
+     * non-const-API bridge case.
+     */
     return (xmlChar *) const_drop(str);
 }
 

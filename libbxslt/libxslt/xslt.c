@@ -130,6 +130,12 @@ exclPrefixPush (xsltStylesheetPtr style, const xmlChar *orig)
      * could be deleted later, for example in xsltParseTemplateContent.
      * Store the string in stylesheet's dict to avoid use after free.
      */
+    /*
+     * Warning: const_drop() is required here because value is typed
+     * const to match the dict API, but style->exclPrefixTab is a
+     * legacy non-const xmlChar ** array shape; the dict, not this
+     * array, owns the string's lifetime.
+     */
     value = const_drop(xmlDictLookup(style->dict, orig, -1));
     if (value == NULL)
         return -1;
@@ -1011,6 +1017,14 @@ xsltParseStylesheetOutput (xsltStylesheetPtr style, xmlNodePtr cur)
                             if (ns != NULL)
                                 URI = xmlNsGetHref(ns);
                         }
+                        /*
+                         * Warning: const_drop() is required here
+                         * because the literal "cdata" is stored
+                         * purely as a non-NULL hash payload marker
+                         * (membership check); xmlHashAddEntry2's void
+                         * * param forces the cast, but the value is
+                         * never dereferenced as a string or freed.
+                         */
                         xmlHashAddEntry2(style->cdataSection, element, URI,
                                          const_drop("cdata"));
                         xmlFree(element);
@@ -1541,6 +1555,13 @@ xsltPreprocessStylesheet (xsltStylesheetPtr style, xmlNodePtr cur)
 			 * up operations and minimize used space by compiled
 			 * stylesheets.
 			 */
+                        /*
+                         * Warning: const_drop() is required here
+                         * because tmp is dict-interned text content
+                         * stored via xmlNodeSetContentRaw(); the
+                         * dict, not the node, owns tmp's lifetime,
+                         * and it's only ever read here.
+                         */
                         tmp = const_drop(xmlDictLookup(
                             style->dict, xmlNodeGetContentRaw(txt), -1));
                         if (tmp != xmlNodeGetContentRaw(txt)) {
@@ -1730,6 +1751,13 @@ xsltGatherNamespaces (xsltStylesheetPtr style)
                                            xmlNsGetPrefix(ns));
                         style->warnings++;
                     } else if (URI == NULL) {
+                        /*
+                         * Warning: const_drop() is required here
+                         * because xmlNsGetHref(ns) is typed const;
+                         * it's stored only as a hash value for lookup
+                         * (no free function passed to this hash),
+                         * never mutated or freed through this alias.
+                         */
                         xmlHashUpdateEntry(style->nsHash, xmlNsGetPrefix(ns),
                                            const_drop(xmlNsGetHref(ns)), NULL);
 

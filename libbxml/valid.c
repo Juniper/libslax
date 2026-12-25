@@ -2160,17 +2160,6 @@ xmlDumpNotationTable (xmlBuffer *buf, xmlNotationTable *table)
  *									*
  ************************************************************************/
 
-/**
- * Free a string if it is not owned by the dictionary in the
- * current scope
- *
- * @param str  a string
- */
-#define DICT_FREE(str)                                                     \
-    if ((str)                                                              \
-        && ((!dict) || (xmlDictOwns(dict, (const xmlChar *) (str)) == 0))) \
-        xmlFree(const_drop(str));
-
 static int
 xmlIsStreaming (xmlValidCtxtPtr ctxt)
 {
@@ -2403,6 +2392,12 @@ xmlIsID (xmlDoc *doc, xmlNode *elem, xmlAttr *attr)
             || elem->name == NULL)
             return 0;
 
+        /*
+         * Warning: const_drop() is required here because elem->name
+         * is typed const, but this ternary branch is read-only: the
+         * free a few lines below explicitly skips the case where
+         * fullelemname equals elem->name.
+         */
         fullelemname = (elem->ns != NULL && elem->ns->prefix != NULL)
             ? xmlBuildQName(elem->name, elem->ns->prefix, felem, 50)
             : const_drop(elem->name);
@@ -2555,6 +2550,11 @@ xmlFreeRefTableEntry (void *payload, const xmlChar *name UNUSED)
 static int
 xmlWalkRemoveRef (const void *data, void *user)
 {
+    /*
+     * Warning: const_drop() is required here because xmlListWalker's
+     * callback signature fixes data as const void *; the payload is
+     * our own owned xmlRef and is only read here, never written.
+     */
     xmlAttrPtr attr0 = ((xmlRefPtr) const_drop(data))->attr;
     xmlAttrPtr attr1 = ((xmlRemoveMemoPtr) user)->ap;
     xmlListPtr ref_list = ((xmlRemoveMemoPtr) user)->l;
@@ -6136,6 +6136,11 @@ static int
 xmlWalkValidateList (const void *data, void *user)
 {
     xmlValidateMemoPtr memo = (xmlValidateMemoPtr) user;
+    /*
+     * Warning: const_drop() is required here because data arrives
+     * through xmlListWalker's const void * callback signature; the
+     * payload is our own owned xmlRef, read-only here.
+     */
     xmlValidateRef((xmlRefPtr) const_drop(data), memo->ctxt, memo->name);
     return 1;
 }

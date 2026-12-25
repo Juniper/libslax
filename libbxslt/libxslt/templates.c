@@ -625,6 +625,14 @@ xsltAttrTemplateProcess (xsltTransformContextPtr ctxt, xmlNodePtr target,
                        && xmlNodeGetDoc(target) != NULL
                        && xmlNodeGetDoc(target)->dict == ctxt->dict
                        && xmlDictOwns(ctxt->dict, value)) {
+                /*
+                 * Warning: const_drop() is required here because
+                 * value is typed const, but xmlNodeSetContentRaw()
+                 * stores the pointer directly with no copy; this
+                 * branch only runs when xmlDictOwns(ctxt->dict,
+                 * value) and the target doc shares that same dict, so
+                 * the dict, not the node, owns the lifetime.
+                 */
                 xmlNodeSetContentRaw(text, const_drop(value));
             } else {
                 xmlNodeSetContentRaw(text, xmlStrdup(value));

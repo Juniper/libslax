@@ -173,17 +173,6 @@ struct _xmlTextReader {
 static int xmlTextReaderReadTree (xmlTextReaderPtr reader);
 static int xmlTextReaderNextTree (xmlTextReaderPtr reader);
 
-/**
- * Free a string if it is not owned by the "dict" dictionary in the
- * current scope
- *
- * @param str  a string
- */
-#define DICT_FREE(str)                                                     \
-    if ((str)                                                              \
-        && ((!dict) || (xmlDictOwns(dict, (const xmlChar *) (str)) == 0))) \
-        xmlFree(const_drop(str));
-
 static void xmlTextReaderFreeNode (xmlTextReaderPtr reader, xmlNodePtr cur);
 static void xmlTextReaderFreeNodeList (xmlTextReaderPtr reader, xmlNodePtr cur);
 

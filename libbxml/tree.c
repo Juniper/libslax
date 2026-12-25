@@ -298,6 +298,13 @@ xmlBuildQName (const xmlChar *ncname, const xmlChar *prefix, xmlChar *memory,
     if (ncname == NULL || len < 0)
         return NULL;
     if (prefix == NULL)
+        /*
+         * Warning: const_drop() is required here because
+         * xmlBuildQName returns ncname itself through a non-const
+         * xmlChar * when prefix is NULL, matching its documented
+         * ambiguous-ownership convention; the caller must already
+         * know not to free it in that case.
+         */
         return const_drop(ncname);
 
 #ifdef FUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION
@@ -949,17 +956,6 @@ error:
 }
 
 /**
- * Free a string if it is not owned by the "dict" dictionary in the
- * current scope
- *
- * @param str  a string
- */
-#define DICT_FREE(str)                                                     \
-    if ((str)                                                              \
-        && ((!dict) || (xmlDictOwns(dict, (const xmlChar *) (str)) == 0))) \
-        xmlFree(const_drop(str));
-
-/**
  * Free a DTD structure.
  *
  * @param cur  the DTD structure to free up
@@ -1301,6 +1297,12 @@ xmlNodeParseAttValue (const xmlDoc *doc, xmlNode *parent, const xmlChar *value,
 
                         /*
 			 * Create a new REFERENCE_REF node
+			 */
+                        /*
+			 * Warning: const_drop() is required here because
+			 * doc is typed const in this caller, but the static
+			 * xmlNewEntityRef() takes a plain xmlDocPtr; only the
+			 * pointer is stored, never written through.
 			 */
                         node = xmlNewEntityRef(const_drop(doc), val);
                         val = NULL;
@@ -2412,6 +2414,12 @@ xmlNewReference (const xmlDoc *doc, const xmlChar *name)
     cur->column = -1;
     cur->type = XML_ENTITY_REF_NODE;
 
+    /*
+     * Warning: const_drop() is required here because
+     * doc is typed const in xmlNewReference's signature, but cur->doc is part
+     * of the shared XML_NODE_COMMON_FIELDS layout and can't be retyped there;
+     * only the pointer is stored.
+     */
     cur->doc = const_drop(doc);
     if (name[0] == '&') {
         int len;
@@ -2462,6 +2470,12 @@ xmlNewDocText (const xmlDoc *doc, const xmlChar *content)
 
     cur = xmlNewText(content);
     if (cur != NULL)
+        /*
+         * Warning: const_drop() is required here because
+         * doc is typed const in xmlNewDocText's signature, but cur->doc is part
+         * of the shared XML_NODE_COMMON_FIELDS layout and can't be retyped
+         * there; only the pointer is stored.
+         */
         cur->doc = const_drop(doc);
     return cur;
 }
@@ -5459,6 +5473,12 @@ xmlNodeGetBaseSafe (const xmlDoc *doc, const xmlNode *cur, xmlChar **baseOut)
 
     while (cur != NULL) {
         if (cur->type == XML_ENTITY_DECL) {
+            /*
+             * Warning: const_drop() is required here because
+             * xmlNodeAsEntity is one of the forced-non-const
+             * xmlNodeAsX/xmlAttrAsX type-punning family upstream;
+             * only ent->URI is read afterward, never written.
+             */
             xmlEntityPtr ent = xmlNodeAsEntity(const_drop(cur));
 
             if (ent->URI == NULL)
@@ -5666,6 +5686,12 @@ xmlBufGetNodeContent (xmlBuf *buf, const xmlNode *cur)
         break;
 
     case XML_NAMESPACE_DECL:
+        /*
+         * Warning: const_drop() is required here because
+         * xmlNodeAsNs is one of the forced-non-const xmlNodeAsX/xmlAttrAsX
+         * type-punning family upstream; only ->href is read here (xmlBufCat),
+         * never written.
+         */
         xmlBufCat(buf, xmlNodeAsNs(const_drop(cur))->href);
         break;
 
@@ -5735,6 +5761,12 @@ xmlNodeGetContent (const xmlNode *cur)
             return xmlStrdup(xmlCharConstFromChar(""));
 
     case XML_NAMESPACE_DECL:
+        /*
+         * Warning: const_drop() is required here because
+         * xmlNodeAsNs is one of the forced-non-const xmlNodeAsX/xmlAttrAsX
+         * type-punning family upstream; ->href is read and duplicated, never
+         * written.
+         */
         return xmlStrdup(xmlNodeAsNs(const_drop(cur))->href);
 
     default:
@@ -6693,6 +6725,12 @@ xmlGetPropNodeValueInternal (const xmlAttr *prop)
     if (prop == NULL)
         return NULL;
     if (prop->type == XML_ATTRIBUTE_NODE) {
+        /*
+         * Warning: const_drop() is required here because
+         * xmlAttrAsNode is one of the forced-non-const xmlNodeAsX/xmlAttrAsX
+         * type-punning family upstream; xmlNodeGetContent() only reads/copies
+         * afterward.
+         */
         return xmlNodeGetContent(xmlAttrAsNode(const_drop(prop)));
     } else if (prop->type == XML_ATTRIBUTE_DECL) {
         return xmlStrdup(((const xmlAttribute *) prop)->defaultValue);

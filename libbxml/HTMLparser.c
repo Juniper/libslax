@@ -3794,6 +3794,13 @@ htmlParseStartTag (htmlParserCtxtPtr ctxt)
                 atts[j + 1] = atts[i + 1];
                 j += 2;
             } else {
+                /*
+                 * Warning: const_drop() is required here because atts
+                 * is const xmlChar ** only because of the SAX
+                 * startElement callback shape; every value slot here
+                 * is always a heap allocation produced by
+                 * htmlParseAttribute()'s attvalue output.
+                 */
                 xmlFree(const_drop(atts[i + 1]));
             }
         }
@@ -3849,6 +3856,12 @@ done:
     if (atts != NULL) {
         for (i = 1; i < nbatts; i += 2) {
             if (atts[i] != NULL)
+                /*
+                 * Warning: const_drop() is required here because atts
+                 * is const xmlChar ** for the same SAX-callback
+                 * reason as above; this cleanup loop frees every
+                 * attribute value, which is always heap-allocated.
+                 */
                 xmlFree(const_drop(atts[i]));
         }
     }
@@ -4231,6 +4244,12 @@ htmlParseDocument (htmlParserCtxt *ctxt)
         return -1;
 
     if (ctxt->sax && ctxt->sax->setDocumentLocator) {
+        /*
+         * Warning: const_drop() is required here because
+         * setDocumentLocatorSAXFunc takes a fixed non-const xmlSAXLocator *;
+         * xmlDefaultSAXLocator is a static, immutable table of function
+         * pointers, never written through.
+         */
         ctxt->sax->setDocumentLocator(ctxt->userData,
                                       const_drop(&xmlDefaultSAXLocator));
     }

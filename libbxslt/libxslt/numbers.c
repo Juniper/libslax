@@ -1156,7 +1156,16 @@ xsltFormatNumberConversion (xsltDecimalFormatPtr self, xmlChar *format,
             default_sign = 1;
         } else {
             /* Skip over pattern separator (accounting for UTF8) */
+            /*
+             * Warning: const_drop() is required here because
+             * xmlUTF8Strpos()'s const return here is a
+             * generic-utility artifact, not an ownership signal,
+             * since its input (format) is itself this function's own
+             * non-const xmlChar * parameter; the_format is only ever
+             * advanced and read, never written.
+             */
             the_format = const_drop(xmlUTF8Strpos(format, j + 1));
+
             /*
 	     * Flag changes interpretation of percent/permille
 	     * in -ve pattern

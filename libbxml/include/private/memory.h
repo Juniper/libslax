@@ -55,4 +55,23 @@ xmlGrowCapacity (int capacity, size_t elemSize, int min, int max)
 XML_HIDDEN void *
 xmlGrowArray (void *array, size_t elemSize, int *capacity, int min, int max);
 
+/**
+ * Free a string if it is not owned by the "dict" dictionary in the
+ * current scope.  Assumes a local "xmlDictPtr dict" variable (or
+ * NULL) is in scope at the call site.
+ *
+ * @param str  a string
+ */
+/*
+ * Warning: const_drop() is required here because str is typed const
+ * for dict safety, but this xmlFree() only runs once the guard above
+ * confirms str is a private, owned copy, not a dict-interned pointer.
+ */
+#define DICT_FREE(str)                                                 \
+    if ((str)                                                          \
+        && ((!dict) || (xmlDictOwns(dict, (const xmlChar *) (str)) == 0))) { \
+        xmlFree(const_drop(str));                                      \
+        str = NULL;                                                    \
+    }
+
 #endif /* XML_MEMORY_H_PRIVATE__ */

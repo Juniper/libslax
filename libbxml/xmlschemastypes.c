@@ -416,11 +416,12 @@ xmlSchemaValDecimalCompareWithInteger (const xmlSchemaValDecimal *lhs, long rhs)
 }
 
 /*
-* WARNING: Those type reside normally in xmlschemas.c but are
-* redefined here locally in oder of being able to use them for xs:anyType-
-* TODO: Remove those definition if we move the types to a header file.
-* TODO: Always keep those structs up-to-date with the originals.
-*/
+ * WARNING: Those type reside normally in xmlschemas.c but are
+ * redefined here locally in oder of being able to use them for
+ * xs:anyType- TODO: Remove those definition if we move the types to a
+ * header file.  TODO: Always keep those structs up-to-date with the
+ * originals.
+ */
 #define UNBOUNDED (1 << 30)
 
 typedef struct _xmlSchemaTreeItem xmlSchemaTreeItem;
@@ -1149,6 +1150,13 @@ xmlSchemaNewStringValue (xmlSchemaValType type, const xmlChar *value)
     }
     memset(val, 0, sizeof(xmlSchemaVal));
     val->type = type;
+
+    /*
+     * Warning: const_drop() is required here because value is typed
+     * const in the public signature, but xmlSchemaNewStringValue's
+     * own doc comment says the pointer is consumed and freed along
+     * with the struct.
+     */
     val->value.str = const_drop(value);
     return val;
 }
@@ -1170,6 +1178,12 @@ xmlSchemaNewNOTATIONValue (const xmlChar *name, const xmlChar *ns)
     if (val == NULL)
         return NULL;
 
+    /*
+     * Warning: const_drop() is required here because name and ns are
+     * typed const in the public signature, but
+     * xmlSchemaNewNOTATIONValue documents that both are consumed and
+     * freed with the struct.
+     */
     val->value.qname.name = const_drop(name);
     if (ns != NULL)
         val->value.qname.uri = const_drop(ns);
@@ -1193,6 +1207,12 @@ xmlSchemaNewQNameValue (const xmlChar *namespaceName, const xmlChar *localName)
     if (val == NULL)
         return NULL;
 
+    /*
+     * Warning: const_drop() is required here because localName and
+     * namespaceName are typed const in the public signature, but
+     * xmlSchemaNewQNameValue documents the same consumed-and-freed
+     * contract as xmlSchemaNewNOTATIONValue.
+     */
     val->value.qname.name = const_drop(localName);
     val->value.qname.uri = const_drop(namespaceName);
     return val;
@@ -3325,25 +3345,26 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
         }
 
         /* rfc2045.txt: "Special processing is performed if fewer than
-                 * 24 bits are available at the end of the data being encoded.
-                 * A full encoding quantum is always completed at the end of a
-                 * body.  When fewer than 24 input bits are available in an
-                 * input group, zero bits are added (on the right) to form an
-                 * integral number of 6-bit groups.  Padding at the end of the
-                 * data is performed using the "=" character.  Since all
-                 * base64 input is an integral number of octets, only the
-                 * following cases can arise: (1) the final quantum of
-                 * encoding input is an integral multiple of 24 bits; here,
-                 * the final unit of encoded output will be an integral
-                 * multiple of indent: Standard input:701: Warning:old style
-		 * assignment ambiguity in "=*".  Assuming "= *" 4 characters
-		 * with no "=" padding, (2) the final
-                 * quantum of encoding input is exactly 8 bits; here, the
-                 * final unit of encoded output will be two characters
-                 * followed by two "=" padding characters, or (3) the final
-                 * quantum of encoding input is exactly 16 bits; here, the
-                 * final unit of encoded output will be three characters
-                 * followed by one "=" padding character." */
+         * 24 bits are available at the end of the data being encoded.
+         * A full encoding quantum is always completed at the end of a
+         * body.  When fewer than 24 input bits are available in an
+         * input group, zero bits are added (on the right) to form an
+         * integral number of 6-bit groups.  Padding at the end of the
+         * data is performed using the "=" character.  Since all
+         * base64 input is an integral number of octets, only the
+         * following cases can arise: (1) the final quantum of
+         * encoding input is an integral multiple of 24 bits; here,
+         * the final unit of encoded output will be an integral
+         * multiple of indent: Standard input:701: Warning:old style
+         * assignment ambiguity in "=*".  Assuming "= *" 4 characters
+         * with no "=" padding, (2) the final quantum of encoding
+         * input is exactly 8 bits; here, the final unit of encoded
+         * output will be two characters followed by two "=" padding
+         * characters, or (3) the final quantum of encoding input is
+         * exactly 16 bits; here, the final unit of encoded output
+         * will be three characters followed by one "=" padding
+         * character."
+         */
 
         total = 3 * (i / 4);
         if (pad == 0) {
@@ -5752,6 +5773,14 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
             *retValue = xmlStrdup(val->value.qname.name);
         } else {
             *retValue = xmlStrdup(xmlCharConstFromChar("{"));
+
+            /*
+             * Warning: const_drop() is required here because
+             * *retValue is typed const for the public out-param
+             * contract, but every write here lands in a buffer this
+             * function just built with xmlStrdup()/xmlStrcat(), never
+             * caller data.
+             */
             *retValue = xmlStrcat(const_drop(*retValue), val->value.qname.uri);
             *retValue = xmlStrcat(const_drop(*retValue),
                                    xmlCharConstFromChar("}"));

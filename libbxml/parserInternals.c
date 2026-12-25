@@ -3009,6 +3009,11 @@ xmlFreeParserCtxt (xmlParserCtxt *ctxt)
     if (ctxt->spaceTab != NULL)
         xmlFree(ctxt->spaceTab);
     if (ctxt->nameTab != NULL)
+        /*
+         * Warning: const_drop() is required here because nameTab is
+         * typed const, but this frees the xmlMalloc()'d array
+         * container itself, not the strings it points to.
+         */
         xmlFree(const_drop(ctxt->nameTab));
     if (ctxt->nodeTab != NULL)
         xmlFree(ctxt->nodeTab);
@@ -3036,6 +3041,12 @@ xmlFreeParserCtxt (xmlParserCtxt *ctxt)
     if (ctxt->vctxt.nodeTab != NULL)
         xmlFree(ctxt->vctxt.nodeTab);
     if (ctxt->atts != NULL)
+        /*
+         * Warning: const_drop() is required here because atts is
+         * typed const, but this frees the xmlMalloc()'d array
+         * container itself, not the strings it points to (same as
+         * nameTab above).
+         */
         xmlFree(const_drop(ctxt->atts));
     if (ctxt->dict != NULL)
         xmlDictFree(ctxt->dict);
@@ -3749,11 +3760,8 @@ xmlParserAddNodeInfo (xmlParserCtxt *ctxt, xmlParserNodeInfo *info)
     }
 }
 
-/************************************************************************
- *									*
- *		Defaults settings					*
- *									*
- ************************************************************************/
+/* Defaults settings */
+
 /**
  * Set and return the previous value for enabling pedantic warnings.
  *

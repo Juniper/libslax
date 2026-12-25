@@ -825,6 +825,12 @@ entityDeclDebug (void *ctx, const xmlChar *name, int type,
     if (systemId == NULL)
         systemId = nullstr;
     if (content == NULL)
+        /*
+         * Warning: const_drop() is required here because content is
+         * typed const to match entityDeclSAXFunc's fixed legacy
+         * signature; nullstr is the fixed "(null)" literal used only
+         * for display (fprintf), never written or freed.
+         */
         content = const_drop(nullstr);
     lint->callbacks++;
     if (lint->noout)
@@ -1055,7 +1061,7 @@ static void LIBXML_ATTR_FORMAT(2, 3)
     if (lint->noout)
         return;
     va_start(args, msg);
-    fprintf(stdout, "SAX.warning: ");
+    fprintf(stdout, "SAX.warning:");
     vfprintf(stdout, msg, args);
     va_end(args);
 }
