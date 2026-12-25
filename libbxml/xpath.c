@@ -1432,7 +1432,7 @@ xmlXPathDebugDumpStepOp (FILE *output, xmlXPathCompExprPtr comp,
             fprintf(output, "'all' ");
             break;
         case NODE_TEST_NS:
-            fprintf(output, "'namespace' ");
+            fprintf(output, "'any-ns name' ");
             break;
         case NODE_TEST_NAME:
             fprintf(output, "'name' ");
@@ -9551,6 +9551,24 @@ xmlXPathCompNodeTest (xmlXPathParserContextPtr ctxt, xmlXPathTestVal *test,
 
     if (name == NULL && CUR == '*') {
         /*
+	 * "*:name" is NODE_TEST_NS: this local name, any namespace
+	 * (including none).  "*:*" and "*::" (an axis) are left as
+	 * the plain wildcard below.
+	 */
+        if (NXT(1) == ':' && NXT(2) != ':' && NXT(2) != '*') {
+            const xmlChar *save = ctxt->cur;
+
+            ctxt->cur += 2;
+            name = xmlXPathParseNCName(ctxt);
+            if (name != NULL) {
+                *test = NODE_TEST_NS;
+                return name;
+            }
+
+            ctxt->cur = save;
+        }
+
+        /*
 	 * All elements
 	 */
         NEXT;
@@ -10278,7 +10296,8 @@ xmlXPathNodeCollectAndTest (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op,
         break;
     case AXIS_CHILD:
         last = NULL;
-        if (((test == NODE_TEST_NAME) || (test == NODE_TEST_ALL))
+        if (((test == NODE_TEST_NAME) || (test == NODE_TEST_ALL)
+                || (test == NODE_TEST_NS))
             && type == NODE_TYPE_NODE) {
             /*
 		* Optimization if an element node type is 'element'.
@@ -10532,10 +10551,35 @@ xmlXPathNodeCollectAndTest (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op,
                     }
                 }
                 break;
-            case NODE_TEST_NS: {
-                /* TODO */
+            case NODE_TEST_NS:
+                if (axis == AXIS_ATTRIBUTE) {
+                    if (cur->type != XML_ATTRIBUTE_NODE)
+                        break;
+                } else if (axis == AXIS_NAMESPACE) {
+                    if (cur->type != XML_NAMESPACE_DECL)
+                        break;
+                } else {
+                    if (cur->type != XML_ELEMENT_NODE)
+                        break;
+                }
+                switch (cur->type) {
+                case XML_ELEMENT_NODE:
+                    if (xmlStrEqual(name, cur->name)) {
+                        XP_TEST_HIT
+                    }
+                    break;
+                case XML_ATTRIBUTE_NODE: {
+                    xmlAttrPtr attr = xmlNodeAsAttr(cur);
+
+                    if (xmlStrEqual(name, attr->name)) {
+                        XP_TEST_HIT
+                    }
+                    break;
+                }
+                default:
+                    break;
+                }
                 break;
-            }
             case NODE_TEST_NAME:
                 if (axis == AXIS_ATTRIBUTE) {
                     if (cur->type != XML_ATTRIBUTE_NODE)
