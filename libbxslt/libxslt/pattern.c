@@ -56,6 +56,8 @@ typedef enum {
     XSLT_OP_KEY,
     XSLT_OP_NS,
     XSLT_OP_ALL,
+    XSLT_OP_ELEM_ANY_NS, /* "*:name": local name, any namespace */
+    XSLT_OP_ATTR_ANY_NS, /* "@*:name": local name, any namespace */
     XSLT_OP_PI,
     XSLT_OP_COMMENT,
     XSLT_OP_TEXT,
@@ -676,6 +678,15 @@ xsltTestStepMatch (xsltTransformContextPtr ctxt, xmlNodePtr node,
                 return 0;
         }
         return 1;
+    case XSLT_OP_ELEM_ANY_NS:
+        /* "*:name": same local-name test as XSLT_OP_ELEM, any namespace */
+        if (xmlNodeGetType(node) != XML_ELEMENT_NODE)
+            return 0;
+        if (step->value[0] != xmlNodeGetName(node)[0])
+            return 0;
+        if (!xmlStrEqual(step->value, xmlNodeGetName(node)))
+            return 0;
+        return 1;
     case XSLT_OP_ATTR:
         if (xmlNodeGetType(node) != XML_ATTRIBUTE_NODE)
             return 0;
@@ -693,6 +704,15 @@ xsltTestStepMatch (xsltTransformContextPtr ctxt, xmlNodePtr node,
             if (!xmlStrEqual(step->value2, xmlNsGetHref(xmlNodeGetNs(node))))
                 return 0;
         }
+        return 1;
+    case XSLT_OP_ATTR_ANY_NS:
+        /* "@*:name": same local-name test as XSLT_OP_ATTR, any namespace */
+        if (xmlNodeGetType(node) != XML_ATTRIBUTE_NODE)
+            return 0;
+        if (step->value[0] != xmlNodeGetName(node)[0])
+            return 0;
+        if (!xmlStrEqual(step->value, xmlNodeGetName(node)))
+            return 0;
         return 1;
     case XSLT_OP_ID: {
         /* TODO Handle IDs decently, must be done differently */
@@ -1037,7 +1057,8 @@ restart:
                 /* added NS, ID and KEY as a result of bug 168208 */
                 if (step->op != XSLT_OP_ELEM && step->op != XSLT_OP_ALL
                     && step->op != XSLT_OP_NS && step->op != XSLT_OP_ID
-                    && step->op != XSLT_OP_KEY)
+                    && step->op != XSLT_OP_KEY
+                    && step->op != XSLT_OP_ELEM_ANY_NS)
                     goto rollback;
             }
             if (node == NULL)
@@ -1537,6 +1558,28 @@ parse_node_test:
         token = xsltScanNCName(ctxt);
     if (token == NULL) {
         if (CUR == '*') {
+            if (NXT(1) == ':' && NXT(2) != ':' && NXT(2) != '*') {
+                /*
+		 * Speculatively parse "*:name": skip "*:" and try an
+		 * NCName; xsltScanNCName does the NCName-start check, so
+		 * there's no need to duplicate it here.  On failure, back
+		 * up and fall through to the plain "*" wildcard below.
+		 */
+                const xmlChar *save = CUR_PTR;
+
+                SKIP(2);
+                token = xsltScanNCName(ctxt);
+                if (token != NULL) {
+                    if (axis == AXIS_ATTRIBUTE) {
+                        PUSH(XSLT_OP_ATTR_ANY_NS, token, NULL, novar);
+                    } else {
+                        PUSH(XSLT_OP_ELEM_ANY_NS, token, NULL, novar);
+                    }
+                    token = NULL;
+                    goto parse_predicate;
+                }
+                CUR_PTR = save;
+            }
             NEXT;
             if (axis == AXIS_ATTRIBUTE) {
                 PUSH(XSLT_OP_ATTR, NULL, NULL, novar);
@@ -1964,6 +2007,12 @@ xsltCompilePatternInternal (const xmlChar *pattern, xmlDocPtr doc,
                        && element->steps[0].value != NULL
                        && element->steps[1].op == XSLT_OP_END) {
                 element->priority = -0.25;
+            } else if ((element->steps[0].op == XSLT_OP_ELEM_ANY_NS
+                        || element->steps[0].op == XSLT_OP_ATTR_ANY_NS)
+                       && element->steps[1].op == XSLT_OP_END) {
+                /* "*:name"/"@*:name": as specific as a bound-namespace
+                 * wildcard (XSLT_OP_NS above), just bound the other way */
+                element->priority = -0.25;
             } else if (element->steps[0].op == XSLT_OP_ATTR
                        && element->steps[0].value == NULL
                        && element->steps[0].value2 == NULL
@@ -2128,6 +2177,10 @@ xsltAddTemplate (xsltStylesheetPtr style, xsltTemplatePtr cur,
             else
                 top = &(style->attrMatch);
             break;
+        case XSLT_OP_ATTR_ANY_NS:
+            /* "@*:name" always carries a name; no bare "@*:*" op exists */
+            name = pat->steps[0].value;
+            break;
         case XSLT_OP_PARENT:
         case XSLT_OP_ANCESTOR:
             top = &(style->elemMatch);
@@ -2172,6 +2225,10 @@ xsltAddTemplate (xsltStylesheetPtr style, xsltTemplatePtr cur,
                 name = pat->steps[0].value;
             else
                 top = &(style->elemMatch);
+            break;
+        case XSLT_OP_ELEM_ANY_NS:
+            /* "*:name" always carries a name; no bare "*:*" op exists */
+            name = pat->steps[0].value;
             break;
         }
         if (name != NULL) {
