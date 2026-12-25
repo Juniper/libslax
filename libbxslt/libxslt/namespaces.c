@@ -146,6 +146,15 @@ xsltNamespaceAlias (xsltStylesheetPtr style, xmlNodePtr node)
                                "namespace-alias: cannot create hash table\n");
             goto error;
         }
+
+        /*
+         * Warning: const_drop() is required here because targetNsName
+         * is an xmlNsGetHref() pointer into the stylesheet's own
+         * document tree; style->nsAliases shares the stylesheet's
+         * lifetime and is freed with a NULL deallocator, so borrowing
+         * from style->doc here is the standard libxslt
+         * auxiliary-structure pattern.
+         */
         xmlHashAddEntry((xmlHashTablePtr) style->nsAliases, literalNsName,
                         const_drop(targetNsName));
     }

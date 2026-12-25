@@ -788,6 +788,13 @@ xmlSAX2UnparsedEntityDecl (void *ctx, const xmlChar *name,
                            const xmlChar *publicId, const xmlChar *systemId,
                            const xmlChar *notationName)
 {
+    /*
+     * Warning: const_drop() is required here because notationName is
+     * typed const, but entityDeclSAXFunc's content parameter is a
+     * fixed legacy non-const signature; content is only ever read
+     * (xmlStrndup()'d) inside xmlAddEntity, never written or freed
+     * through this alias.
+     */
     xmlSAX2EntityDecl(ctx, name, XML_EXTERNAL_GENERAL_UNPARSED_ENTITY, publicId,
                       systemId, const_drop(notationName));
 }
@@ -1024,6 +1031,13 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
                 return;
             }
         } else {
+            /*
+             * Warning: const_drop() is required here because val is
+             * typed const, but this is a dual-purpose local: it stays
+             * aliased to value unless a branch reassigns it, and the
+             * later "if (val != value) xmlFree(val)" is guarded so
+             * the aliased case is never freed.
+             */
             val = const_drop(value);
         }
 
@@ -1101,6 +1115,12 @@ xmlSAX1Attribute (xmlParserCtxtPtr ctxt, const xmlChar *fullname,
                 return;
             }
         } else {
+            /*
+             * Warning: const_drop() is required here too: val is
+             * typed const, same dual-purpose alias as the unprefixed
+             * xmlns branch above; the later guarded free never fires
+             * on the aliased case.
+             */
             val = const_drop(value);
         }
 
@@ -1929,6 +1949,14 @@ skip:
             return NULL;
         }
     } else
+        /*
+         * Warning: const_drop() is required here because intern is a
+         * dict-interned string stored into the fixed xmlChar *
+         * content field; every free of node content elsewhere in this
+         * file goes through a dict-ownership guard (DICT_FREE /
+         * xmlTextSetContent), so storing the bare dict pointer here
+         * is safe.
+         */
         ret->content = const_drop(intern);
 
     if (xmlRegisterCallbacks && (xmlRegisterNodeDefaultValue))
@@ -2306,6 +2334,13 @@ xmlSAX2StartElementNs (void *ctx, const xmlChar *localname,
             xmlRegisterNodeDefaultValue(ret);
     } else {
         if (ctxt->dictNames)
+            /*
+             * Warning: const_drop() is required here because
+             * localname is typed const, but this branch only runs
+             * when ctxt->dictNames, i.e.  localname is dict-owned;
+             * xmlNewDocNodeEatName() guards its own error-path free
+             * of name with an xmlDictOwns() check.
+             */
             ret = xmlNewDocNodeEatName(ctxt->myDoc, NULL, const_drop(localname),
                                        NULL);
         else if (lname == NULL)

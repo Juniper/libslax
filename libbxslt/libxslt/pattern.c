@@ -185,6 +185,13 @@ xsltFreeCompMatch (xsltCompMatchPtr comp)
     if (comp == NULL)
         return;
     if (comp->pattern != NULL)
+        /*
+         * Warning: const_drop() is required here because
+         * comp->pattern is declared const, but it is always set via
+         * xmlStrndup() in xsltCompilePattern(); the const annotation
+         * doesn't reflect an external borrowed pointer, just the
+         * field's public declaration.
+         */
         xmlFree(const_drop(comp->pattern));
     if (comp->nsList != NULL)
         xmlFree(comp->nsList);

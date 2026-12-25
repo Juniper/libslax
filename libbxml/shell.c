@@ -373,6 +373,13 @@ xmllintShellRegisterNamespace (xmllintShellCtxtPtr ctxt, char *arg,
 
         /* find prefix */
         prefix = next;
+        /*
+         * Warning: const_drop() is required here because
+         * xmlStrchr()'s return is const as a generic-utility
+         * artifact; next walks this function's own private, owned
+         * xmlStrdup() copy (nsListDup), so the later "*(next++) =
+         * '\0'" write is onto genuinely owned memory.
+         */
         next = const_drop(xmlStrchr(next, '='));
         if (next == NULL) {
             fprintf(ctxt->output, "setns: prefix=[nsuri] required\n");

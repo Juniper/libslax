@@ -144,6 +144,13 @@ xmlBufCreateMem (const xmlChar *mem, size_t size, int isStatic)
             return NULL;
         }
         ret->flags = BUF_FLAG_STATIC;
+        /*
+         * Warning: const_drop() is required here because mem is typed
+         * const, but this branch is only taken in the documented
+         * isStatic case (xmlBufCreateMem()'s own doc comment); every
+         * mutating/freeing xmlBuf operation checks BUF_STATIC() first
+         * and skips this memory.
+         */
         ret->mem = const_drop(mem);
     } else {
         ret->flags = 0;

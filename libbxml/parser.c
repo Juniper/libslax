@@ -4297,6 +4297,13 @@ xmlParseAttValueInternal (xmlParserCtxtPtr ctxt, int *attlen, int *outFlags,
     }
 
     if (buf.mem == NULL && outFlags != NULL) {
+        /*
+         * Warning: const_drop() is required here because CUR_PTR is
+         * typed const, but this zero-copy fast path returns a pointer
+         * straight into the parser's own input buffer; the caller
+         * correctly tracks ownership through the
+         * *outFlags/XML_ATTVAL_ALLOC flag before ever freeing it.
+         */
         ret = (xmlChar *) const_drop(CUR_PTR) - chunkSize;
 
         if (attlen != NULL)
@@ -8457,8 +8464,16 @@ xmlParseStartTag (xmlParserCtxt *ctxt)
         /* Free only the content strings */
         for (i = 1; i < nbatts; i += 2)
             if (atts[i] != NULL)
+                /*
+                 * Warning: const_drop() is required here because atts
+                 * is const xmlChar ** only because it was just handed
+                 * to the legacy SAX1 startElement callback; the
+                 * parser itself owns and frees the value strings it
+                 * allocated, at the odd (value) indices only.
+                 */
                 xmlFree(const_drop(atts[i]));
     }
+
     return name;
 }
 
@@ -9557,6 +9572,14 @@ done:
     if (attval != 0) {
         for (i = 0, j = 0; j < nratts; i += 5, j++)
             if (ctxt->attallocs[j] & 0x80000000)
+                /*
+                 * Warning: const_drop() is required here because atts
+                 * is const xmlChar ** only because it was just handed
+                 * to the SAX2 startElementNs callback; the per-
+                 * attribute ownership bit (ctxt->attallocs[j] &
+                 * 0x80000000) confirms this value was separately
+                 * allocated, not pointing into the input buffer.
+                 */
                 xmlFree(const_drop(atts[i + 3]));
     }
 
@@ -10053,6 +10076,14 @@ xmlParseElementEnd (xmlParserCtxtPtr ctxt)
     if (cur != NULL && ctxt->record_info) {
         xmlParserNodeInfoPtr node_info;
 
+        /*
+         * Warning: const_drop() is required here because
+         * xmlParserFindNodeInfo's public return type is const
+         * xmlParserNodeInfo * as an external read-only contract, but
+         * it returns a pointer straight into ctxt->node_seq.buffer,
+         * storage the parser itself legitimately mutates elsewhere
+         * (xmlParserAddNodeInfo).
+         */
         node_info = const_drop(xmlParserFindNodeInfo(ctxt, cur));
         if (node_info != NULL) {
             node_info->end_pos
@@ -10599,6 +10630,13 @@ xmlParseDocument (xmlParserCtxt *ctxt)
     xmlCtxtInitializeLate(ctxt);
 
     if (ctxt->sax && ctxt->sax->setDocumentLocator) {
+        /*
+         * Warning: const_drop() is required here because
+         * setDocumentLocator is a legacy SAX callback typedef taking
+         * a non-const xmlSAXLocator * that can't change;
+         * xmlDefaultSAXLocator is a genuine const global holding only
+         * accessor function pointers, never written through.
+         */
         ctxt->sax->setDocumentLocator(ctxt->userData,
                                       const_drop(&xmlDefaultSAXLocator));
     }

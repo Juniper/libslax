@@ -1062,6 +1062,13 @@ xmlXPathCompExprAdd (xmlXPathParserContextPtr ctxt, int ch1, int ch2,
         && ((op == XPATH_OP_FUNCTION) || (op == XPATH_OP_VARIABLE)
             || (op == XPATH_OP_COLLECT))) {
         if (value4 != NULL) {
+            /*
+             * Warning: const_drop() is required here (and for value5
+             * below); value4/value5 are generic void * slots on the
+             * private xmlXPathStepOp struct, the dict-owned string is
+             * stored read-only, and the original buffer is freed
+             * separately on the very next line.
+             */
             comp->steps[comp->nbStep].value4
                 = const_drop(xmlDictLookup(comp->dict, value4, -1));
             xmlFree(value4);
@@ -2700,6 +2707,13 @@ xmlXPathNodeSetFreeNs (xmlNs *ns)
 
     if (ns->next != NULL && ns->next->type != XML_NAMESPACE_DECL) {
         if (ns->href != NULL)
+            /*
+             * Warning: const_drop() is required here (and for ns->prefix
+             * below); this free only runs when ns->next->type !=
+             * XML_NAMESPACE_DECL, the marker the dup-namespace constructor
+             * above leaves on its own xmlStrdup()'d copies; shared or
+             * document-owned namespaces are never freed here.
+             */
             xmlFree(const_drop(ns->href));
         if (ns->prefix != NULL)
             xmlFree(const_drop(ns->prefix));
@@ -7059,6 +7073,13 @@ xmlXPathNextNamespace (xmlXPathParserContext *ctxt, xmlNode *cur)
                 ctxt->context->tmpNsNr++;
             }
         }
+        /*
+         * Warning: const_drop() is required here because
+         * xmlXPathXMLNamespace is a static sentinel xmlNs;
+         * xmlNsAsNode() only reinterprets the pointer as an xmlNode
+         * *, with no write, bridging to the generic non-const xmlNode
+         * * return convention.
+         */
         return xmlNsAsNode(const_drop(xmlXPathXMLNamespace));
     }
     if (ctxt->context->tmpNsNr > 0) {
@@ -11305,6 +11326,13 @@ xmlXPathCompOpEval (xmlXPathParserContextPtr ctxt, xmlXPathStepOpPtr op)
                 }
             }
             op->cache = func;
+            /*
+             * Warning: const_drop() is required here because cacheURI
+             * is a void * cache slot on the private xmlXPathStepOp
+             * struct (like value4/value5); URI is a namespace href
+             * owned elsewhere and stored here read-only as a cache
+             * key.
+             */
             op->cacheURI = const_drop(URI);
         }
         oldFunc = ctxt->context->function;

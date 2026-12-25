@@ -1424,6 +1424,13 @@ xmlTextWriterWriteString (xmlTextWriter *writer, const xmlChar *content)
         return -1;
 
     sum = 0;
+
+    /*
+     * Warning: const_drop() is required here because content is typed
+     * const, but buf is a dual-purpose local: it stays aliased to
+     * content unless a branch sets it to NULL, and the later "if (buf
+     * != content) xmlFree(buf)" never fires on the aliased case.
+     */
     buf = const_drop(content);
     lk = xmlListFront(writer->nodes);
     if (lk != 0) {
@@ -1766,6 +1773,14 @@ xmlTextWriterStartAttributeNS (xmlTextWriter *writer, const xmlChar *prefix,
         }
 
         nsentry.prefix = buf;
+
+        /*
+         * Warning: const_drop() is required here because namespaceURI
+         * is typed const, but nsentry is a stack-local struct used
+         * only as an xmlListSearch() comparison key; it is never
+         * stored into the real list or freed, unlike the
+         * heap-allocated entries that are.
+         */
         nsentry.uri = const_drop(namespaceURI);
         nsentry.elem = xmlListFront(writer->nodes);
 

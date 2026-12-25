@@ -3644,6 +3644,13 @@ xsltDocumentElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
                                  element);
                 URI = xsltGetQNameURI(inst, &element);
 
+                /*
+                 * Warning: const_drop() is required here because the
+                 * literal "cdata" is stored purely as a non-NULL hash
+                 * marker; style->stripSpaces is freed with a NULL
+                 * deallocator and its lone consumer (imports.c) only
+                 * compares the pointer, never dereferences it.
+                 */
                 xmlHashAddEntry2(style->stripSpaces, element, URI,
                                  const_drop("cdata"));
                 xmlFree(element);
@@ -4091,6 +4098,13 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
      * Create the new element
      */
     if (xmlDocGetDict(ctxt->output) == ctxt->dict) {
+        /*
+         * Warning: const_drop() is required here because name is
+         * typed const, but this branch only runs when
+         * xmlDocGetDict(ctxt->output) == ctxt->dict, i.e. name is
+         * owned by that same dict; xmlNewDocNodeEatName() guards its
+         * error-path free with xmlDictOwns().
+         */
         copy = xmlNewDocNodeEatName(ctxt->output, NULL, const_drop(name), NULL);
     } else {
         copy = xmlNewDocNode(ctxt->output, NULL, (const xmlChar *) name, NULL);

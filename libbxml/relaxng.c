@@ -2591,6 +2591,13 @@ xmlRelaxNGFreeTypeLibrary (void *payload, const xmlChar *namespace UNUSED)
     if (lib == NULL)
         return;
     if (lib->namespace != NULL)
+        /*
+         * Warning: const_drop() is required here because
+         * lib->namespace is typed const, but it is always set via
+         * xmlStrdup() at registration time (see the type-library
+         * registration code elsewhere in this file); this frees that
+         * owned copy.
+         */
         xmlFree(const_drop(lib->namespace));
     xmlFree(lib);
 }

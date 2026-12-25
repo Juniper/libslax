@@ -78,6 +78,13 @@
 
 #define XML_STREAM_XS_IDC_FIELD(c) ((c)->flags & XML_PATTERN_XSFIELD)
 
+/*
+ * Warning: const_drop() is required here because r is dict-interned
+ * and stored into xmlStepOp.value/value2; the paired free sites
+ * (XML_PAT_FREE_STRING, elsewhere in this file) only ever free when
+ * comp->dict is NULL, so this dict-owned copy is never freed through
+ * that cast.
+ */
 #define XML_PAT_COPY_NSNAME(c, r, nsname)                                    \
     if ((c)->comp->dict)                                                     \
         r = const_drop(xmlDictLookup((c)->comp->dict, nsname, -1));          \

@@ -231,6 +231,13 @@ xmlCatalogResolveCacheVisited (const xmlChar *url, const xmlChar *pubID,
     xmlRMutexLock(&xmlCatalogMutex);
     if (xmlCatalogResolveCache == NULL) {
         xmlCatalogResolveCache = xmlHashCreate(10);
+        /*
+         * Warning: const_drop() is required here because the hash
+         * payload (url) is only ever consulted via xmlHashLookup3()'s
+         * truthiness (a presence check), never dereferenced as a
+         * string; the cache is freed with a NULL deallocator, so a
+         * borrowed pointer here is safe.
+         */
         xmlHashAddEntry3(xmlCatalogResolveCache, url, pubID, sysID,
                          const_drop(url));
         xmlRMutexUnlock(&xmlCatalogMutex);

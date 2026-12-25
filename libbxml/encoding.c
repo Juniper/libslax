@@ -1033,6 +1033,13 @@ xmlLookupCharEncodingHandler (xmlCharEncoding enc, xmlCharEncodingHandler **out)
 
     handler = &defaultHandlers[enc];
     if (handler->input.func != NULL || handler->output.func != NULL) {
+        /*
+         * Warning: const_drop() is required here because handler
+         * points into the static const defaultHandlers[] table; every
+         * entry is built with XML_HANDLER_STATIC set, and
+         * xmlCharEncCloseFunc checks that flag and never frees or
+         * mutates a static handler.
+         */
         *out = const_drop(handler);
         return XML_ERR_OK;
     }
@@ -1230,9 +1237,19 @@ xmlFindCharEncodingHandler (const char *name)
      * This handler shouldn't be used, but we must return a non-NULL
      * handler.
      */
-    if (xmlStrcasecmp(xmlCharConstFromChar(name), xmlCharConstFromChar("UTF-8")) == 0
-        || xmlStrcasecmp(xmlCharConstFromChar(name), xmlCharConstFromChar("UTF8")) == 0)
+    if (xmlStrcasecmp(xmlCharConstFromChar(name),
+                      xmlCharConstFromChar("UTF-8")) == 0
+        || xmlStrcasecmp(xmlCharConstFromChar(name),
+                         xmlCharConstFromChar("UTF8")) == 0) {
+        /*
+         * Warning: const_drop() is required here because the returned
+         * pointer is into the static const defaultHandlers[] table;
+         * XML_HANDLER_STATIC on every entry keeps xmlCharEncCloseFunc
+         * from ever freeing or mutating it (same contract as
+         * xmlLookupCharEncodingHandler).
+         */
         return const_drop(&defaultHandlers[XML_CHAR_ENCODING_UTF8]);
+    }
 
     flags = XML_ENC_INPUT;
 #ifdef LIBXML_OUTPUT_ENABLED

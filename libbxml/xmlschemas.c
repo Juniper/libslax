@@ -1490,8 +1490,8 @@ xmlSchemaGetCanonValueWhtspExt_1 (xmlSchemaValPtr val,
         }
 
         /*
-         * Warning: const_drop() is required here because value2
-         * is const but always owns its buffer when non-NULL.
+         * Warning: const_drop() is required here because value2 is
+         * const but always owns its buffer when non-NULL.
          */
         FREE_AND_NULL_CONST(value2);
 
@@ -7589,6 +7589,13 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
             selector->xpathComp = (void *) xmlPatterncompile(
                 selector->xpath, NULL, XML_PATTERN_XSSEL, nsArray);
 
+        /*
+         * Warning: const_drop() is required here because nsArray is
+         * const xmlChar ** because it stores xmlNs href/prefix
+         * fields, which are const in the public libxml2 xmlNs struct;
+         * only the locally-allocated array container is freed here,
+         * not the strings.
+         */
         FREE_AND_NULL_CONST(nsArray);
 
         if (selector->xpathComp == NULL) {
@@ -21790,7 +21797,7 @@ xmlSchemaXPathProcessHistory (xmlSchemaValidCtxtPtr vctxt, int depth)
 		 */
                 VERROR(XML_SCHEMAV_CVC_IDC,
                        WXS_BASIC_CAST sto->matcher->aidc->def,
-                       "Warning: No precomputed value available, the value "
+                       "Warning: No precomputed value available, the value"
                        "was either invalid or something strange happened");
                 sto->nbHistory--;
                 goto deregister_check;
@@ -23136,6 +23143,12 @@ xmlSchemaClearElemInfo (xmlSchemaValidCtxtPtr vctxt, xmlSchemaNodeInfoPtr ielem)
         ielem->regexCtxt = NULL;
     }
     if (ielem->nsBindings != NULL) {
+        /*
+         * Warning: const_drop() is required here because nsBindings
+         * is const xmlChar ** because its elements are read-only
+         * dict/caller strings, never written through; only the
+         * xmlRealloc()'d array container is freed here.
+         */
         FREE_AND_NULL_CONST(ielem->nsBindings);
         ielem->nbNsBindings = 0;
         ielem->sizeNsBindings = 0;
@@ -26824,9 +26837,8 @@ xmlSchemaSetValidOptions (xmlSchemaValidCtxt *ctxt, int options)
         return -1;
     /*
      * WARNING: Change the start value if adding to the
-     * xmlSchemaValidOption.
-     * TODO: Is there an other, more easy to maintain,
-     * way?
+     * xmlSchemaValidOption.  TODO: Is there an other, more easy to
+     * maintain, way?
      */
     for (i = 1; i < (int) sizeof(int) * 8; i++) {
         if (options & 1 << i)

@@ -889,6 +889,13 @@ xsltGetQNameURI2 (xsltStylesheetPtr style, xmlNodePtr node,
 
     if (name == NULL)
         return NULL;
+    /*
+     * Warning: const_drop() is required here because *name is typed
+     * const per xsltGetQNameURI2()'s documented dict-entry contract;
+     * qname is only read here (a prefix-length scan) before being
+     * unconditionally reassigned to a fresh xmlStrndup() allocation
+     * later in this function.
+     */
     qname = const_drop(*name);
     if (qname == NULL || *qname == 0)
         return NULL;
@@ -1301,6 +1308,12 @@ xsltDefaultSortFunction (xsltTransformContextPtr ctxt, xmlNodePtr *sorts,
                                              xmlCharConstFromChar("lang"),
                                              NULL);
         } else {
+            /*
+             * Warning: const_drop() is required here because
+             * comp->lang is typed const, but lang is a dual-purpose
+             * alias: it's passed read-only into ctxt->newLocale(),
+             * and the later free only fires when lang != comp->lang.
+             */
             lang = const_drop(comp->lang);
         }
         if (lang != NULL) {

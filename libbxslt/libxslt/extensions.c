@@ -2011,11 +2011,19 @@ xsltExtInitTest (xsltTransformContextPtr ctxt, const xmlChar *URI)
             return NULL;
         }
     }
+
     if (testData != NULL) {
         xsltTransformError(ctxt, NULL, NULL,
                            "xsltExtInitTest: already initialized\n");
         return NULL;
     }
+
+    /*
+     * Warning: const_drop() is required here because testData is a
+     * literal string used only as opaque module-data scaffolding for
+     * tests; shutdown just NULLs it, it is never freed or
+     * dereferenced as a string.
+     */
     testData = const_drop("test data");
     xsltGenericDebug(xsltGenericDebugContext, "Registered test module : %s\n",
                      URI);

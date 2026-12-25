@@ -1827,6 +1827,13 @@ xsltStylePreCompute (xsltStylesheetPtr style, xmlNodePtr inst)
 	 * level. Mark it for later recognition.
 	 */
         if (xmlNodeGetPsvi(inst) == NULL)
+            /*
+             * Warning: const_drop() is required here because
+             * xsltExtMarker is a static global sentinel string, only
+             * ever compared by pointer identity (== xsltExtMarker in
+             * transform.c), never dereferenced or freed; node->psvi
+             * is a generic void *.
+             */
             xmlNodeSetPsvi(inst, const_drop(xsltExtMarker));
     }
 }
