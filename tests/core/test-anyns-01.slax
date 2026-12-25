@@ -1,0 +1,27 @@
+version 1.0;
+
+ns a = "urn:a";
+
+match / {
+    <out> {
+	apply-templates doc/*:foo;
+	apply-templates doc/bar/@*:tag;
+
+	<count-any> count(doc/*:foo);
+	<count-plain> count(doc/foo);
+	<count-wild> count(doc/*);
+	<count-ns-wild> count(doc/a:*);
+    }
+}
+
+match foo {
+    <plain> @n;
+}
+
+match *:foo {
+    <any> @n;
+}
+
+match @*:tag {
+    <tag> .;
+}
