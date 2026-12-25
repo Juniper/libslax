@@ -722,7 +722,8 @@ pin_parse_find_ns_atom (pin_parse_t *parsep, nus_node_t *nodep,
  * "prefix:local" when it has a prefix, or ":local" when it is in a
  * default namespace ("dns").  Every name the live filters hold is
  * unprefixed (a prefixed match pattern keeps the whole input
- * instead), so an element in a namespace never matches a name test.
+ * instead), so an element in a namespace never matches a name test,
+ * save "*:local", which compares only the part after the last ":".
  */
 static const char *
 pin_parse_filter_name (char *buf, size_t bufsiz, const char *prefix,
@@ -1503,11 +1504,11 @@ pin_insert_open_pass (pin_parse_t *parsep, nus_name_id_t name_id,
 /*
  * Return the step of a streaming for-each's select that an element
  * named "name" (as pin_parse_filter_name gives it, so one in a
- * namespace matches only "*"), opening now, matches: 1 for a child of the matched
- * element, 2 for a grandchild, and so on, or 0 if it isn't on the
- * path.  Below the first step, its parent must have matched the step
- * before; those are opened to pass their content through, and every
- * other element there is discarded.
+ * namespace matches only "*" or "*:local"), opening now, matches: 1
+ * for a child of the matched element, 2 for a grandchild, and so on,
+ * or 0 if it isn't on the path.  Below the first step, its parent
+ * must have matched the step before; those are opened to pass their
+ * content through, and every other element there is discarded.
  */
 static unsigned
 pin_body_stream_step (pin_parse_t *parsep, pin_body_frame_t *bfp,
@@ -1537,6 +1538,16 @@ pin_body_stream_step (pin_parse_t *parsep, pin_body_frame_t *bfp,
     size_t len = strcspn(cp, "/");
     if (len == 1 && *cp == '*')
 	return step;
+
+    if (len > 2 && cp[0] == '*' && cp[1] == ':') {
+        /* "*:local": the local name, in any namespace or none */
+        const char *local = strrchr(name, ':');
+        local = local ? local + 1 : name;
+        if (strlen(local) == len - 2 && strncmp(cp + 2, local, len - 2) == 0)
+            return step;
+        return 0;
+    }
+
     if (strchr(name, ':') == NULL && strlen(name) == len
 	    && strncmp(cp, name, len) == 0)
 	return step;
