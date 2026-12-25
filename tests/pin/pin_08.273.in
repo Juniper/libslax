@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.273.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    The same patterns as pin_08.272, applied in a retained tree, where
+    they're matched by the evaluator rather than the live filter.
+    Expected (by hand):
+      <out>[*top][xA][fB][nC][*d][fE][*bar][bD][*foox]</out>
+  -->
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="//*"/></out>
+  </xsl:template>
+  <xsl:template match="foo">[n<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*:foo">[f<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*:bar/*:foo">[b<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*:foo[@*:x]">[x<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*">[*<xsl:value-of select="local-name()"/>]</xsl:template>
+</xsl:stylesheet>

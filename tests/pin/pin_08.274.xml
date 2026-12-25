@@ -1,0 +1,12 @@
+<top xmlns:a="urn:a" xmlns="urn:d">
+  <a:item n="0"><v>a0</v></a:item><item><v>d0</v></item><other><v>x</v></other>
+  <a:item n="1"><v>a1</v></a:item><item><v>d1</v></item><other><v>x</v></other>
+  <a:item n="2"><v>a2</v></a:item><item><v>d2</v></item><other><v>x</v></other>
+  <a:item n="3"><v>a3</v></a:item><item><v>d3</v></item><other><v>x</v></other>
+  <a:item n="4"><v>a4</v></a:item><item><v>d4</v></item><other><v>x</v></other>
+  <a:item n="5"><v>a5</v></a:item><item><v>d5</v></item><other><v>x</v></other>
+  <a:item n="6"><v>a6</v></a:item><item><v>d6</v></item><other><v>x</v></other>
+  <a:item n="7"><v>a7</v></a:item><item><v>d7</v></item><other><v>x</v></other>
+  <a:item n="8"><v>a8</v></a:item><item><v>d8</v></item><other><v>x</v></other>
+  <a:item n="9"><v>a9</v></a:item><item><v>d9</v></item><other><v>x</v></other>
+</top>
