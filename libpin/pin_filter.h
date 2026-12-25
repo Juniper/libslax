@@ -264,4 +264,31 @@ pin_filter_prefixed_reach (xo_filter_t *xfp, const char *name,
 bool
 pin_filter_has_element (const char *local, const char *uri);
 
+/* Redirect elements, by pin_filter_redirect_kind() */
+#define PIN_REDIRECT_KIND_NONE  0 /* Not a redirect element */
+#define PIN_REDIRECT_KIND_XALAN 1 /* redirect:write */
+#define PIN_REDIRECT_KIND_EXSLT 2 /* exsl:document */
+#define PIN_REDIRECT_KIND_SAXON 3 /* saxon:output */
+
+/*
+ * Return which redirect element local@uri is, or
+ * PIN_REDIRECT_KIND_NONE.  pin runs these when the provider has them.
+ */
+int
+pin_filter_redirect_kind (const char *local, const char *uri);
+
+/*
+ * Return TRUE if the provider has somewhere to write slax:trace
+ * output (slaxproc's -t file).  FALSE when there's no provider.
+ */
+int
+pin_filter_trace_enabled (void);
+
+/*
+ * Write the slax:trace value 'v' through the provider.  'xfp' is the
+ * rulebook's eval filter, whose data copies nodes to libxml2.
+ */
+void
+pin_filter_trace (xo_filter_t *xfp, pin_exec_state_t *esp, pin_value_t v);
+
 #endif /* LIBSLAX_PIN_FILTER_H */

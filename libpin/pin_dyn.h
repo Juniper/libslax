@@ -67,9 +67,21 @@ typedef struct pin_dyn_ops_s {
      * is 4 or more.
      */
     int (*pdo_find_element)(const char *local, const char *uri);
+
+    /*
+     * pdo_trace_enabled: return non-zero if slax:trace output has
+     * somewhere to go.  Read only when pdo_version is 5 or more.
+     */
+    int (*pdo_trace_enabled)(void);
+
+    /*
+     * pdo_trace: write one slax:trace item: 'nodep' when it's a node,
+     * else the string 'str'.  Read only when pdo_version is 5 or more.
+     */
+    void (*pdo_trace)(xmlNodePtr nodep, const char *str);
 } pin_dyn_ops_t;
 
-#define PIN_DYN_OPS_VERSION 4
+#define PIN_DYN_OPS_VERSION 5
 
 /*
  * Register the dynamic-loading provider's callbacks. Call once, at

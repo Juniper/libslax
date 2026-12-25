@@ -365,7 +365,7 @@ pin_parse_destroy (pin_parse_t *parsep)
     pin_parse_output_finish(parsep);
     if (parsep->pp_builds) {
 	while (parsep->pp_builds->nos_depth > 0)
-	    pin_parse_build_pop(parsep);
+	    pin_parse_sink_pop(parsep);
 	nus_output_stack_cleanup(parsep->pp_builds);
 	xo_free(parsep->pp_builds);
 	parsep->pp_builds = NULL;
@@ -3772,6 +3772,42 @@ pin_parse_build_pop (pin_parse_t *parsep)
     nus_output_free(&sink);
 
     return root;
+}
+
+int
+pin_parse_sink_push (pin_parse_t *parsep, struct nus_output_s *sinkp)
+{
+    if (parsep->pp_builds == NULL) {
+        parsep->pp_builds = pin_calloc(1, sizeof(*parsep->pp_builds));
+        if (parsep->pp_builds == NULL) {
+            nus_output_free(sinkp);
+            return -1;
+        }
+        nus_output_stack_init(parsep->pp_builds);
+    }
+
+    nus_output_writer_t *wrp = nus_output_stack_push(parsep->pp_builds, sinkp);
+    if (wrp == NULL) {
+        nus_output_free(sinkp);
+        return -1;
+    }
+
+    nus_output_start(wrp);
+    return 0;
+}
+
+void
+pin_parse_sink_pop (pin_parse_t *parsep)
+{
+    if (!pin_parse_building(parsep))
+        return;
+
+    nus_output_writer_t *wrp = nus_output_stack_top(parsep->pp_builds);
+    nus_output_t sink = wrp->nwr_sink;
+
+    nus_output_finish(wrp);
+    nus_output_stack_pop(parsep->pp_builds);
+    nus_output_free(&sink);
 }
 
 /*

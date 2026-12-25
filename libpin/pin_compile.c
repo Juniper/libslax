@@ -4141,6 +4141,233 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
     return rc;
 }
 
+/*
+ * Compile slax:while: a WHILE op whose pass (its nop_alt) is the test,
+ * a WHILE_TEST that ends the loop when the test is false, and the
+ * body.  The pass runs in a loop frame, as a for-each body does, so
+ * each pass has its own scope.
+ */
+static void
+pin_compile_while (xmlNodePtr child, pin_op_cursor_t *cur)
+{
+    xmlChar *test = xmlGetProp(child, (const xmlChar *) "test");
+    pin_compile_src_attr(cur, child, "test");
+    if (test == NULL || test[0] == '\0') {
+        pin_error(cur->poc_rb, child,
+                  "slax:while: missing or empty test attribute");
+        if (test)
+            xmlFree(test);
+        return;
+    }
+
+    nus_op_t *wp = pin_op_new(cur, NULL);
+    if (wp == NULL) {
+        xmlFree(test);
+        return;
+    }
+    wp->nop_type = PIN_OP_WHILE;
+
+    pin_op_cursor_t sub = {
+        .poc_nextp    = &wp->nop_alt,
+        .poc_rb       = cur->poc_rb,
+        .poc_src      = cur->poc_src,
+        .poc_node     = child,
+        .poc_report   = cur->poc_report,
+        .poc_global   = cur->poc_global,
+        .poc_loop     = 1,
+        .poc_depth    = cur->poc_depth,
+        .poc_level    = cur->poc_level,
+        .poc_doc_depth = cur->poc_doc_depth,
+        .poc_calls    = cur->poc_calls,
+        .poc_keep     = cur->poc_keep,
+        .poc_kidx     = cur->poc_kidx,
+        .poc_klast    = cur->poc_klast,
+    };
+    pin_compile_ns_clone(&sub, cur);
+
+    nus_op_t *op = pin_op_push_for_test(&sub, (const char *) test);
+    xmlFree(test);
+    if (op == NULL) {
+        xo_free(sub.poc_ns_stack);
+        return;
+    }
+
+    op = pin_op_new(&sub, NULL);
+    if (op)
+        op->nop_type = PIN_OP_PUSH_BOOL;
+    op = op ? pin_op_new(&sub, NULL) : NULL;
+    if (op == NULL) {
+        xo_free(sub.poc_ns_stack);
+        return;
+    }
+    op->nop_type = PIN_OP_WHILE_TEST;
+
+    pin_compile_ops_r(child, &sub);
+    xo_free(sub.poc_ns_stack);
+
+    cur->poc_reach |= sub.poc_reach;
+    if (sub.poc_complexity) {
+        cur->poc_complexity |= sub.poc_complexity;
+        wp->nop_type = PIN_OP_NONE;
+    }
+}
+
+/*
+ * Return TRUE if "value" (an attribute's, which may be NULL) is one of
+ * the truth words "yes" or "true".
+ */
+static int
+pin_compile_is_yes (const xmlChar *value)
+{
+    return value && (xmlStrEqual(value, (const xmlChar *) "yes")
+                     || xmlStrEqual(value, (const xmlChar *) "true"));
+}
+
+/*
+ * Compile a redirect (redirect:write, exsl:document, saxon:output) as
+ * REDIRECT_OPEN, the body, and REDIRECT_CLOSE.  The file comes from
+ * redirect:write's select (an expression), else a file attribute (an
+ * AVT; not exsl:document's), else href (an AVT).  The element's own
+ * method, indent, omit-xml-declaration and append attributes set its
+ * output, as libxslt does; the stylesheet's xsl:output doesn't.
+ * Returns 1 if "child" is a redirect the provider runs (compiled), or
+ * 0 if it's something else.
+ */
+static int
+pin_compile_redirect (xmlNodePtr child, pin_op_cursor_t *cur)
+{
+    const char *uri = (const char *) child->ns->href;
+    const char *name = (const char *) child->name;
+    int kind = pin_filter_redirect_kind(name, uri);
+
+    if (kind == PIN_REDIRECT_KIND_NONE || !pin_filter_has_element(name, uri))
+        return 0;
+
+    int is_xalan = (kind == PIN_REDIRECT_KIND_XALAN);
+    int is_exsl = (kind == PIN_REDIRECT_KIND_EXSLT);
+
+    nus_workspace_t *pwp = cur->poc_rb->prb_workspace;
+    xmlChar *sel = is_xalan
+        ? xmlGetProp(child, (const xmlChar *) "select") : NULL;
+    xmlChar *avt = NULL;
+    nus_op_t *op;
+
+    if (sel) {
+        pin_compile_src_attr(cur, child, "select");
+        op = pin_op_push_for_select(cur, (const char *) sel);
+        xmlFree(sel);
+        if (op == NULL)
+            return 1;
+
+    } else {
+        const char *attr = "href";
+        if (!is_exsl) {
+            avt = xmlGetProp(child, (const xmlChar *) "file");
+            if (avt)
+                attr = "file";
+        }
+        if (avt == NULL)
+            avt = xmlGetProp(child, (const xmlChar *) "href");
+        if (avt == NULL) {
+            pin_error(cur->poc_rb, child, "%s:%s: no file name",
+                      child->ns->prefix ? (const char *) child->ns->prefix
+                      : "", name);
+            return 1;
+        }
+
+        pin_compile_src_attr(cur, child, attr);
+        op = pin_op_new(cur, NULL);
+        int rc = op ? pin_op_push_avt_value(cur, op, (const char *) avt) : -1;
+        xmlFree(avt);
+        if (rc < 0)
+            return 1;
+    }
+
+    xmlChar *method = xmlGetProp(child, (const xmlChar *) "method");
+    xmlChar *indent = xmlGetProp(child, (const xmlChar *) "indent");
+    xmlChar *omit = xmlGetProp(child, (const xmlChar *) "omit-xml-declaration");
+    xmlChar *append = xmlGetProp(child, (const xmlChar *) "append");
+    unsigned flags = 0;
+
+    if (pin_compile_is_yes(append))
+        flags |= PIN_REDIRECT_APPEND;
+    else if (!pin_compile_is_yes(omit))
+        flags |= PIN_REDIRECT_DECL;
+    if (pin_compile_is_yes(indent))
+        flags |= PIN_REDIRECT_INDENT;
+
+    op = pin_op_new(cur, NULL);
+    if (op) {
+        op->nop_type = PIN_OP_REDIRECT_OPEN;
+        op->nop_count = flags;
+        if (method && method[0])
+            op->nop_name = nus_namepool_atom(pwp, (const char *) method, TRUE);
+    }
+
+    if (method)
+        xmlFree(method);
+    if (indent)
+        xmlFree(indent);
+    if (omit)
+        xmlFree(omit);
+    if (append)
+        xmlFree(append);
+    if (op == NULL)
+        return 1;
+
+    pin_compile_ops_r(child, cur);
+
+    op = pin_op_new(cur, NULL);
+    if (op)
+        op->nop_type = PIN_OP_REDIRECT_CLOSE;
+    return 1;
+}
+
+/*
+ * Compile slax:trace: TRACE_TEST, which skips to the closing JUMP when
+ * tracing is off, then the value (the select, else the body as a
+ * fragment), and TRACE, which writes it.  An element with neither
+ * writes nothing, as in libslax.
+ */
+static void
+pin_compile_trace (xmlNodePtr child, pin_op_cursor_t *cur)
+{
+    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+    if (sel == NULL && child->children == NULL)
+        return;
+
+    nus_op_t *test = pin_op_new(cur, NULL);
+    if (test == NULL)
+        goto done;
+    test->nop_type = PIN_OP_TRACE_TEST;
+
+    if (sel) {
+        pin_compile_src_attr(cur, child, "select");
+        nus_op_t *push = pin_op_new(cur, NULL);
+        if (push == NULL || pin_op_push_eval(cur, push, (const char *) sel) < 0)
+            goto done;
+        push->nop_type = PIN_OP_EVAL_VALUE;
+
+    } else if (pin_compile_build(child, cur) < 0)
+        goto done;
+
+    nus_op_t *op = pin_op_new(cur, NULL);
+    if (op == NULL)
+        goto done;
+    op->nop_type = PIN_OP_TRACE;
+
+    nus_op_id_t jump_id;
+    nus_op_t *jump = pin_op_new(cur, &jump_id);
+    if (jump == NULL)
+        goto done;
+    jump->nop_type = PIN_OP_JUMP;
+    test->nop_alt = jump_id;
+
+ done:
+    if (sel)
+        xmlFree(sel);
+}
+
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 {
@@ -4199,9 +4426,15 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	if (child->type != XML_ELEMENT_NODE)
 	    continue;
 
-	/* pin has no trace file, so slax:trace does nothing */
-	if (pin_is_slax(child, "trace"))
+	if (pin_is_slax(child, "trace")) {
+	    pin_compile_trace(child, cur);
 	    continue;
+	}
+
+	if (pin_is_slax(child, "while")) {
+	    pin_compile_while(child, cur);
+	    continue;
+	}
 
 	if (pin_is_func(child, "result")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
@@ -5338,8 +5571,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
+	if (pin_is_extension_element(child)
+		&& pin_compile_redirect(child, cur))
+	    continue;
+
 	/*
-	 * An extension element pin doesn't run (redirect:write, say) is
+	 * An extension element pin doesn't run (a module's, say) is
 	 * an instruction, so copying it as a literal would be silently
 	 * wrong.  One nothing provides is copied, as libxslt does.  A
 	 * trial compile only notes it, and the real compile reports it.
@@ -6167,6 +6404,11 @@ pin_ops_read_input (pin_rulebook_t *rb, nus_op_id_t head)
 	case PIN_OP_CALL:
 	case PIN_OP_NUMBER:
 	    return true;
+
+	case PIN_OP_WHILE:
+	    if (pin_ops_read_input(rb, opp->nop_alt))
+		return true;
+	    break;
 	}
 
 	oid = opp->nop_next;
@@ -6191,6 +6433,11 @@ pin_ops_call_out (pin_rulebook_t *rb, nus_op_id_t head)
         case PIN_OP_APPLY_IMPORTS:
         case PIN_OP_CALL:
             return TRUE;
+
+        case PIN_OP_WHILE:
+            if (pin_ops_call_out(rb, opp->nop_alt))
+                return TRUE;
+            break;
         }
 
         oid = opp->nop_next;

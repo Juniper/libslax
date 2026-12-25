@@ -18,6 +18,7 @@
 #include <stdbool.h>
 #include <math.h>
 #include <ctype.h>
+#include <errno.h>
 
 #include "slaxconfig.h"
 #include <libpsu/psulog.h>
@@ -41,6 +42,8 @@
 #include <libpin/pin_alloc.h>
 #include <libnus/nus_output.h>
 #include <libnus/nus_output_store.h>
+#include <libnus/nus_output_stream.h>
+#include <libpin/pin_output_select.h>
 #include <libxo/xo.h>
 #include <libxo/xo_filter.h>
 
@@ -2094,6 +2097,10 @@ pin_exec_eval_ctx (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         pin_exec_seq_frame_t *frame = &esp->pes_seq[i];
         pin_exec_iter_t *iterp = frame->psf_iter;
 
+        /* A while loop has no items; its context is the enclosing one */
+        if (iterp != NULL && iterp->pei_kind == PEIK_WHILE)
+            continue;
+
         if (iterp != NULL) {
             if (nus_node_id_equal(frame->psf_context, ctx)) {
                 ctxp->xec_position = iterp->pei_count;
@@ -2429,6 +2436,171 @@ pin_op_for_each (PIN_OP_FUNC_ARGS)
     }
 
     pin_exec_push_iter(esp, parsep, iterp);
+    return pin_value_null();
+}
+
+/*
+ * slax:while: run a loop frame whose pass (nop_alt) is the test, a
+ * WHILE_TEST, and the body.  The frame keeps the context node, and
+ * each pass ends as a for-each item does, so its locals go.
+ */
+static pin_value_t
+pin_op_while (PIN_OP_FUNC_ARGS)
+{
+    if (nus_op_id_is_null(opp->nop_alt))
+        return pin_value_null();
+
+    pin_exec_iter_t *iterp = pin_calloc(1, sizeof(*iterp));
+    if (iterp == NULL)
+        return pin_value_null();
+
+    iterp->pei_kind = PEIK_WHILE;
+    iterp->pei_body = opp->nop_alt;
+
+    nus_node_id_t ctx = esp->pes_seq[esp->pes_seq_top - 1].psf_context;
+    if (pin_exec_push_seq_frame(esp, iterp->pei_body, ctx) < 0) {
+        xo_free(iterp);
+        return pin_value_null();
+    }
+
+    esp->pes_seq[esp->pes_seq_top - 1].psf_iter = iterp;
+    return pin_value_null();
+}
+
+/*
+ * The while loop's test: when it's false, the pass and the loop end.
+ * Only the loop frame runs this op, so it's the top frame.
+ */
+static pin_value_t
+pin_op_while_test (PIN_OP_FUNC_ARGS)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    pin_value_t v = pin_exec_pop(esp);
+
+    if (pin_exec_value_is_true(esp, v, pwp))
+        return pin_value_null();
+
+    pin_exec_seq_frame_t *sfp = &esp->pes_seq[esp->pes_seq_top - 1];
+    if (sfp->psf_iter && sfp->psf_iter->pei_kind == PEIK_WHILE)
+        sfp->psf_iter->pei_pos = 1;
+    sfp->psf_pc = nus_op_id_null_atom();
+
+    return pin_value_null();
+}
+
+/*
+ * Start a redirect (redirect:write, exsl:document, saxon:output): pop
+ * the URL, open the file, and send output to a sink for it until the
+ * REDIRECT_CLOSE.  The URL is a path relative to the cwd.  If the
+ * file won't open, the body's output is built and dropped.
+ */
+static pin_value_t
+pin_op_redirect_open (PIN_OP_FUNC_ARGS)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    pin_value_t v = pin_exec_pop(esp);
+    xo_buffer_t xb;
+
+    if (esp->pes_redirect_count == esp->pes_redirect_max) {
+        uint32_t max = esp->pes_redirect_max ? esp->pes_redirect_max * 2 : 4;
+        FILE **fpp = xo_realloc(esp->pes_redirects, max * sizeof(*fpp));
+        if (fpp == NULL)
+            return pin_value_null();
+        esp->pes_redirects = fpp;
+        esp->pes_redirect_max = max;
+    }
+
+    xo_buf_init(&xb);
+    const char *url = pin_exec_value_string(esp, pwp, v, &xb);
+    unsigned flags = opp->nop_count;
+    FILE *fp = NULL;
+
+    if (url == NULL || *url == '\0')
+        psu_error(NULL, 0, "redirect: empty file name");
+    else {
+        fp = fopen(url, (flags & PIN_REDIRECT_APPEND) ? "a" : "w");
+        if (fp == NULL)
+            psu_error(NULL, 0, "redirect: cannot open '%s': %s",
+                      url, strerror(errno));
+    }
+    xo_buf_cleanup(&xb);
+
+    if (fp) {
+        const char *method = nus_name_id_is_null(opp->nop_name)
+            ? NULL : nus_namepool_string(pwp, opp->nop_name);
+        unsigned sflags = PIN_OUTPUT_SELECT_F_FLAT;
+        nus_output_stream_t stream;
+        nus_output_t sink;
+
+        if (flags & PIN_REDIRECT_INDENT)
+            sflags |= PIN_OUTPUT_SELECT_F_INDENT;
+        if (flags & PIN_REDIRECT_DECL)
+            sflags |= PIN_OUTPUT_SELECT_F_DECL;
+
+        if (nus_output_stream_file_init(&stream, fp) < 0
+                || pin_output_select_init(&sink, NULL, pwp, method,
+                                          &stream, sflags) < 0
+                || pin_parse_sink_push(parsep, &sink) < 0) {
+            fclose(fp);
+            fp = NULL;
+        }
+    }
+
+    if (fp == NULL) {
+        nus_node_id_t root = pin_parse_build_push(parsep,
+                                                  nus_node_id_null_atom());
+        if (nus_node_id_is_null(root))
+            return pin_value_null();
+        pin_exec_frag_add(esp, root);
+    }
+
+    esp->pes_redirects[esp->pes_redirect_count] = fp;
+    esp->pes_redirect_count += 1;
+    return pin_value_null();
+}
+
+/*
+ * End the innermost redirect: finish its sink and close its file, so
+ * a later document() reads it whole.
+ */
+static pin_value_t
+pin_op_redirect_close (PIN_OP_FUNC_ARGS)
+{
+    if (esp->pes_redirect_count == 0)
+        return pin_value_null();
+
+    pin_parse_sink_pop(parsep);
+
+    esp->pes_redirect_count -= 1;
+    FILE *fp = esp->pes_redirects[esp->pes_redirect_count];
+    if (fp)
+        fclose(fp);
+
+    return pin_value_null();
+}
+
+/*
+ * slax:trace: when there's no trace output, skip past the TRACE (to
+ * nop_alt), so the select or body isn't run, as in libslax.
+ */
+static pin_value_t
+pin_op_trace_test (PIN_OP_FUNC_ARGS)
+{
+    if (!pin_filter_trace_enabled() && esp->pes_seq_top > 0)
+        esp->pes_seq[esp->pes_seq_top - 1].psf_pc = opp->nop_alt;
+    return pin_value_null();
+}
+
+/*
+ * Pop the slax:trace value and write it to the trace.
+ */
+static pin_value_t
+pin_op_trace (PIN_OP_FUNC_ARGS)
+{
+    pin_value_t v = pin_exec_pop(esp);
+
+    pin_filter_trace(pin_rulebook_get_eval_filter(parsep->pp_rulebook),
+                     esp, v);
     return pin_value_null();
 }
 
@@ -3315,6 +3487,12 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_PUSH_AVT]      = { "push-avt",      pin_op_push_avt,      0 },
     [PIN_OP_NOP]           = { "nop",           pin_op_nop,           0 },
     [PIN_OP_APPLY_IMPORTS] = { "apply-imports", pin_op_apply,         0 },
+    [PIN_OP_WHILE]         = { "while",         pin_op_while,         0 },
+    [PIN_OP_WHILE_TEST]    = { "while-test",    pin_op_while_test,    0 },
+    [PIN_OP_TRACE_TEST]    = { "trace-test",    pin_op_trace_test,    0 },
+    [PIN_OP_TRACE]         = { "trace",         pin_op_trace,         0 },
+    [PIN_OP_REDIRECT_OPEN] = { "redirect-open", pin_op_redirect_open, 0 },
+    [PIN_OP_REDIRECT_CLOSE] = { "redirect-close", pin_op_redirect_close, 0 },
     [PIN_OP_EVAL]          = { "eval",          pin_op_eval,          0 },
     [PIN_OP_NS_PUSH]       = { "ns-push",       pin_op_ns_push,       0 },
     [PIN_OP_NS_POP]        = { "ns-pop",        pin_op_ns_pop,        0 },
@@ -3540,6 +3718,13 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
             pin_exec_iter_t *iterp = esp->pes_seq[top].psf_iter;
             if (iterp) {
                 pin_exec_item_end(esp, parsep, top);
+
+                /* A while loop runs its pass again, in the same context */
+                if (iterp->pei_kind == PEIK_WHILE && iterp->pei_pos == 0) {
+                    esp->pes_seq[top].psf_pc = iterp->pei_body;
+                    continue;
+                }
+
                 nus_node_id_t item = pin_exec_iter_next(esp, parsep, iterp,
                                                         &pc);
                 if (!nus_node_id_is_null(item)) {
@@ -4017,6 +4202,12 @@ pin_exec_state_cleanup (pin_exec_state_t *esp)
         xo_free(pkip->pki_entries);
     }
     xo_free(esp->pes_key_indexes);
+
+    /* The parse has finished the redirects' sinks by now */
+    for (uint32_t i = 0; i < esp->pes_redirect_count; i++)
+        if (esp->pes_redirects[i])
+            fclose(esp->pes_redirects[i]);
+    xo_free(esp->pes_redirects);
 
     for (uint32_t i = 0; i < esp->pes_doc_count; i++)
         xo_free(esp->pes_docs[i].ped_url);

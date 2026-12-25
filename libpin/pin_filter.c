@@ -1048,6 +1048,100 @@ pin_filter_has_element (const char *local, const char *uri)
     return pin_dyn_ops->pdo_find_element(local, uri) != 0;
 }
 
+#define PIN_XALAN_REDIRECT_URI "org.apache.xalan.xslt.extensions.Redirect"
+#define PIN_EXSLT_COMMON_URI "http://exslt.org/common"
+#define PIN_SAXON_URI "http://icl.com/saxon"
+
+int
+pin_filter_redirect_kind (const char *local, const char *uri)
+{
+    if (strcmp(uri, PIN_XALAN_REDIRECT_URI) == 0
+            && strcmp(local, "write") == 0)
+        return PIN_REDIRECT_KIND_XALAN;
+
+    if (strcmp(uri, PIN_EXSLT_COMMON_URI) == 0
+            && strcmp(local, "document") == 0)
+        return PIN_REDIRECT_KIND_EXSLT;
+
+    if (strcmp(uri, PIN_SAXON_URI) == 0 && strcmp(local, "output") == 0)
+        return PIN_REDIRECT_KIND_SAXON;
+
+    return PIN_REDIRECT_KIND_NONE;
+}
+
+int
+pin_filter_trace_enabled (void)
+{
+    if (pin_dyn_ops == NULL || pin_dyn_ops->pdo_version < 5
+            || pin_dyn_ops->pdo_trace_enabled == NULL
+            || pin_dyn_ops->pdo_trace == NULL)
+        return FALSE;
+
+    return pin_dyn_ops->pdo_trace_enabled() != 0;
+}
+
+/*
+ * Write a slax:trace value through the provider, as libslax does: a
+ * string as is, a number as "%f", a boolean as "true" or "false", and
+ * each node of a node-set as a libxml2 copy (a fragment's root is the
+ * copy's doc).
+ */
+void
+pin_filter_trace (xo_filter_t *xfp, pin_exec_state_t *esp, pin_value_t v)
+{
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    char buf[64];
+
+    if (dp == NULL || !pin_filter_trace_enabled())
+        return;
+
+    switch (v.pv_type) {
+    case PVT_STRING:
+        pin_dyn_ops->pdo_trace(NULL,
+                               pin_exec_value_str(esp, dp->xfd_workspace, v));
+        break;
+
+    case PVT_NUMBER:;
+        const char *num = pin_exec_value_str(esp, dp->xfd_workspace, v);
+        snprintf(buf, sizeof(buf), "%f", *num ? strtod(num, NULL) : NAN);
+        pin_dyn_ops->pdo_trace(NULL, buf);
+        break;
+
+    case PVT_BOOLEAN:
+        pin_dyn_ops->pdo_trace(NULL, (v.pv_flags & PVF_TRUE)
+                               ? "true" : "false");
+        break;
+
+    case PVT_NODE:
+    case PVT_NODESET:;
+        pin_exec_state_t *saved_esp = dp->xfd_esp;
+        dp->xfd_esp = esp;
+
+        xo_eval_ext_value_t arg = pin_filter_value_ext(dp, esp, v);
+        xmlNodeSetPtr setp = xmlXPathNodeSetCreate(NULL);
+        xmlDocPtr docp = NULL;
+
+        if (arg.xee_type == XO_EVAL_EXT_NODESET && setp != NULL)
+            docp = pin_dyn_copy_nodes(dp, 1, &arg, &setp);
+
+        for (int i = 0; docp && i < setp->nodeNr; i++)
+            pin_dyn_ops->pdo_trace(setp->nodeTab[i], NULL);
+
+        if (setp)
+            xmlXPathFreeNodeSet(setp);
+        if (docp)
+            pin_dyn_free_doc(dp, docp);
+        if (arg.xee_type == XO_EVAL_EXT_NODESET)
+            pin_filter_ns_free(dp, arg.xee_ns);
+
+        dp->xfd_esp = saved_esp;
+        break;
+
+    default:
+        break;
+    }
+}
+
 /*
  * Only the eval filter makes node-sets, so its ops serve every typed
  * argument.
@@ -1624,9 +1718,31 @@ static const char *const pin_filter_xsl_instructions[] = {
 };
 
 /*
- * element-available(qname): an XSLT instruction pin compiles.  An
- * extension element is one pin can't run (pin_filter_has_element
- * says which ones the provider has), so it's false.
+ * Return TRUE if pin runs the element local@uri: an XSLT instruction
+ * pin compiles, slax:while, slax:trace, or a redirect element the
+ * provider has.  Any other extension element is one pin can't run.
+ */
+static int
+pin_filter_element_known (const char *local, const char *uri)
+{
+    if (strcmp(uri, PIN_XSL_URI) == 0) {
+        for (int i = 0; pin_filter_xsl_instructions[i]; i++)
+            if (strcmp(local, pin_filter_xsl_instructions[i]) == 0)
+                return TRUE;
+        return FALSE;
+    }
+
+    if (strcmp(uri, PIN_SLAX_URI) == 0)
+        return strcmp(local, "while") == 0 || strcmp(local, "trace") == 0;
+
+    if (pin_filter_redirect_kind(local, uri) != PIN_REDIRECT_KIND_NONE)
+        return pin_filter_has_element(local, uri);
+
+    return FALSE;
+}
+
+/*
+ * element-available(qname): whether pin runs the element qname names.
  */
 static xo_eval_ext_value_t
 pin_filter_element_available (xo_filter_data_t *dp, int argc UNUSED,
@@ -1637,15 +1753,8 @@ pin_filter_element_available (xo_filter_data_t *dp, int argc UNUSED,
     int found = FALSE;
 
     if (qname && pin_filter_qname_arg(dp, qname, PIN_QNAME_BUF(qname),
-				      &local, &uri)
-	    && strcmp(uri, PIN_XSL_URI) == 0) {
-	for (int i = 0; pin_filter_xsl_instructions[i]; i++) {
-	    if (strcmp(local, pin_filter_xsl_instructions[i]) == 0) {
-		found = TRUE;
-		break;
-	    }
-	}
-    }
+                                      &local, &uri))
+        found = pin_filter_element_known(local, uri);
 
     pin_dyn_free(qname);
     return pin_filter_result_bool(found);

@@ -30,6 +30,8 @@ struct pin_rulebook_s;
 /* Flags for pin_output_select_init() */
 #define PIN_OUTPUT_SELECT_F_INDENT (1<<0) /* Caller asked to indent */
 #define PIN_OUTPUT_SELECT_F_DEBUG  (1<<1) /* Write debug notes */
+#define PIN_OUTPUT_SELECT_F_DECL   (1<<2) /* Write the XML declaration */
+#define PIN_OUTPUT_SELECT_F_FLAT   (1<<3) /* Indent only for F_INDENT */
 
 /*
  * Fill "argsp" for "methodp" from the rulebook's output settings

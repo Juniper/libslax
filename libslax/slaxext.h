@@ -52,6 +52,12 @@ slaxExtRemoveNonXmlChars (char *input);
 void
 slaxExtTraceCallback (const char *str);
 
+int
+slaxTraceIsEnabled (void);
+
+void
+slaxTraceNode (xmlNodePtr nodep, const char *str);
+
 void
 slaxExtProgressCallback (const char *str);
 

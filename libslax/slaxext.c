@@ -402,6 +402,32 @@ slaxTraceEnable (slaxTraceCallback_t func, void *data)
     slaxTraceCallbackData = data;
 }
 
+/*
+ * Return non-zero if a trace callback is set, so slax:trace has
+ * somewhere to write.
+ */
+int
+slaxTraceIsEnabled (void)
+{
+    return slaxTraceCallback != NULL;
+}
+
+/*
+ * Pass one trace item to the trace callback: 'nodep' when it's a
+ * node, else the string 'str'.  This is how pin's slax:trace writes.
+ */
+void
+slaxTraceNode (xmlNodePtr nodep, const char *str)
+{
+    if (slaxTraceCallback == NULL)
+	return;
+
+    if (nodep)
+	slaxTraceCallback(slaxTraceCallbackData, nodep, NULL);
+    else
+	slaxTraceCallback(slaxTraceCallbackData, NULL, "%s", str ?: "");
+}
+
 /* ---------------------------------------------------------------------- */
 
 /*
