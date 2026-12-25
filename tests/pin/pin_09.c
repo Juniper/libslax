@@ -14,11 +14,13 @@
  * for "slax:"/"bit:"-prefixed functions actually resolve, exercising
  * the eager (slax:) and dynamically-loaded (bit:) extension paths
  * through libpin's compile pipeline, not just through libslax's own
- * XSLT-based tests.
+ * XSLT-based tests.  "trace" sends slax:trace output to stderr, as
+ * slaxproc's -t does, but without the clock.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
 #include <stddef.h>
 #include <unistd.h>
 #include <string.h>
@@ -29,6 +31,8 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <libxml/xpathInternals.h>
+#include <libxml/xmlsave.h>
+#include <libxslt/xslt.h>
 
 #include <libpsu/psulog.h>
 #include <parrotdb/pacommon.h>
@@ -46,6 +50,39 @@
 #include "slaxinternals.h"
 
 #define PIN09_DB_FILE	"/tmp/pin09.sxb"
+
+/*
+ * Write one slax:trace record to the FILE in 'vfp': a node as
+ * formatted XML, otherwise the message.
+ */
+static void
+pin09_trace (void *vfp, xmlNodePtr nodep, const char *fmt, ...)
+{
+    FILE *fp = vfp;
+
+    if (nodep) {
+        fprintf(fp, "XML Content (%d)\n", xmlNodeGetType(nodep));
+        fflush(fp);
+
+        xmlSaveCtxt *handle = xmlSaveToFd(fileno(fp), NULL,
+                                          XML_SAVE_FORMAT | XML_SAVE_NO_DECL);
+        if (handle) {
+            xmlSaveTree(handle, nodep);
+            xmlSaveFlush(handle);
+            xmlSaveClose(handle);
+        }
+
+    } else {
+        va_list vap;
+
+        va_start(vap, fmt);
+        vfprintf(fp, fmt, vap);
+        va_end(vap);
+    }
+
+    fprintf(fp, "\n");
+    fflush(fp);
+}
 
 static const char *
 check_arg (const char *arg, const char *name)
@@ -69,6 +106,7 @@ main (int argc, char **argv)
     int opt_passthru = 1;
     int opt_slax = 0;
     int opt_rtfs = 0;
+    int opt_trace = 0;
 
     argc = xo_parse_args(argc, argv);
     if (argc < 0)
@@ -96,6 +134,8 @@ main (int argc, char **argv)
 	    opt_slax = 1;
 	} else if (strcmp(cp, "rtfs") == 0) {
 	    opt_rtfs = 1;
+	} else if (strcmp(cp, "trace") == 0) {
+	    opt_trace = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -114,7 +154,12 @@ main (int argc, char **argv)
     if (opt_clean)
 	unlink(opt_db);
 
+    /* Registers libxslt's own extension elements, such as redirect:write */
+    xsltInit();
     slaxEnable(1);
+
+    if (opt_trace)
+        slaxTraceEnable(pin09_trace, stderr);
 
     /* "rtfs" restores the RTF type and the ":=" node-set() wrap */
     if (opt_rtfs) {

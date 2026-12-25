@@ -1,0 +1,74 @@
+version 1.3;
+
+/*
+# quiet dump clean slax xml pin_09.28.xml
+ */
+
+/*
+ * The redirect elements write their content to a file instead of
+ * the output: redirect:write by select, file and href, with
+ * method text and with append; exsl:document with
+ * omit-xml-declaration and indent; saxon:output.  A redirect in a
+ * streamed match writes one file per item.  Each file is read back
+ * with slax:document() once written.  Expected: none of the
+ * redirected content in the output; each <file> holds its file's
+ * text (pin writes the declaration with an encoding, and indents by
+ * three, unlike libxslt).
+ */
+
+ns redirect extension = "org.apache.xalan.xslt.extensions.Redirect";
+ns exsl extension = "http://exslt.org/common";
+ns saxon extension = "http://icl.com/saxon";
+
+var $dir = "/tmp/pin09.31.";
+
+match / {
+    <out> {
+        <redirect:write select="concat($dir, 'select.xml')"> {
+            <sel> {
+                <a> "one";
+            }
+        }
+        <file name="select"> slax:document($dir _ "select.xml");
+
+        <redirect:write file=$dir _ "file.txt" method="text"> {
+            expr "line one\n";
+        }
+        <redirect:write file=$dir _ "file.txt" method="text"
+                        append="true"> {
+            expr "line two\n";
+        }
+        <file name="append"> slax:document($dir _ "file.txt");
+
+        <exsl:document href=$dir _ "exsl.xml" omit-xml-declaration="yes"
+                       indent="yes"> {
+            <ex> {
+                <b> "two";
+            }
+        }
+        <file name="exsl"> slax:document($dir _ "exsl.xml");
+
+        <saxon:output href=$dir _ "saxon.txt" method="text"> {
+            expr "saxon " _ count(doc/i);
+        }
+        <file name="saxon"> slax:document($dir _ "saxon.txt");
+
+        apply-templates doc/i;
+
+        for-each (doc/i) {
+            <file name="item-" _ @n>
+                slax:document($dir _ "item-" _ @n _ ".txt");
+        }
+
+        <element-available redirect=element-available("redirect:write")
+                           exsl=element-available("exsl:document")
+                           saxon=element-available("saxon:output")>;
+    }
+}
+
+match i {
+    <redirect:write href=$dir _ "item-" _ @n _ ".txt" method="text"> {
+        expr "item " _ .;
+    }
+    <did n=@n>;
+}
