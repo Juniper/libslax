@@ -1239,8 +1239,23 @@ slaxLexer (slax_data_t *sdp)
 		 */
 		if (sdp->sd_last > M_MULTIPLICATION_TEST_LAST)
 		    return L_STAR; /* It's the multiplcation operator */
-		else
-		    return L_ASTERISK; /* It's a q_name (NCName) */
+
+		/*
+		 * "*:name" is a name test in any namespace.  Make it
+		 * one T_BARE, as "foo:*" is.  The name is an NCName,
+		 * so it ends at the next ':'.
+		 */
+		if (ch2 == ':'
+			&& (isalpha(ch3) || ch3 == '_' || (ch3 & 0x80))) {
+		    sdp->sd_cur += 1;	/* Skip the ':' */
+		    while (sdp->sd_cur < sdp->sd_len
+			    && slaxIsBareChar(sdp->sd_buf[sdp->sd_cur])
+			    && sdp->sd_buf[sdp->sd_cur] != ':')
+			sdp->sd_cur += 1;
+		    return T_BARE;
+		}
+
+		return L_ASTERISK; /* It's a q_name (NCName) */
 	    }
 
             if (ch1 == '.' && isdigit((int) ch2)) {
