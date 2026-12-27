@@ -1,0 +1,4 @@
+../../../tests/pin/pin_08.300.in:10:3: warning: xsl:template match "@*|node()": templates for attributes aren't supported; apply-templates in a retained subtree won't find it
+10 |   <xsl:template match="@*|node()">
+   |   ^
+store high-water mark: 14 nodes

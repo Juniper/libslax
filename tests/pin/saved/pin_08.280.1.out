@@ -1,0 +1,13 @@
+compiled 2 patterns
+<out>
+   <item xmlns:p="urn:p" xmlns:u="urn:unused" p:x="1">
+      <p:k>a</p:k>
+      <k>b</k>
+      <d xmlns="urn:d">
+         <e/>
+      </d>
+   </item>
+   <item xmlns:q="urn:q" xmlns:p="urn:p2" xmlns:u="urn:unused">
+      <p:k q:y="2">c</p:k>
+   </item>
+</out>

@@ -675,6 +675,56 @@ EXTRA_DIST = \
     pin_08.274.xml \
     pin_08.275.in \
     pin_08.275.xml \
+    pin_08.276.in \
+    pin_08.276.xml \
+    pin_08.277.in \
+    pin_08.277.xml \
+    pin_08.278.in \
+    pin_08.278.xml \
+    pin_08.279.in \
+    pin_08.279.xml \
+    pin_08.280.in \
+    pin_08.280.xml \
+    pin_08.281.in \
+    pin_08.281.xml \
+    pin_08.282.in \
+    pin_08.282.xml \
+    pin_08.283.in \
+    pin_08.283.xml \
+    pin_08.284.in \
+    pin_08.284.xml \
+    pin_08.285.in \
+    pin_08.285.xml \
+    pin_08.286.in \
+    pin_08.286.xml \
+    pin_08.287.in \
+    pin_08.287.xml \
+    pin_08.288.in \
+    pin_08.288.xml \
+    pin_08.289.in \
+    pin_08.289.xml \
+    pin_08.290.in \
+    pin_08.290.xml \
+    pin_08.291.in \
+    pin_08.291.xml \
+    pin_08.292.in \
+    pin_08.292.xml \
+    pin_08.293.in \
+    pin_08.293.xml \
+    pin_08.294.in \
+    pin_08.294.xml \
+    pin_08.295.in \
+    pin_08.295.xml \
+    pin_08.296.in \
+    pin_08.296.xml \
+    pin_08.297.in \
+    pin_08.297.xml \
+    pin_08.298.in \
+    pin_08.298.xml \
+    pin_08.299.in \
+    pin_08.299.xml \
+    pin_08.300.in \
+    pin_08.300.xml \
     pin_08.docs/f.xml \
     pin_08.docs/g.xml \
     pin_08.docs/files.xml \

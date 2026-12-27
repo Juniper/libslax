@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.289.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    count(comment()) keeps the item's own comments and none of sub's
+    (the high-water stays low); self::comment() keeps nothing.
+  -->
+  <xsl:template match="item">
+    <r n="{count(comment())}" s="{count(self::comment())}"/>
+  </xsl:template>
+</xsl:stylesheet>

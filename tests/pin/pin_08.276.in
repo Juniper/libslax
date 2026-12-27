@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.276.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    copy-of "." in a literal, with a literal and an attribute's value
+    after it: the copy streams, and what follows runs at its close.
+  -->
+  <xsl:template match="item">
+    <wrap><xsl:copy-of select="."/><after/><xsl:value-of select="@a"/></wrap>
+  </xsl:template>
+</xsl:stylesheet>

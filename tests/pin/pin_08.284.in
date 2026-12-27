@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.284.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Templates that keep the ops path: two readers, value-of with
+    disable-output-escaping (ignored, todo V44), and the reader
+    inside xsl:attribute.
+  -->
+  <xsl:template match="a">
+    <ra><xsl:copy-of select="."/><xsl:value-of select="."/></ra>
+  </xsl:template>
+
+  <xsl:template match="b">
+    <rb><xsl:value-of select="." disable-output-escaping="yes"/></rb>
+  </xsl:template>
+
+  <xsl:template match="c">
+    <rc><xsl:attribute name="v"><xsl:value-of select="."/></xsl:attribute></rc>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.297.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A variable that is copied keeps its comments; one whose value is
+    taken doesn't need them.
+  -->
+  <xsl:template match="item">
+    <xsl:variable name="v" select="sub"/>
+    <xsl:variable name="w" select="sub"/>
+    <r><xsl:copy-of select="$v"/><w><xsl:value-of select="$w"/></w></r>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.295.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    apply-templates into a mode with a comment() template, and
+    into the default mode, which has none.
+  -->
+  <xsl:template match="item">
+    <i><xsl:apply-templates mode="m"/></i>
+    <j><xsl:apply-templates/></j>
+  </xsl:template>
+  <xsl:template match="comment()" mode="m">
+    <c><xsl:value-of select="."/></c>
+  </xsl:template>
+</xsl:stylesheet>

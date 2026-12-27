@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.299.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    processing-instruction() as a node test and a pattern, with and
+    without a target, dispatched live at the top and from the retained
+    item.
+  -->
+  <xsl:template match="item">
+    <i n="{count(processing-instruction())}"
+       p="{count(processing-instruction('p1'))}"
+       q="{count(processing-instruction('q'))}">
+      <xsl:apply-templates select="processing-instruction()"/>
+    </i>
+  </xsl:template>
+  <xsl:template match="processing-instruction('p2')">
+    <p2><xsl:value-of select="."/></p2>
+  </xsl:template>
+  <xsl:template match="processing-instruction()">
+    <p name="{name()}"><xsl:value-of select="."/></p>
+  </xsl:template>
+  <xsl:template match="comment()">
+    <c><xsl:value-of select="."/></c>
+  </xsl:template>
+</xsl:stylesheet>

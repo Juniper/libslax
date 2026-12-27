@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.292.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    value-of and count(*) read no comments: none are stored.
+  -->
+  <xsl:template match="item">
+    <r n="{count(*)}"><xsl:value-of select="."/></r>
+  </xsl:template>
+</xsl:stylesheet>
