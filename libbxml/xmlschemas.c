@@ -863,8 +863,6 @@ struct _xmlSchemaIDCMatcher {
 /*
 * Element info flags.
 */
-#define XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES  (1 << 0)
-#define XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES (1 << 1)
 #define XML_SCHEMA_ELEM_INFO_NILLED            (1 << 2)
 #define XML_SCHEMA_ELEM_INFO_LOCAL_TYPE        (1 << 3)
 
@@ -887,6 +885,14 @@ struct _xmlSchemaNodeInfo {
     const xmlChar *localName;
     const xmlChar *nsName;
     const xmlChar *value;
+    /*
+     * Owned copies of localName/nsName/value, or NULL when the
+     * matching field above is borrowed.  Cleanup frees through
+     * these, never through the const fields.
+     */
+    xmlChar *localName_owned;
+    xmlChar *nsName_owned;
+    xmlChar *value_owned;
     xmlSchemaValPtr val;      /* the pre-computed value if any */
     xmlSchemaTypePtr typeDef; /* the complex/simple type definition if any */
 
@@ -946,6 +952,14 @@ struct _xmlSchemaAttrInfo {
     const xmlChar *localName;
     const xmlChar *nsName;
     const xmlChar *value;
+    /*
+     * Owned copies of localName/nsName/value, or NULL when the
+     * matching field above is borrowed.  Cleanup frees through
+     * these, never through the const fields.
+     */
+    xmlChar *localName_owned;
+    xmlChar *nsName_owned;
+    xmlChar *value_owned;
     xmlSchemaValPtr val;      /* the pre-computed value if any */
     xmlSchemaTypePtr typeDef; /* the complex/simple type definition if any */
     int flags;                /* combination of node info flags */
@@ -23044,8 +23058,10 @@ xmlSchemaValidatorPushAttribute (xmlSchemaValidCtxtPtr vctxt,
     attr->state = XML_SCHEMAS_ATTR_UNKNOWN;
     attr->localName = localName;
     attr->nsName = nsName;
-    if (ownedNames)
-        attr->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES;
+    if (ownedNames) {
+        attr->localName_owned = const_drop(localName);
+        attr->nsName_owned = const_drop(nsName);
+    }
     /*
      * Evaluate if it's an XSI attribute.
      */
@@ -23073,7 +23089,7 @@ xmlSchemaValidatorPushAttribute (xmlSchemaValidCtxtPtr vctxt,
     }
     attr->value = value;
     if (ownedValue)
-        attr->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
+        attr->value_owned = value;
     if (attr->metaType != 0)
         attr->state = XML_SCHEMAS_ATTR_META;
     return 0;
@@ -23088,31 +23104,22 @@ xmlSchemaClearElemInfo (xmlSchemaValidCtxtPtr vctxt, xmlSchemaNodeInfoPtr ielem)
 {
     ielem->hasKeyrefs = 0;
     ielem->appliedXPath = 0;
-    if (ielem->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
-        /*
-         * Warning: const_drop() is required here because localName
-         * and nsName sometimes own an allocated copy despite being
-         * const.
-         */
-        FREE_AND_NULL_CONST(ielem->localName);
-        FREE_AND_NULL_CONST(ielem->nsName);
-
-    } else {
-        ielem->localName = NULL;
-        ielem->nsName = NULL;
+    if (ielem->localName_owned != NULL) {
+        xmlFree(ielem->localName_owned);
+        ielem->localName_owned = NULL;
     }
-
-    if (ielem->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-        /*
-         * Warning: const_drop() is required here because value
-         * sometimes owns an allocated copy despite being a const
-         * field.
-         */
-        FREE_AND_NULL_CONST(ielem->value);
-
-    } else {
-        ielem->value = NULL;
+    ielem->localName = NULL;
+    if (ielem->nsName_owned != NULL) {
+        xmlFree(ielem->nsName_owned);
+        ielem->nsName_owned = NULL;
     }
+    ielem->nsName = NULL;
+
+    if (ielem->value_owned != NULL) {
+        xmlFree(ielem->value_owned);
+        ielem->value_owned = NULL;
+    }
+    ielem->value = NULL;
 
     if (ielem->val != NULL) {
         /*
@@ -24241,23 +24248,12 @@ xmlSchemaClearAttrInfos (xmlSchemaValidCtxtPtr vctxt)
         return;
     for (i = 0; i < vctxt->nbAttrInfos; i++) {
         attr = vctxt->attrInfos[i];
-        if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
-            /*
-             * Warning: const_drop() is required here because
-             * localName and nsName sometimes own an allocated copy
-             * despite being const.
-             */
-            FREE_AND_NULL_CONST(attr->localName);
-            FREE_AND_NULL_CONST(attr->nsName);
-        }
-        if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-            /*
-             * Warning: const_drop() is required here because value
-             * sometimes owns an allocated copy despite being a const
-             * field.
-             */
-            FREE_AND_NULL_CONST(attr->value);
-        }
+        if (attr->localName_owned != NULL)
+            xmlFree(attr->localName_owned);
+        if (attr->nsName_owned != NULL)
+            xmlFree(attr->nsName_owned);
+        if (attr->value_owned != NULL)
+            xmlFree(attr->value_owned);
         if (attr->val != NULL) {
             xmlSchemaFreeValue(attr->val);
             attr->val = NULL;
@@ -25791,17 +25787,17 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 	     * When working on a tree.
 	     */
             vctxt->inode->value = value;
-            vctxt->inode->flags &= ~XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
+            vctxt->inode->value_owned = NULL;
             break;
         case XML_SCHEMA_PUSH_TEXT_CREATED:
             /*
 	     * When working with the reader.
 	     * The value will be freed by the element info.
 	     */
+            vctxt->inode->value_owned = const_drop(value);
             vctxt->inode->value = value;
             if (consumed != NULL)
                 *consumed = 1;
-            vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
             break;
         case XML_SCHEMA_PUSH_TEXT_VOLATILE:
             /*
@@ -25809,10 +25805,10 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 	     * The value will be freed by the element info.
 	     */
             if (len != -1)
-                vctxt->inode->value = xmlStrndup(value, len);
+                vctxt->inode->value_owned = xmlStrndup(value, len);
             else
-                vctxt->inode->value = xmlStrdup(value);
-            vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
+                vctxt->inode->value_owned = xmlStrdup(value);
+            vctxt->inode->value = vctxt->inode->value_owned;
             break;
         default:
             break;
@@ -25823,14 +25819,14 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
         /*
 	 * Concat the value.
 	 */
-        if (vctxt->inode->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-            vctxt->inode->value = xmlStrncat(
-                const_drop(vctxt->inode->value), value, len);
+        if (vctxt->inode->value_owned != NULL) {
+            vctxt->inode->value_owned
+                = xmlStrncat(vctxt->inode->value_owned, value, len);
         } else {
-            vctxt->inode->value
+            vctxt->inode->value_owned
                 = xmlStrncatNew(vctxt->inode->value, value, len);
-            vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
         }
+        vctxt->inode->value = vctxt->inode->value_owned;
     }
 
     return 0;
@@ -26051,9 +26047,10 @@ root_found:
                 goto internal_error;
             }
             ielem = vctxt->inode;
-            ielem->localName = xmlTextReaderLocalName(vctxt->reader);
-            ielem->nsName = xmlTextReaderNamespaceUri(vctxt->reader);
-            ielem->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES;
+            ielem->localName_owned = xmlTextReaderLocalName(vctxt->reader);
+            ielem->localName = ielem->localName_owned;
+            ielem->nsName_owned = xmlTextReaderNamespaceUri(vctxt->reader);
+            ielem->nsName = ielem->nsName_owned;
             /*
 	     * Is the element empty?
 	     */
