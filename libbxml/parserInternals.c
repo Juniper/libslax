@@ -1804,8 +1804,8 @@ xmlFreeInputStream (xmlParserInput *input)
         xmlFree(const_drop(input->filename));
     if (input->version != NULL)
         xmlFree(const_drop(input->version));
-    if (input->free != NULL && input->base != NULL)
-        input->free(const_drop(input->base));
+    if (input->base_owned != NULL)
+        xmlFree(input->base_owned);
     if (input->buf != NULL)
         xmlFreeParserInputBuffer(input->buf);
     xmlFree(input);

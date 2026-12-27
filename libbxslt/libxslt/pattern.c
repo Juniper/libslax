@@ -104,7 +104,7 @@ struct _xsltStepOp {
 struct _xsltCompMatch {
     struct _xsltCompMatch *next; /* siblings in the name hash */
     float priority;              /* the priority */
-    const xmlChar *pattern;      /* the pattern */
+    xmlChar *pattern;            /* the pattern */
     const xmlChar *mode;         /* the mode */
     const xmlChar *modeURI;      /* the mode URI */
     xsltTemplatePtr template;    /* the associated template */
@@ -187,14 +187,7 @@ xsltFreeCompMatch (xsltCompMatchPtr comp)
     if (comp == NULL)
         return;
     if (comp->pattern != NULL)
-        /*
-         * Warning: const_drop() is required here because
-         * comp->pattern is declared const, but it is always set via
-         * xmlStrndup() in xsltCompilePattern(); the const annotation
-         * doesn't reflect an external borrowed pointer, just the
-         * field's public declaration.
-         */
-        xmlFree(const_drop(comp->pattern));
+        xmlFree(comp->pattern);
     if (comp->nsList != NULL)
         xmlFree(comp->nsList);
     for (i = 0; i < comp->nbStep; i++) {
@@ -475,7 +468,7 @@ xsltReverseCompMatch (xsltParserContextPtr ctxt, xsltCompMatchPtr comp)
                 query = xmlStrdup((const xmlChar *) "//");
                 query = xmlStrcat(query, comp->pattern);
 
-                xmlFree(const_drop(comp->pattern));
+                xmlFree(comp->pattern);
                 comp->pattern = query;
             }
             break;
@@ -1952,11 +1945,12 @@ xsltCompilePatternInternal (const xmlChar *pattern, xmlDocPtr doc,
         previous = element;
 
         ctxt->comp = element;
-        ctxt->base = xmlStrndup(&pattern[start], end - start);
+        xmlChar *pat = xmlStrndup(&pattern[start], end - start);
+        ctxt->base = pat;
         if (ctxt->base == NULL)
             goto error;
         ctxt->cur = &(ctxt->base)[current - start];
-        element->pattern = ctxt->base;
+        element->pattern = pat;
         element->node = node;
         element->nsList = xmlGetNsList(doc, node);
         j = 0;

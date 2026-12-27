@@ -92,9 +92,6 @@ typedef enum {
     XML_INPUT_USE_SYS_CATALOG = (1 << 5)
 } xmlParserInputFlags;
 
-/* Deprecated */
-typedef void (*xmlParserInputDeallocate)(xmlChar *str);
-
 /**
  * Parser input
  */
@@ -109,8 +106,14 @@ struct _xmlParserInput {
     const char *filename;
     /* unused */
     const char *directory XML_DEPRECATED_MEMBER;
-    /* Base of the array to parse */
+    /* Base of the array to parse; may be owned (see base_owned) or borrowed */
     const xmlChar *base;
+    /*
+     * Owned copy of the input data, or NULL when `base` is borrowed
+     * (from `buf`, from another input, or a static literal).  This is
+     * the only thing xmlFreeInputStream() frees `base` through.
+     */
+    xmlChar *base_owned;
     /**
      * @deprecated Use #xmlCtxtGetInputWindow
      *
@@ -139,8 +142,6 @@ struct _xmlParserInput {
      * How many xmlChars already consumed
      */
     unsigned long consumed;
-    /* function to deallocate the base */
-    xmlParserInputDeallocate free XML_DEPRECATED_MEMBER;
     /* unused */
     const xmlChar *encoding XML_DEPRECATED_MEMBER;
     /* the version string for entity */

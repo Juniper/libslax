@@ -345,7 +345,6 @@ xmlSAX2ExternalSubset (void *ctx, const xmlChar *name, const xmlChar *publicId,
         input->col = 1;
         input->base = ctxt->input->cur;
         input->cur = ctxt->input->cur;
-        input->free = NULL;
 
         /*
 	 * let's parse that entity knowing it's an external subset.
