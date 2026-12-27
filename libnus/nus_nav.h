@@ -159,6 +159,7 @@ typedef uint8_t nus_nav_test_type_t; /* NUS_NAV_TEST_* */
 #define NUS_NAV_TEST_TEXT	3 /* "text()" */
 #define NUS_NAV_TEST_NODE	4 /* "node()" */
 #define NUS_NAV_TEST_COMMENT	5 /* "comment()" */
+#define NUS_NAV_TEST_PI		6 /* "processing-instruction()" */
 
 typedef struct nus_nav_test_s {
     nus_nav_test_type_t nnvt_type; /* NUS_NAV_TEST_* */
@@ -167,6 +168,8 @@ typedef struct nus_nav_test_s {
     nus_name_id_t nnvt_uri;	/* NUS_NAV_TEST_NAME: namespace URI, or null */
     int nnvt_ns_star;		/* NUS_NAV_TEST_NAME: "p:*" (any local name) */
     int nnvt_any_ns;            /* NUS_NAV_TEST_NAME: "*:name" (any namespace) */
+    const char *nnvt_target;	/* NUS_NAV_TEST_PI: the target, or NULL */
+    size_t nnvt_target_len;	/* NUS_NAV_TEST_PI: length of nnvt_target */
 } nus_nav_test_t;
 
 /*
@@ -216,6 +219,16 @@ nus_nav_step (nus_workspace_t *pwp, nus_node_id_t id, nus_nav_axis_t axis,
 size_t
 nus_nav_format_attrib (char *buf, size_t size, size_t pos,
                        const char *name, const char *value);
+
+/*
+ * Add to the attribute text in "buf" (as nus_nav_format_attrib does)
+ * an "xmlns" pair for each namespace in scope on the element "nodep"
+ * from its ancestors, less any it or a nearer ancestor declares: what
+ * a copy of the element declares beyond its own.  Returns the new end.
+ */
+size_t
+nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
+                      char *buf, size_t size, size_t pos);
 
 /*
  * A sink for nus_nav_emit_node: what to do with each piece of the

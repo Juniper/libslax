@@ -62,6 +62,10 @@ typedef struct _xmlDoc *(*pin_module_loader_func_t)(const char *url,
 #define PRF_STREAM_APPLY (1<<2)	/* nr_body streams its apply-templates
 				    (BIA_APPLY); used instead of
 				    nr_close_ops when prb_apply_stream */
+#define PRF_STREAM_SELF (1<<3)	/* nr_body streams its copy-of or value-of
+				    (BIA_COPY_OF, BIA_VALUE_SELF); used
+				    instead of nr_close_ops when
+				    prb_self_stream */
 
 /* Flags for nrs_flags */
 #define PRBSF_INUSE	(1<<0)	/* State is used/defined */
@@ -77,13 +81,22 @@ typedef struct pin_rulebook_info_s {
  * A node is an element, whose children are kept only if listed, or,
  * with pk_all set, an element kept with its whole subtree.  Index 0
  * is never a node; as a child or sibling link it means none.
+ *
+ * A misc set (see PIN_MISC_NONE) uses the same nodes for the comments
+ * and PIs an element keeps: pk_misc says which of the node's own,
+ * and its listed children say which below it.  Its pk_all is unused.
  */
 typedef struct pin_keep_s {
     nus_name_id_t pk_name;	/* Element name */
     uint32_t pk_child;		/* First listed child */
     uint32_t pk_next;		/* Next sibling */
     uint8_t pk_all;		/* Keep the whole subtree */
+    uint8_t pk_misc;		/* Misc set: PIN_KMISC_* */
 } pin_keep_t;
+
+/* Flags for pk_misc */
+#define PIN_KMISC_HERE	(1<<0)	/* Keep the element's misc children */
+#define PIN_KMISC_ALL	(1<<1)	/* Keep all misc in its subtree */
 
 /*
  * One entry in the named-template registry.
@@ -107,6 +120,7 @@ typedef struct pin_function_s {
     uint32_t pf_param_count;	/* Entries in pf_params */
     uint8_t pf_reach;		/* XO_REACH_* of the body, once PFS_DONE */
     uint8_t pf_state;		/* PFS_*: how far the body has compiled */
+    bool pf_misc;		/* The body reads misc at its context */
 } pin_function_t;
 
 /*
@@ -454,6 +468,10 @@ typedef struct pin_rulebook_s {
 				     xsl:apply-templates (an xmlNodePtr)
 				     chosen to stream in the match
 				     template being compiled, or NULL */
+    void *prb_stream_self;	  /* Compile-time only: the xsl:copy-of
+				     or xsl:value-of (an xmlNodePtr)
+				     chosen to stream in the match
+				     template being compiled, or NULL */
     nus_op_id_t prb_apply_builtin; /* The built-in template for an element:
 				     apply templates to its children, in
 				     the mode of the loop that reached it */
@@ -517,6 +535,25 @@ typedef struct pin_rulebook_s {
 					     dispatch of the children
 					     gives what apply-templates
 					     would */
+    bool                  prb_self_stream; /* PRF_STREAM_SELF rules
+					     run their bodies: the input
+					     isn't all kept */
+    bool                  prb_misc_all; /* Every comment and PI in
+					     retained input is kept */
+    bool                  prb_misc_any; /* Some template reads comments
+					     or PIs, so children kept for
+					     a sibling read keep them */
+    nus_name_id_t        *prb_mode_misc; /* Modes with a pattern that can
+					     match a comment or PI */
+    uint32_t              prb_mode_misc_count;
+    uint32_t              prb_mode_misc_max;
+    void                **prb_misc_recs; /* Compile-time only: what each
+					     template reads of misc
+					     (pin_misc_rec_t) */
+    uint32_t              prb_misc_rec_count;
+    uint32_t              prb_misc_rec_max;
+    void                 *prb_stream_mrec; /* Compile-time only: the
+					     misc record of prb_stream_fe */
     bool                  prb_node_pats; /* A match pattern's last step is
 					     a node test (text(), node()),
 					     so apply-templates checks the
@@ -632,6 +669,12 @@ pin_rulebook_sib_add (pin_rulebook_t *prbp, nus_name_id_t name_id);
  */
 nus_boolean_t
 pin_rulebook_sib_find (pin_rulebook_t *prbp, nus_name_id_t name_id);
+
+/*
+ * True if a pattern in mode "mode_id" can match a comment or PI
+ */
+nus_boolean_t
+pin_rulebook_mode_misc_find (pin_rulebook_t *prbp, nus_name_id_t mode_id);
 
 /*
  * Add a match pattern (see pin_match_pat_t).  Returns 0, or -1 if

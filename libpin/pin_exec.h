@@ -90,7 +90,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_LOAD_PARAM  (PIN_OP_MAX_COMPLEX + 21) /* Push [value, bool]: param value (or null) then provided-flag */
 #define PIN_OP_ELEMENT_OPEN  (PIN_OP_MAX_COMPLEX + 22) /* Open computed-name element; nop_name=static or pop string from stack */
 #define PIN_OP_ELEMENT_CLOSE (PIN_OP_MAX_COMPLEX + 23) /* Close last computed-name element */
-#define PIN_OP_COPY_OPEN     (PIN_OP_MAX_COMPLEX + 24) /* xsl:copy: emit open tag of context node */
+#define PIN_OP_COPY_OPEN     (PIN_OP_MAX_COMPLEX + 24) /* xsl:copy: emit open tag of context node (nop_alt = its COPY_CLOSE) */
 #define PIN_OP_MESSAGE_OPEN  (PIN_OP_MAX_COMPLEX + 25) /* xsl:message: start text capture */
 #define PIN_OP_MESSAGE_CLOSE (PIN_OP_MAX_COMPLEX + 26) /* xsl:message: flush to stderr; nop_name != null -> terminate */
 #define PIN_OP_COMMENT_OPEN  (PIN_OP_MAX_COMPLEX + 27) /* xsl:comment: start text capture */
@@ -119,7 +119,8 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_TRACE         (PIN_OP_MAX_COMPLEX + 50) /* Pop a value and write it to the trace */
 #define PIN_OP_REDIRECT_OPEN (PIN_OP_MAX_COMPLEX + 51) /* Pop a URL; send output to that file (nop_count = PIN_REDIRECT_*, nop_name = method) */
 #define PIN_OP_REDIRECT_CLOSE (PIN_OP_MAX_COMPLEX + 52) /* End the redirect; close the file */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 53) /* Sentinel: number of defined op codes */
+#define PIN_OP_COPY_CLOSE    (PIN_OP_MAX_COMPLEX + 53) /* End an xsl:copy: close the context node's copy if it's an element */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 54) /* Sentinel: number of defined op codes */
 
 /*
  * ELEMENT_OPEN's and EMIT_ATTRIB's nop_count: a namespace= value was

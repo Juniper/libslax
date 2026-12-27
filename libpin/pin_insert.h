@@ -44,6 +44,12 @@ typedef struct pin_istack_s {
     nus_boolean_t ps_hold;	/* Read after it closes; freed as a whole */
     nus_boolean_t ps_keep_below; /* Something below us stays in the store */
     nus_boolean_t ps_scratch;	/* Not part of the result, even with no output */
+    uint8_t ps_stream_read;	/* A streaming copy-of or value-of reads
+				   us: how our children open (PSR_*) */
+    uint32_t ps_misc;		/* Comments and PIs kept below us
+				   (PIN_MISC_NONE, PIN_MISC_ALL, or a
+				   node in prb_keeps) */
+    nus_boolean_t ps_misc_here;	/* Our own misc children are kept */
 
     /*
      * A child read as a sibling has opened: from it on, the children
@@ -54,6 +60,20 @@ typedef struct pin_istack_s {
     unsigned ps_sib_emit;	/* Our PSE_CONTENT, while deferring */
     nus_node_id_t ps_sib_first;	/* First kept child */
 } pin_istack_t;
+
+/*
+ * Values for ps_stream_read.  A child opens without dispatch: under
+ * PSR_COPY as a copy, under PSR_TEXT as a pass, under PSR_DROP
+ * discarded; under PSR_NODES as a copy (marked PSR_COPY), and under
+ * PSR_CHILD as one if it matches the copy-of's step, else discarded
+ * (marked PSR_DROP).  A child inherits its parent's value.
+ */
+#define PSR_NONE	0	/* Children are dispatched */
+#define PSR_COPY	1	/* Inside a streamed copy */
+#define PSR_TEXT	2	/* Inside a streamed value-of */
+#define PSR_CHILD	3	/* copy-of of a step: the matched element */
+#define PSR_NODES	4	/* copy-of of node(): the matched element */
+#define PSR_DROP	5	/* Not selected by a copy-of's step */
 
 /* Flags for ps_emit */
 #define PSE_CONTENT	(1<<0)	/* Content of this frame goes to the output */

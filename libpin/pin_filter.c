@@ -739,6 +739,9 @@ pin_filter_test_type (xo_eval_ntest_t ntest)
 
     case XO_NTEST_COMMENT:
         return NUS_NAV_TEST_COMMENT;
+
+    case XO_NTEST_PI:
+        return NUS_NAV_TEST_PI;
     }
 
     return NUS_NAV_TEST_NONE;
@@ -849,6 +852,10 @@ pin_filter_step (xo_filter_data_t *dp, xo_eval_node_t node,
         test.nnvt_name = nus_namepool_atom(pwp, nbuf, FALSE);
         if (nus_name_id_is_null(test.nnvt_name))
             return 0;
+
+    } else if (ntest == XO_NTEST_PI && name && len >= 0) {
+	test.nnvt_target = name;
+	test.nnvt_target_len = (size_t) len;
     }
 
     return nus_nav_step(pwp, nus_node_id(node), pin_filter_axis(axis), &test,

@@ -559,6 +559,16 @@ pin_op_element_close (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+static void
+pin_exec_emit_subtree (pin_parse_t *parsep, nus_node_id_t src_id,
+                       nus_depth_t stop_depth);
+
+/*
+ * Start an xsl:copy of the context node.  An element opens its copy
+ * and runs the body.  The root runs the body alone.  Any other node
+ * is copied whole, and its body is skipped (XSLT 1.0 7.5), by jumping
+ * to the PIN_OP_COPY_CLOSE at nop_alt.
+ */
 static pin_value_t
 pin_op_copy_open (PIN_OP_FUNC_ARGS)
 {
@@ -571,6 +581,15 @@ pin_op_copy_open (PIN_OP_FUNC_ARGS)
     if (ctx_node == NULL)
         return pin_value_null();
 
+    if (ctx_node->nn_type == NUS_TYPE_ROOT)
+        return pin_value_null();
+
+    if (ctx_node->nn_type != NUS_TYPE_ELT) {
+        pin_exec_emit_subtree(parsep, ctx, ctx_node->nn_depth - 1);
+        esp->pes_seq[top - 1].psf_pc = opp->nop_alt;
+        return pin_value_null();
+    }
+
     const char *tag = nus_namepool_string(pwp, ctx_node->nn_name);
     if (tag == NULL)
         return pin_value_null();
@@ -579,6 +598,27 @@ pin_op_copy_open (PIN_OP_FUNC_ARGS)
     nus_action_type_t act = pin_insert_top_frame(pip)->ps_action;
     pin_insert_open(parsep, ctx_node->nn_name, NULL, tag, NULL, act);
     return pin_value_null();
+}
+
+/*
+ * End an xsl:copy: close the copy that pin_op_copy_open opened, which
+ * it did only for an element.  The body leaves the context as it
+ * found it.
+ */
+static pin_value_t
+pin_op_copy_close (PIN_OP_FUNC_ARGS)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    int top = esp->pes_seq_top;
+    if (top <= 0)
+        return pin_value_null();
+    nus_node_id_t ctx = esp->pes_seq[top - 1].psf_context;
+    nus_node_t *ctx_node = nus_node_addr(pwp, ctx);
+    if (ctx_node == NULL || ctx_node->nn_type != NUS_TYPE_ELT
+            || nus_namepool_string(pwp, ctx_node->nn_name) == NULL)
+        return pin_value_null();
+
+    return pin_op_element_close(esp, parsep, opp);
 }
 
 static pin_value_t
@@ -1973,6 +2013,15 @@ pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                     pa_arb_atom_of(nus_node_text(nodep)));
             if (text && *text)
                 pin_insert_text(parsep, text, strlen(text), nodep->nn_type);
+
+        } else if (nodep->nn_type == NUS_TYPE_COMMENT
+                   || nodep->nn_type == NUS_TYPE_PI) {
+            /* Only a pattern's rule gives anything for these */
+            if (rb->prb_node_pats
+                    && pin_exec_apply_rule(pwp, rb, esp, iterp,
+                                           nid, nodep, pcp) != NULL
+                    && !nus_op_id_is_null(*pcp))
+                return nid;
         }
     }
 
@@ -3477,6 +3526,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_ELEMENT_OPEN]  = { "element-open",  pin_op_element_open,  0 },
     [PIN_OP_ELEMENT_CLOSE] = { "element-close", pin_op_element_close, 0 },
     [PIN_OP_COPY_OPEN]     = { "copy-open",     pin_op_copy_open,     0 },
+    [PIN_OP_COPY_CLOSE]    = { "copy-close",    pin_op_copy_close,    0 },
     [PIN_OP_MESSAGE_OPEN]  = { "message-open",  pin_op_message_open,  0 },
     [PIN_OP_MESSAGE_CLOSE] = { "message-close", pin_op_message_close, 0 },
     [PIN_OP_COMMENT_OPEN]  = { "comment-open",  pin_op_comment_open,  0 },

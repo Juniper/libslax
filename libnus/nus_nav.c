@@ -77,6 +77,11 @@ nus_nav_node_text (nus_workspace_t *pwp, nus_node_id_t nid,
         return (text && *text) ? text : NULL;
     }
 
+    if (nodep->nn_type == NUS_TYPE_COMMENT || nodep->nn_type == NUS_TYPE_PI) {
+        const char *text = nus_nav_string_value(pwp, nodep, xbp);
+        return *text ? text : NULL;
+    }
+
     xo_off_t off = xo_buf_offset(xbp);
     nus_nav_text_collect(pwp, nodep, xbp);
     if (xo_buf_offset(xbp) == off)
@@ -84,6 +89,32 @@ nus_nav_node_text (nus_workspace_t *pwp, nus_node_id_t nid,
 
     xo_buf_append(xbp, "", 1);
     return xo_buf_data(xbp, off);
+}
+
+/*
+ * Return the target of PI nodep in xbp.  An input PI has no name; its
+ * contents are "target\ncontent".
+ */
+static const char *
+nus_nav_pi_target (nus_workspace_t *pwp, nus_node_t *nodep,
+                   xo_buffer_t *xbp)
+{
+    if (!nus_name_id_is_null(nodep->nn_name)) {
+        const char *name = nus_namepool_string(pwp, nodep->nn_name);
+        return name ? name : "";
+    }
+
+    const char *text = nus_textpool_string(pwp, nodep->nn_contents);
+    if (text == NULL)
+        return "";
+
+    const char *nl = strchr(text, '\n');
+    size_t len = nl ? (size_t) (nl - text) : strlen(text);
+
+    xo_buf_reset(xbp);
+    xo_buf_append(xbp, text, len);
+    xo_buf_append(xbp, "", 1);
+    return xo_buf_data(xbp, 0);
 }
 
 const char *
@@ -96,6 +127,20 @@ nus_nav_string_value (nus_workspace_t *pwp, nus_node_t *nodep,
     case NUS_TYPE_ATTRIB:;
         const char *text = nus_nav_own_text(pwp, nodep);
         return text ? text : "";
+
+    case NUS_TYPE_COMMENT:
+        text = nus_textpool_string(pwp, nodep->nn_contents);
+        return text ? text : "";
+
+    case NUS_TYPE_PI:
+        text = nus_textpool_string(pwp, nodep->nn_contents);
+        if (text == NULL)
+            return "";
+        if (nus_name_id_is_null(nodep->nn_name)) {
+            const char *nl = strchr(text, '\n');
+            return nl ? nl + 1 : "";
+        }
+        return text;
 
     case NUS_TYPE_ELT:
     case NUS_TYPE_ROOT:
@@ -112,18 +157,20 @@ const char *
 nus_nav_node_name (nus_workspace_t *pwp, nus_node_t *nodep,
                    xo_buffer_t *xbp)
 {
+    if (nodep->nn_type == NUS_TYPE_PI)
+        return nus_nav_pi_target(pwp, nodep, xbp);
+
     if (nus_name_id_is_null(nodep->nn_name))
         return "";
 
-    if (nodep->nn_type != NUS_TYPE_ELT && nodep->nn_type != NUS_TYPE_ATTRIB
-            && nodep->nn_type != NUS_TYPE_PI)
+    if (nodep->nn_type != NUS_TYPE_ELT && nodep->nn_type != NUS_TYPE_ATTRIB)
         return "";
 
     const char *name = nus_namepool_string(pwp, nodep->nn_name);
     if (name == NULL)
         return "";
 
-    if (nodep->nn_type == NUS_TYPE_PI || nodep->nn_ns_map == PA_NULL_ATOM)
+    if (nodep->nn_ns_map == PA_NULL_ATOM)
         return name;
 
     nus_ns_map_t *mp = nus_ns_map_addr(pwp, nus_ns_map_id(nodep->nn_ns_map));
@@ -370,6 +417,27 @@ nus_nav_has_ancestor (nus_workspace_t *pwp, nus_node_id_t id,
     return FALSE;
 }
 
+/*
+ * Return TRUE if PI nodep's target is 'target'.  An input PI has no
+ * name; its contents are "target\ncontent".
+ */
+static int
+nus_nav_pi_target_equal (nus_workspace_t *pwp, nus_node_t *nodep,
+                         const char *target, size_t len)
+{
+    if (!nus_name_id_is_null(nodep->nn_name)) {
+        const char *name = nus_namepool_string(pwp, nodep->nn_name);
+        return name && strlen(name) == len && memcmp(name, target, len) == 0;
+    }
+
+    const char *text = nus_textpool_string(pwp, nodep->nn_contents);
+    if (text == NULL)
+        return FALSE;
+
+    return strncmp(text, target, len) == 0
+        && (text[len] == '\n' || text[len] == '\0');
+}
+
 int
 nus_nav_test_node (nus_workspace_t *pwp, const nus_nav_test_t *ptp,
                    nus_node_t *nodep)
@@ -384,6 +452,14 @@ nus_nav_test_node (nus_workspace_t *pwp, const nus_nav_test_t *ptp,
 
     case NUS_NAV_TEST_COMMENT:
         return nodep->nn_type == NUS_TYPE_COMMENT;
+
+    case NUS_NAV_TEST_PI:
+        if (nodep->nn_type != NUS_TYPE_PI)
+            return FALSE;
+        if (ptp->nnvt_target == NULL)
+            return TRUE;
+        return nus_nav_pi_target_equal(pwp, nodep, ptp->nnvt_target,
+                                       ptp->nnvt_target_len);
 
     case NUS_NAV_TEST_STAR:
         return nodep->nn_type == ptp->nnvt_principal;
@@ -691,9 +767,9 @@ nus_nav_ns_hidden (nus_workspace_t *pwp, nus_node_t *nodep,
  * any it or a nearer ancestor declares, to the attribute text in
  * "buf".  The output drops any already in scope there.
  */
-static size_t
-nus_nav_format_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
-                             char *buf, size_t size, size_t pos)
+size_t
+nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
+                      char *buf, size_t size, size_t pos)
 {
     for (nus_node_t *ancp = nus_node_addr(pwp, nodep->nn_parent); ancp;
             ancp = nus_node_addr(pwp, ancp->nn_parent)) {
@@ -762,8 +838,8 @@ nus_nav_emit_node_r (nus_workspace_t *pwp, nus_node_id_t nid,
         }
 
         if (top)
-            apos = nus_nav_format_inherited_ns(pwp, nodep, abuf,
-                                               sizeof(abuf), apos);
+            apos = nus_nav_inherited_ns(pwp, nodep, abuf, sizeof(abuf),
+                                        apos);
 
         char *attribs = apos > 0 ? strndup(abuf, apos) : NULL;
         sinkp->nnvs_open(opaque, nodep->nn_name, uri ? prefix : NULL, tag,
