@@ -45,6 +45,13 @@ yc_db_open (const char *filename)
         goto fail;
 
     pa_fixed_set_flags(dbp->yd_stmt, PFF_INIT_ZERO);
+
+    dbp->yd_module = pa_fixed_open(dbp->yd_mmap, "yangc.module", YC_SHIFT,
+                                   sizeof(yc_module_t), YC_MAX_ATOMS);
+    if (dbp->yd_module == NULL)
+        goto fail;
+
+    pa_fixed_set_flags(dbp->yd_module, PFF_INIT_ZERO);
     return dbp;
 
  fail:
@@ -59,6 +66,8 @@ yc_db_close (yc_db_t *dbp)
     if (dbp == NULL)
         return;
 
+    if (dbp->yd_module)
+        pa_fixed_close(dbp->yd_module);
     if (dbp->yd_stmt)
         pa_fixed_close(dbp->yd_stmt);
     if (dbp->yd_work)

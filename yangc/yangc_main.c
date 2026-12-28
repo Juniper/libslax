@@ -26,9 +26,32 @@ static void
 yangc_usage (void)
 {
     fprintf(stderr,
-            "usage: yangc [-p path] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--ietf-order] [--parse-only] file.yang ...\n"
+            "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
+            "[--dump-stmts] [--dump-modules] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
+}
+
+/* A growable list of option arguments */
+typedef struct yc_strings_s {
+    const char **ys_items;
+    int ys_count;
+    int ys_max;
+} yc_strings_t;
+
+static void
+yangc_strings_add (yc_strings_t *ysp, const char *str)
+{
+    if (ysp->ys_count == ysp->ys_max) {
+        int max = ysp->ys_max ? ysp->ys_max * 2 : 8;
+        const char **items = realloc(ysp->ys_items, max * sizeof(*items));
+
+        if (items == NULL)
+            return;
+        ysp->ys_items = items;
+        ysp->ys_max = max;
+    }
+
+    ysp->ys_items[ysp->ys_count++] = str;
 }
 
 /* Check that a file can be read */
@@ -45,10 +68,11 @@ yangc_check_file (const char *name)
     return 0;
 }
 
-/* Parse each file into the db; return the number of files with errors */
+/* Load each file and what it needs; return true if there were errors */
 static int
-yangc_compile (const char *outfile, int dump_stmts, unsigned gflags,
-               int parse_only, int argc, char **argv)
+yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
+               unsigned gflags, int parse_only, yc_strings_t *pathsp,
+               yc_strings_t *implp, int argc, char **argv)
 {
     int failures = 0;
     int i;
@@ -60,24 +84,50 @@ yangc_compile (const char *outfile, int dump_stmts, unsigned gflags,
         return 1;
     }
 
-    for (i = 0; i < argc; i++) {
-        yc_diag_t diag;
+    if (parse_only) {
+        for (i = 0; i < argc; i++) {
+            yc_diag_t diag;
 
-        yc_diag_init(&diag, argv[i]);
-        yc_stmt_id_t root = yc_parse_file(dbp, argv[i], &diag);
+            yc_diag_init(&diag, argv[i]);
+            yc_stmt_id_t root = yc_parse_file(dbp, argv[i], &diag);
 
-        if (!parse_only && diag.ydg_errors == 0)
-            yc_grammar_check(dbp, root, gflags, &diag);
+            yc_diag_flush(&diag, stderr);
+            if (diag.ydg_errors)
+                failures += 1;
+            else if (dump_stmts && !yc_stmt_id_is_null(root))
+                yc_stmt_dump(dbp, root, stdout);
 
-        yc_diag_flush(&diag, stderr);
-        if (diag.ydg_errors)
-            failures += 1;
-        else if (dump_stmts && !yc_stmt_id_is_null(root))
-            yc_stmt_dump(dbp, root, stdout);
+            yc_diag_clean(&diag);
+        }
 
-        yc_diag_clean(&diag);
+        yc_db_close(dbp);
+        return failures;
     }
 
+    yc_modset_t *msp = yc_modset_open(dbp, gflags);
+    yc_modinfo_t **named = calloc(argc, sizeof(*named));
+
+    for (i = 0; i < pathsp->ys_count; i++)
+        yc_modset_add_path(msp, pathsp->ys_items[i]);
+    for (i = 0; i < implp->ys_count; i++)
+        yc_modset_add_implemented(msp, implp->ys_items[i]);
+
+    for (i = 0; i < argc; i++)
+        named[i] = yc_modset_load_file(msp, argv[i]);
+
+    yc_modset_run(msp);
+    failures = yc_modset_flush(msp, stderr) ? 1 : 0;
+
+    for (i = 0; i < argc; i++) {
+        if (dump_stmts && named[i] && yc_modinfo_errors(named[i]) == 0)
+            yc_stmt_dump(dbp, yc_modinfo_root(named[i]), stdout);
+    }
+
+    if (dump_modules)
+        yc_modset_dump(msp, stdout);
+
+    free(named);
+    yc_modset_close(msp);
     yc_db_close(dbp);
     return failures;
 }
@@ -89,10 +139,14 @@ main (int argc, char **argv)
         { "dump-stmts", no_argument, NULL, 'D' },
         { "ietf-order", no_argument, NULL, 'O' },
         { "parse-only", no_argument, NULL, 'P' },
+        { "dump-modules", no_argument, NULL, 'M' },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
     int dump_stmts = 0;
+    int dump_modules = 0;
+    yc_strings_t paths = { NULL, 0, 0 };
+    yc_strings_t implemented = { NULL, 0, 0 };
     int parse_only = 0;
     unsigned gflags = 0;
     int opt;
@@ -105,11 +159,23 @@ main (int argc, char **argv)
         argv += 1;
     }
 
-    while ((opt = getopt_long(argc, argv, "F:o:p:s:V", long_opts,
+    while ((opt = getopt_long(argc, argv, "F:i:o:p:s:V", long_opts,
                               NULL)) != -1) {
         switch (opt) {
         case 'D':               /* --dump-stmts */
             dump_stmts = 1;
+            break;
+
+        case 'M':               /* --dump-modules */
+            dump_modules = 1;
+            break;
+
+        case 'i':               /* Module to implement */
+            yangc_strings_add(&implemented, optarg);
+            break;
+
+        case 'p':               /* Module search path */
+            yangc_strings_add(&paths, optarg);
             break;
 
         case 'O':               /* --ietf-order */
@@ -125,7 +191,6 @@ main (int argc, char **argv)
             break;
 
         case 'F':               /* Feature selection (later phase) */
-        case 'p':               /* Module search path (later phase) */
         case 's':               /* Schema db for validate (later phase) */
             break;
 
@@ -151,6 +216,7 @@ main (int argc, char **argv)
         return rc;
     }
 
-    return yangc_compile(outfile, dump_stmts, gflags, parse_only,
+    return yangc_compile(outfile, dump_stmts, dump_modules, gflags,
+                         parse_only, &paths, &implemented,
                          argc - optind, argv + optind) ? 1 : 0;
 }

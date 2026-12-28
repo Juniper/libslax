@@ -24,6 +24,7 @@ AM_CFLAGS = \
     -I${top_builddir}/libnus \
     -I${top_builddir}/libpin \
     -I${top_srcdir} \
+    -DYANGC_MODDIR=\"${datadir}/yangc/modules\" \
     ${LIBXML_CFLAGS} \
     ${LIBXO_CFLAGS} \
     ${WARNINGS}
@@ -44,6 +45,7 @@ libyangc_la_SOURCES = \
     yc_grammar.c \
     yc_kw.c \
     yc_lex.c \
+    yc_load.c \
     yc_parse.c \
     yc_version.c
 

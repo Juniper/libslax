@@ -34,6 +34,7 @@
 #include "yangc.h"
 
 #include "gen/yc_stmt_id_gen.h"
+#include "gen/yc_module_id_gen.h"
 
 /*
  * The statement tree.  The grammar check classifies each statement
@@ -140,12 +141,37 @@ struct yc_db_s {
     pa_mmap_t *yd_mmap;		/* The file, or anonymous memory */
     nus_workspace_t *yd_work;	/* Namepool, textpool, srcfiles */
     pa_fixed_t *yd_stmt;	/* yc_stmt_t table */
+    pa_fixed_t *yd_module;	/* yc_module_t table */
 };
 
 #define YC_SHIFT	12	/* Bit shift for fixed table paging */
 #define YC_MAX_ATOMS	(1<<26)	/* Max entries in a table */
 
+/*
+ * One module or submodule.  The loader keeps the cross-references
+ * (imports, includes, prefix maps) in the process; see yc_modinfo_t.
+ */
+typedef uint16_t yc_module_flags_t;
+#define YMF_IMPLEMENTED	(1<<0)	/* Contributes data nodes and so on */
+#define YMF_IMPORT_ONLY	(1<<1)	/* Only supplies definitions */
+#define YMF_SUBMODULE	(1<<2)	/* Is a submodule */
+#define YMF_BUNDLED	(1<<3)	/* Found in the installed module directory */
+#define YMF_ERROR	(1<<4)	/* Had errors when loaded */
+
+typedef struct yc_module_s {
+    uint8_t ym_version;		/* YC_VERSION_* */
+    uint8_t ym_spare;
+    yc_module_flags_t ym_flags;	/* YMF_* */
+    nus_name_id_t ym_name;
+    nus_name_id_t ym_revision;	/* Newest revision, or null */
+    nus_name_id_t ym_namespace;	/* Modules only */
+    nus_name_id_t ym_prefix;	/* Module prefix, or belongs-to prefix */
+    yc_module_id_t ym_belongs;	/* Submodule: the module, or null */
+    yc_stmt_id_t ym_root;	/* The module or submodule statement */
+} yc_module_t;
+
 #include "gen/yc_stmt_funcs_gen.h"
+#include "gen/yc_module_funcs_gen.h"
 
 yc_db_t *
 yc_db_open (const char *filename);
@@ -388,6 +414,59 @@ yc_arg_check (yc_arg_kind_t kind, const char *arg, int version);
 unsigned
 yc_grammar_check (yc_db_t *dbp, yc_stmt_id_t root, unsigned flags,
                   yc_diag_t *ydgp);
+
+/*
+ * The module loader (yc_load.c).  A module set holds the modules
+ * loaded from the named files plus everything they import and
+ * include.  Each module is a yc_module_t in the db; the references
+ * between them are kept in yc_modinfo_t, in the process.
+ */
+typedef struct yc_modset_s yc_modset_t;
+typedef struct yc_modinfo_s yc_modinfo_t;
+
+yc_modset_t *
+yc_modset_open (yc_db_t *dbp, unsigned gflags);
+
+void
+yc_modset_close (yc_modset_t *msp);
+
+/* Add a "-p" directory to the module search path */
+void
+yc_modset_add_path (yc_modset_t *msp, const char *dir);
+
+/* Request that "name" or "name@revision" be implemented ("-i") */
+void
+yc_modset_add_implemented (yc_modset_t *msp, const char *name);
+
+/*
+ * Parse and check a named file; it is implemented.  Returns NULL if
+ * the file could not be parsed at all.  Imports and includes are
+ * followed by yc_modset_run().
+ */
+yc_modinfo_t *
+yc_modset_load_file (yc_modset_t *msp, const char *path);
+
+/* Load everything the named files need, then check the whole set */
+void
+yc_modset_run (yc_modset_t *msp);
+
+/* Print the messages of every file, in load order; return error count */
+unsigned
+yc_modset_flush (yc_modset_t *msp, FILE *fp);
+
+/* Print one description of each module, for --dump-modules */
+void
+yc_modset_dump (yc_modset_t *msp, FILE *fp);
+
+/* Return true if "from" can see the definitions of "to" */
+int
+yc_modset_sees (yc_modset_t *msp, yc_modinfo_t *from, yc_modinfo_t *to);
+
+yc_stmt_id_t
+yc_modinfo_root (yc_modinfo_t *mip);
+
+unsigned
+yc_modinfo_errors (yc_modinfo_t *mip);
 
 /* Print a statement tree, for --dump-stmts */
 void
