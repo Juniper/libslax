@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.310.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With once, a global over /top/config/x is built at </config>
+    and the items stream.
+  -->
+  <xsl:variable name="g" select="/top/config/x"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i n="{count($g)}" f="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

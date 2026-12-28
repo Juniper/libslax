@@ -33,6 +33,7 @@
 #include <parrotdb/pammap.h>
 #include <parrotdb/pafixed.h>
 #include <parrotdb/paistr.h>
+#include "pin_test.h"
 
 #define XI04_MAX_ENTRIES  16384
 #define XI04_SHIFT        6
@@ -96,7 +97,7 @@ do_dump (void)
 int
 main (int argc, char **argv)
 {
-    const char *opt_filename = "/tmp/xi04.db";
+    const char *opt_filename = NULL;
     const char *opt_input = NULL;
     int opt_clean = 0;
 
@@ -112,7 +113,10 @@ main (int argc, char **argv)
         }
     }
 
-    if (opt_clean && opt_filename)
+    if (opt_filename == NULL)
+        opt_filename = pin_test_tmp_file("xi04", "db");
+
+    if (opt_clean)
         unlink(opt_filename);
 
     pmp = pa_mmap_open(opt_filename, "xi04", 0, 0644);

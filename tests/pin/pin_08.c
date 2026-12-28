@@ -39,7 +39,7 @@
  * A test-only output method, "count", writes the number of each kind
  * of event when the output finishes.
  *   highwater            report the store's high-water mark on stderr
- *   db <file>            override mmap backing file (default /tmp/pin08.sxb)
+ *   db <file>            override mmap backing file (default: one per run)
  */
 
 #include <stdio.h>
@@ -68,8 +68,8 @@
 #include <libpin/pin_output_select.h>
 #include <libnus/nus_output_stream.h>
 #include <libnus/nus_output_method.h>
+#include "pin_test.h"
 
-#define PIN08_DB_FILE	"/tmp/pin08.sxb"
 
 /*
  * The "count" method: counts each kind of event, and writes the
@@ -253,7 +253,7 @@ main (int argc, char **argv)
 {
     const char *opt_xslt = NULL;
     const char *opt_xml = NULL;
-    const char *opt_db = PIN08_DB_FILE;
+    const char *opt_db = NULL;
     nus_action_type_t opt_action = PIA_DISCARD;
     int opt_quiet = 0;
     int opt_dump = 0;
@@ -264,6 +264,7 @@ main (int argc, char **argv)
     int opt_highwater = 0;
     int opt_fraghigh = 0;
     int opt_rtfs = 0;
+    int opt_once = 0;
     unsigned opt_out_flags = 0;
     const char *opt_method = NULL;
     const char *opt_also = NULL;
@@ -317,6 +318,8 @@ main (int argc, char **argv)
 	    opt_fraghigh = 1;
 	} else if (strcmp(cp, "rtfs") == 0) {
 	    opt_rtfs = 1;
+	} else if (strcmp(cp, "once") == 0) {
+	    opt_once = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -347,6 +350,9 @@ main (int argc, char **argv)
 
     if (!opt_quiet)
 	psu_log_enable(1);
+
+    if (opt_db == NULL)
+        opt_db = pin_test_tmp_file("pin08", "sxb");
 
     if (opt_clean)
 	unlink(opt_db);
@@ -396,6 +402,9 @@ main (int argc, char **argv)
 
     /* "rtfs" restores the refusal to step into a fragment */
     pin_rulebook_set_rtfs(rb, opt_rtfs);
+
+    /* "once" builds a global when its container closes */
+    pin_rulebook_set_globals_once(rb, opt_once);
 
     int count = pin_compile(docp, xfp, rb, opt_action, 0);
     xmlFreeDoc(docp);

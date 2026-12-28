@@ -1,3 +1,6 @@
+config: looking for 'pin08.size' (default 131072)
+config: looking for 'pin08.max-size' (default 0)
+config: looking for 'pin08.header-atoms' (default 1)
 config: looking for 'pin08.names.data.data.shift' (default 12)
 config: looking for 'pin08.names.data.data.atom-shift' (default 2)
 config: looking for 'pin08.names.data.data.max-atoms' (default 67108864)
@@ -61,33 +64,33 @@ pin_insert_open: [root] 262 / 0 (depth 1)
 text [
   ] (6)
 pin_insert_text: [
-  ] 0 / 262 (depth 2)
+  ] 0 / 256 (depth 2)
 open tag [section] []
 pin_insert_open: [section] 267 / 0 (depth 2)
 text [
     ] (6)
 pin_insert_text: [
-    ] 0 / 261 (depth 3)
+    ] 0 / 257 (depth 3)
 open tag [group] []
 pin_insert_open: [group] 268 / 0 (depth 3)
 text [
       ] (6)
 pin_insert_text: [
-      ] 0 / 260 (depth 4)
+      ] 0 / 258 (depth 4)
 open tag [item] [id="a"]
 pin_insert_open: [item] 269 / 0 (depth 4)
 pin_insert_attribs_extract: [id] 264 / 259 (depth 5)
 text [Alpha] (6)
-pin_insert_text: [Alpha] 0 / 258 (depth 5)
+pin_insert_text: [Alpha] 0 / 260 (depth 5)
 close tag [item] []
 pin_insert_close: [item] 269 (depth 4)
 text [
       ] (6)
 pin_insert_text: [
-      ] 0 / 257 (depth 4)
+      ] 0 / 261 (depth 4)
 open tag [item] [id="b"]
 pin_insert_open: [item] 269 / 0 (depth 4)
-pin_insert_attribs_extract: [id] 264 / 256 (depth 5)
+pin_insert_attribs_extract: [id] 264 / 262 (depth 5)
 text [Beta] (6)
 pin_insert_text: [Beta] 0 / 263 (depth 5)
 close tag [item] []

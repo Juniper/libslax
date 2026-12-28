@@ -39,6 +39,7 @@
 #include <libnus/nus_workspace.h>
 #include <libpin/pin_parse.h>
 #include <libnus/nus_nodeset.h>
+#include "pin_test.h"
 
 typedef struct test_data_s {
     nus_workspace_t *td_workp;
@@ -65,7 +66,7 @@ int
 main (int argc, char **argv)
 {
     const char *opt_filename = NULL;
-    const char *opt_database = "test.db";
+    const char *opt_database = NULL;
     const char *opt_config = NULL;
     int opt_quiet = 0;
     int opt_dump = 0;
@@ -109,6 +110,9 @@ main (int argc, char **argv)
 
     if (!opt_quiet)
 	psu_log_enable(TRUE);
+
+    if (opt_database == NULL)
+        opt_database = pin_test_tmp_file("pin02", "db");
 
     if (opt_clean)
 	unlink(opt_database);

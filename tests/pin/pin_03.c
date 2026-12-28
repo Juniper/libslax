@@ -38,6 +38,7 @@
 #include <libnus/nus_tree.h>
 #include <libnus/nus_workspace.h>
 #include <libpin/pin_parse.h>
+#include "pin_test.h"
 
 static char *
 check_arg (char *arg, const char *name)
@@ -53,7 +54,7 @@ main (int argc, char **argv)
     const char *opt_filename = NULL;
     const char *opt_script = "script.xml";
     const char *opt_rulebook = "rulebook.sxb";
-    const char *opt_database = "test.sxb";
+    const char *opt_database = NULL;
     const char *opt_config = NULL;
     int opt_quiet = 0;
     int opt_dump = 0;
@@ -100,6 +101,9 @@ main (int argc, char **argv)
 
     if (!opt_quiet)
 	psu_log_enable(1);
+
+    if (opt_database == NULL)
+        opt_database = pin_test_tmp_file("pin03", "sxb");
 
     if (opt_clean) {
 	unlink(opt_rulebook);

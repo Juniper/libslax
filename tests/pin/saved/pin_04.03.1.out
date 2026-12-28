@@ -1,4 +1,4 @@
-[ clean file /tmp/xi04-02.db]
+[ clean]
 intern [elt-1305] atom 0x101
 intern [att-1147] atom 0x102
 intern [att-1432] atom 0x103

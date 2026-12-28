@@ -48,8 +48,8 @@
 
 #include <libslax/slax.h>
 #include "slaxinternals.h"
+#include "pin_test.h"
 
-#define PIN09_DB_FILE	"/tmp/pin09.sxb"
 
 /*
  * Write one slax:trace record to the FILE in 'vfp': a node as
@@ -97,7 +97,7 @@ main (int argc, char **argv)
 {
     const char *opt_xslt = NULL;
     const char *opt_xml = NULL;
-    const char *opt_db = PIN09_DB_FILE;
+    const char *opt_db = NULL;
     nus_action_type_t opt_action = PIA_DISCARD;
     int opt_quiet = 0;
     int opt_dump = 0;
@@ -150,6 +150,9 @@ main (int argc, char **argv)
 
     if (!opt_quiet)
 	psu_log_enable(1);
+
+    if (opt_db == NULL)
+        opt_db = pin_test_tmp_file("pin09", "sxb");
 
     if (opt_clean)
 	unlink(opt_db);

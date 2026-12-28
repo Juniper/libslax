@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once fraghigh xml pin_08.317.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With once, a body-valued late global is read in a streamed
+    for-each.
+  -->
+  <xsl:variable name="frag"><f><xsl:value-of select="/top/config/x"/></f></xsl:variable>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="data"><d><xsl:for-each select="item"><i><xsl:copy-of select="$frag"/><xsl:value-of select="."/></i></xsl:for-each></d></xsl:template>
+</xsl:stylesheet>

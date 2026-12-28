@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.319.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With once, a template on a (on the path to config) reads the
+    global, so it runs at </a>; b0 inside a waits too.
+  -->
+  <xsl:variable name="g" select="/top/a/config/x"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="a"><A v="{$g}"><xsl:apply-templates/></A></xsl:template>
+  <xsl:template match="item"><i f="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>
