@@ -20,6 +20,7 @@
 
 #include "slaxconfig.h"
 #include "yc_int.h"
+#include "yc_defs.h"
 
 #ifndef YANGC_MODDIR
 #define YANGC_MODDIR "/usr/local/share/yangc/modules"
@@ -27,65 +28,7 @@
 
 #define YC_DATE_LEN 10		/* "YYYY-MM-DD" */
 
-typedef struct yc_strlist_s {
-    char **ysl_items;
-    unsigned ysl_count;
-    unsigned ysl_max;
-} yc_strlist_t;
-
-/* One import or include */
-typedef struct yc_modref_s {
-    yc_modinfo_t *ymr_mod;	/* The module found */
-    yc_stmt_id_t ymr_stmt;	/* The import or include statement */
-    int ymr_import;		/* Import, not include */
-} yc_modref_t;
-
-/* One entry of a file's prefix map */
-typedef struct yc_prefix_s {
-    char *yp_prefix;
-    yc_modinfo_t *yp_mod;	/* Target; NULL for the file's own prefix */
-    yc_stmt_id_t yp_stmt;
-} yc_prefix_t;
-
-struct yc_modinfo_s {
-    yc_module_id_t ymi_id;	/* The db record */
-    char *ymi_path;
-    char *ymi_name;
-    char *ymi_revision;		/* Newest revision, or NULL */
-    char *ymi_namespace;	/* Modules only */
-    char *ymi_prefix;		/* Own prefix (belongs-to prefix) */
-    char *ymi_belongs_name;	/* Submodules: the module named */
-    yc_modinfo_t *ymi_belongs;	/* Submodules: the module loaded */
-    yc_stmt_id_t ymi_root;
-    int ymi_version;
-    yc_module_flags_t ymi_flags;
-    yc_diag_t ymi_diag;
-    yc_modref_t *ymi_refs;	/* Imports and includes, in order */
-    unsigned ymi_ref_count;
-    unsigned ymi_ref_max;
-    yc_prefix_t *ymi_prefixes;
-    unsigned ymi_prefix_count;
-    unsigned ymi_prefix_max;
-    int ymi_color;		/* Cycle search: 0 new, 1 on path, 2 done */
-    int ymi_deps_done;
-};
-
-struct yc_modset_s {
-    yc_db_t *yms_db;
-    unsigned yms_gflags;
-    yc_strlist_t yms_pdirs;	/* "-p" directories */
-    yc_strlist_t yms_fdirs;	/* Directories of the named files */
-    yc_strlist_t yms_implement;	/* "-i" requests */
-    yc_modinfo_t **yms_mods;	/* All modules, in load order */
-    unsigned yms_count;
-    unsigned yms_max;
-    unsigned yms_next;		/* First module whose deps are not read */
-    yc_modinfo_t **yms_stack;	/* Cycle search path */
-    unsigned yms_depth;
-    yc_diag_t yms_diag;		/* Problems not tied to one file */
-};
-
-static int
+int
 yc_array_grow (void **arrp, unsigned *maxp, unsigned count, size_t size)
 {
     if (count < *maxp)
@@ -101,7 +44,7 @@ yc_array_grow (void **arrp, unsigned *maxp, unsigned count, size_t size)
     return 0;
 }
 
-static void
+void
 yc_strlist_add (yc_strlist_t *slp, const char *str)
 {
     if (yc_array_grow((void **) &slp->ysl_items, &slp->ysl_max,
@@ -151,7 +94,7 @@ yc_modinfo_errors (yc_modinfo_t *mip)
  * Statement helpers.  Substatements are classified by the grammar
  * check, which has to be clean before any of this is used.
  */
-static yc_stmt_id_t
+yc_stmt_id_t
 yc_load_child (yc_db_t *dbp, yc_stmt_id_t id, yc_kw_t kw)
 {
     yc_stmt_id_t cid = yc_stmt_addr(dbp, id)->ys_child;
@@ -163,7 +106,7 @@ yc_load_child (yc_db_t *dbp, yc_stmt_id_t id, yc_kw_t kw)
     return yc_stmt_id_null_atom();
 }
 
-static const char *
+const char *
 yc_load_child_arg (yc_db_t *dbp, yc_stmt_id_t id, yc_kw_t kw)
 {
     yc_stmt_id_t cid = yc_load_child(dbp, id, kw);
@@ -174,7 +117,7 @@ yc_load_child_arg (yc_db_t *dbp, yc_stmt_id_t id, yc_kw_t kw)
 }
 
 /* Report a problem at a statement */
-static void
+void
 yc_load_diag (yc_modinfo_t *mip, yc_diag_level_t level, yc_db_t *dbp,
               yc_stmt_id_t id, const char *fmt, ...)
 {
@@ -986,6 +929,8 @@ yc_modset_close (yc_modset_t *msp)
     yc_strlist_clean(&msp->yms_pdirs);
     yc_strlist_clean(&msp->yms_fdirs);
     yc_strlist_clean(&msp->yms_implement);
+    yc_strlist_clean(&msp->yms_features);
+    yc_defs_free(msp);
     free(msp->yms_mods);
     free(msp);
 }
@@ -1075,6 +1020,8 @@ yc_modset_run (yc_modset_t *msp)
     for (i = 0; i < msp->yms_count; i++)
         if (!(msp->yms_mods[i]->ymi_flags & YMF_ERROR))
             yc_load_sync(msp, msp->yms_mods[i]);
+
+    yc_defs_run(msp);
 }
 
 unsigned
@@ -1220,7 +1167,7 @@ yc_load_find_ext (yc_db_t *dbp, yc_modinfo_t *mip, const char *name)
 }
 
 /* Return the module a prefix names, as seen from "mip" */
-static yc_modinfo_t *
+yc_modinfo_t *
 yc_load_prefix_mod (yc_modinfo_t *mip, const char *pfx)
 {
     unsigned i;

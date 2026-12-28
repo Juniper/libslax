@@ -469,6 +469,92 @@ unsigned
 yc_modinfo_errors (yc_modinfo_t *mip);
 
 /*
+ * Loader data (yc_load.c).  Shared with the definition resolver
+ * (yc_defs.c).
+ */
+typedef struct yc_strlist_s {
+    char **ysl_items;
+    unsigned ysl_count;
+    unsigned ysl_max;
+} yc_strlist_t;
+
+/* One import or include */
+typedef struct yc_modref_s {
+    yc_modinfo_t *ymr_mod;	/* The module found */
+    yc_stmt_id_t ymr_stmt;	/* The import or include statement */
+    int ymr_import;		/* Import, not include */
+} yc_modref_t;
+
+/* One entry of a file's prefix map */
+typedef struct yc_prefix_s {
+    char *yp_prefix;
+    yc_modinfo_t *yp_mod;	/* Target; NULL for the file's own prefix */
+    yc_stmt_id_t yp_stmt;
+} yc_prefix_t;
+
+struct yc_modinfo_s {
+    yc_module_id_t ymi_id;	/* The db record */
+    char *ymi_path;
+    char *ymi_name;
+    char *ymi_revision;		/* Newest revision, or NULL */
+    char *ymi_namespace;	/* Modules only */
+    char *ymi_prefix;		/* Own prefix (belongs-to prefix) */
+    char *ymi_belongs_name;	/* Submodules: the module named */
+    yc_modinfo_t *ymi_belongs;	/* Submodules: the module loaded */
+    yc_stmt_id_t ymi_root;
+    int ymi_version;
+    yc_module_flags_t ymi_flags;
+    yc_diag_t ymi_diag;
+    yc_modref_t *ymi_refs;	/* Imports and includes, in order */
+    unsigned ymi_ref_count;
+    unsigned ymi_ref_max;
+    yc_prefix_t *ymi_prefixes;
+    unsigned ymi_prefix_count;
+    unsigned ymi_prefix_max;
+    int ymi_color;		/* Cycle search: 0 new, 1 on path, 2 done */
+    int ymi_deps_done;
+};
+
+struct yc_modset_s {
+    yc_db_t *yms_db;
+    unsigned yms_gflags;
+    yc_strlist_t yms_pdirs;	/* "-p" directories */
+    yc_strlist_t yms_fdirs;	/* Directories of the named files */
+    yc_strlist_t yms_implement;	/* "-i" requests */
+    yc_modinfo_t **yms_mods;	/* All modules, in load order */
+    unsigned yms_count;
+    unsigned yms_max;
+    unsigned yms_next;		/* First module whose deps are not read */
+    yc_modinfo_t **yms_stack;	/* Cycle search path */
+    unsigned yms_depth;
+    yc_diag_t yms_diag;		/* Problems not tied to one file */
+    yc_strlist_t yms_features;	/* "-F" feature selections */
+    struct yc_defset_s *yms_defs; /* Definitions (yc_defs.c) */
+};
+
+
+int
+yc_array_grow (void **arrp, unsigned *maxp, unsigned count, size_t size);
+
+void
+yc_strlist_add (yc_strlist_t *slp, const char *str);
+
+yc_stmt_id_t
+yc_load_child (yc_db_t *dbp, yc_stmt_id_t id, yc_kw_t kw);
+
+const char *
+yc_load_child_arg (yc_db_t *dbp, yc_stmt_id_t id, yc_kw_t kw);
+
+/* Report a problem at a statement of a module */
+void
+yc_load_diag (yc_modinfo_t *mip, yc_diag_level_t level, yc_db_t *dbp,
+              yc_stmt_id_t id, const char *fmt, ...);
+
+/* Return the module a prefix names, as seen from "mip" */
+yc_modinfo_t *
+yc_load_prefix_mod (yc_modinfo_t *mip, const char *pfx);
+
+/*
  * YIN input and YANG/YIN output (yc_yin.c).  Writing a YIN extension
  * statement needs its definition, which the loader supplies through
  * the ops: the argument name (and whether it is an element) and the

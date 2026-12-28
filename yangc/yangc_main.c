@@ -21,13 +21,14 @@
 
 #include "slaxconfig.h"
 #include "yc_int.h"
+#include "yc_defs.h"
 
 static void
 yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--dump-modules] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
+            "[--dump-stmts] [--dump-modules] [--dump-defs] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -71,6 +72,7 @@ yangc_check_file (const char *name)
 /* Load each file and what it needs; return true if there were errors */
 static int
 yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
+               int dump_defs, yc_strings_t *featp,
                int out_form, unsigned gflags, int parse_only, yc_strings_t *pathsp,
                yc_strings_t *implp, int argc, char **argv)
 {
@@ -111,6 +113,8 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
         yc_modset_add_path(msp, pathsp->ys_items[i]);
     for (i = 0; i < implp->ys_count; i++)
         yc_modset_add_implemented(msp, implp->ys_items[i]);
+    for (i = 0; i < featp->ys_count; i++)
+        yc_modset_add_features(msp, featp->ys_items[i]);
 
     for (i = 0; i < argc; i++)
         named[i] = yc_modset_load_file(msp, argv[i]);
@@ -136,6 +140,8 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
 
     if (dump_modules)
         yc_modset_dump(msp, stdout);
+    if (dump_defs)
+        yc_defs_dump(msp, stdout);
 
     free(named);
     yc_modset_close(msp);
@@ -151,6 +157,7 @@ main (int argc, char **argv)
         { "ietf-order", no_argument, NULL, 'O' },
         { "parse-only", no_argument, NULL, 'P' },
         { "dump-modules", no_argument, NULL, 'M' },
+        { "dump-defs", no_argument, NULL, 'E' },
         { "yang", no_argument, NULL, 'Y' },
         { "yin", no_argument, NULL, 'X' },
         { NULL, 0, NULL, 0 }
@@ -158,6 +165,8 @@ main (int argc, char **argv)
     const char *outfile = NULL;
     int dump_stmts = 0;
     int dump_modules = 0;
+    int dump_defs = 0;
+    yc_strings_t features = { NULL, 0, 0 };
     int out_form = 0;
     yc_strings_t paths = { NULL, 0, 0 };
     yc_strings_t implemented = { NULL, 0, 0 };
@@ -192,6 +201,14 @@ main (int argc, char **argv)
             dump_modules = 1;
             break;
 
+        case 'E':               /* --dump-defs */
+            dump_defs = 1;
+            break;
+
+        case 'F':               /* Feature selection */
+            yangc_strings_add(&features, optarg);
+            break;
+
         case 'i':               /* Module to implement */
             yangc_strings_add(&implemented, optarg);
             break;
@@ -212,7 +229,6 @@ main (int argc, char **argv)
             outfile = optarg;
             break;
 
-        case 'F':               /* Feature selection (later phase) */
         case 's':               /* Schema db for validate (later phase) */
             break;
 
@@ -238,7 +254,7 @@ main (int argc, char **argv)
         return rc;
     }
 
-    return yangc_compile(outfile, dump_stmts, dump_modules, out_form, gflags,
-                         parse_only, &paths, &implemented,
+    return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs, &features,
+                         out_form, gflags, parse_only, &paths, &implemented,
                          argc - optind, argv + optind) ? 1 : 0;
 }

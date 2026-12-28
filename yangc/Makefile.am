@@ -37,10 +37,12 @@ libyangcinc_HEADERS = \
     yangc.h
 
 noinst_HEADERS = \
+    yc_defs.h \
     yc_int.h
 
 libyangc_la_SOURCES = \
     yc_db.c \
+    yc_defs.c \
     yc_diag.c \
     yc_grammar.c \
     yc_kw.c \
