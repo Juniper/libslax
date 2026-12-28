@@ -547,6 +547,10 @@ typedef struct pin_rulebook_s {
 					     match a comment or PI */
     uint32_t              prb_mode_misc_count;
     uint32_t              prb_mode_misc_max;
+    nus_name_id_t        *prb_mode_text; /* Modes with a pattern that can
+					     match text (text(), node()) */
+    uint32_t              prb_mode_text_count;
+    uint32_t              prb_mode_text_max;
     void                **prb_misc_recs; /* Compile-time only: what each
 					     template reads of misc
 					     (pin_misc_rec_t) */
@@ -675,6 +679,12 @@ pin_rulebook_sib_find (pin_rulebook_t *prbp, nus_name_id_t name_id);
  */
 nus_boolean_t
 pin_rulebook_mode_misc_find (pin_rulebook_t *prbp, nus_name_id_t mode_id);
+
+/*
+ * True if a pattern in mode "mode_id" can match text
+ */
+nus_boolean_t
+pin_rulebook_mode_text_find (pin_rulebook_t *prbp, nus_name_id_t mode_id);
 
 /*
  * Add a match pattern (see pin_match_pat_t).  Returns 0, or -1 if

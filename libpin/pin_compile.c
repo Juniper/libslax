@@ -3119,6 +3119,33 @@ pin_misc_mode_add (pin_rulebook_t *rb, nus_name_id_t mode)
     rb->prb_mode_misc_count += 1;
 }
 
+/*
+ * Note that a template in mode 'mode' can match text.  Without the
+ * set, the live dispatch can't run its rule, so keep the whole input,
+ * where apply-templates does.
+ */
+static void
+pin_text_mode_add (pin_rulebook_t *rb, nus_name_id_t mode)
+{
+    if (pin_rulebook_mode_text_find(rb, mode))
+	return;
+
+    if (rb->prb_mode_text_count >= rb->prb_mode_text_max) {
+	uint32_t max = rb->prb_mode_text_max ? rb->prb_mode_text_max * 2 : 8;
+	nus_name_id_t *modes = xo_realloc(rb->prb_mode_text,
+					  max * sizeof(*modes));
+	if (modes == NULL) {
+	    rb->prb_retain_all = true;
+	    return;
+	}
+	rb->prb_mode_text = modes;
+	rb->prb_mode_text_max = max;
+    }
+
+    rb->prb_mode_text[rb->prb_mode_text_count] = mode;
+    rb->prb_mode_text_count += 1;
+}
+
 /* Return true if XPath 'expr' names a misc node test */
 static bool
 pin_misc_expr_tests (const char *expr)
@@ -7365,9 +7392,15 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
     switch (pin_match_last_ntest(xdp, alt)) {
     case XO_NTEST_TEXT:
 	rb->prb_node_pats = true;
+	pin_text_mode_add(rb, mode_id);
 	break;
 
     case XO_NTEST_NODE:
+	rb->prb_node_pats = true;
+	pin_text_mode_add(rb, mode_id);
+	pin_misc_mode_add(rb, mode_id);
+	break;
+
     case XO_NTEST_COMMENT:
     case XO_NTEST_PI:
 	rb->prb_node_pats = true;

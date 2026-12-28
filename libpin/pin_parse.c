@@ -3146,21 +3146,23 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
  * whitespace stripping, it separates text as an element would.
  */
 /*
- * Apply templates to a comment or PI whose element passes its content
- * through (the built-in template, dispatching children as they open),
- * when the parse's mode has a pattern that can match one.  The node is
- * stored only while its template runs.  Returns TRUE if it was
- * dispatched.
+ * Apply templates to text, a comment or a PI whose element passes its
+ * content through (the built-in template, dispatching children as
+ * they open), when the parse's mode has a pattern that can match it.
+ * The node is stored only while its template runs.  Returns TRUE if
+ * it was dispatched.
  */
 static nus_boolean_t
-pin_parse_misc_dispatch (pin_parse_t *parsep, nus_node_type_t type,
+pin_parse_node_dispatch (pin_parse_t *parsep, nus_node_type_t type,
 			 const char *data, size_t len)
 {
     pin_rulebook_t *rb = parsep->pp_rulebook;
     pin_insert_t *pip = parsep->pp_insert;
     unsigned both = PSE_CONTENT | PSE_OPEN;
+    nus_boolean_t text = (type == NUS_TYPE_TEXT || type == NUS_TYPE_UNESC);
 
-    if (rb == NULL || rb->prb_mode_misc_count == 0
+    if (rb == NULL
+	    || (text ? rb->prb_mode_text_count : rb->prb_mode_misc_count) == 0
 	    || pin_insert_top_is_output(pip)
 	    || pin_parse_emit_writer(parsep, pin_insert_top_frame(pip)) == NULL)
 	return FALSE;
@@ -3173,7 +3175,8 @@ pin_parse_misc_dispatch (pin_parse_t *parsep, nus_node_type_t type,
 	return FALSE;
 
     nus_name_id_t mode = pin_parse_current_mode(parsep);
-    if (!pin_rulebook_mode_misc_find(rb, mode))
+    if (text ? !pin_rulebook_mode_text_find(rb, mode)
+	    : !pin_rulebook_mode_misc_find(rb, mode))
 	return FALSE;
 
     pa_arb_t *prp = pip->pin_tree->nt_workspace->nw_textpool;
@@ -3185,7 +3188,7 @@ pin_parse_misc_dispatch (pin_parse_t *parsep, nus_node_type_t type,
     memcpy(cp, data, len);
     cp[len] = '\0';
 
-    nus_node_id_t node_atom = pin_insert_node(pip, "pin_parse_misc_dispatch",
+    nus_node_id_t node_atom = pin_insert_node(pip, "pin_parse_node_dispatch",
 					      data, len, type,
 					      nus_name_id_null_atom(),
 					      pa_arb_atom_of(data_atom));
@@ -3215,6 +3218,16 @@ pin_parse_misc_dispatch (pin_parse_t *parsep, nus_node_type_t type,
     return TRUE;
 }
 
+/* Input text: its template runs, or it goes where content goes */
+static void
+pin_parse_text_input (pin_parse_t *parsep, const char *data, size_t len,
+		      nus_node_type_t type)
+{
+    if (!pin_parse_node_dispatch(parsep, type, data, len))
+	pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT,
+			      BACK_DATA_TYPE_NONE);
+}
+
 static void
 pin_parse_misc (pin_parse_t *parsep, nus_node_type_t type,
 		const char *data, const char *rest)
@@ -3238,7 +3251,7 @@ pin_parse_misc (pin_parse_t *parsep, nus_node_type_t type,
     parsep->pp_last_structural = NUS_TYPE_CLOSE;
 
     if (type == NUS_TYPE_COMMENT) {
-	if (!pin_parse_misc_dispatch(parsep, type, data, strlen(data)))
+	if (!pin_parse_node_dispatch(parsep, type, data, strlen(data)))
 	    pin_insert_text_flags(parsep, data, strlen(data), type,
 				  PIN_IOF_INPUT | PIN_IOF_MISC,
 				  BACK_DATA_TYPE_NONE);
@@ -3259,7 +3272,7 @@ pin_parse_misc (pin_parse_t *parsep, nus_node_type_t type,
 	memcpy(buf + tlen + 1, rest, rlen);
     }
     buf[total] = '\0';
-    if (!pin_parse_misc_dispatch(parsep, type, buf, total))
+    if (!pin_parse_node_dispatch(parsep, type, buf, total))
 	pin_insert_text_flags(parsep, buf, total, type,
 			      PIN_IOF_INPUT | PIN_IOF_MISC, BACK_DATA_TYPE_NONE);
     xo_free(buf);
@@ -3379,17 +3392,15 @@ pin_parse (pin_parse_t *parsep)
 			}
 		    }
 		    if (parsep->pp_ws_pending) {
-			pin_insert_text_flags(parsep, parsep->pp_ws_pending,
-					      (size_t) parsep->pp_ws_pending_len,
-					      NUS_TYPE_TEXT, PIN_IOF_INPUT,
-					      BACK_DATA_TYPE_NONE);
+			pin_parse_text_input(parsep, parsep->pp_ws_pending,
+					     (size_t) parsep->pp_ws_pending_len,
+					     NUS_TYPE_TEXT);
 			xo_free(parsep->pp_ws_pending);
 			parsep->pp_ws_pending = NULL;
 			parsep->pp_ws_pending_len = 0;
 		    }
 		}
-		pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT,
-				      BACK_DATA_TYPE_NONE);
+		pin_parse_text_input(parsep, data, len, type);
 	    }
 	    break;
 
