@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.337.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    top's template applies twice, so it runs as ops over its retained
+    subtree.  The templates it reaches there have streaming shapes
+    (a streamed for-each, an apply-templates, a copy-of of ".", a
+    sibling reader) and each runs its whole body as ops.  An empty
+    template (sub) writes nothing.
+  -->
+  <xsl:template match="top">
+    <out><xsl:apply-templates select="data"/><xsl:apply-templates select="data/p"/></out>
+  </xsl:template>
+  <xsl:template match="g"><G><xsl:for-each select="item"><I n="{@n}"/></xsl:for-each></G></xsl:template>
+  <xsl:template match="h"><H><xsl:apply-templates/></H></xsl:template>
+  <xsl:template match="c"><C><xsl:copy-of select="."/></C></xsl:template>
+  <xsl:template match="p"><P n="{count(following-sibling::p)}"><xsl:value-of select="."/></P></xsl:template>
+  <xsl:template match="sub"/>
+</xsl:stylesheet>

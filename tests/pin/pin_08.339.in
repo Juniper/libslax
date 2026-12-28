@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater once store xml pin_08.339.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With once and no output destination, a template on a (on the path
+    to config) reads the global, so a's subtree is held until </a>.
+    The held children and the input kept for the global are freed at
+    the end, so nothing is stored.
+  -->
+  <xsl:variable name="g" select="/top/a/config/x"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="a"><A v="{$g}"><xsl:apply-templates/></A></xsl:template>
+  <xsl:template match="item"><i f="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

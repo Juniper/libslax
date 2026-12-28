@@ -1,0 +1,15 @@
+compiled 6 patterns
+<out>
+   <G>
+      <I n="1"/>
+      <I n="2"/>
+   </G>
+   <H>t</H>
+   <C>
+      <c a="1">c<sub>s3</sub></c>
+   </C>
+   <P n="1">x</P>
+   <P n="0">y</P>
+   <P n="1">x</P>
+   <P n="0">y</P>
+</out>

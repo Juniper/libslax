@@ -39,6 +39,8 @@
  * A test-only output method, "count", writes the number of each kind
  * of event when the output finishes.
  *   highwater            report the store's high-water mark on stderr
+ *   store                no output destination: the store is the
+ *                        result; write it as XML after the parse
  *   db <file>            override mmap backing file (default: one per run)
  */
 
@@ -265,6 +267,7 @@ main (int argc, char **argv)
     int opt_fraghigh = 0;
     int opt_rtfs = 0;
     int opt_once = 0;
+    int opt_store = 0;
     unsigned opt_out_flags = 0;
     const char *opt_method = NULL;
     const char *opt_also = NULL;
@@ -320,6 +323,8 @@ main (int argc, char **argv)
 	    opt_rtfs = 1;
 	} else if (strcmp(cp, "once") == 0) {
 	    opt_once = 1;
+	} else if (strcmp(cp, "store") == 0) {
+	    opt_store = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -434,7 +439,7 @@ main (int argc, char **argv)
      * adds a second output, to memory.
      */
     nus_output_stream_t stream, also_stream;
-    if (opt_dump) {
+    if (opt_dump && !opt_store) {
 	int rc = opt_buf ? nus_output_stream_buf_init(&stream)
 	    : nus_output_stream_file_init(&stream, stdout);
 	if (rc < 0 || pin_parse_add_output_method(parsep, opt_method, &stream,
@@ -449,6 +454,9 @@ main (int argc, char **argv)
 
     pin_parse(parsep);
 
+    if (opt_store)
+	pin_parse_emit_xml(parsep, stdout);
+
     if (opt_highwater)
 	fprintf(stderr, "store high-water mark: %u nodes\n",
 		pin_parse_store_high_water(parsep));
@@ -459,11 +467,11 @@ main (int argc, char **argv)
     pin_parse_destroy(parsep);
 
     /* The sinks are gone, so the memory streams can be read and freed */
-    if (opt_dump && opt_buf) {
+    if (opt_dump && !opt_store && opt_buf) {
 	printf("--- buf ---\n");
 	pin08_print_buf(&stream);
     }
-    if (opt_dump && opt_also) {
+    if (opt_dump && !opt_store && opt_also) {
 	printf("--- also %s ---\n", opt_also);
 	pin08_print_buf(&also_stream);
     }
