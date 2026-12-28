@@ -1,0 +1,45 @@
+Type 'help' for help
+(sdb) profile on
+Enabling profiler
+(sdb) run
+Script exited normally
+(sdb) profile report
+File: ../../../tests/sdb/profile-multidoc-main.slax
+ Line     Hits  %      User  %     U/Hit   System    S/Hit Source
+    1        -            -            -        -        - version 1.0;
+    2        -            -            -        -        - 
+    3        -            -            -        -        - import "include/included.slax";
+    4        -            -            -        -        - 
+    5        2(50)       42(42)    42.00       42    42.00 match / {
+    6        1(25)       42(42)    42.00       42    42.00     <out> {
+    7        1(25)       42(42)    42.00       42    42.00         apply-templates root/item;
+    8        -            -            -        -        -     }
+    9        -            -            -        -        - }
+Total        4           42                             42  Total
+File: ../../../tests/sdb/include/included.slax
+ Line     Hits  %      User  %     U/Hit   System    S/Hit Source
+    1        -            -            -        -        - version 1.0;
+    2        -            -            -        -        - 
+    3        6(40)       42(42)    42.00       42    42.00 match item {
+    4        3(20)       42(42)    42.00       42    42.00     var $v = .;
+    5        6(40)       42(42)    42.00       42    42.00     <seen> $v;
+    6        -            -            -        -        - }
+Total       15           42                             42  Total
+(sdb) profile report brief
+File: ../../../tests/sdb/profile-multidoc-main.slax
+ Line     Hits  %      User  %     U/Hit   System    S/Hit Source
+    5        2(50)       42(42)    42.00       42    42.00 match / {
+    6        1(25)       42(42)    42.00       42    42.00     <out> {
+    7        1(25)       42(42)    42.00       42    42.00         apply-templates root/item;
+Total        4           42                             42  Total
+File: ../../../tests/sdb/include/included.slax
+ Line     Hits  %      User  %     U/Hit   System    S/Hit Source
+    3        6(40)       42(42)    42.00       42    42.00 match item {
+    4        3(20)       42(42)    42.00       42    42.00     var $v = .;
+    5        6(40)       42(42)    42.00       42    42.00     <seen> $v;
+Total       15           42                             42  Total
+(sdb) profile clear
+Clearing profile information
+(sdb) profile off
+Disabling profiler
+(sdb) quit

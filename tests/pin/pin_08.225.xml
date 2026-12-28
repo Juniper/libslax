@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<top xml:lang="en-US">
+  <a id="1" k="x"><n>one</n></a>
+  <a id="2" k="y"><n>two</n></a>
+  <b xml:lang="fr">
+    <a id="3" k="x"><n>three</n></a>
+    <a id="4" k="z"><n>two</n></a>
+  </b>
+  <want>x</want>
+  <want>two</want>
+</top>

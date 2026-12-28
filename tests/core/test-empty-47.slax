@@ -1,0 +1,38 @@
+version 1.1;
+
+ns redirect extension = "org.apache.xalan.xslt.extensions.Redirect";
+ns saxon extension = "http://icl.com/saxon";
+
+match / {
+    <out> {
+	/*
+	 * redirect:write resolves href against the current directory,
+	 * while document() resolves its argument against the stylesheet's
+	 * own directory; saxon:systemId() gives that directory (it's the
+	 * same one test-empty.xml, the input file, lives in), so href and
+	 * the document() argument can be made to name the same real file.
+	 */
+	var $dir = substring-before(saxon:systemId(), "test-empty.xml");
+	var $name = "test-empty-47-data.xml";
+	var $href = concat($dir, $name);
+
+	<redirect:write href=$href method="text"> {
+	    expr "<data>first</data>";
+	}
+
+	var $a = document($name);
+	<a-text> { expr $a/data; }
+	<a-id> { expr generate-id($a); }
+
+	<redirect:write href=$href method="text"> {
+	    expr "<data>second</data>";
+	}
+
+	var $b = document($name);
+	<b-text> { expr $b/data; }
+	<b-id> { expr generate-id($b); }
+
+	<same-id> { expr boolean(generate-id($a) = generate-id($b)); }
+	<same-text> { expr boolean($a/data = $b/data); }
+    }
+}

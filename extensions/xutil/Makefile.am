@@ -35,11 +35,12 @@ LIBNAME = libext_xutil
 pkglib_LTLIBRARIES = libext_xutil.la
 LIBS = \
     ${LIBXSLT_LIBS} \
-    -lexslt \
     ${LIBXML_LIBS} \
-    -L${top_builddir}/libslax -lslax
+    -L${top_builddir}/libslax -lslax \
+    -L${top_builddir}/libback -lback
 
 LDADD = ${top_builddir}/libslax/libslax.la
+LDADD += ${top_builddir}/libback/libback.la
 
 if HAVE_READLINE
 LIBS += -L/opt/local/lib -lreadline

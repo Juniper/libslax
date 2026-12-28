@@ -20,6 +20,7 @@ AM_CFLAGS = \
     -I${top_srcdir} \
     -I${top_srcdir}/libslax \
     -I${top_builddir} \
+    -I${top_builddir}/parrotdb \
     ${WARNINGS}
 
 # Ick: maintained by hand!
@@ -57,8 +58,6 @@ EXTRA_DIST = \
 
 S2O = | ${SED} '1,/@@/d'
 
-SH_OPTS=
-
 all:
 
 valgrind:
@@ -70,6 +69,12 @@ SCRIBBLE=DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib MallocPreScribble=1
 scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
+
+# Run the tests with each program also run under the MacOS leaks(1)
+# tool; see leak_check in run-tests.sh.  Same as "make test TEST_LEAKS=1".
+.PHONY: leaks
+leaks:
+	${MAKE} test TEST_LEAKS=1
 
 #TEST_TRACE = set -x ; 
 
@@ -87,22 +92,24 @@ TEST_TWO = \
 
 TEST_FORMATS = T XP JP HP X J H HIPx
 
-RUN_TESTS = ${srcdir}/../run-tests.sh -d ${srcdir}
+RUN_TESTS = ${srcdir}/../run-tests.sh $(if ${TEST_LEAKS},-L) -d ${srcdir}
 
-test tests: ${bin_PROGRAMS}
+tests-run: ${bin_PROGRAMS}
 	@${MKDIR} -p out
-	@sh ${SH_OPTS} ${RUN_TESTS} run ${TEST_FILES}
+	@${BASH} ${RUN_TESTS} $(if $(CHECKER),-C "$(CHECKER)") run ${TEST_FILES}
 
 one:
 
 accept:
 	@${MKDIR} -p ${srcdir}/saved
-	@sh ${SH_OPTS} ${RUN_TESTS} accept ${TEST_FILES}
+	@${BASH} ${RUN_TESTS} accept ${TEST_FILES}
 
 .c.test:
 	$(AM_V_CC)$(LTCOMPILE) -MT $@ -MD -MP -MF $(DEPDIR)/$*.Tpo -o $@ $<
 
 CLEANFILES = ${TEST_CASES:.c=.test}
+
+include ${top_srcdir}/tests/report.mk
 CLEANDIRS = out
 
 clean-local:

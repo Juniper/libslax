@@ -1,0 +1,56 @@
+compiled 1 pattern
+<out xmlns:p="urn:p">
+   <a1>
+      <q:z xmlns:q="urn:q"/>
+   </a1>
+   <a2>
+      <p:z/>
+   </a2>
+   <a3>
+      <z xmlns="urn:d"/>
+   </a3>
+   <a4>
+      <p:z xmlns:p="urn:other"/>
+   </a4>
+   <a5>
+      <q:z xmlns:q="urn:q"/>
+   </a5>
+   <a6>
+      <p:y/>
+   </a6>
+   <a7>
+      <z/>
+   </a7>
+   <a8>
+      <d xmlns="urn:dd"/>
+   </a8>
+   <b1>
+      <x xmlns:r="urn:r" r:k="1"/>
+   </b1>
+   <b2>
+      <x p:k="1"/>
+   </b2>
+   <b3>
+      <x xmlns:ns_1="urn:r" ns_1:k="1"/>
+   </b3>
+   <b4>
+      <x xmlns:ns_1="urn:r" xmlns:ns_1_1="urn:s" ns_1:k="1" ns_1_1:j="2"/>
+   </b4>
+   <b5>
+      <w xmlns:m="urn:m" xmlns:ns_1="urn:m" ns_1:k="1"/>
+   </b5>
+   <b6>
+      <x xml:lang="en"/>
+   </b6>
+   <f1>
+      <q:i xmlns:q="urn:q" xmlns:r="urn:r" r:k="1"/>
+      <q:i xmlns:q="urn:q" xmlns:r="urn:r" r:k="2"/>
+   </f1>
+   <f2>
+      <e xmlns="urn:i1" xmlns:a="urn:i1" a:b="v"/>
+      <e xmlns="urn:i2" xmlns:a="urn:i2" a:b="v"/>
+   </f2>
+   <v1>
+      <q:f xmlns:q="urn:q" p:g="1"/>
+   </v1>
+</out>

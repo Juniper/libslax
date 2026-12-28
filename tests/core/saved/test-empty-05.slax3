@@ -1,0 +1,13 @@
+version 1.2;
+
+preserve-space foo goo moo;
+strip-space boo coo;
+
+main <foo> {
+    <goo> {
+        <moo> "test";
+    }
+    <boo> {
+        <coo> "test";
+    }
+}

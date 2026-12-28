@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.143.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A named template that reads $g gets the global, not the caller's
+    local $g.
+    Expected (one line):
+      x7.1R1.4y<o><r>global</r></o><o><r>global</r></o>
+  -->
+
+<xsl:variable name="g" select="'global'"/>
+
+<xsl:template match="g"><xsl:variable name="g" select="'local'"/><o><xsl:call-template name="n"/></o></xsl:template>
+
+<xsl:template name="n"><r><xsl:value-of select="$g"/></r></xsl:template>
+</xsl:stylesheet>

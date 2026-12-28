@@ -1,0 +1,12 @@
+compiled 1 pattern
+<out>
+   <a x="2"/>
+   <b y="2"/>
+   <c n="9"/>
+   <d n="5"/>
+   <e z="3" w="2"/>
+   <f n="1" kind="z"/>
+   <g n="7" kind="a"/>
+   <h id="4" k="1"/>
+   <i k="1" n="5" kind="b"/>
+</out>

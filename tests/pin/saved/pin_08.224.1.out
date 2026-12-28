@@ -1,0 +1,24 @@
+compiled 5 patterns
+<out xs="2">
+   <one>
+      <i id="1"/>
+      <i id="3"/>
+   </one>
+   <child>
+      <i id="2"/>
+      <i id="4"/>
+   </child>
+   <none>0</none>
+   <several>
+      <i id="2"/>
+      <i id="4"/>
+   </several>
+   <nodeset>
+      <i id="1"/>
+      <i id="2"/>
+      <i id="3"/>
+      <i id="4"/>
+   </nodeset>
+   <dup>4</dup>
+   <path>x</path>
+</out>

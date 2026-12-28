@@ -20,6 +20,7 @@
 #include <assert.h>
 
 #include <libpsu/psustring.h>
+#include <libpsu/psuerror.h>
 #include <libxslt/extensions.h>
 #include <libexslt/exslt.h>
 
@@ -88,17 +89,6 @@ static int doubleWideData[] = {
     L_PLUSEQUALS, '+', '=',
     0
 };
-
-#if 0
-/*
- * Define all three character literal tokens, mapping three contiguous
- * characters into a single slaxparser.y token.
- */
-static int tripleWideData[] = {
-    L_DOTDOTDOT, '.', '.', '.',
-    0
-};
-#endif
 
 /*
  * Define all keyword tokens, mapping the keywords into the slaxparser.y
@@ -561,7 +551,8 @@ slaxParseIsSlax (slax_data_t *sdp)
 {
     return (sdp->sd_parse == M_PARSE_FULL
 	    || sdp->sd_parse == M_PARSE_SLAX
-	    || sdp->sd_parse == M_PARSE_PARTIAL);
+	    || sdp->sd_parse == M_PARSE_PARTIAL
+	    || sdp->sd_parse == M_PARSE_INITIAL_VALUE);
 }
 
 int
@@ -600,6 +591,9 @@ slaxGetInput (slax_data_t *sdp, int final)
 		       sdp->sd_len - sdp->sd_start);
 		sdp->sd_len -= sdp->sd_start;
 		sdp->sd_cur -= sdp->sd_start;
+		sdp->sd_line_offset -= sdp->sd_start;
+		if (sdp->sd_line_offset < 0)
+		    sdp->sd_line_offset = 0;
 		sdp->sd_start = 0;
 
 	    } else {
@@ -654,6 +648,8 @@ slaxGetInput (slax_data_t *sdp, int final)
 		    && (unsigned char) sdp->sd_buf[2] == 0xbf)
 		sdp->sd_cur += 3;
 
+	    sdp->sd_line_offset = sdp->sd_cur;
+
 	    if (sdp->sd_buf[sdp->sd_cur] == '#'
 		    && sdp->sd_buf[sdp->sd_cur + 1] == '!') {
 		/*
@@ -662,6 +658,7 @@ slaxGetInput (slax_data_t *sdp, int final)
 		 */
 		sdp->sd_len = 0;
 		sdp->sd_line += 1;
+		sdp->sd_line_offset = sdp->sd_cur;
 	    }
 
 	    first_read = FALSE;
@@ -675,6 +672,56 @@ slaxGetInput (slax_data_t *sdp, int final)
 }
 
 /*
+ * Scan the whole input file for malformed UTF-8, reporting the first
+ * bad line, then rewind so the lexer can read it from the start.
+ */
+int
+slaxCheckUtf8 (slax_data_t *sdp)
+{
+    int line = 1, ch, need = 0, lo = 0x80, hi = 0xbf, bad = FALSE;
+
+    while (!bad && (ch = getc(sdp->sd_file)) != EOF) {
+	if (need > 0) {
+	    if (ch < lo || ch > hi)
+		bad = TRUE;
+	    else {
+		need -= 1;
+		lo = 0x80;
+		hi = 0xbf;
+	    }
+	} else if (ch == '\n') {
+	    line += 1;
+	} else if (ch < 0x80) {
+	    continue;
+	} else if (ch >= 0xc2 && ch <= 0xdf) {
+	    need = 1;
+	} else if (ch >= 0xe0 && ch <= 0xef) {
+	    need = 2;
+	    lo = (ch == 0xe0) ? 0xa0 : 0x80;
+	    hi = (ch == 0xed) ? 0x9f : 0xbf;
+	} else if (ch >= 0xf0 && ch <= 0xf4) {
+	    need = 3;
+	    lo = (ch == 0xf0) ? 0x90 : 0x80;
+	    hi = (ch == 0xf4) ? 0x8f : 0xbf;
+	} else {
+	    bad = TRUE;
+	}
+    }
+
+    if (need > 0)
+	bad = TRUE;
+
+    if (bad) {
+	slaxError("%s:%d: error : string is not in UTF-8\n",
+		  sdp->sd_filename, line);
+	sdp->sd_errors += 1;
+    }
+
+    rewind(sdp->sd_file);
+    return bad;
+}
+
+/*
  * Move the current point by one character, getting more data if needed.
  */
 static int
@@ -684,6 +731,10 @@ slaxMoveCur (slax_data_t *sdp)
 
     int moved;
     if (sdp->sd_cur < sdp->sd_len) {
+	if (sdp->sd_buf[sdp->sd_cur] == '\n') {
+	    sdp->sd_line += 1;
+	    sdp->sd_line_offset = sdp->sd_cur + 1;
+	}
 	sdp->sd_cur += 1;
 	moved = TRUE;
     } else moved = FALSE;
@@ -722,16 +773,17 @@ xmlNodePtr
 slaxLexerAddChildLineNo (xmlParserCtxtPtr ctxt, xmlNodePtr parent,
 			 xmlNodePtr cur)
 {
-    if (ctxt->linenumbers) { 
-	if (ctxt->input != NULL) { 
-	    if (ctxt->input->line < 65535) 
-		cur->line = (short) ctxt->input->line;
-	    else 
-		cur->line = 65535;
-	}
+    xmlParserInputPtr input = xmlParserCtxtGetInput(ctxt);
+
+    if (input != NULL) {
+        if (input->line < 65535)
+	    xmlNodeSetLine(cur, (short) input->line);
+	else
+	    xmlNodeSetLine(cur, 65535);
     }
 
-    slaxLog("addchild: '%s' %d", (const char *) cur->name, cur->line);
+    slaxLog("addchild: '%s' %d", (const char *) xmlNodeGetName(cur),
+	    xmlNodeGetLine(cur));
 
     return xmlAddChild(parent, cur);
 }
@@ -739,14 +791,21 @@ slaxLexerAddChildLineNo (xmlParserCtxtPtr ctxt, xmlNodePtr parent,
 void
 slaxAddInsert (slax_data_t *sdp, xmlNodePtr nodep)
 {
-    xmlNodePtr *nextp = &sdp->sd_insert;
+    xmlNodePtr cur = sdp->sd_insert;
 
-    while (*nextp != NULL) {
-	nextp = &(*nextp)->next;
+    xmlNodeSetNext(nodep, NULL);
+    xmlNodeSetPrev(nodep, NULL);
+    xmlNodeSetParent(nodep, NULL);
+
+    if (cur == NULL) {
+	sdp->sd_insert = nodep;
+	return;
     }
 
-    nodep->next = nodep->prev = nodep->parent = NULL;
-    *nextp = nodep;
+    while (xmlNodeGetNext(cur) != NULL)
+	cur = xmlNodeGetNext(cur);
+
+    xmlNodeSetNext(cur, nodep);
 }
 
 xmlNodePtr
@@ -755,7 +814,7 @@ slaxLexerAddChild (slax_data_t *sdp, xmlNodePtr parent, xmlNodePtr nodep)
     xmlNodePtr res;
 
     if (parent == NULL)
-	parent = sdp->sd_ctxt->node;
+	parent = xmlParserCtxtGetNode(sdp->sd_ctxt);
 
     res = slaxLexerAddChildLineNo(sdp->sd_ctxt, parent, nodep);
 
@@ -766,8 +825,10 @@ slaxLexerAddChild (slax_data_t *sdp, xmlNodePtr parent, xmlNodePtr nodep)
 	sdp->sd_insert = NULL;
 
 	for ( ; cur; cur = next) {
-	    next = cur->next;
-	    cur->next = cur->prev = cur->parent = NULL;
+	    next = xmlNodeGetNext(cur);
+	    xmlNodeSetNext(cur, NULL);
+	    xmlNodeSetPrev(cur, NULL);
+	    xmlNodeSetParent(cur, NULL);
 	    xmlAddPrevSibling(nodep, cur);
 	}
     }
@@ -826,8 +887,10 @@ slaxDrainComment (slax_data_t *sdp)
 	}
 
 	/* Keep the line number accurate inside comments */
-	if (sdp->sd_buf[sdp->sd_cur] == '\n')
+	if (sdp->sd_buf[sdp->sd_cur] == '\n') {
 	    sdp->sd_line += 1;
+	    sdp->sd_line_offset = sdp->sd_cur + 1;
+	}
     }
 }
 
@@ -1007,8 +1070,10 @@ slaxLexer (slax_data_t *sdp)
 	       && isspace((int) sdp->sd_buf[sdp->sd_cur])) {
 	    if (sdp->sd_buf[sdp->sd_cur] == '\n') {
 		sdp->sd_line += 1;
-		if (sdp->sd_ctxt->input)
-		    sdp->sd_ctxt->input->line = sdp->sd_line;
+		sdp->sd_line_offset = sdp->sd_cur + 1;
+		xmlParserInputPtr input = xmlParserCtxtGetInput(sdp->sd_ctxt);
+		if (input)
+		    input->line = sdp->sd_line;
 	    }
 
 	    sdp->sd_cur += 1;
@@ -1025,6 +1090,8 @@ slaxLexer (slax_data_t *sdp)
 		&& slaxIsCommentStart(sdp, sdp->sd_buf + sdp->sd_cur)) {
 
 		sdp->sd_start = sdp->sd_cur;
+		sdp->sd_comment_line = sdp->sd_line;
+		sdp->sd_comment_col = sdp->sd_cur - sdp->sd_line_offset + 1;
 		if (slaxDrainComment(sdp)) {
 		    sdp->sd_flags |= SDF_OPEN_COMMENT;
 		    return -1;
@@ -1071,9 +1138,9 @@ slaxLexer (slax_data_t *sdp)
 			     * so we may need to move the comment up one
 			     * level in the output document
 			     */
-			    xmlNodePtr par = sdp->sd_ctxt->node;
+			    xmlNodePtr par = xmlParserCtxtGetNode(sdp->sd_ctxt);
 			    if (slaxNodeIsXsl(par, ELT_SORT))
-				par = par->parent;
+				par = xmlNodeGetParent(par);
 			    xmlAddChild(par, nodep);
 			}
 			xmlFreeAndEasy(contents);
@@ -1088,7 +1155,8 @@ slaxLexer (slax_data_t *sdp)
     }
 
     sdp->sd_start = sdp->sd_cur;
-	
+    sdp->sd_col = sdp->sd_cur - sdp->sd_line_offset + 1;
+
     ch1 = sdp->sd_buf[sdp->sd_cur];
     ch2 = (sdp->sd_cur + 1 < sdp->sd_len) ? sdp->sd_buf[sdp->sd_cur + 1] : 0;
     ch3 = (sdp->sd_cur + 2 < sdp->sd_len) ? sdp->sd_buf[sdp->sd_cur + 2] : 0;
@@ -1171,8 +1239,23 @@ slaxLexer (slax_data_t *sdp)
 		 */
 		if (sdp->sd_last > M_MULTIPLICATION_TEST_LAST)
 		    return L_STAR; /* It's the multiplcation operator */
-		else
-		    return L_ASTERISK; /* It's a q_name (NCName) */
+
+		/*
+		 * "*:name" is a name test in any namespace.  Make it
+		 * one T_BARE, as "foo:*" is.  The name is an NCName,
+		 * so it ends at the next ':'.
+		 */
+		if (ch2 == ':'
+			&& (isalpha(ch3) || ch3 == '_' || (ch3 & 0x80))) {
+		    sdp->sd_cur += 1;	/* Skip the ':' */
+		    while (sdp->sd_cur < sdp->sd_len
+			    && slaxIsBareChar(sdp->sd_buf[sdp->sd_cur])
+			    && sdp->sd_buf[sdp->sd_cur] != ':')
+			sdp->sd_cur += 1;
+		    return T_BARE;
+		}
+
+		return L_ASTERISK; /* It's a q_name (NCName) */
 	    }
 
             if (ch1 == '.' && isdigit((int) ch2)) {
@@ -1213,21 +1296,29 @@ slaxLexer (slax_data_t *sdp)
 	     * Found a quoted string.  Scan for the end.  We may
 	     * need to read some more, if the string is long.
 	     */
+	    int uline = sdp->sd_line, ucol = sdp->sd_col; /* Start of string */
+
 	    if (slaxMoveCur(sdp)) /* Move past the first quote */
 		return -1;
 
 	    for (;;) {
 		if (sdp->sd_cur == sdp->sd_len)
-		    if (slaxGetInput(sdp, 0))
+		    if (slaxGetInput(sdp, 0)) {
+			sdp->sd_uline = uline;
+			sdp->sd_ucol = ucol;
 			return T_UNTERMINATED_STRING;
+		    }
 
 		if ((uint8_t) sdp->sd_buf[sdp->sd_cur] == ch1)
 		    break;
 
 		int bump = (sdp->sd_buf[sdp->sd_cur] == '\\') ? 1 : 0;
 
-		if (slaxMoveCur(sdp))
+		if (slaxMoveCur(sdp)) {
+		    sdp->sd_uline = uline;
+		    sdp->sd_ucol = ucol;
 		    return T_UNTERMINATED_STRING;
+		}
 
 		if (bump && !slaxParseIsXpath(sdp)
 			&& sdp->sd_cur < sdp->sd_len)
@@ -1582,7 +1673,7 @@ slaxYylex (slax_data_t *sdp, YYSTYPE *yylvalp)
 static xmlNodePtr
 slaxFindOpenNode (slax_data_t *sdp)
 {
-    return sdp->sd_ctxt->node;
+    return xmlParserCtxtGetNode(sdp->sd_ctxt);
 }
 
 /*
@@ -1623,20 +1714,20 @@ slaxSyntaxError (slax_data_t *sdp, const char *token, int yystate, int yychar,
 	    int lineno = xmlGetLineNo(nodep);
 
 	    if (lineno > 0) {
-		if (nodep->ns && nodep->ns->href
-			&& streq((const char *)nodep->ns->href, XSL_URI)) {
+		if (xmlNodeGetNs(nodep) && xmlNsGetHref(xmlNodeGetNs(nodep))
+			&& streq((const char *)xmlNsGetHref(xmlNodeGetNs(nodep)), XSL_URI)) {
 		    SNPRINTF(cp, ep,
 			     "; unterminated statement (<xsl:%s>) on line %d",
-			     nodep->name, lineno);
+			     xmlNodeGetName(nodep), lineno);
 		} else {
 		    SNPRINTF(cp, ep, "; open element (<%s>) on line %d",
-			     nodep->name, lineno);
+			     xmlNodeGetName(nodep), lineno);
 		}
 	    }
 	}
 
     } else {
-	char *msg = slaxExpectingError(token, yystate, yychar);
+	char *msg = slaxExpectingError(sdp, token, yystate, yychar);
 	if (msg)
 	    return msg;
 
@@ -1646,6 +1737,144 @@ slaxSyntaxError (slax_data_t *sdp, const char *token, int yystate, int yychar,
     }
 
     return xmlStrdup2(buf);
+}
+
+/*
+ * Return a malloc'd copy of the 'lineno'-th (1-based) line of the file
+ * named 'filename' (no trailing newline/CR), or NULL if the file can't
+ * be opened.  Used by slaxComplain() to echo the real source line in a
+ * clang-style diagnostic.  Freed with free(), not xmlFree()/xo_free(),
+ * since it comes from getline().
+ *
+ * If the file has fewer than 'lineno' lines -- e.g. an unterminated
+ * quoted string ran the lexer's line counter past the last real line
+ * while hunting (in vain) for a closing quote -- we fall back to the
+ * last line the file actually has, and update '*linenop' to match, so
+ * the caller can keep the reported line number and the echoed line in
+ * sync instead of pointing at a line that doesn't exist.
+ */
+static char *
+slaxReadSourceLine (const char *filename, int *linenop)
+{
+    if (filename == NULL || *linenop <= 0)
+	return NULL;
+
+    FILE *fp = fopen(filename, "r");
+    if (fp == NULL)
+	return NULL;
+
+    char *line = NULL, *last = NULL;
+    size_t cap = 0;
+    ssize_t len = -1, lastlen = -1;
+    int n, lastn = 0;
+
+    for (n = 1; n <= *linenop; n++) {
+	len = getline(&line, &cap, fp);
+	if (len < 0)
+	    break;
+
+	free(last);
+	last = line;
+	lastlen = len;
+	lastn = n;
+
+	line = NULL;
+	cap = 0;
+    }
+
+    fclose(fp);
+    free(line);
+
+    if (last == NULL)
+	return NULL;
+
+    while (lastlen > 0 && (last[lastlen - 1] == '\n' || last[lastlen - 1] == '\r'))
+	last[--lastlen] = '\0';
+
+    *linenop = lastn;
+    return last;
+}
+
+/*
+ * Record a "consider" (hint) line to be appended to the next
+ * slaxComplain() call.  See psu_complain_consider()'s doc comment for
+ * the attach-to-next-call semantics.  'sdp' isn't needed to build the
+ * hint itself but is accepted for symmetry with slaxComplain() and in
+ * case a future hint wants to reference the current position.
+ */
+void
+slaxComplainConsider (slax_data_t *sdp UNUSED, const char *fmt, ...)
+{
+    va_list vap;
+
+    va_start(vap, fmt);
+    psu_complain_considerv(fmt, vap);
+    va_end(vap);
+}
+
+/*
+ * Report a clang-style diagnostic (file:line:col, severity, message,
+ * echoed source line, caret, optional "consider" hint) against sdp's
+ * current position: sd_filename/sd_line/sd_col, i.e. the most recently
+ * lexed token.  The source line is re-read from sd_filename on disk
+ * (sd_buf only ever holds a sliding window of the input, not the whole
+ * file), so this degrades gracefully -- no echoed line/caret, just the
+ * location and message -- for unseekable input (e.g. "-"/stdin).
+ *
+ * sd_line can run past the file's last real line (an unterminated
+ * quoted string drags the line counter through the final newline
+ * while looking for a closing quote that never shows up); when that
+ * happens, slaxReadSourceLine() clamps to the last line the file
+ * actually has, and we clamp the reported line/col to match, so the
+ * location, the echoed line, and the caret all agree instead of the
+ * echo silently vanishing.
+ */
+static void
+slaxComplainAtv (slax_data_t *sdp, int iserr, int lineno, int col,
+		 const char *fmt, va_list vap)
+{
+    const char *fn = sdp->sd_filename[0] ? sdp->sd_filename : NULL;
+    int line = lineno;
+    char *source_line = slaxReadSourceLine(fn, &line);
+
+    if (source_line != NULL && line != lineno)
+	col = strlen(source_line) + 1; /* Point just past the last char */
+
+    if (iserr)
+	sdp->sd_errors += 1;
+
+    psu_complainv(fn, line, col, !iserr, source_line, fmt, vap);
+
+    if (source_line != NULL)
+	free(source_line);
+}
+
+int
+slaxComplain (slax_data_t *sdp, int iserr, const char *fmt, ...)
+{
+    va_list vap;
+
+    va_start(vap, fmt);
+    slaxComplainAtv(sdp, iserr, sdp->sd_line, sdp->sd_col, fmt, vap);
+    va_end(vap);
+
+    return 0;
+}
+
+/*
+ * Like slaxComplain(), but report against an explicit line and column
+ * instead of the current token, e.g. the start of an unterminated
+ * comment.
+ */
+static void
+slaxComplainAt (slax_data_t *sdp, int iserr, int lineno, int col,
+		const char *fmt, ...)
+{
+    va_list vap;
+
+    va_start(vap, fmt);
+    slaxComplainAtv(sdp, iserr, lineno, col, fmt, vap);
+    va_end(vap);
 }
 
 /**
@@ -1660,12 +1889,15 @@ int
 slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
 	     int yystate, slax_string_t **vstack, slax_string_t **vtop)
 {
-    static const char leader[] = "syntax error, unexpected";
+    static const char leader[] = "syntax error";
     static const char leader2[] = "error recovery ignores input";
     const char *token = value ? value->ss_token : NULL;
     char buf[BUFSIZ * 4];
     int unterm = (sdp->sd_last == T_UNTERMINATED_STRING);
     int trunc = FALSE;
+    int open_comment = (sdp->sd_flags & SDF_OPEN_COMMENT);
+    int line = open_comment ? sdp->sd_comment_line : sdp->sd_line;
+    int col = open_comment ? sdp->sd_comment_col : sdp->sd_col;
 
     if (strncmp(str, leader2, sizeof(leader2) - 1) != 0)
 	sdp->sd_errors += 1;
@@ -1683,7 +1915,15 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
 
 	char *np = strchr(cp, '\n');
 	if (np) {
-	    *np = '\0';
+	    /*
+	     * Truncate at the embedded newline, but replace it (rather
+	     * than just chopping there) with the closing quote that
+	     * cp[len + 1] appended after the *full* (multi-line) token,
+	     * which truncation would otherwise throw away, leaving the
+	     * displayed token looking unclosed.
+	     */
+	    np[0] = '\'';
+	    np[1] = '\0';
 	    trunc = TRUE;
 	}
 
@@ -1710,12 +1950,22 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
 			count += 1;
 
 		snprintf(buf, sizeof(buf),
-			 "\n%s:%d:   could be related to unterminated string "
+			 "could be related to unterminated string "
 			 "on line %d (\"%.*s\\n...\")",
-			 sdp->sd_filename, sdp->sd_line, sdp->sd_line - count,
+			 sdp->sd_line - count,
 			 (int) (np - ssp->ss_token), ssp->ss_token);
 	    }
 	}
+    }
+
+    /* Just trying to give a better error message */
+    if (unterm) {
+	char ubuf[BUFSIZ];
+
+	snprintf(ubuf, sizeof(ubuf),
+		 "possibly unterminated string starting on line %d, column %d",
+		 sdp->sd_uline, sdp->sd_ucol);
+	strlcat(buf, ubuf, sizeof(buf));
     }
 
     /*
@@ -1729,22 +1979,22 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
 				    vstack, vtop);
 
 	if (msg) {
-	    slaxError("%s:%d: %s%s\n", sdp->sd_filename, sdp->sd_line,
-		      msg, buf);
+	    if (buf[0])
+		slaxComplainConsider(sdp, "%s", buf);
+	    slaxComplainAt(sdp, 1, line, col, "%s", msg);
 	    xmlFree(msg);
 	    return 0;
 	}
     }
 
-    /* Just trying to give a better error message */
-    if (unterm)
-	strlcat(buf, "possibly unterminated string", sizeof(buf));
+    if (buf[0])
+	slaxComplainConsider(sdp, "%s", buf);
 
-    slaxError("%s:%d: %s%s%s%s%s%s\n",
-	      sdp->sd_filename, sdp->sd_line, str,
-	      token ? " before " : "", token ?: "",
-	      token && trunc ? "... " : "",
-	      token ? ": " : "", buf);
+    slaxComplainAt(sdp, 1, line, col, "%s%s%s%s%s",
+		   str,
+		   token ? " before " : "", token ?: "",
+		   token && trunc ? "... " : "",
+		   token ? ": " : "");
 
     return 0;
 }

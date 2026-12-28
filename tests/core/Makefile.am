@@ -17,7 +17,11 @@ EXTRA_DIST = \
     ${addprefix saved/, ${TEST_CASES:.slax=.xsl}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.slax2}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.err}} \
-    ${addprefix saved/, ${TEST_CASES:.slax=.out}}
+    ${addprefix saved/, ${TEST_CASES:.slax=.out}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.xsl3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.slax3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.err3}} \
+    ${addprefix saved/, ${TEST_CASES:.slax=.out3}}
 
 WIDTH = 80
 WIDTH_ARG = --width ${WIDTH}
@@ -28,15 +32,27 @@ F13 = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --format ${VERSION_ARG} ${WIDTH_ARG}
 F12 = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --format ${VERSION_ARG12}
 
 SLAXPROC=${top_builddir}/slaxproc/slaxproc
+RUN_TESTS = ${BASH} ${srcdir}/../run-tests.sh $(if ${TEST_LEAKS},-L) -d ${srcdir} -s ${SLAXPROC}
 S2O = | ${SED} '1,/@@/d'
 SPDEBUG=
 S2X = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt
 X2S = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --xslt-to-slax ${VERSION_ARG12}
 SRUN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --run --indent --exslt
 
-# Remove the line numbers that libxslt emits, which breaks our tests
-CLEANLINES = sed -i.bak 's/\(Unimplemented block at preproc.c\):.*/\1/'
+# The "--rtfs" variants, exercising the classic shadow/temp-variable
+# hoisting and "exsl:node-set()" wrap (see build/plans/rtf-wrap-opt-in.rst).
+# Golden files for these use the same basename with a "3" suffix added
+# (saved/$base.xsl3, saved/$base.slax3, saved/$base.out3, saved/$base.err3).
+S2X_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --slax-to-xslt
+X2S_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --xslt-to-slax ${VERSION_ARG12}
+SRUN_RTFS = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --rtfs --run --indent --exslt
 
+# Remove the line numbers that libxslt emits, which breaks our tests
+CLEANLINES = sed -i.bak 's/\(Unimplemented block at\).*\(preproc.c\):.*/\1 \2/'
+
+CLEANFILES =
+
+include ${top_srcdir}/tests/report.mk
 CLEANDIRS = out
 
 # For MacOS debugging.  Docs are:
@@ -63,39 +79,49 @@ scribble:
 	@echo '## Running the regression tests under MallocPreScribble'
 	${MAKE} CHECKER="${SCRIBBLE}" tests
 
+# Run the tests with each program also run under the MacOS leaks(1)
+# tool; see leak_check in run-tests.sh.  Same as "make test TEST_LEAKS=1".
+.PHONY: leaks
+leaks:
+	${MAKE} test TEST_LEAKS=1
+
 #TEST_TRACE = set -x ; 
 
 TEST_ONE = \
  base=`${BASENAME} $$test .slax` ; \
  ${S2X} ${srcdir}/$$test out/$$base.xsl ; \
- ${DIFF} -Nbu ${srcdir}/saved/$$base.xsl out/$$base.xsl ${S2O} ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.xsl out/$$base.xsl ; \
  ${X2S} out/$$base.xsl out/$$base.slax2 ; \
- ${DIFF} -Nbu ${srcdir}/saved/$$base.slax2 out/$$base.slax2 ${S2O} ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.slax2 out/$$base.slax2 ; \
  ${SRUN} ${srcdir}/$$test ${srcdir}/$$data \
    > out/$$base.out 2> out/$$base.err ; \
  ${CLEANLINES} out/$$base.err ; \
- ${DIFF} -Nu ${srcdir}/saved/$$base.out out/$$base.out ${S2O} ; \
- ${DIFF} -Nu ${srcdir}/saved/$$base.err out/$$base.err ${S2O}
+ ${CHECK_DIFFS} ${srcdir}/saved/$$base out/$$base
+
+TEST_ONE_RTFS = \
+ base=`${BASENAME} $$test .slax` ; \
+ ${S2X_RTFS} ${srcdir}/$$test out/$$base.xsl3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.xsl3 out/$$base.xsl3 ; \
+ ${X2S_RTFS} out/$$base.xsl3 out/$$base.slax3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.slax3 out/$$base.slax3 ; \
+ ${SRUN_RTFS} ${srcdir}/$$test ${srcdir}/$$data \
+   > out/$$base.out3 2> out/$$base.err3 ; \
+ ${CLEANLINES} out/$$base.err3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.out3 out/$$base.out3 ; \
+ ${CHECK_DIFF} ${srcdir}/saved/$$base.err3 out/$$base.err3
 
 TEST_TWO = \
  ${F13} out/$$base.slax2 out/$$base.slax3 ; \
  ${F12} out/$$base.slax3 out/$$base.slax4 ; \
  ${F13} out/$$base.slax4 out/$$base.slax5 ; \
- ${DIFF} -Nu out/$$base.slax3 out/$$base.slax5 ${S2O}
+ ${DIFF} out/$$base.slax3 out/$$base.slax5 \
+   || { echo "FAIL: round-trip mismatch $$base" ; \
+        ${REPORT_RECORD} out/$$base.slax5 \
+            "round-trip mismatch (slax3 vs slax5)" ; }
 
-SH_OPTS= :
-
-test tests: ${SLAXPROC}
+tests-run: ${SLAXPROC}
 	@${MKDIR} -p out
-	-@(${SH_OPTS} ; for data in ${TEST_XML} ; do \
-	    basedata=`${BASENAME} $$data .xml` ; \
-	    cases=`cd ${srcdir} ; echo $${basedata}-*.slax`; \
-	    (for test in $$cases ; do \
-	      echo "... $$test ..."; \
-	      ${TEST_ONE}; \
-              true; \
-	    done); \
-	done)
+	@${RUN_TESTS} ${RUN_OPTS} run-core
 
 two: ${SLAXPROC}
 	@${MKDIR} -p out
@@ -110,19 +136,25 @@ two: ${SLAXPROC}
 	    done); \
 	done)
 
+
+## make -C tests/core tests -- run-core, no regression 
+## make -C tests/core one TEST_CASE=test-list-01.slax -- run-one-core 
+## make -C tests/core CHECKER='echo'
+## sh tests/run-tests.sh -d tests/core -s slaxproc/slaxproc \
+##    run-one-core test-list-01.slax
+## make -C tests/pa tests
+
 one:
-	-@(test=${TEST_CASE}; data=${TEST_DATA}; ${TEST_ONE} ; true)
+	@${RUN_TESTS} ${RUN_OPTS} run-one-core $(TEST_CASE)
 
 accept:
-	-@(for data in ${TEST_XML} ; do \
-	    basedata=`${BASENAME} $$data .xml` ; \
-	    cases=`cd ${srcdir} ; echo $${basedata}-*.slax`; \
-	    (for test in $$cases ; do \
-	      echo "... $$test ..."; \
-	      base=`${BASENAME} $$test .slax` ; \
-	      ${CP} out/$$base.xsl ${srcdir}/saved/$$base.xsl ; \
-	      ${CP} out/$$base.slax2 ${srcdir}/saved/$$base.slax2 ; \
-	      ${CP} out/$$base.out ${srcdir}/saved/$$base.out ; \
-	      ${CP} out/$$base.err ${srcdir}/saved/$$base.err ; \
-	    done); \
-	done)
+	@${MKDIR} -p ${srcdir}/saved
+	@${RUN_TESTS} accept-core
+
+test-pin: ${SLAXPROC}
+	@${MKDIR} -p out
+	@${RUN_TESTS} ${RUN_OPTS} run-pin
+
+accept-pin:
+	@${MKDIR} -p ${srcdir}/saved
+	@${RUN_TESTS} accept-pin

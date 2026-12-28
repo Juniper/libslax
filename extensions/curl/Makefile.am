@@ -25,7 +25,6 @@ AM_CFLAGS = \
     -DCURL_DISABLE_TYPECHECK \
     -I${top_builddir} \
     -I${top_srcdir} \
-    ${LIBCURL_CFLAGS} \
     ${LIBSLAX_CFLAGS} \
     ${LIBXSLT_CFLAGS} \
     ${LIBXML_CFLAGS} \
@@ -39,7 +38,6 @@ LIBNAME = libext_curl
 pkglib_LTLIBRARIES = libext_curl.la
 LIBS = \
     ${LIBXSLT_LIBS} \
-    -lexslt \
     ${LIBXML_LIBS} \
     ${LIBCURL_LIBS} \
     -L${top_builddir}/libslax -lslax

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.270.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    "*:foo" on the live path: the local name foo in any namespace or
+    none.  Its priority (-0.25) is between "foo" (0) and "*" (-0.5),
+    so the foo in no namespace goes to "foo", and "foox" to "*".
+    Expected (by hand; xsltproc has no "*:name" yet):
+      [*top][fA][fB][nC][*d][fE][*bar][fD][*foox]F
+  -->
+  <xsl:template match="foo">[n<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*:foo">[f<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="*">[*<xsl:value-of select="local-name()"/>]<xsl:apply-templates/></xsl:template>
+</xsl:stylesheet>

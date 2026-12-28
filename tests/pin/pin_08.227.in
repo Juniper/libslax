@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.227.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:m="urn:m" xmlns:o="urn:m"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:exsl="http://exslt.org/common"
+    extension-element-prefixes="func"
+    exclude-result-prefixes="m o func exsl">
+
+  <!--
+    The other XSLT functions: system-property(),
+    element-available(), function-available() (a core function, key,
+    an exsl:function, an EXSLT function, an unknown name,
+    generate-id), unparsed-entity-uri() (always "", since pin keeps
+    no DTD), and lang() through an inherited xml:lang.
+    Expected (xsltproc, one line):
+      <out><sp v="1.0" x=""/><ea each="true" foo="false"/><fa count="true" key="true" mine="true" node-set="true" nope="false" gid="true"/><ue v="[]"/><lang id="1" en="true" fr="false"/><lang id="2" en="true" fr="false"/></out>
+  -->
+
+  <func:function name="m:f"><func:result select="1"/></func:function>
+
+  <xsl:template match="/">
+    <out>
+      <sp v="{system-property('xsl:version')}" x="{system-property('xsl:foo')}"/>
+      <ea each="{element-available('xsl:for-each')}" foo="{element-available('xsl:foo')}"/>
+      <fa count="{function-available('count')}" key="{function-available('key')}"
+          mine="{function-available('m:f')}" node-set="{function-available('exsl:node-set')}"
+          nope="{function-available('nope')}" gid="{function-available('generate-id')}"/>
+      <ue v="[{unparsed-entity-uri('x')}]"/>
+      <xsl:for-each select="top/a">
+        <lang id="{@id}" en="{lang('en')}" fr="{lang('fr')}"/>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

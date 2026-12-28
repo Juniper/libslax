@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.17.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A streamed for-each whose body calls templates: "t" takes a
+    param and loops, calling "u", which reads "../../@n" (still the
+    item); "r" calls itself.  The callees' reach, measured from the
+    item, keeps the loop streaming.  Expected (as xsltproc), for each
+    item i of 0..4:
+      x p=i: ai, y ci+i; z k=3, 2, 1: ai
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="item">
+        <xsl:call-template name="t">
+          <xsl:with-param name="p" select="@n"/>
+        </xsl:call-template>
+        <xsl:call-template name="r">
+          <xsl:with-param name="k" select="3"/>
+        </xsl:call-template>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="t">
+    <xsl:param name="p"/>
+    <x p="{$p}">
+      <xsl:value-of select="a"/>
+      <xsl:for-each select="b/c">
+        <xsl:call-template name="u"/>
+      </xsl:for-each>
+    </x>
+  </xsl:template>
+
+  <xsl:template name="u">
+    <y><xsl:value-of select="concat(., ../../@n)"/></y>
+  </xsl:template>
+
+  <xsl:template name="r">
+    <xsl:param name="k"/>
+    <z k="{$k}"><xsl:value-of select="a"/></z>
+    <xsl:if test="$k &gt; 1">
+      <xsl:call-template name="r">
+        <xsl:with-param name="k" select="$k - 1"/>
+      </xsl:call-template>
+    </xsl:if>
+  </xsl:template>
+</xsl:stylesheet>

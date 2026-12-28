@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.168.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:q="urn:q" xmlns:x="urn:x" xmlns:e="urn:e" xmlns:e2="urn:e"
+    exclude-result-prefixes="x" extension-element-prefixes="e">
+
+  <!--
+    Literal result elements get the stylesheet's namespaces (todo N3).
+    One directly in an xsl:template gets those in scope there, less
+    exclude-result-prefixes (by URI) and extension-element-prefixes
+    (by prefix, so e2 stays); every one gets its own declarations,
+    less exclude-result-prefixes; a prefixed name or attribute
+    declares its namespace even if excluded.  xsl: attributes aren't
+    copied.  Declarations already in scope aren't repeated.
+    Expected (xsltproc, one line, less the xmlns:w="urn:w" it also
+    puts on <out>: an excluded own declaration moved to the top, which
+    pin doesn't copy):
+      <out xmlns:t="urn:t" xmlns:q="urn:q" xmlns:e2="urn:e"
+      q:a="static" q:b="7" plain="2"><x:used xmlns:x="urn:x"
+      x:k="y"/><own xmlns:e="urn:e"/><gone/><q:vv q:s="1"/><viaif/><k
+      xmlns:q="urn:q2" xmlns:u="urn:u"><q:in/></k></out>
+  -->
+
+  <xsl:template match="/" xmlns:t="urn:t">
+    <xsl:variable name="v"><q:vv q:s="1"/></xsl:variable>
+    <out q:a="static" q:b="{top/@id}" plain="{1+1}">
+      <x:used x:k="y"/>
+      <own xmlns:e="urn:e"/>
+      <gone xmlns:w="urn:w" xsl:exclude-result-prefixes="w"/>
+      <xsl:copy-of select="$v"/>
+      <xsl:if test="top"><viaif/></xsl:if>
+      <xsl:apply-templates select="top"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="top" xmlns:u="urn:u">
+    <k xmlns:q="urn:q2"><q:in/></k>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,6 @@
+<doc xmlns:a="urn:a">
+  <foo n="1"/>
+  <a:foo n="2"/>
+  <foo xmlns="urn:b" n="3"/>
+  <bar a:tag="yes"/>
+</doc>

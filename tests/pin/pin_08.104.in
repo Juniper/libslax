@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.104.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    preceding-sibling::t reads the template's siblings, so a parent's
+    children are kept from its first t on, and run at its close.
+    Expected (xsltproc, one line):
+      <out><g/><g/></out>
+  -->
+
+  <xsl:template match="top">
+    <out><xsl:apply-templates select="g"/></out>
+  </xsl:template>
+
+  <xsl:key name="k" match="t" use="@n"/>
+  <xsl:template match="g">
+    <g><xsl:value-of select="preceding-sibling::t"/></g>
+  </xsl:template>
+</xsl:stylesheet>

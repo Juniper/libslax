@@ -1,0 +1,52 @@
+version 1.3;
+
+/*
+# quiet dump clean slax trace xml pin_09.28.xml
+ */
+
+/*
+ * slax:trace writes each kind of value to the trace file (stderr
+ * here): a string, a number, a boolean, an element, an attribute, an
+ * empty node-set, a body, and traces made in a for-each, a while and
+ * a streamed match.  element-available() is true for slax:while and
+ * slax:trace.  Expected (as slaxproc -t, without the clock): the
+ * traces in order on stderr, and the main output unchanged.
+ */
+
+ns slax extension = "http://xml.libslax.org/slax";
+
+match / {
+    <out> {
+        trace "start";
+        trace 4 + 2.5;
+        trace 1 = 1;
+        trace doc/i[1];
+        trace doc/i[2]/@n;
+        trace doc/nothing;
+        trace {
+            <body> {
+                <a> "x";
+            }
+        }
+
+        <ea while=element-available("slax:while")
+            trace=element-available("slax:trace")>;
+
+        for-each (doc/i) {
+            trace "item " _ position() _ " of " _ last();
+        }
+
+        mvar $k = 2;
+        while ($k > 0) {
+            trace "while " _ $k;
+            set $k = $k - 1;
+        }
+
+        apply-templates doc/i;
+    }
+}
+
+match i {
+    trace "match " _ @n;
+    <i n=@n>;
+}

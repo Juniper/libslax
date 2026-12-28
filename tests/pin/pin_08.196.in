@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.196.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streaming for-each inside the template of a child that a
+    streaming apply-templates dispatched.
+
+    Expected (xsltproc):
+      <out>h<l><f>1</f><f>3</f></l>tail<l/><l><f>4</f></l></out>
+  -->
+
+<xsl:template match="doc"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="list"><l><xsl:for-each select="item"><f><xsl:value-of select="@n"/></f></xsl:for-each></l></xsl:template>
+</xsl:stylesheet>

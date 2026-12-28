@@ -1,0 +1,13 @@
+prefix=@prefix@
+exec_prefix=@exec_prefix@
+libdir=@libdir@
+includedir=@includedir@
+
+
+Name: libbexslt
+Version: @LIBEXSLT_VERSION@
+Description: libbexslt EXSLT Extension library
+Requires: libbxml, libbxslt
+Cflags: @EXSLT_INCLUDEDIR@ @LIBEXSLT_CFLAGS@
+Libs: @EXSLT_LIBDIR@ -lbexslt
+Libs.private: @EXSLT_PRIVATE_LIBS@

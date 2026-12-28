@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.119.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Attribute values: xsl:attribute bodies (a literal, a path, a
+    variable, a body with a conditional and a mixed body), AVTs that read
+    a node-set variable or a fragment param, and attribute order with
+    static attributes after an AVT.
+    Expected (one line):
+      <out><e a="1" b="one" c="3" d="onex" e="5" id="a" p="one" q="one!" f="yes" m="xone"/><r s="[one]" x="one"/><e a="1" b="two" c="3" d="twox" e="5" id="a" p="two" q="two!" f="no" m="xtwo"/><r s="[two]" x="two"/></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="a">
+        <xsl:variable name="v" select="n"/>
+        <e a="1" b="{$v}" c="3" d="{n}x" e="5">
+          <xsl:attribute name="id">a</xsl:attribute>
+          <xsl:attribute name="p"><xsl:value-of select="n"/></xsl:attribute>
+          <xsl:attribute name="q"><xsl:value-of select="$v"/>!</xsl:attribute>
+          <xsl:attribute name="f">
+            <xsl:choose>
+              <xsl:when test="n = 'one'">yes</xsl:when>
+              <xsl:otherwise>no</xsl:otherwise>
+            </xsl:choose>
+          </xsl:attribute>
+          <xsl:attribute name="m"><xsl:text>x</xsl:text><xsl:value-of select="n"/></xsl:attribute>
+        </e>
+        <xsl:call-template name="t">
+          <xsl:with-param name="s"><i><xsl:value-of select="n"/></i></xsl:with-param>
+        </xsl:call-template>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="t">
+    <xsl:param name="s"/>
+    <r s="[{$s}]">
+      <xsl:attribute name="x"><xsl:value-of select="$s"/></xsl:attribute>
+    </r>
+  </xsl:template>
+</xsl:stylesheet>

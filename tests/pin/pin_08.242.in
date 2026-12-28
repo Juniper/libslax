@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.242.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A node-set argument from the input: one URI per node, resolved
+    against the input; a document named twice is there once.
+
+    xsltproc:
+
+      <out><t1>2</t1><t2>f,g,</t2><t3>f;g;f;</t3></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <t1><xsl:value-of select="count(document(files/file))"/></t1>
+      <t2>
+        <xsl:for-each select="document(files/file)/*">
+          <xsl:value-of select="concat(name(), ',')"/>
+        </xsl:for-each>
+      </t2>
+      <t3>
+        <xsl:for-each select="files/file">
+          <xsl:value-of select="concat(name(document(.)/*), ';')"/>
+        </xsl:for-each>
+      </t3>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

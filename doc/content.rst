@@ -499,6 +499,22 @@ Hierarchical nesting is done using objects::
 
 This would generate XML equivalent to the examples in :ref:`xml-elements`.
 
+::
+
+    var $foo = {
+        "one" : {
+            "two" : 2,
+            "three" : 3,
+        }
+    }
+
+The above variable would then hold the following XML::
+
+    <one>
+      <two type="number">2</two>
+      <three type="number">3</three>
+    </one>
+
 .. index::
    pair: attributes; json
 

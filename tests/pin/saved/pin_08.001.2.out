@@ -1,0 +1,16 @@
+compiled 4 patterns
+<new-node>foo</new-node>
+<newer-node>
+   <product>Widget A</product>
+</newer-node>
+<new-node>foo</new-node>
+<newer-node>
+   <product>Widget B</product>
+</newer-node>
+<my-entry>
+   <entry>Entry 1</entry>
+</my-entry>
+<my-entry>
+   <entry>Entry 2</entry>
+</my-entry>
+Other store content

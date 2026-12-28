@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.10.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:my="http://example.com/my"
+    extension-element-prefixes="func">
+
+  <!--
+    func:function with node-set arguments, a result built as content
+    (an RTF that outlives the call), recursion 100 deep, and a body
+    that writes output, which pin drops (libxslt refuses it, so
+    xsltproc's answers come from a copy without my:noisy's junk).
+    Expected:
+      a 3; b w x, w y; s xy; c 5050; d 3628800; e 5; f one
+  -->
+  <xsl:template match="top">
+    <out>
+      <a><xsl:value-of select="my:count-of(item)"/></a>
+      <xsl:variable name="r" select="my:wrap('x', 'y')"/>
+      <b><xsl:copy-of select="$r"/></b>
+      <s><xsl:value-of select="$r"/></s>
+      <c><xsl:value-of select="my:sum-to(100)"/></c>
+      <d><xsl:value-of select="my:fact(10)"/></d>
+      <e><xsl:value-of select="my:noisy(4)"/></e>
+      <f><xsl:value-of select="my:first(item)"/></f>
+    </out>
+  </xsl:template>
+
+  <func:function name="my:count-of">
+    <xsl:param name="set"/>
+    <func:result select="count($set)"/>
+  </func:function>
+
+  <func:function name="my:wrap">
+    <xsl:param name="a"/>
+    <xsl:param name="b"/>
+    <func:result>
+      <w><xsl:value-of select="$a"/></w>
+      <w><xsl:value-of select="$b"/></w>
+    </func:result>
+  </func:function>
+
+  <func:function name="my:sum-to">
+    <xsl:param name="n"/>
+    <xsl:choose>
+      <xsl:when test="$n &lt;= 0">
+        <func:result select="0"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <func:result select="$n + my:sum-to($n - 1)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </func:function>
+
+  <func:function name="my:fact">
+    <xsl:param name="n"/>
+    <xsl:choose>
+      <xsl:when test="$n &lt;= 1">
+        <func:result select="1"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <func:result select="$n * my:fact($n - 1)"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </func:function>
+
+  <func:function name="my:noisy">
+    <xsl:param name="n"/>
+    <junk>noise</junk>
+    <func:result select="$n + 1"/>
+  </func:function>
+
+  <func:function name="my:first">
+    <xsl:param name="set"/>
+    <func:result select="string($set[1])"/>
+  </func:function>
+
+</xsl:stylesheet>

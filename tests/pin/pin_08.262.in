@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.262.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Two imports declare the same globals; the later import has the
+    higher precedence and wins, for a literal, a body and a select
+    global (whose forward reference reads its own module's $j).
+    slaxproc gives:
+
+      <out><g>B</g><h>B2</h><k>kB-jB</k></out>
+  -->
+  <xsl:import href="pin_08.262_ia.xsl"/>
+  <xsl:import href="pin_08.262_ib.xsl"/>
+  <xsl:template match="/">
+    <out>
+      <g>
+        <xsl:value-of select="$g"/>
+      </g>
+      <h>
+        <xsl:value-of select="$h"/>
+      </h>
+      <k>
+        <xsl:value-of select="$k"/>
+      </k>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

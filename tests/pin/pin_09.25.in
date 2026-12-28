@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.25.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:zz="urn:zz">
+
+  <!--
+    A call in a namespace that no extension module serves must fail
+    at compile time.
+  -->
+  <xsl:template match="start">
+    <xsl:value-of select="zz:foo(1)"/>
+  </xsl:template>
+
+</xsl:stylesheet>

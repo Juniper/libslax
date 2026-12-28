@@ -1,0 +1,3 @@
+../../../tests/pin/pin_08.265.in:15:43: fatal error: the variable '$nope' is undefined
+15 |       <xsl:value-of select="count(//i[. = $nope])"/>
+   |                                           ^

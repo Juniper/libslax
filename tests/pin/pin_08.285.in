@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.285.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    copy-of of one child step: node(), "*" and a name.  The copies
+    declare the namespaces in scope from the matched element.
+  -->
+  <xsl:template match="/">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="a">
+    <na><xsl:copy-of select="node()"/></na>
+  </xsl:template>
+
+  <xsl:template match="b">
+    <nb><xsl:copy-of select="*"/></nb>
+  </xsl:template>
+
+  <xsl:template match="c">
+    <nc><xsl:copy-of select="item"/></nc>
+  </xsl:template>
+</xsl:stylesheet>

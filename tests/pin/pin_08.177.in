@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.177.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    A for-each with an empty body (todo V27) streams; the items are
+    read and dropped.  Compared with xsltproc.
+  -->
+<xsl:template match="top">
+<out a="{@a}"><xsl:for-each select="item"/><after/></out>
+</xsl:template>
+<xsl:template match="item"><no/></xsl:template>
+</xsl:stylesheet>

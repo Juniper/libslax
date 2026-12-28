@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.126.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A descending key after the first: ties on @a are ordered by @b
+    descending, with "ab" a prefix of "abc" and an empty @b.  Equal keys
+    (r and v) keep document order in both directions.
+    Expected (one line):
+      <out><t>qrvpsut</t><n>trvpsuq</n><m>tusprvq</m></out>
+  -->
+
+<xsl:template match="top"><out>
+<t><xsl:for-each select="i"><xsl:sort select="@a"/><xsl:sort select="@b" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></t>
+<n><xsl:for-each select="i"><xsl:sort select="@a" data-type="number" order="descending"/><xsl:sort select="@b" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></n>
+<m><xsl:for-each select="i"><xsl:sort select="@a" order="descending"/><xsl:sort select="@b"/><xsl:value-of select="@id"/></xsl:for-each></m>
+</out></xsl:template>
+</xsl:stylesheet>

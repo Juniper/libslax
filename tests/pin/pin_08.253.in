@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.253.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://example.com/my" xmlns:slax-func="http://exslt.org/functions" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-func slax">
+
+  <!--
+    A function appends to a global mvar and sets a global mvar whose
+    initial value is a string literal.
+    Matches slaxproc.  Expected (one line):
+
+      <out xmlns:my="http://example.com/my"><n>1</n><g><g0/><g1/></g><s>string</s></out>
+  -->
+
+  <xsl:variable name="g" mutable="yes">
+    <g0/>
+  </xsl:variable>
+  <xsl:variable name="keep" select="$g"/>
+  <slax-func:function xmlns:slax-func="http://exslt.org/functions" name="my:f">
+    <slax:append-to-variable name="g">
+      <g1/>
+    </slax:append-to-variable>
+    <slax:set-variable name="s" select="&quot;string&quot;"/>
+    <slax-func:result xmlns:slax-func="http://exslt.org/functions" select="1"/>
+  </slax-func:function>
+  <xsl:variable name="s" select="&quot;x&quot;" mutable="yes"/>
+  <xsl:template match="/">
+    <xsl:variable name="n" select="my:f()"/>
+    <out>
+      <n>
+        <xsl:value-of select="$n"/>
+      </n>
+      <g>
+        <xsl:copy-of select="$g"/>
+      </g>
+      <s>
+        <xsl:value-of select="$s"/>
+      </s>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

@@ -10,19 +10,24 @@ if SLAX_WARNINGS_HIGH
 SLAX_WARNINGS = HIGH
 endif
 include ${top_srcdir}/warnings.mk
+include ${top_srcdir}/lto.mk
 
 AM_CFLAGS = \
     -DLIBSLAX_XMLSOFT_NEED_PRIVATE \
     -I${top_builddir} \
     -I${top_srcdir} \
     -I${top_srcdir}/libslax \
-    ${LIBXML_CFLAGS} \
+    -I${top_builddir}/parrotdb \
+    -I${top_builddir}/libnus \
+    -I${top_builddir}/libpin \
     ${LIBXSLT_CFLAGS} \
-    ${WARNINGS}
+    ${LIBXML_CFLAGS} \
+    ${LIBXO_CFLAGS} \
+    ${WARNINGS} \
+    $(LTO_CFLAGS)
 
 LIBS = \
     ${LIBXSLT_LIBS} \
-    -lexslt \
     ${LIBXML_LIBS}
 
 if SLAX_DEBUG
@@ -46,12 +51,15 @@ LIBS += -lutil
 bin_PROGRAMS = slaxproc
 
 slaxproc_SOURCES = slaxproc.c
-#slaxproc_LDADD = ../libslax/libslax.la
-#slaxproc_LDFLAGS = -static
+slaxproc_LDFLAGS = $(LTO_LDFLAGS) $(LTO_STATIC_LDFLAGS)
 
 LDADD = \
     ${top_builddir}/libslax/libslax.la \
-    ${top_builddir}/libpsu/libpsu.la
+    ${top_builddir}/libpsu/libpsu.la \
+    ${top_builddir}/libnus/libnus.la \
+    ${top_builddir}/libpin/libpin.la \
+    ${top_builddir}/parrotdb/libparrotdb.la \
+    ${LIBXO_LIBS}
 
 man_MANS = slaxproc.1x slaxdebugger.1x
 

@@ -1,6 +1,11 @@
 # Object files
 *.o
 
+\#*
+.#*
+*.orig
+*.rej
+
 # Libraries
 *.lib
 *.a
@@ -17,6 +22,8 @@
 
 *~
 *.orig
+
+py-compile
 
 aclocal.m4
 ar-lib
@@ -42,3 +49,9 @@ m4/ltoptions.m4
 m4/ltsugar.m4
 m4/ltversion.m4
 m4/lt~obsolete.m4
+
+compile_commands.json
+.claude
+.clangd
+.cache
+.coderlm

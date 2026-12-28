@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.140.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    position() in the target of a streamed apply-templates
+    select="t".
+    Expected (one line):
+      x7.1R1.4y<g><p a="1"/><p a="2"/><p a="3"/></g><g><p a="1"/></g>
+  -->
+
+<xsl:template match="g"><g><xsl:apply-templates select="t"/></g></xsl:template>
+
+<xsl:template match="t"><p a="{position()}"/></xsl:template>
+</xsl:stylesheet>

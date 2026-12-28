@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.116.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Multi-step for-each selects that can't stream: two readers, a
+    nested multi-step loop, and position() over a multi-step path.  The
+    template buffers and the loops walk the retained subtree.
+    Expected (one line):
+      <out><a>1:a</a><a>2:b</a><a>3:c</a><i><x>1</x><x>2</x></i><i><x>3</x></i><c>2</c></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="g/t"><a><xsl:value-of select="position()"/>:<xsl:value-of select="."/></a></xsl:for-each>
+      <xsl:for-each select="t"><i><xsl:for-each select="n/x"><x><xsl:value-of select="."/></x></xsl:for-each></i></xsl:for-each>
+      <c><xsl:value-of select="count(g)"/></c>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

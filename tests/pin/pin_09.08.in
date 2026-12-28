@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.08.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:my="http://example.com/my"
+    extension-element-prefixes="func">
+
+  <!--
+    func:function with scalar results: a number from a select, a
+    string, params left to their defaults, and a call that comes
+    before the definition.  Expected, from xsltproc:
+      a 7, b 10, c "Hello, pin", d 100, e "Hello, two", f -2
+  -->
+  <xsl:template match="top">
+    <out>
+      <a><xsl:value-of select="my:diff(10, 3)"/></a>
+      <b><xsl:value-of select="my:diff(10)"/></b>
+      <c x="{my:greet('pin')}"/>
+      <d><xsl:value-of select="my:diff()"/></d>
+      <e><xsl:value-of select="my:greet(item[2])"/></e>
+      <f><xsl:value-of select="my:diff(2, 3) * 2"/></f>
+    </out>
+  </xsl:template>
+
+  <func:function name="my:diff">
+    <xsl:param name="max" select="100"/>
+    <xsl:param name="min" select="0"/>
+    <func:result select="$max - $min"/>
+  </func:function>
+
+  <func:function name="my:greet">
+    <xsl:param name="who"/>
+    <func:result select="concat('Hello, ', $who)"/>
+  </func:function>
+
+</xsl:stylesheet>

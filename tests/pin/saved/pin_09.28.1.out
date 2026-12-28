@@ -1,0 +1,15 @@
+compiled 1 pattern
+<out>
+   <count>3</count>
+   <count>2</count>
+   <count>1</count>
+   <pos n="1" p="1" l="3"/>
+   <first n="1"/>
+   <pos n="1" p="1" l="3"/>
+   <pos n="2" p="2" l="3"/>
+   <first n="2"/>
+   <pos n="2" p="2" l="3"/>
+   <pos n="3" p="3" l="3"/>
+   <first n="3"/>
+   <pos n="3" p="3" l="3"/>
+</out>

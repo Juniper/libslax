@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.226.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:m="urn:m" xmlns:o="urn:m"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:exsl="http://exslt.org/common"
+    extension-element-prefixes="func"
+    exclude-result-prefixes="m o func exsl">
+
+  <!--
+    current() in a predicate and as key()'s value, and
+    generate-id() equality: a node with itself, with current(), with
+    key()'s first hit, with another node, and of an empty node-set.
+    Expected (xsltproc, one line):
+      <out><a id="1" same="2" keyed="2" self="true" first="true" other="false" empty="true"/><a id="2" same="1" keyed="1" self="true" first="true" other="false" empty="true"/><a id="3" same="2" keyed="2" self="true" first="false" other="false" empty="true"/><a id="4" same="1" keyed="1" self="true" first="true" other="false" empty="true"/></out>
+  -->
+
+  <xsl:key name="by-k" match="a" use="@k"/>
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="top/a | top/b/a"/></out>
+  </xsl:template>
+
+  <xsl:template match="a">
+    <a id="{@id}" same="{count(../../descendant-or-self::a[@k = current()/@k])}"
+       keyed="{count(key('by-k', current()/@k))}"
+       self="{generate-id() = generate-id(current())}"
+       first="{generate-id(key('by-k', @k)) = generate-id()}"
+       other="{generate-id(..) = generate-id()}"
+       empty="{generate-id(nothing) = ''}"/>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.283.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streamed copy and value under a streamed apply-templates.  The
+    "item" template must not run inside them.
+  -->
+  <xsl:template match="doc">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="sec">
+    <s><xsl:copy-of select="."/></s>
+  </xsl:template>
+
+  <xsl:template match="val">[<xsl:value-of select="."/>]</xsl:template>
+
+  <xsl:template match="item">BAD</xsl:template>
+</xsl:stylesheet>

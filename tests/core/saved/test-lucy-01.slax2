@@ -30,7 +30,7 @@ output-method {
     indent "yes";
 }
 
-var $verses := {
+var $verses = {
     <verse action="baby" where="bathtub" test="swim"> 1;
     <verse action="tub"> 2;
     <verse action="call"> 3;
@@ -39,14 +39,14 @@ var $verses := {
 }
 
 main <top> {
-    var $miss-lucy := {
+    var $miss-lucy = {
         <name> "Miss Lucy";
         call baby($name = "Tiny Tim");
     }
-    var $bathtub := {
+    var $bathtub = {
         call swim($miss-lucy);
     }
-    var $baby := {
+    var $baby = {
         <water> "drank";
         <soap> "ate ";
         <bathtub> {

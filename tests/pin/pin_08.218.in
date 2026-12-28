@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.218.xml also json
+# quiet dump clean xml pin_08.218.xml method json also xml
+# quiet dump clean xml pin_08.218.xml buf also count
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    One result, two selectors (fan-out).  Each output is printed in
+    full: stdout's (or, with "buf", the memory stream's) first, then
+    the "also" one after "- - - also NAME - - -" (no spaces).
+    Run 1: XML on stdout and JSON in memory.  Run 2: the reverse.
+    Run 3: XML in memory and "count".  The XML is the same in each
+    run, as is the JSON:
+      { "item": [ 1, 2 ], "name": "first", "extra": "lit" }
+  -->
+
+  <xsl:template match="/">
+    <res>
+      <xsl:copy-of select="top/*"/>
+      <extra>lit</extra>
+    </res>
+  </xsl:template>
+</xsl:stylesheet>

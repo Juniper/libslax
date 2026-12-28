@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.09.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:my="http://example.com/my"
+    extension-element-prefixes="func">
+
+  <!--
+    func:function called while another evaluation is running: in a
+    for-each predicate, nested in its own arguments, and from a body
+    that has variables of its own.  my:here reads the context node,
+    which is the one the call was made at.  Expected, from xsltproc:
+      big 5 two, big 12 three; c 12; d kept; e 2;
+      i item one, i item two, i item three
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="item[my:big(@n)]">
+        <big n="{@n}"><xsl:value-of select="."/></big>
+      </xsl:for-each>
+      <xsl:variable name="k" select="'kept'"/>
+      <c><xsl:value-of select="my:twice(my:twice(3))"/></c>
+      <d><xsl:value-of select="$k"/></d>
+      <e><xsl:value-of select="count(item[my:big(@n)])"/></e>
+      <xsl:for-each select="item">
+        <i name="{my:here()}" v="{.}"/>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+
+  <func:function name="my:big">
+    <xsl:param name="n"/>
+    <func:result select="$n &gt; 3"/>
+  </func:function>
+
+  <func:function name="my:twice">
+    <xsl:param name="x"/>
+    <xsl:variable name="y" select="$x * 2"/>
+    <func:result select="$y"/>
+  </func:function>
+
+  <func:function name="my:here">
+    <func:result select="name()"/>
+  </func:function>
+
+</xsl:stylesheet>

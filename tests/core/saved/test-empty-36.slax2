@@ -4,11 +4,9 @@ main <op-script-results> {
     var $how = substring("and", 1);
     
     call test($one = "This " _ $how _ " that");
-    call test($one = <one>);
-    call test($one = <one> "two");
-    call test($one = <one> {
-        <two> "two";
-    });
+    call test($one = $slax-temp-arg-1);
+    call test($one = $slax-temp-arg-2);
+    call test($one = $slax-temp-arg-3);
 }
 
 template test ($one = "null") {

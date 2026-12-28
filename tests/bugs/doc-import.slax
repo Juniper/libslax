@@ -1,0 +1,30 @@
+version 1.3;
+
+/*
+ * document("") in an imported module must return that module's own
+ * tree, not the main script's.  doc-import-a.slax imports
+ * doc-import-b.slax, covering nested imports.  As with doc-self,
+ * the harness runs a copy of this file with no ".slax" suffix; the
+ * modules keep theirs.
+ */
+
+ns data exclude = "urn:inline-data";
+
+import "doc-import-a.slax";
+
+<data:owner> "main";
+
+main <top> {
+    /* Compiling the script strips this comment from its tree */
+    <main> {
+        <owner> document("")/*/data:owner;
+        <pristine> count(document("")//comment()) == 3;
+    }
+
+    call report-a();
+    call report-b();
+
+    /* A module's document("") is the same doc as one named by URI */
+    <same-a> count($a-self | document("doc-import-a.slax")) == 1;
+    <same-b> count($b-self | document("doc-import-b.slax")) == 1;
+}

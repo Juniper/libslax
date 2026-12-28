@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.15.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A ".." in a for-each body, or in the select's predicate, stays in
+    the template's subtree when the item is deep enough, so the
+    template compiles and runs with its subtree retained.
+    Expected (as xsltproc):
+      a G1:g1:u1:2, G1:g1:u2:2, G2:g2:u3:1; b G1/1, G1/2, G2/3; c 3;
+      d G2, G2
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="g/t">
+        <a><xsl:value-of select="concat(../name, ':', ../@n, ':', u, ':', count(../t))"/></a>
+      </xsl:for-each>
+      <xsl:for-each select="g">
+        <xsl:for-each select="t/u">
+          <b><xsl:value-of select="concat(../../name, '/', ../@k)"/></b>
+        </xsl:for-each>
+      </xsl:for-each>
+      <xsl:for-each select="g/t[../name = 'G2']">
+        <c><xsl:value-of select="@k"/></c>
+      </xsl:for-each>
+      <xsl:for-each select="g/t[1]">
+        <d><xsl:value-of select="../../g[2]/name"/></d>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

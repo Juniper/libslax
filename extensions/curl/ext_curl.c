@@ -211,7 +211,8 @@ extCurlHandleFind (const char *name)
 static int
 strceq (const char *red, const char *blue)
 {
-    return (red && blue && tolower((int) *red) == tolower((int) *blue)
+    return (red && blue
+	    && tolower((unsigned char) *red) == tolower((unsigned char) *blue)
 	    && strcasecmp(red + 1, blue + 1) == 0);
 }
 
@@ -223,18 +224,21 @@ extCurlSetContents (curl_opts_t *opts, xmlNodePtr nodep)
 	opts->co_contents = NULL;
     }
 
-    if (nodep && nodep->type == XML_ELEMENT_NODE && nodep->children
-		&& nodep->children->next == NULL) {
+    if (nodep && xmlNodeGetType(nodep) == XML_ELEMENT_NODE && xmlNodeGetChildren(nodep)
+		&& xmlNodeGetNext(xmlNodeGetChildren(nodep)) == NULL) {
 	xmlBufferPtr buf = xmlBufferCreate();
 	if (buf) {
 	    xmlSaveCtxtPtr handle = xmlSaveToBuffer(buf, NULL, 0);
 	    if (handle) {
-		xmlSaveTree(handle, nodep->children);
+		xmlSaveTree(handle, xmlNodeGetChildren(nodep));
 		xmlSaveFlush(handle);
 		xmlSaveClose(handle);
 
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		opts->co_contents = (char *) buf->content;
 		buf->content = NULL;
+#pragma clang diagnostic pop
 	    }
 
 	    xmlBufferFree(buf);
@@ -1085,7 +1089,7 @@ extCurlBuildDataParsed (curl_handle_t *curlp UNUSED, curl_opts_t *opts,
 	     * If we have errors, record them; otherwise free the empty
 	     * "errors" node.
 	     */
-	    if (errp->children)
+	    if (xmlNodeGetChildren(errp))
 		slaxAddChild(parent, errp);
 	    else
 		xmlFreeNode(errp);
@@ -1130,7 +1134,7 @@ extCurlBuildData (curl_handle_t *curlp UNUSED, xmlDocPtr docp,
     }
     *cp = '\0';			/* NUL terminate content */
 
-    tp->content = (xmlChar *) buf;
+    xmlNodeSetContentRaw(tp, (xmlChar *) buf);
 
     xp = xmlNewDocNode(docp, NULL, (const xmlChar *) name, NULL);
     xp = slaxAddChild(nodep, xp);
@@ -1293,28 +1297,28 @@ extCurlOptionsParse (curl_handle_t *curlp UNUSED, curl_opts_t *opts,
     for (osi = nargs - 1; osi >= 0; osi--) {
 	xmlXPathObject *xop = ostack[osi];
 
-	if (xop->stringval) {
+	if (xmlXPathObjectGetStringval(xop)) {
 	    if (opts->co_url)
 		xmlFree(opts->co_url);
-	    opts->co_url = (char *) xmlStrdup(xop->stringval);
+	    opts->co_url = (char *) xmlStrdup(xmlXPathObjectGetStringval(xop));
 
-	} else if (xop->nodesetval) {
+	} else if (xmlXPathObjectGetNodesetval(xop)) {
 	    xmlNodeSetPtr nodeset;
 	    xmlNodePtr nop, cop;
 	    int i;
 
-	    nodeset = xop->nodesetval;
-	    for (i = 0; i < nodeset->nodeNr; i++) {
-		nop = nodeset->nodeTab[i];
+	    nodeset = xmlXPathObjectGetNodesetval(xop);
+	    for (i = 0; i < xmlNodeSetGetNodeNr(nodeset); i++) {
+		nop = xmlNodeSetGetNodeEntry(nodeset, i);
 
-		if (nop->type == XML_ELEMENT_NODE)
+		if (xmlNodeGetType(nop) == XML_ELEMENT_NODE)
 		    extCurlParseNode(opts, nop);
 
-		if (nop->children == NULL)
+		if (xmlNodeGetChildren(nop) == NULL)
 		    continue;
 
-		for (cop = nop->children; cop; cop = cop->next) {
-		    if (cop->type != XML_ELEMENT_NODE)
+		for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		    if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 			continue;
 
 		    extCurlParseNode(opts, cop);
@@ -1433,7 +1437,7 @@ extCurlPerform (xmlXPathParserContext *ctxt, int nargs)
 
     nodep = extCurlBuildResults(container, curlp, &co, success);
 
-    nodep = slaxAddChild((xmlNodePtr) container, nodep);
+    nodep = slaxAddChild(xmlDocAsNode(container), nodep);
     if (nodep == NULL)
 	goto fail;
 
@@ -1492,7 +1496,7 @@ extCurlSingle (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 
     nodep = extCurlBuildResults(container, curlp, &curlp->ch_opts, success);
 
-    nodep = slaxAddChild((xmlNodePtr) container, nodep);
+    nodep = slaxAddChild(xmlDocAsNode(container), nodep);
     if (nodep == NULL)
 	goto fail;
 
@@ -1515,29 +1519,29 @@ slax_function_table_t slaxCurlTable[] = {
     {
 	"close", extCurlClose,
 	"Close a CURL handle",
-	"(handle)", XPATH_UNDEFINED,
+	"(handle)", XPATH_UNDEFINED, 1, -1,
     },
     {
 	"perform", extCurlPerform,
 	"Perform a CURL transfer",
-	"(handle, options*)", XPATH_XSLT_TREE,
+	"(handle, options*)", XPATH_XSLT_TREE, -1, 1,
     },
     {
 	"single", extCurlSingle,
 	"Perform a CURL transfer",
-	"(options+)", XPATH_XSLT_TREE,
+	"(options+)", XPATH_XSLT_TREE, -1, 1,
     },
     {
 	"open", extCurlOpen,
 	"Open a CURL handle",
-	"()", XPATH_NODESET,
+	"()", XPATH_NODESET, 0, -1,
     },
     {
 	"set", extCurlSet,
 	"Set persistent options on a CURL handle",
-	"(handle, options+)", XPATH_UNDEFINED,
+	"(handle, options+)", XPATH_UNDEFINED, -1, 1,
     },
-    { NULL, NULL, NULL, NULL, XPATH_UNDEFINED }
+    { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 }
 };
 
 void

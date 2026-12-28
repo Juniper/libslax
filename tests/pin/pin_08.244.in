@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.244.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A variable bound to an mvar keeps the value it had: a later
+    append to the mvar doesn't reach it.
+    Matches slaxproc.  Expected (one line):
+
+      <out><m><a/><b/></m><cap><a/></cap></out>
+  -->
+
+  <xsl:template match="/">
+    <xsl:variable name="m" mutable="yes">
+      <a/>
+    </xsl:variable>
+    <xsl:variable name="cap" select="$m"/>
+    <slax:append-to-variable name="m">
+      <b/>
+    </slax:append-to-variable>
+    <out>
+      <m>
+        <xsl:copy-of select="$m"/>
+      </m>
+      <cap>
+        <xsl:copy-of select="$cap"/>
+      </cap>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

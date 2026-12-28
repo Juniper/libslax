@@ -15,6 +15,7 @@
 #include <sys/queue.h>
 
 #include <libxslt/transform.h>
+#include <libxslt/documents.h>
 #include <libxml/HTMLparser.h>
 #include <libxslt/xsltutils.h>
 #include <libxml/globals.h>
@@ -26,6 +27,19 @@
 #include <libslax/jsonlexer.h>
 #include <libslax/jsonwriter.h>
 #include <libslax/yamlwriter.h>
+
+#include <parrotdb/pacommon.h>
+#include <parrotdb/paconfig.h>
+#include <parrotdb/pammap.h>
+#include <libnus/nus_common.h>
+#include <libnus/nus_workspace.h>
+#include <libpin/pin_rules.h>
+#include <libnus/nus_tree.h>
+#include <libpin/pin_parse.h>
+#include <libpin/pin_filter.h>
+#include <libpin/pin_compile.h>
+#include <libnus/nus_output_stream.h>
+#include <libpin/pin_output_select.h>
 
 #include <err.h>
 #include <time.h>
@@ -44,6 +58,7 @@ static char *mini_buffer;
 static int options = XSLT_PARSE_OPTIONS;
 static int opt_number = -1; 	/* Index into our long options array */
 
+static char *opt_datastore;	/* Pin datastore file (NULL = anonymous mmap) */
 static char *opt_encoding;	/* Desired document encoding */
 static char *opt_expression;	/* Expression to convert */
 static char *opt_log_file;	/* Log file name */
@@ -55,6 +70,7 @@ static char *opt_version;	/* Desired SLAX version */
 static char *opt_xpath;		/* XPath expresion to match on */
 
 static slaxDebugFlags_t opt_debugger;	/* Invoke the debugger */
+static int opt_profile_fixed;	/* Fixed profile timings (testing) */
 
 static int opt_check_namespaces; /* Check for valid namespace */
 static int opt_dump_tree;	/* Dump parsed element tree */
@@ -71,6 +87,8 @@ static int opt_width;		/* Output line width limit */
 static int opt_no_readline;	/* Don't use readline/libedit */
 static int opt_partial;		/* Parse partial contents */
 static int opt_slax_output;	/* Make output in SLAX format */
+static int opt_remove_unused;	/* Drop unused namespace declarations */
+static int opt_rtfs;	/* Restore the RTF/node-set type distinction */
 static int opt_verbose;		/* How verbose do you want it? */
 static int opt_want_parens;	/* They really want the parens */
 
@@ -81,8 +99,10 @@ static struct opts {
     int o_do_xml_to_json;
     int o_do_xml_to_yaml;
 
+    int o_allow_hidden;
     int o_check_namespaces;
     int o_dump_tree;
+    int o_echo_input;
     int o_encoding;
     int o_expression;
     int o_ignore_arguments;
@@ -97,17 +117,22 @@ static struct opts {
     int o_no_readline;
     int o_no_tty;
     int o_profile;
+    int o_profile_fixed;
     int o_profile_mode;
+    int o_quoted_lines;
+    int o_remove_unused;
+    int o_rtfs;
     int o_version_only;
     int o_want_parens;
 } opts;
 
-static const char slaxproc_help[] = 
+static const char slaxproc_help[] =
 "Usage: slaxproc [mode] [options] [script] [files]\n"
 "    Modes:\n"
 "\t--check OR -c: check syntax and content for a SLAX script\n"
 "\t--format OR -F: format (pretty print) a SLAX script\n"
 "\t--json-to-xml: Turn JSON data into XML\n"
+"\t--pin OR -P: run a script through the pin streaming engine\n"
 "\t--run OR -r: run a SLAX script (the default mode)\n"
 "\t--show-select: show XPath selection from the input document\n"
 "\t--show-variable: show contents of a global variable\n"
@@ -118,7 +143,10 @@ static const char slaxproc_help[] =
 "\t--xslt-to-slax OR -s: turn XSLT into SLAX\n"
 "\n"
 "    Options:\n"
+"\t--allow-hidden: allow the debugger's hidden test-only commands\n"
+"\t--datastore <file> OR -D <file>: pin datastore file (default: anonymous)\n"
 "\t--debug OR -d: enable the SLAX/XSLT debugger\n"
+"\t--echo-input: echo each debugger command before running it\n"
 "\t--empty OR -E: give an empty document for input\n"
 "\t--encoding <name>: specifies the input document encoding\n"
 "\t--exslt OR -e: enable the EXSLT library\n"
@@ -145,7 +173,15 @@ static const char slaxproc_help[] =
 "\t--param <name> <value> OR -a <name> <value>: pass parameters\n"
 "\t--partial OR -p: allow partial SLAX input to --slax-to-xslt\n"
 "\t--profile <file>: run profiler and save output to given file\n"
-"\t--profile-mode <mode>: enable profiler mode (e.g. 'brief')\n"
+"\t--profile-fixed: report profile timings as 42 (for testing)\n"
+"\t--profile-mode <mode>: enable profiler mode "
+    "('brief', 'wall', 'callgraph', or 'flamegraph')\n"
+"\t--remove-unused: with --pin, drop namespace declarations that\n"
+"\t\tno element, attribute, or XPath expression needs\n"
+"\t--rtfs: keep result tree fragments distinct from node-sets, and\n"
+"\t\tcompile ':=' (and the with-param/var hoists) to exsl:node-set();\n"
+"\t\twith --xslt-to-slax, decompile node-set() wrap pairs as ':='\n"
+"\t\tinstead of '=', preserving their unconditional-wrap guarantee\n"
 "\t--slax-output OR -S: Write the result using SLAX-style XML (braces, etc)\n"
 "\t--trace <file> OR -t <file>: write trace data to a file\n"
 "\t--verbose OR -v: enable debugging output (slaxLog())\n"
@@ -158,10 +194,12 @@ static const char slaxproc_help[] =
     "\n";
 
 static struct option long_opts[] = {
+    { "allow-hidden", no_argument, &opts.o_allow_hidden, 1 },
     { "check", no_argument, NULL, 'c' },
     { "xpath", required_argument, NULL, 'X' },
     { "format", no_argument, NULL, 'F' },
     { "json-to-xml", no_argument, &opts.o_do_json_to_xml, 1 },
+    { "pin", no_argument, NULL, 'P' },
     { "run", no_argument, NULL, 'r' },
     { "show-select", required_argument, &opts.o_do_show_select, 1 },
     { "show-variable", required_argument, &opts.o_do_show_variable, 1 },
@@ -171,8 +209,10 @@ static struct option long_opts[] = {
     { "xslt-to-slax", no_argument, NULL, 's' },
 
     { "check-namespaces", no_argument, &opts.o_check_namespaces, 1 },
+    { "datastore", required_argument, NULL, 'D' },
     { "debug", no_argument, NULL, 'd' },
     { "dump-tree", no_argument, &opts.o_dump_tree, 1 },
+    { "echo-input", no_argument, &opts.o_echo_input, 1 },
     { "empty", no_argument, NULL, 'E' },
     { "encoding", required_argument, &opts.o_encoding, 1 },
     { "exslt", no_argument, NULL, 'e' },
@@ -200,7 +240,11 @@ static struct option long_opts[] = {
     { "param", required_argument, NULL, 'a' },
     { "partial", no_argument, NULL, 'p' },
     { "profile", required_argument, &opts.o_profile, 1 },
+    { "profile-fixed", no_argument, &opts.o_profile_fixed, 1 },
     { "profile-mode", required_argument, &opts.o_profile_mode, 1 },
+    { "quoted-lines", no_argument, &opts.o_quoted_lines, 1 }, /* Hidden */
+    { "remove-unused", no_argument, &opts.o_remove_unused, 1 },
+    { "rtfs", no_argument, &opts.o_rtfs, 1 },
     { "slax-output", no_argument, NULL, 'S' },
     { "trace", required_argument, NULL, 't' },
     { "verbose", no_argument, NULL, 'v' },
@@ -249,7 +293,10 @@ write_doc (FILE *outfile, xmlDocPtr docp, slaxWriterFlags_t flags)
 	if (opt_width)
 	    slaxWriteSetWidth(swp, opt_width);
 
-	return slaxWriteDocument(swp, docp);
+	int rc = slaxWriteDocument(swp, docp);
+
+	slaxFreeWriter(swp);
+	return rc;
     }
 
     return 0;
@@ -291,7 +338,7 @@ do_format (const char *name, const char *output,
 	    errx(1, "cannot parse file: '%s'", input);
 
 	if (opt_dump_tree)
-	    slaxDumpTree(docp->children, "", 0);
+	    slaxDumpTree(xmlDocGetChildren(docp), "", 0);
     }
 
     if (slaxFilenameIsStd(output))
@@ -355,7 +402,7 @@ do_slax_to_xslt (const char *name, const char *output,
 	    errx(1, "cannot parse file: '%s'", input);
 
 	if (opt_dump_tree)
-	    slaxDumpTree(docp->children, "", 0);
+	    slaxDumpTree(xmlDocGetChildren(docp), "", 0);
     }
 
     if (output == NULL || slaxFilenameIsStd(output))
@@ -413,7 +460,7 @@ do_xslt_to_slax (const char *name UNUSED, const char *output,
 	    err(1, "could not open file: '%s'", output);
     }
 
-    write_doc(outfile, docp, 0);
+    write_doc(outfile, docp, opt_rtfs ? SWDF_RTFS : 0);
 
     if (outfile != stdout)
 	fclose(outfile);
@@ -582,14 +629,14 @@ do_show_select (const char *name, const char *output,
                        (const xmlChar *) XSL_URI);
 
     /* Evaluate with our document's root node as "." */
-    xpath_context->node = root;
+    xmlXPathContextSetNode(xpath_context, root);
 
     newdocp = xmlNewDoc((const xmlChar *) XML_DEFAULT_VERSION);
     if (newdocp == NULL)
         err(1, "document context creation failed");
 
-    newdocp->standalone = 1;
-    newdocp->dict = xmlDictCreate();
+    xmlDocSetStandalone(newdocp, 1);
+    xmlDocSetDict(newdocp, xmlDictCreate());
 
     newroot = xmlNewDocNode(newdocp, NULL, (const xmlChar *) "select", NULL);
     if (newroot == NULL)
@@ -607,12 +654,12 @@ do_show_select (const char *name, const char *output,
 
     objp = xmlXPathEvalExpression((const xmlChar *) opt_show_select,
                                   xpath_context);
-    if (objp->type == XPATH_NODESET) {
-        nsp = objp->nodesetval;
-        if (nsp && nsp->nodeNr > 0) {
+    if (xmlXPathObjectGetType(objp) == XPATH_NODESET) {
+        nsp = xmlXPathObjectGetNodesetval(objp);
+        if (nsp && xmlNodeSetGetNodeNr(nsp) > 0) {
 
-            for (i = 0; i < nsp->nodeNr; i++) {
-		xmlNodePtr newp = xmlDocCopyNode(nsp->nodeTab[i], newdocp, 1);
+            for (i = 0; i < xmlNodeSetGetNodeNr(nsp); i++) {
+		xmlNodePtr newp = xmlDocCopyNode(xmlNodeSetGetNodeEntry(nsp, i), newdocp, 1);
 		if (newp)
 		    xmlAddChild(newroot, newp);
             }
@@ -657,7 +704,7 @@ buildEmptyFile (void)
 
     docp = xmlNewDoc((const xmlChar *) XML_DEFAULT_VERSION);
     if (docp) {
-	docp->standalone = 1;
+	xmlDocSetStandalone(docp, 1);
     }
 
     return docp;
@@ -666,12 +713,12 @@ buildEmptyFile (void)
 static xmlNodePtr
 get_output_method (xsltStylesheetPtr script)
 {
-    xmlNodePtr root = xmlDocGetRootElement(script->doc);
+    xmlNodePtr root = xmlDocGetRootElement(xsltStylesheetGetDoc(script));
 
     if (root == NULL)
 	return NULL;
 
-    for (xmlNodePtr cur = root->children; cur; cur = cur->next) {
+    for (xmlNodePtr cur = xmlNodeGetChildren(root); cur; cur = xmlNodeGetNext(cur)) {
 	if (!slaxNodeIsXsl(cur, ELT_OUTPUT))
 	    continue;
 	return cur;
@@ -700,7 +747,10 @@ output_method_is_indent (xmlNodePtr output_method)
 	return FALSE;
 
     char *val = slaxGetAttrib(output_method, ATT_INDENT);
-    return (val && strcasecmp(val, "yes") == 0);
+    int rc = (val && strcasecmp(val, "yes") == 0);
+
+    xmlFreeAndEasy(val);
+    return rc;
 }
 
 static int
@@ -715,6 +765,148 @@ write_json (FILE *outfile, xmlDocPtr docp, xmlNodePtr output_method)
 	flags |= JWF_PRETTY;
 
     return slaxJsonWriteDoc((slaxWriterFunc_t) fprintf, outfile, docp, flags);
+}
+
+/*
+ * Read an xsl:include or xsl:import module for libpin through the
+ * stylesheet loader libslax installed, so a ".slax" module is parsed
+ * as SLAX and -I directories are searched, as they are for --run.
+ */
+static xmlDocPtr
+pin_load_module (const char *url, int parse_options, void *opaque UNUSED)
+{
+    return xsltDocDefaultLoader((const xmlChar *) url, NULL, parse_options,
+				NULL, XSLT_LOAD_STYLESHEET);
+}
+
+static int
+do_pin (const char *name, const char *output, const char *input, char **argv)
+{
+    const char *scriptname;
+    FILE *scriptfile, *outfile;
+    char buf[BUFSIZ];
+
+    scriptname = get_filename(name, &argv, GET_FN_SCRIPT);
+    if (!opt_empty_input)
+        input = get_filename(input, &argv, GET_FN_DONT);
+    output = get_filename(output, &argv, GET_FN_DONT);
+
+    if (scriptname == NULL)
+        errx(1, "missing script filename");
+    if (input == NULL || slaxFilenameIsStd(input))
+        errx(1, "--pin requires an input XML file");
+
+    scriptfile = slaxFindIncludeFile(scriptname, buf, sizeof(buf));
+    if (scriptfile == NULL)
+	err(1, "file open failed for '%s'", scriptname);
+#if 1
+    xmlDocPtr docp = slaxLoadFile(scriptname, scriptfile, NULL, 0);
+#else
+    xmlDocPtr docp = xmlReadFile(scriptname, NULL, 0);
+#endif
+    if (docp == NULL)
+        errx(1, "xmlReadFile failed for '%s'", scriptname);
+
+    /*
+     * Use a file-backed datastore when -D/--datastore is given, otherwise
+     * fall back to an anonymous mmap segment (pa_mmap_open with NULL filename).
+     */
+    const char *db = opt_datastore;
+    if (db != NULL)
+        unlink(db);
+
+    pa_mmap_t *pmp = pa_mmap_open(db, "slaxproc", 0, 0644);
+    if (pmp == NULL)
+        errx(1, "%s: pa_mmap_open failed", db ?: "(anonymous)");
+
+    nus_workspace_t *workp = nus_workspace_open(pmp, "slaxproc");
+    if (workp == NULL)
+        errx(1, "nus_workspace_open failed");
+
+    xo_filter_t *xfp = pin_filter_create(NULL, workp);
+    pin_rulebook_t *rb = pin_rulebook_setup(workp, NULL, "slaxproc");
+
+    /* Modules may be SLAX, which only libslax can read */
+    pin_rulebook_set_module_loader(rb, pin_load_module, NULL);
+
+    /* "--rtfs" restores the refusal to step into a fragment */
+    pin_rulebook_set_rtfs(rb, opt_rtfs);
+
+    /* "--remove-unused" prunes unused namespace declarations */
+    pin_rulebook_set_remove_unused(rb, opt_remove_unused);
+
+    int count = pin_compile(docp, xfp, rb, PIA_DISCARD, 0);
+
+    /* Extension functions build their transform context from it */
+    slaxDynSetPinScript(docp);
+
+    if (count < 0)
+        errx(1, "pin_compile failed for '%s'", scriptname);
+
+    pin_parse_t *parsep = pin_parse_open(pmp, workp, "slaxproc", input, 0);
+    if (parsep == NULL)
+        errx(1, "%s: pin_parse_open failed", input);
+
+    pin_parse_passthru(parsep, 1);
+    pin_parse_set_filter(parsep, xfp);
+    pin_parse_set_rulebook(parsep, rb);
+
+    /*
+     * Parameters from -a/--param.  libxslt takes them as quoted
+     * XPath strings, so drop the quotes we added for it.
+     */
+    for (int pi = 0; params && params[pi] && params[pi + 1]; pi += 2) {
+        const char *pval = params[pi + 1];
+        size_t plen = strlen(pval);
+        char *raw = alloca(plen + 1);
+
+        if (plen >= 2) {
+            memcpy(raw, pval + 1, plen - 2);
+            raw[plen - 2] = '\0';
+        } else {
+            memcpy(raw, pval, plen + 1);
+        }
+
+        pin_parse_set_param(parsep, params[pi], raw);
+    }
+
+    if (output == NULL || slaxFilenameIsStd(output))
+        outfile = stdout;
+    else {
+        outfile = fopen(output, "w");
+        if (outfile == NULL)
+            err(1, "could not open file: '%s'", output);
+    }
+
+    /*
+     * Output is written as it is made.  "--json" picks the method;
+     * otherwise the stylesheet does.
+     */
+    nus_output_stream_t stream;
+    if (nus_output_stream_file_init(&stream, outfile) < 0)
+        errx(1, "nus_output_stream_file_init failed");
+
+    if (pin_parse_add_output_method(parsep, opt_json ? "json" : NULL,
+                                    &stream, opt_indent
+                                    ? PIN_OUTPUT_SELECT_F_INDENT : 0) < 0)
+        errx(1, "cannot set up output");
+
+    pin_parse(parsep);
+
+    if (outfile != stdout)
+        fclose(outfile);
+
+    pin_parse_destroy(parsep);
+    pin_filter_destroy(xfp);
+    pin_rulebook_close(rb);
+    nus_workspace_close(workp);
+    pa_mmap_close(pmp);
+    slaxDynSetPinScript(NULL);
+
+    if (db != NULL)
+        unlink(db);
+
+    return 0;
 }
 
 static int
@@ -761,9 +953,9 @@ do_run (const char *name, const char *output, const char *input, char **argv)
     }
 
     script = xsltParseStylesheetDoc(scriptdoc);
-    if (script == NULL || script->errors != 0)
+    if (script == NULL || xsltStylesheetGetErrors(script) != 0)
 	errx(1, "%d errors parsing script: '%s'",
-	     script ? script->errors : 1, scriptname);
+	     script ? xsltStylesheetGetErrors(script) : 1, scriptname);
 
     xmlNodePtr output_method = get_output_method(script);
 
@@ -781,7 +973,7 @@ do_run (const char *name, const char *output, const char *input, char **argv)
 	errx(1, "unable to parse: '%s'", input);
 
     if (opt_indent)
-	script->indent = 1;
+	xsltStylesheetSetIndent(script, 1);
 
     if (opt_debugger) {
 	slaxDebugInitFlags(opt_debugger);
@@ -862,9 +1054,9 @@ do_xpath (const char *name UNUSED, const char *output,
 	errx(1, "cannot parse: '%s'", opt_xpath);
 
     script = xsltParseStylesheetDoc(scriptdoc);
-    if (script == NULL || script->errors != 0)
+    if (script == NULL || xsltStylesheetGetErrors(script) != 0)
 	errx(1, "%d errors parsing script: '%s'",
-	     script ? script->errors : 1, opt_xpath);
+	     script ? xsltStylesheetGetErrors(script) : 1, opt_xpath);
 
     if (opt_empty_input)
 	indoc = buildEmptyFile();
@@ -876,7 +1068,7 @@ do_xpath (const char *name UNUSED, const char *output,
 	errx(1, "unable to parse: '%s'", input);
 
     if (opt_indent)
-	script->indent = 1;
+	xsltStylesheetSetIndent(script, 1);
 
     if (opt_debugger) {
 	slaxDebugInit();
@@ -945,9 +1137,9 @@ do_check (const char *name, const char *output UNUSED,
 	fclose(scriptfile);
 
     script = xsltParseStylesheetDoc(scriptdoc);
-    if (script == NULL || script->errors != 0)
+    if (script == NULL || xsltStylesheetGetErrors(script) != 0)
 	errx(1, "%d errors parsing script: '%s'",
-	     script ? script->errors : 1, name);
+	     script ? xsltStylesheetGetErrors(script) : 1, name);
 
     fprintf(stderr, "script check succeeds\n");
 
@@ -1069,7 +1261,7 @@ main (int argc UNUSED, char **argv)
 	    break;
 
 	rc = getopt_long(argc, argv,
-			 "a:cdEeFhHI:gi:l:L:m:n:o:prsSt:vVw:xXy",
+			 "a:cdD:EeFhHI:gi:l:L:m:n:o:pPrsSt:vVw:xXy",
 			 long_opts, &opt_number);
 	if (rc < 0)
 	    break;
@@ -1110,6 +1302,12 @@ main (int argc UNUSED, char **argv)
 	    func = do_format;
 	    break;
 
+	case 'P':
+	    if (func)
+		errx(1, "open one action allowed");
+	    func = do_pin;
+	    break;
+
 	case 'r':
 	    if (func)
 		errx(1, "open one action allowed");
@@ -1131,7 +1329,11 @@ main (int argc UNUSED, char **argv)
 /* Non-mode flags start here */
 
 	case 'd':
-	    opt_debugger = SDBF_ENABLE;
+	    opt_debugger |= SDBF_ENABLE;
+	    break;
+
+	case 'D':
+	    opt_datastore = check_arg("datastore file");
 	    break;
 
 	case 'E':
@@ -1283,6 +1485,9 @@ main (int argc UNUSED, char **argv)
 	    } else if (opts.o_dump_tree) {
 		opt_dump_tree = TRUE;
 
+	    } else if (opts.o_echo_input) {
+		opt_debugger |= SDBF_ECHO_INPUT;
+
 	    } else if (opts.o_encoding) {
 		opt_encoding = check_arg("text encoding");
 
@@ -1310,6 +1515,9 @@ main (int argc UNUSED, char **argv)
 		opt_debugger |= SDBF_PROFILE_ONLY;
 		opt_profile = check_arg("profile output filename");
 
+	    } else if (opts.o_profile_fixed) {
+		opt_profile_fixed = TRUE;
+
 	    } else if (opts.o_profile_mode) {
 		opt_debugger |= SDBF_PROFILE_ONLY;
 
@@ -1319,6 +1527,12 @@ main (int argc UNUSED, char **argv)
 
 		} else if (streq(mode, "wall")) {
 		    opt_debugger |= SDBF_PROFILE_WALL;
+
+		} else if (streq(mode, "callgraph")) {
+		    opt_debugger |= SDBF_PROFILE_CALLGRAPH;
+
+		} else if (streq(mode, "flamegraph")) {
+		    opt_debugger |= SDBF_PROFILE_FLAMEGRAPH;
 
 		} else {
 		    errx(1, "unknown profile-mode '%s'", mode);
@@ -1332,6 +1546,9 @@ main (int argc UNUSED, char **argv)
 		if (str)
 		    opt_width = atoi(str);
 
+	    } else if (opts.o_allow_hidden) {
+		slaxDebugSetAllowHidden(1);
+
 	    } else if (opts.o_no_randomize) {
 		randomize = 0;
 
@@ -1340,6 +1557,15 @@ main (int argc UNUSED, char **argv)
 
 	    } else if (opts.o_no_tty) {
 		ioflags |= SIF_NO_TTY;
+
+	    } else if (opts.o_quoted_lines) {
+		ioflags |= SIF_QUOTED_LINES;
+
+	    } else if (opts.o_remove_unused) {
+		opt_remove_unused = TRUE;
+
+	    } else if (opts.o_rtfs) {
+		opt_rtfs = TRUE;
 
 	    } else if (opts.o_version_only) {
 		print_version(FALSE);
@@ -1395,6 +1621,11 @@ main (int argc UNUSED, char **argv)
     if (opt_check_namespaces)
 	slaxSetCheckNamespaces(opt_check_namespaces);
 
+    if (opt_rtfs) {
+	xmlXPathSetRtfType(XPATH_XSLT_TREE);
+	slaxSetUseRtfs(TRUE);
+    }
+
     if (opt_no_readline)
 	slaxIoUseReadline(FALSE);
 
@@ -1404,10 +1635,28 @@ main (int argc UNUSED, char **argv)
     if (opt_json_tagging)
 	slaxJsonTagging(TRUE);
 
+    /* Only meaningful when the debugger or profiler is already on */
+    if (opt_profile_fixed && opt_debugger)
+	opt_debugger |= SDBF_PROFILE_FIXED;
+
     if (opt_profile == NULL && (opt_debugger & SDBF_PROFILE_ONLY))
 	opt_profile = strdup("profile.output");
 
-    if (opt_profile)
+    /*
+     * callgraph/flamegraph write their report straight to opt_profile
+     * (see slaxProfReportCallgraph()/slaxProfReportFlamegraph() in
+     * slaxprofiler.c, reached via slaxDebugSetProfileFile() below), so
+     * unlike the other profiler modes, they must never be wrapped in
+     * slaxIoWriteOutputToFileStart()/Stop(): that would redirect
+     * *all* output (not just the report) into the file.
+     */
+    int opt_profile_is_graph = (opt_debugger
+				 & (SDBF_PROFILE_CALLGRAPH
+				    | SDBF_PROFILE_FLAMEGRAPH)) ? TRUE : FALSE;
+
+    if (opt_profile_is_graph)
+	slaxDebugSetProfileFile(opt_profile);
+    else if (opt_profile)
 	slaxIoWriteOutputToFileStart(opt_profile);
 
 
@@ -1452,7 +1701,7 @@ main (int argc UNUSED, char **argv)
     if (trace_fp && trace_fp != stderr)
 	fclose(trace_fp);
 
-    if (opt_profile)
+    if (opt_profile && !opt_profile_is_graph)
 	slaxIoWriteOutputToFileStop();
 
     slaxDynClean();

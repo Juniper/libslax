@@ -1,0 +1,2 @@
+../../../tests/pin/pin_08.257.in:17: error: immutable variable cannot be changed (var): 'g'.
+pin_08.test: pin_compile failed

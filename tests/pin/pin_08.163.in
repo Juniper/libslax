@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.163.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Union priority on the live path (no root rule): with no priority=,
+    each "|" alternative has its own default, so "t|u" is 0 for t and
+    ties with the later "t", which wins.  "g/u|w" gives u 0.5, which
+    beats "u".
+    Expected (xsltproc, one line):
+      <a>a</a><c>x</c><a>b</a><a>c</a><a>d</a>
+  -->
+
+  <xsl:template match="t|u"><b><xsl:value-of select="."/></b></xsl:template>
+  <xsl:template match="t"><a><xsl:value-of select="."/></a></xsl:template>
+  <xsl:template match="g/u|w"><c><xsl:value-of select="."/></c></xsl:template>
+  <xsl:template match="u"><d><xsl:value-of select="."/></d></xsl:template>
+</xsl:stylesheet>

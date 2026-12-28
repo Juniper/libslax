@@ -1,0 +1,6 @@
+compiled 2 patterns
+<out>
+   <f n="2" s="b1" x="xx" p="" q="0" l="" f="foo" g="2"/>
+   <f n="2" s="b1" x="xx" p="foo" q="1" l="foo" f="bar" g="1"/>
+   <f n="2" s="b2" x="xx" p="" q="0" l="" f="bar" g="1"/>
+</out>

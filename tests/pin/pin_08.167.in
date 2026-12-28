@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.167.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:c="urn:c" xmlns:b="u" exclude-result-prefixes="b c">
+
+  <!--
+    copy-of keeps prefixes and namespace nodes (todo N2): a copied
+    element keeps its prefix, its attributes' prefixes and every
+    namespace in scope on it; a copied attribute declares its
+    namespace on the output element.  Declarations already in scope
+    aren't repeated.  The variable checks the same through a
+    result tree fragment.
+    Expected (xsltproc, one line):
+      <out xmlns:b="u" b:foo="x"><a xmlns:c="urn:c" b:foo="x"
+      plain="y"><b:k b:y="1"><c:m/></b:k></a><c:d xmlns:c="urn:c"
+      c:z="1"><c:e/></c:d><g xmlns:c="urn:other"><c:h c:q="2"/></g><w
+      b:foo="x"><a xmlns:c="urn:c" b:foo="x" plain="y"><b:k
+      b:y="1"><c:m/></b:k></a></w></out>
+  -->
+
+  <xsl:template match="/">
+    <xsl:variable name="v">
+      <w><xsl:copy-of select="top/a/@b:foo"/><xsl:copy-of
+	  select="top/a"/></w>
+    </xsl:variable>
+    <out>
+      <xsl:copy-of select="top/a/@b:foo"/>
+      <xsl:copy-of select="top/a"/>
+      <xsl:copy-of select="top/c:d"/>
+      <xsl:copy-of select="top/g"/>
+      <xsl:copy-of select="$v"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

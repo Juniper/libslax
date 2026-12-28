@@ -1,0 +1,12 @@
+compiled 4 patterns
+<out>
+   <l id="L1">
+      <i>a</i>
+      <i>b</i>
+      <i>c</i>
+   </l>
+   <l id="L2"/>
+   <l id="L3">
+      <i>d</i>
+   </l>
+</out>

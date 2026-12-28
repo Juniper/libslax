@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<top xmlns:p="urn:p" xmlns:q="urn:q" xmlns:r="urn:r" xmlns:a="urn:a" xmlns:b="urn:b" xmlns:c="urn:c" xmlns:d="urn:d" xmlns:e="urn:e" xmlns:f="urn:f" xmlns:g="urn:g">
+  <p:child b:att="1"/>
+  <plain q:att="2"/>
+  <sel val="0"/>
+  <c:x/>
+  <e:made e:at="v"/>
+  <s v="f:x" w=""/>
+  <a:in/>
+</top>

@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
   <xsl:param name="name" select="&quot;Poe&quot;"/>
-  <xsl:variable name="favorites-temp-1">
+  <xsl:variable name="favorites">
     <name hidden="yes">Spillane</name>
     <name>Doyle</name>
     <name>Poe</name>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="favorites" select="slax-ext:node-set($favorites-temp-1)"/>
   <xsl:template match="/">
     <out>
       <!-- Parameters are passed by name -->

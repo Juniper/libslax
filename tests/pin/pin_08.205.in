@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A result tree fragment's nodes feed for-each, apply-templates
+    (templates match the fragment's nodes, with positions in the
+    selection), copy-of and sort.
+    Expected: each "231", three got elements (pos 1 to 3: 2, 3, 1),
+    copy of the first a, sorted "321".
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a>
+        <b>2</b>
+      </a>
+      <a>
+        <b>3</b>
+      </a>
+      <a>
+        <b>1</b>
+      </a>
+    </xsl:variable>
+    <out>
+      <each>
+        <xsl:for-each select="$v/a">
+          <xsl:value-of select="b"/>
+        </xsl:for-each>
+      </each>
+      <apply>
+        <xsl:apply-templates select="$v/a" mode="frag"/>
+      </apply>
+      <copy>
+        <xsl:copy-of select="$v/a[1]"/>
+      </copy>
+      <sorted>
+        <xsl:for-each select="$v/a">
+          <xsl:sort select="b" data-type="number" order="descending"/>
+          <xsl:value-of select="b"/>
+        </xsl:for-each>
+      </sorted>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="a" mode="frag">
+    <got pos="{position()}">
+      <xsl:value-of select="b"/>
+    </got>
+  </xsl:template>
+</xsl:stylesheet>

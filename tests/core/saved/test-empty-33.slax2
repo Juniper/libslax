@@ -1,12 +1,12 @@
 version 1.2;
 
-var $list1 := {
+var $list1 = {
     <one> 1;
     <two> 2;
     <three> 3;
     <four> 4;
 }
-var $list2 := {
+var $list2 = {
     <a> 1;
     <b> 2;
 }

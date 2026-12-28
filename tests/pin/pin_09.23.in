@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.23.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:os="http://xml.libslax.org/os">
+
+  <!--
+    A dynamically loaded module's function with a minimum argument
+    count (os:chmod takes at least 2) called with too few must fail
+    at compile time.
+  -->
+  <xsl:template match="start">
+    <xsl:value-of select="os:chmod('u+w')"/>
+  </xsl:template>
+
+</xsl:stylesheet>

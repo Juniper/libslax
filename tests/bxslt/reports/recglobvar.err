@@ -1,0 +1,3 @@
+runtime error: file ./recglobvar.xsl line 4 element variable
+Recursive definition of ok
+no result for ./recglobvar.xml

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.193.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    position() in the stylesheet means the live dispatch can't give
+    apply-templates' answer, so the rules keep their ops.
+
+    Expected (xsltproc):
+      h<l><i p="1">a</i><i p="1">b</i>w<i p="3">c</i></l>tail<l/><l><i p="1">d</i></l>
+  -->
+
+<xsl:template match="list"><l><xsl:apply-templates/></l></xsl:template>
+<xsl:template match="item"><i p="{position()}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

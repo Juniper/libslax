@@ -43,8 +43,11 @@ xmlNodePtr
 slaxCommentAdd (slax_data_t *sdp, slax_string_t *value);
 
 /*
- * If we know we're about to assign a result tree fragment (RTF)
- * to a variable, punt and do The Right Thing.
+ * Called for a ":=" assignment, when we know we're about to assign a
+ * result tree fragment (RTF) to a variable, and "--rtfs" is in
+ * effect (see slaxSetUseRtfs() below); otherwise a no-op, since the
+ * native/default mode avoids RTFs entirely at the engine level and
+ * never wraps.
  *
  * When we're called, the variable statement has ended, so the
  * <xsl:variable> should be the node on the top of the stack.
@@ -52,11 +55,21 @@ slaxCommentAdd (slax_data_t *sdp, slax_string_t *value);
  * "select" attribute or no content), then this must be building
  * an RTF, which we dislike.  Instead we convert the current variable
  * into a temporary variable, and build the real variable using a
- * call to "ext:node-set()".  We'll need define the "ext" namespace
+ * call to "exsl:node-set()".  We'll need define the "exsl" namespace
  * on the same (new) element, so we can ensure that it's been created.
  */
 void
 slaxAvoidRtf (slax_data_t *sdp);
+
+/*
+ * Select between the two RTF-handling modes: native/default (FALSE),
+ * where the engine already treats RTFs as node-sets and the compiler
+ * never wraps or hoists; and "--rtfs" (TRUE), which restores the
+ * classic shadow/temp-variable hoisting and "exsl:node-set()" wrap
+ * for ":=" (see slaxAvoidRtf()).
+ */
+void
+slaxSetUseRtfs (int enable);
 
 /**
  * Create namespace alias between the prefix given and the

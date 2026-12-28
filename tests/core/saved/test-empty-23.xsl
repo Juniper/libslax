@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax-ext slax">
-  <xsl:variable name="aaa-temp-1">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+  <xsl:variable name="aaa">
     <aa1>
       <aaa>AAA</aaa>
     </aa1>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="aaa" select="slax-ext:node-set($aaa-temp-1)"/>
-  <xsl:variable name="bbb-temp-2">
+  <xsl:variable name="bbb">
     <bb1>
       <bbb>BBB</bbb>
     </bb1>
@@ -17,13 +16,11 @@
       <bbb>BBB</bbb>
     </bb3>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="bbb" select="slax-ext:node-set($bbb-temp-2)"/>
-  <xsl:variable name="ccc-temp-3">
+  <xsl:variable name="ccc">
     <cc1>
       <ccc>CCC</ccc>
     </cc1>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="ccc" select="slax-ext:node-set($ccc-temp-3)"/>
   <xsl:variable name="slax-ternary-1">
     <xsl:choose>
       <xsl:when test="$aaa">
@@ -69,7 +66,7 @@
     </xsl:choose>
   </xsl:variable>
   <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="top" select="slax:value($slax-ternary-4)"/>
-  <xsl:variable name="data-temp-4">
+  <xsl:variable name="data">
     <more>
       <a>
         <xsl:value-of select="1"/>
@@ -105,7 +102,6 @@
       </z>
     </more>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="data" select="slax-ext:node-set($data-temp-4)"/>
   <xsl:template match="/">
     <top>
       <d>

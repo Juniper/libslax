@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xutil="http://xml.libslax.org/xutil" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="xutil slax-ext">
-  <xsl:variable name="tests-temp-1">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xutil="http://xml.libslax.org/xutil" version="1.0" extension-element-prefixes="xutil">
+  <xsl:variable name="tests">
     <one>{ a: 1, b: 2.5e-5 }</one>
     <two>[ 1, 2, 3, 4 ]</two>
     <three>{ a: 1, b: [ 2, 3 ] }</three>
@@ -56,7 +56,6 @@
             }</nine>
     <ten>{ "the	end": 1, "moment of truth": 2.5e-5, "3com": "dead" }</ten>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="tests" select="slax-ext:node-set($tests-temp-1)"/>
   <xsl:variable name="testing2">
     <something>
       <is-true type="true">true</is-true>

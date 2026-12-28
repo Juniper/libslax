@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.183.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    With no root template, deferred predicates whose template is
+    empty (the element is dropped) or copies the element, and a
+    not() test (todo-order 7.2, V47).
+
+    Expected (xsltproc):
+      alpha<nx>beta</nx>
+      <nx>beta</nx>
+      1
+      5
+      <two><item n="2"><b>2</b>x</item></two>
+  -->
+<xsl:template match="foo[not(@x)]"><nx><xsl:value-of select="."/></nx></xsl:template>
+<xsl:template match="bar[. = 'gamma']"/>
+<xsl:template match="item[b = 2]"><two><xsl:copy-of select="."/></two></xsl:template>
+</xsl:stylesheet>

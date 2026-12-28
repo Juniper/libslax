@@ -1,0 +1,32 @@
+version 1.2;
+
+/*
+ * Namespace pruning with "--remove-unused" (see test-empty-46.pin-opts).
+ * Used: p (child element), q and b (attributes only), a (inherited,
+ * child element), c (XPath only), d (AVT XPath only).  Unused: r, and
+ * e, f, g, which appear only in a computed name, a string literal, or
+ * an element name.
+ */
+ns a = "urn:a";
+ns b = "urn:b";
+ns c = "urn:c";
+ns d = "urn:d";
+ns e = "urn:e";
+ns f = "urn:f";
+ns g = "urn:g";
+
+var $src := <src xmlns:c="urn:c"> { <c:x>; }
+
+match / {
+    <top xmlns:p="urn:p" xmlns:q="urn:q" xmlns:r="urn:r"> {
+        <p:child b:att="1">;
+        <plain q:att="2">;
+        <sel val=count(d:none)>;
+        copy-of $src/src/c:x;
+        element "e:" _ "made" {
+            attribute "e:at" { expr "v"; }
+        }
+        <s v="f:" _ "x" w=child::g>;
+        <a:in>;
+    }
+}

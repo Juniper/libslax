@@ -1,0 +1,23 @@
+compiled 2 patterns
+<out>
+   <file name="select">&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+&lt;sel&gt;
+&lt;a&gt;one&lt;/a&gt;
+&lt;/sel&gt;
+</file>
+   <file name="append">line one
+line two
+</file>
+   <file name="exsl">&lt;ex&gt;
+   &lt;b&gt;two&lt;/b&gt;
+&lt;/ex&gt;
+</file>
+   <file name="saxon">saxon 3</file>
+   <did n="1"/>
+   <did n="2"/>
+   <did n="3"/>
+   <file name="item-1">item one</file>
+   <file name="item-2">item two</file>
+   <file name="item-3">item three</file>
+   <element-available redirect="true" exsl="true" saxon="true"/>
+</out>

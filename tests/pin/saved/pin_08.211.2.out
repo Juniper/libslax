@@ -1,0 +1,158 @@
+compiled 1 pattern
+{
+    "one": {
+        "input": "{ a: 1, b: 2.5e-5 }",
+        "xml": {
+            "my-top": {
+                "a": 1,
+                "b": 2.5e-5
+            }
+        },
+        "back": "{ \"a\": 1, \"b\": 2.5e-5 }\n"
+    },
+    "two": {
+        "input": "[ 1, 2, 3, 4 ]",
+        "xml": {
+            "my-top": [
+                1,
+                2,
+                3,
+                4
+            ]
+        },
+        "back": "[ 1, 2, 3, 4 ]\n"
+    },
+    "three": {
+        "input": "{ a: 1, b: [ 2, 3 ] }",
+        "xml": {
+            "my-top": {
+                "a": 1,
+                "b": [
+                    2,
+                    3
+                ]
+            }
+        },
+        "back": "{ \"a\": 1, \"b\": [ 2, 3 ] }\n"
+    },
+    "four": {
+        "input": "[ {a: 1}, {b: 2}, {c: 3} ]",
+        "xml": {
+            "my-top": [
+                {
+                    "a": 1
+                },
+                {
+                    "b": 2
+                },
+                {
+                    "c": 3
+                }
+            ]
+        },
+        "back": "[ { \"a\": 1 }, { \"b\": 2 }, { \"c\": 3 } ]\n"
+    },
+    "five": {
+        "input": "{ a: \"fish\", b: \"tur key\", c: \"mon key suit\" }",
+        "xml": {
+            "my-top": {
+                "a": "fish",
+                "b": "tur key",
+                "c": "mon key suit"
+            }
+        },
+        "back": "{ \"a\": \"fish\", \"b\": \"tur key\", \"c\": \"mon key suit\" }\n"
+    },
+    "six": {
+        "input": "   {\n      \"Image\": {\n          \"Width\":  800,\n          \"Height\": 600,\n          \"Title\":  \"View from 15th Floor\",\n          \"Thumbnail\": {\n              \"Url\":    \"http://www.example.com/image/481989943\",\n              \"Height\": 125,\n              \"Width\":  \"100\"\n          },\n          \"IDs\": [116, 943, 234, 38793]\n        }\n     }",
+        "xml": {
+            "my-top": {
+                "Image": {
+                    "Width": 800,
+                    "Height": 600,
+                    "Title": "View from 15th Floor",
+                    "Thumbnail": {
+                        "Url": "http://www.example.com/image/481989943",
+                        "Height": 125,
+                        "Width": "100"
+                    },
+                    "IDs": [
+                        116,
+                        943,
+                        234,
+                        38793
+                    ]
+                }
+            }
+        },
+        "back": "{ \"Image\": { \"Width\": 800, \"Height\": 600, \"Title\": \"View from 15th Floor\", \"Thumbnail\": { \"Url\": \"http://www.example.com/image/481989943\", \"Height\": 125, \"Width\": \"100\" }, \"IDs\": [ 116, 943, 234, 38793 ] } }\n"
+    },
+    "seven": {
+        "input": "\n   [\n      {\n         \"precision\": \"zip\",\n         \"Latitude\":  37.7668,\n         \"Longitude\": -122.3959,\n         \"Address\":   \"\",\n         \"City\":      \"SAN FRANCISCO\",\n         \"State\":     \"CA\",\n         \"Zip\":       \"94107\",\n         \"Country\":   \"US\"\n      },\n      {\n         \"precision\": \"zip\",\n         \"Latitude\":  37.371991,\n         \"Longitude\": -122.026020,\n         \"Address\":   \"\",\n         \"City\":      \"SUNNYVALE\",\n         \"State\":     \"CA\",\n         \"Zip\":       \"94085\",\n         \"Country\":   \"US\"\n      }\n   ]\n",
+        "xml": {
+            "my-top": [
+                {
+                    "precision": "zip",
+                    "Latitude": 37.7668,
+                    "Longitude": -122.3959,
+                    "Address": "",
+                    "City": "SAN FRANCISCO",
+                    "State": "CA",
+                    "Zip": "94107",
+                    "Country": "US"
+                },
+                {
+                    "precision": "zip",
+                    "Latitude": 37.371991,
+                    "Longitude": -122.026020,
+                    "Address": "",
+                    "City": "SUNNYVALE",
+                    "State": "CA",
+                    "Zip": "94085",
+                    "Country": "US"
+                }
+            ]
+        },
+        "back": "[ { \"precision\": \"zip\", \"Latitude\": 37.7668, \"Longitude\": -122.3959, \"Address\": \"\", \"City\": \"SAN FRANCISCO\", \"State\": \"CA\", \"Zip\": \"94107\", \"Country\": \"US\" }, { \"precision\": \"zip\", \"Latitude\": 37.371991, \"Longitude\": -122.026020, \"Address\": \"\", \"City\": \"SUNNYVALE\", \"State\": \"CA\", \"Zip\": \"94085\", \"Country\": \"US\" } ]\n"
+    },
+    "eight": {
+        "input": "[ { a: \"nrt\n\r\tnrt\" } ]",
+        "xml": {
+            "my-top": [
+                {
+                    "a": "nrt\n\r\tnrt"
+                }
+            ]
+        },
+        "back": "[ { \"a\": \"nrt\\n\\r\\tnrt\" } ]\n"
+    },
+    "nine": {
+        "input": "{ \"name\": \"Skip Tracer\",\n              \"location\": \"The city that never sleeps\",\n              \"age\": 5,\n              \"real\": false,\n              \"cases\": null,\n              \"equipment\": [ \"hat\", \"desk\", \"attitude\" ]\n            }",
+        "xml": {
+            "my-top": {
+                "name": "Skip Tracer",
+                "location": "The city that never sleeps",
+                "age": 5,
+                "real": false,
+                "cases": null,
+                "equipment": [
+                    "hat",
+                    "desk",
+                    "attitude"
+                ]
+            }
+        },
+        "back": "{ \"name\": \"Skip Tracer\", \"location\": \"The city that never sleeps\", \"age\": 5, \"real\": false, \"cases\": null, \"equipment\": [ \"hat\", \"desk\", \"attitude\" ] }\n"
+    },
+    "ten": {
+        "input": "{ \"the\tend\": 1, \"moment of truth\": 2.5e-5, \"3com\": \"dead\" }",
+        "xml": {
+            "my-top": {
+                "the\tend": 1,
+                "moment of truth": 2.5e-5,
+                "3com": "dead"
+            }
+        },
+        "back": "{ \"the\\tend\": 1, \"moment of truth\": 2.5e-5, \"3com\": \"dead\" }\n"
+    }
+}

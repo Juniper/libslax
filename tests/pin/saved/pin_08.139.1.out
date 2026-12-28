@@ -1,0 +1,7 @@
+compiled 2 patterns
+<out>
+   <p>g1<i>a1</i><i>a2</i><i>a3</i></p>
+   <p>g2<i>b1</i></p>
+   <q>g1</q>
+   <q>g2</q>
+</out>

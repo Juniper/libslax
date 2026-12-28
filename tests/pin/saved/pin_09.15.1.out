@@ -1,0 +1,12 @@
+compiled 1 pattern
+<out>
+   <a>G1:g1:u1:2</a>
+   <a>G1:g1:u2:2</a>
+   <a>G2:g2:u3:1</a>
+   <b>G1/1</b>
+   <b>G1/2</b>
+   <b>G2/3</b>
+   <c>3</c>
+   <d>G2</d>
+   <d>G2</d>
+</out>

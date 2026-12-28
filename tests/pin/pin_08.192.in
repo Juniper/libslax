@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.192.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A text() template (a node() pattern) means the live dispatch
+    can't give apply-templates' answer, so the rules keep their ops.
+
+    Expected (xsltproc):
+      <out><l id="L1"><i>a</i><i>b</i><i>c</i></l><l id="L2"/><l id="L3"><i>d</i></l></out>
+  -->
+
+<xsl:template match="/"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="list"><l id="{@id}"><xsl:apply-templates/></l></xsl:template>
+<xsl:template match="item"><i><xsl:value-of select="."/></i></xsl:template>
+<xsl:template match="text()"/>
+</xsl:stylesheet>

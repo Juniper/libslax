@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.252.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A global mvar appended in a called template; a global variable
+    bound to it earlier keeps the old value.
+    Matches slaxproc.  Expected (one line):
+
+      <out><h><h0/><h1/></h><k><h0/></k></out>
+  -->
+
+  <xsl:variable name="h" mutable="yes">
+    <h0/>
+  </xsl:variable>
+  <xsl:variable name="keep" select="$h"/>
+  <xsl:template name="t">
+    <slax:append-to-variable name="h">
+      <h1/>
+    </slax:append-to-variable>
+  </xsl:template>
+  <xsl:template match="/">
+    <xsl:call-template name="t"/>
+    <out>
+      <h>
+        <xsl:copy-of select="$h"/>
+      </h>
+      <k>
+        <xsl:copy-of select="$keep"/>
+      </k>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,9 @@
+version 1.2;
+
+template one match one () {
+    expr "one";
+}
+
+template two match two ($three, $four) {
+    expr "two";
+}

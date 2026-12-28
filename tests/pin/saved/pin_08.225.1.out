@@ -1,0 +1,12 @@
+compiled 4 patterns
+<out>
+   <attr>
+      <i id="1" v="x"/>
+      <i id="3" v="x"/>
+   </attr>
+   <text>
+      <i id="2"/>
+      <i id="4"/>
+   </text>
+   <names>4/4</names>
+</out>

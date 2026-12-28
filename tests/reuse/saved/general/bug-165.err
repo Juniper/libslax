@@ -1,0 +1,3 @@
+bug-165.slax:4:48: fatal error: the variable '$pStyle' is undefined
+4 |     expr preceding-sibling::p[ !(pPr/pStyle == $pStyle)][1]/preceding-sibling::p/pPr/pStyle;
+  |                                                ^

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.240.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:my="urn:my" exclude-result-prefixes="my">
+
+  <!--
+    document('') is the stylesheet itself, with its prefixes.
+
+    xsltproc:
+
+      <out><t1>xsl:stylesheet</t1><t2>2</t2><t3>x;y;</t3><t4>1</t4></out>
+  -->
+
+  <my:data>
+    <my:v>x</my:v>
+    <my:v>y</my:v>
+  </my:data>
+
+  <xsl:template match="/">
+    <out>
+      <t1><xsl:value-of select="name(document('')/*)"/></t1>
+      <t2><xsl:value-of select="count(document('')//xsl:template)"/></t2>
+      <t3>
+        <xsl:for-each select="document('')/*/my:data/my:v">
+          <xsl:value-of select="concat(., ';')"/>
+        </xsl:for-each>
+      </t3>
+      <t4><xsl:value-of select="count(document('') | document(''))"/></t4>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="doc"/>
+</xsl:stylesheet>

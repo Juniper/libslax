@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.180.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    xsl:copy-of of a single attribute ("@m") inside and outside a
+    for-each (todo T2), next to copy-of "@*".  Compared with xsltproc.
+  -->
+<xsl:template match="top">
+<out><xsl:copy-of select="@t"/><xsl:for-each select="a"><f v="{@n}"><xsl:copy-of select="@m"/><xsl:copy-of select="@*"/></f><g><xsl:copy-of select="@m"/></g></xsl:for-each></out>
+</xsl:template>
+</xsl:stylesheet>

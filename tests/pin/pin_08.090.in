@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.090.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    mvar append follows libslax: a string appended to a string
+    concatenates; a node set appended to a string drops the string;
+    a string appended to a node set becomes <text>, unless it is
+    empty.  A var bound to the mvar doesn't see later appends.
+    Matches slaxproc.
+    Expected (one line):
+      <c1>string</c1><out><c><thing><name>a</name></thing><thing><name>b</name></thing><text>tail</text><last/></c><alias><thing><name>a</name></thing><thing><name>b</name></thing></alias><s><after/></s></out>
+  -->
+
+  <xsl:template match="catalog">
+    <xsl:variable name="c" mutable="yes"/>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="c" select="&quot;str&quot;"/>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="c" select="&quot;ing&quot;"/>
+    <c1>
+      <xsl:value-of select="$c"/>
+    </c1>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="c" select="thing"/>
+    <xsl:variable name="alias" select="$c"/>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="c" select="&quot;tail&quot;"/>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="c" select="&quot;&quot;"/>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="c">
+      <last/>
+    </slax:append-to-variable>
+    <xsl:variable name="s" select="&quot;pre&quot;" mutable="yes"/>
+    <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="s">
+      <after/>
+    </slax:append-to-variable>
+    <out>
+      <c>
+        <xsl:copy-of select="$c"/>
+      </c>
+      <alias>
+        <xsl:copy-of select="$alias"/>
+      </alias>
+      <s>
+        <xsl:copy-of select="$s"/>
+      </s>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

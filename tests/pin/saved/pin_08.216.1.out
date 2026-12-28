@@ -1,0 +1,11 @@
+compiled 1 pattern
+count: start 1
+count: open 4
+count: ns 1
+count: attrib 2
+count: attrib_raw 0
+count: end_attribs 4
+count: text 3
+count: comment 1
+count: pi 1
+count: close 4

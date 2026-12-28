@@ -242,6 +242,13 @@ parent::system/host-name
     element named "system" that is the parent of the current context
     node.  The "parent::" axis can be abbreviated as "..".
 
+\*:name
+    selects an element (or, as "@\*:name", an attribute) named "name"
+    in any namespace, prefixed or not, including no namespace at all.
+    Plain "name" matches only the no-namespace case; "\*:name" matches
+    regardless of namespace.  This syntax is valid in any hand-written
+    XPath or XSLT expression, not just SLAX.
+
 A predicate is a boolean test must be satisfied for a node to be
 selected.  Each path member of the XPath expression can have zero or
 more predicates specified, and the expression will only select nodes

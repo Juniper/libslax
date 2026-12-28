@@ -1,0 +1,11 @@
+compiled 2 patterns
+h
+<l>
+   <i p="1">a</i>
+   <i p="1">b</i>
+w<i p="3">c</i></l>
+tail
+<l/>
+<l>
+   <i p="1">d</i>
+</l>

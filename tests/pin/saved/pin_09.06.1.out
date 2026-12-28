@@ -1,0 +1,20 @@
+compiled 1 pattern
+<out>
+   <c1>3</c1>
+   <c2>
+      <k kind="a"/>
+      <k kind="b"/>
+      <k kind="c"/>
+   </c2>
+   <c3>item</c3>
+   <c4>i2</c4>
+   <c5>4</c5>
+   <c6>2</c6>
+   <c7>
+      <item id="i2" kind="b" n="7">two <b>bold</b></item>
+      <item id="i4" kind="c" n="1">four</item>
+   </c7>
+   <c8>0</c8>
+   <c9>1</c9>
+   <c10>a:i1 b:i2 c:i4 </c10>
+</out>

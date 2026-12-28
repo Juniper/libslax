@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.147.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A global with a body that copies part of the input, a string global,
+    and a body global that reads no input.
+    Expected (one line):
+      <i s="lit" k="clit">12</i><i s="lit" k="clit">12</i><i s="lit" k="clit">12</i>
+  -->
+
+<xsl:variable name="b"><r><xsl:copy-of select="/top/config"/></r></xsl:variable>
+
+<xsl:variable name="s" select="'lit'"/>
+
+<xsl:variable name="k"><r>c<xsl:value-of select="$s"/></r></xsl:variable>
+
+<xsl:template match="item"><i s="{$s}" k="{$k}"><xsl:value-of select="$b"/></i></xsl:template>
+
+<xsl:template match="config"/>
+</xsl:stylesheet>

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.14.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:with-param on apply-templates; a template applied from a
+    called one doesn't see the call's params; a param with no select
+    defaults to its body, or the empty string; xsl:number with a value
+    (rounding, format tokens, grouping).
+    Expected:
+      a "Hi:one/x", "Hi:two/x", "Hi:three/x"; b "dflt"; c "[]";
+      d "[body]"; n 1,234,567 / 007 / (3) / 1.23.45.67 / c / iv / NaN / 0
+  -->
+  <xsl:template match="top">
+    <out>
+      <a>
+        <xsl:apply-templates select="item">
+          <xsl:with-param name="msg" select="'Hi'"/>
+          <xsl:with-param name="x">x</xsl:with-param>
+        </xsl:apply-templates>
+      </a>
+      <xsl:call-template name="outer">
+        <xsl:with-param name="msg" select="'from-call'"/>
+      </xsl:call-template>
+      <c><xsl:call-template name="nodflt"/></c>
+      <d><xsl:call-template name="bodydflt"/></d>
+      <n>
+        <i><xsl:number value="item[1]/@n" grouping-separator="," grouping-size="3"/></i>
+        <i><xsl:number value="item[2]/@n" format="001"/></i>
+        <i><xsl:number value="item[3]/@n" format="(1)"/></i>
+        <i><xsl:number value="item[1]/@n" format="01" grouping-separator="." grouping-size="2"/></i>
+        <i><xsl:number value="3" format="a"/></i>
+        <i><xsl:number value="4" format="i"/></i>
+        <i><xsl:number value="'x'"/></i>
+        <i><xsl:number value="0.4"/></i>
+      </n>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="item">
+    <xsl:param name="msg" select="'dflt'"/>
+    <xsl:param name="x"/>
+    <i><xsl:value-of select="concat($msg, ':', ., '/', $x)"/></i>
+  </xsl:template>
+
+  <xsl:template match="item" mode="m">
+    <xsl:param name="msg" select="'dflt'"/>
+    <b><xsl:value-of select="$msg"/></b>
+  </xsl:template>
+
+  <xsl:template name="outer">
+    <xsl:param name="msg"/>
+    <xsl:apply-templates select="item[1]" mode="m"/>
+  </xsl:template>
+
+  <xsl:template name="nodflt">
+    <xsl:param name="p"/>
+    <xsl:value-of select="concat('[', $p, ']')"/>
+  </xsl:template>
+
+  <xsl:template name="bodydflt">
+    <xsl:param name="p">body</xsl:param>
+    <xsl:value-of select="concat('[', $p, ']')"/>
+  </xsl:template>
+</xsl:stylesheet>

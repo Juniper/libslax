@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.219.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:apply-imports and import precedence.  The main stylesheet
+    imports imp1 (a1-*) then imp2 (a2-*), and imp2 imports imp3
+    (a2n-*).  Post-order gives main > imp2 > imp3 > imp1, so a2n-y
+    beats a1-y.  As in xsltproc, apply-imports looks at every lower
+    precedence, not only the module's own imports: imp2's "z" reaches
+    imp1's.  Mode "m" keeps its mode.  xsltproc gives:
+      <r><m-x><a2-x><a2n-x/></a2-x></m-x><m-y><a2n-y/></m-y>
+      <a2-z p="3"><a1-z/></a2-z><m-mx><a1-mx/></m-mx></r>
+  -->
+
+  <xsl:import href="pin_08.219_imp1.xsl"/>
+  <xsl:import href="pin_08.219_imp2.xsl"/>
+
+  <xsl:template match="/">
+    <r>
+      <xsl:apply-templates select="top/*"/>
+      <xsl:apply-templates select="top/x" mode="m"/>
+    </r>
+  </xsl:template>
+
+  <xsl:template match="x"><m-x><xsl:apply-imports/></m-x></xsl:template>
+  <xsl:template match="y"><m-y><xsl:apply-imports/></m-y></xsl:template>
+  <xsl:template match="x" mode="m"><m-mx><xsl:apply-imports/></m-mx></xsl:template>
+</xsl:stylesheet>

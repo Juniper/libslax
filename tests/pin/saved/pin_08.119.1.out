@@ -1,0 +1,7 @@
+compiled 2 patterns
+<out>
+   <e a="1" b="one" c="3" d="onex" e="5" id="a" p="one" q="one!" f="yes" m="xone"/>
+   <r s="[one]" x="one"/>
+   <e a="1" b="two" c="3" d="twox" e="5" id="a" p="two" q="two!" f="no" m="xtwo"/>
+   <r s="[two]" x="two"/>
+</out>

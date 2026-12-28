@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.176.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    A relative "//" in a for-each body (todo V24) streams like the
+    descendant axis; an absolute "//" still buffers.  Compared with
+    xsltproc.
+  -->
+<xsl:template match="top">
+<out><xsl:for-each select="item"><c a="{count(deep//d)}" b="{count(.//d)}" c="{count(//d)}" e="{count(deep[.//x]//d)}"><xsl:value-of select="deep//d"/></c></xsl:for-each></out>
+</xsl:template>
+</xsl:stylesheet>

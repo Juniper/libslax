@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Edges of a result tree fragment read as a node-set.  The fragment's
+    root is a document node with no parent and no name; $v/a/b has two
+    ancestors, $v/a and the root.  The fragment compares by string value.  A union keeps two fragments'
+    roots apart and puts one fragment's nodes in document order.
+    (Order across two fragments is up to the implementation, so it
+    isn't tested.)
+    Expected: parent 0, kids 2, name "[]", anc 2, eq-text true,
+    eq-path true, union 2, union-kids 3, order "a=vb c=vc ".
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a>
+        <b>vb</b>
+      </a>
+      <c>vc</c>
+    </xsl:variable>
+    <xsl:variable name="w">
+      <a>
+        <b>vb</b>
+      </a>
+    </xsl:variable>
+    <out>
+      <parent>
+        <xsl:value-of select="count($v/..)"/>
+      </parent>
+      <kids>
+        <xsl:value-of select="count($v/*)"/>
+      </kids>
+      <name>
+        <xsl:value-of select="concat('[', name($v), ']')"/>
+      </name>
+      <anc>
+        <xsl:value-of select="count($v/a/b/ancestor::node())"/>
+      </anc>
+      <eq-text>
+        <xsl:value-of select="$v = 'vbvc'"/>
+      </eq-text>
+      <eq-path>
+        <xsl:value-of select="$v/a = $w/a"/>
+      </eq-path>
+      <union>
+        <xsl:value-of select="count($v | $w)"/>
+      </union>
+      <union-kids>
+        <xsl:value-of select="count($v/* | $w/*)"/>
+      </union-kids>
+      <order>
+        <xsl:for-each select="$v/c | $v/a">
+          <xsl:value-of select="concat(name(), '=', ., ' ')"/>
+        </xsl:for-each>
+      </order>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

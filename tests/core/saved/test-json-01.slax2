@@ -2,7 +2,7 @@ version 1.2;
 
 ns xutil extension = "http://xml.libslax.org/xutil";
 
-var $tests := {
+var $tests = {
     <one> "{ a: 1, b: 2.5e-5 }";
     <two> "[ 1, 2, 3, 4 ]";
     <three> "{ a: 1, b: [ 2, 3 ] }";

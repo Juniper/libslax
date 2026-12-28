@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.148.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A global mvar with a body is built, appended to and set.  Matches
+    slaxproc.
+    Expected (one line):
+      <out><x><a>one</a></x><y><a>one</a><b>two</b></y><z><c>three</c></z></out>
+  -->
+
+  <xsl:variable name="m" mutable="yes">
+    <a>one</a>
+  </xsl:variable>
+  <xsl:template match="/">
+    <out>
+      <x>
+        <xsl:copy-of select="$m"/>
+      </x>
+      <slax:append-to-variable xmlns:slax="http://xml.libslax.org/slax" name="m">
+        <b>two</b>
+      </slax:append-to-variable>
+      <y>
+        <xsl:copy-of select="$m"/>
+      </y>
+      <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="m">
+        <c>three</c>
+      </slax:set-variable>
+      <z>
+        <xsl:copy-of select="$m"/>
+      </z>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

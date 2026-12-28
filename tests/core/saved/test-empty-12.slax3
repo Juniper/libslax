@@ -1,0 +1,15 @@
+version 1.2;
+
+output-method {
+    indent "yes";
+}
+
+mvar $count = 10;
+
+main <top> {
+    while ($count > 0) {
+        <count> $count;
+        set $count = $count - 1;
+    }
+    <boom>;
+}

@@ -27,6 +27,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <string.h>
 #include <ctype.h>
@@ -58,7 +59,7 @@ slaxJsonTagging (int tagging)
 void
 slaxJsonElementOpen (slax_data_t *sdp, const char *name)
 {
-    int valid = xmlValidateName((const xmlChar *) name, FALSE);
+    int valid = slaxValidateName(name);
     const char *element = valid ? ELT_ELEMENT : name;
 
     slaxElementOpen(sdp, element);
@@ -122,13 +123,13 @@ slaxJsonBuildDoc (slax_data_t *sdp UNUSED, const char *root_name,
     if (docp == NULL)
 	return NULL;
 
-    docp->standalone = 1;
-    if (ctxt->dict)
-	docp->dict = ctxt->dict;
+    xmlDocSetStandalone(docp, 1);
+    if (xmlCtxtGetDict(ctxt))
+	xmlDocSetDict(docp, xmlCtxtGetDict(ctxt));
     else {
-	docp->dict = xmlDictCreate();
-	if (ctxt->dict == NULL)
-	    ctxt->dict = docp->dict;
+	xmlDocSetDict(docp, xmlDictCreate());
+	if (xmlCtxtGetDict(ctxt) == NULL)
+	    xmlCtxtSetDict(ctxt, xmlDocGetDict(docp));
     }
 
     if (root_name == NULL)
@@ -137,34 +138,82 @@ slaxJsonBuildDoc (slax_data_t *sdp UNUSED, const char *root_name,
     nodep = xmlNewDocNode(docp, NULL, (const xmlChar *) root_name, NULL);
     if (nodep) {
 	xmlDocSetRootElement(docp, nodep);
-	nodePush(ctxt, nodep);
+	xmlParserPushNode(ctxt, nodep);
     }
 
-    if (ctxt->dict) {
-	docp->dict = ctxt->dict;
-	xmlDictReference(docp->dict);
+    if (xmlCtxtGetDict(ctxt)) {
+	xmlDocSetDict(docp, xmlCtxtGetDict(ctxt));
+	xmlDictReference(xmlDocGetDict(docp));
     }
 
     return docp;
 }
 
+/*
+ * Classify a JSON "number" token's raw text into an xmlDataType.
+ * We classify the token text itself, not a parsed double, to avoid a
+ * needless round trip through floating point.
+ */
+static xmlDataType
+slaxJsonNumberDataType (const char *text)
+{
+    const char *cp;
+    uint64_t uval;
+
+    for (cp = text; *cp; cp++) {
+	if (*cp == '.' || *cp == 'e' || *cp == 'E')
+	    return XML_DATA_TYPE_DOUBLE;
+    }
+
+    errno = 0;
+    if (text[0] == '-') {
+	(void) strtoll(text, NULL, 10);
+	return (errno == ERANGE) ? XML_DATA_TYPE_DOUBLE : XML_DATA_TYPE_INT64;
+    }
+
+    uval = strtoull(text, NULL, 10);
+    if (errno == ERANGE)
+	return XML_DATA_TYPE_DOUBLE;
+
+    return (uval <= INT64_MAX) ? XML_DATA_TYPE_INT64 : XML_DATA_TYPE_UINT64;
+}
+
+/*
+ * Tag the current node with the visible ATT_TYPE attribute (unless
+ * suppressed by SDF_NO_TYPES) and, for the scalar JSON kinds, with
+ * the invisible, in-memory data_type field (Plan step 1) -- so a
+ * node built via JSON gets the same classification that
+ * xsltValueOf()/xsltCopyOf() record for any other value.  VAL_NULL/
+ * VAL_ARRAY/VAL_MEMBER aren't scalars, so data_type is left unset for
+ * them.
+ */
 void
 slaxJsonAddTypeInfo (slax_data_t *sdp, const char *value)
 {
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
+
     if (!(sdp->sd_flags & SDF_NO_TYPES)) {
-	xmlSetProp(sdp->sd_ctxt->node, (const xmlChar *) ATT_TYPE,
-	       (const xmlChar *) value);
+	xmlSetProp(nodep, (const xmlChar *) ATT_TYPE, (const xmlChar *) value);
+    }
+
+    if (streq(value, VAL_NUMBER)) {
+	xmlChar *text = xmlNodeGetContent(nodep);
+	xmlNodeSetDataType(nodep, slaxJsonNumberDataType((const char *) text));
+	xmlFree(text);
+
+    } else if (streq(value, VAL_TRUE) || streq(value, VAL_FALSE)) {
+	xmlNodeSetDataType(nodep, XML_DATA_TYPE_BOOLEAN);
     }
 }
 
 void
 slaxJsonClearMember (slax_data_t *sdp)
 {
-    xmlNodePtr nodep = sdp->sd_ctxt->node;
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
 
     slaxElementClose(sdp);
 
-    if (nodep->children == NULL) {
+    if (xmlNodeGetChildren(nodep) == NULL) {
 	/* Discard empty member */
 	xmlUnlinkNode(nodep);
 	xmlFreeNode(nodep);
@@ -176,10 +225,10 @@ slaxJsonClearMember (slax_data_t *sdp)
      * and remove the parent.
      */
     if (sdp->sd_flags & SDF_JSON_NO_MEMBERS) {
-	xmlNodePtr parent = sdp->sd_ctxt->node, childp, nextp;
+	xmlNodePtr parent = xmlParserCtxtGetNode(sdp->sd_ctxt), childp, nextp;
 
-	for (childp = parent->children; childp; childp = nextp) {
-	    nextp = childp->next;
+	for (childp = xmlNodeGetChildren(parent); childp; childp = nextp) {
+	    nextp = xmlNodeGetNext(childp);
 	    /* XXX Underimplemented */
 	}
 
@@ -193,15 +242,16 @@ slaxJsonIsTaggedNode (xmlNodePtr nodep)
     const char *json = NULL;
     xmlAttrPtr attrp;
 
-    for (attrp = nodep->properties; attrp; attrp = attrp->next) {
-	if (attrp->children && attrp->children->content) {
-	    char *content = (char *) attrp->children->content;
+    for (attrp = xmlNodeGetProperties(nodep); attrp;
+	 attrp = xmlAttrGetNext(attrp)) {
+	if (xmlAttrGetChildren(attrp) && xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
+	    char *content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
 
-	    if (streq((const char *) attrp->name, ATT_JSON)) {
+	    if (streq((const char *) xmlAttrGetName(attrp), ATT_JSON)) {
 		json = content;
-	    } else if (streq((const char *) attrp->name, ATT_TYPE)) {
+	    } else if (streq((const char *) xmlAttrGetName(attrp), ATT_TYPE)) {
 		/* nothing; skip */
-	    } else if (streq((const char *) attrp->name, ATT_NAME)) {
+	    } else if (streq((const char *) xmlAttrGetName(attrp), ATT_NAME)) {
 		/* nothing; skip */
 	    } else {
 		return FALSE;
@@ -215,7 +265,7 @@ slaxJsonIsTaggedNode (xmlNodePtr nodep)
 int
 slaxJsonIsTagged (slax_data_t *sdp)
 {
-    return slaxJsonIsTaggedNode(sdp->sd_ctxt->node);
+    return slaxJsonIsTaggedNode(xmlParserCtxtGetNode(sdp->sd_ctxt));
 }
 
 void
@@ -267,11 +317,6 @@ slaxJsonDataToXml (const char *data, const char *root_name, unsigned flags)
     if (ctxt == NULL)
 	return NULL;
 
-    /*
-     * Turn on line number recording in each node
-     */
-    ctxt->linenumbers = 1;
-
     bzero(&sd, sizeof(sd));
 
     sd.sd_buf = xmlStrdup2(data);
@@ -281,8 +326,8 @@ slaxJsonDataToXml (const char *data, const char *root_name, unsigned flags)
     sd.sd_ctxt = ctxt;
     sd.sd_parse = sd.sd_ttype = M_JSON;
 
-    ctxt->version = xmlCharStrdup(XML_DEFAULT_VERSION);
-    ctxt->userData = &sd;
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
 
     sd.sd_docp = slaxJsonBuildDoc(&sd, root_name, ctxt);
     if (sd.sd_docp == NULL) {
@@ -290,7 +335,7 @@ slaxJsonDataToXml (const char *data, const char *root_name, unsigned flags)
 	return NULL;
     }
 
-    sd.sd_docp->URL = (xmlChar *) xmlStrdup((const xmlChar *) "json.input");
+    xmlDocSetURL(sd.sd_docp, (xmlChar *) xmlStrdup((const xmlChar *) "json.input"));
 
     slaxParse(&sd);
 
@@ -323,11 +368,6 @@ slaxJsonFileToXml (const char *fname, const char *root_name,
     if (ctxt == NULL)
 	return NULL;
 
-    /*
-     * Turn on line number recording in each node
-     */
-    ctxt->linenumbers = 1;
-
     bzero(&sd, sizeof(sd));
 
     strlcpy(sd.sd_filename, fname, sizeof(sd.sd_filename));
@@ -335,8 +375,8 @@ slaxJsonFileToXml (const char *fname, const char *root_name,
     sd.sd_ctxt = ctxt;
     sd.sd_parse = sd.sd_ttype = M_JSON;
 
-    ctxt->version = xmlCharStrdup(XML_DEFAULT_VERSION);
-    ctxt->userData = &sd;
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
 
     sd.sd_file = fopen(fname, "r");
     if (sd.sd_file == NULL) {
@@ -350,7 +390,7 @@ slaxJsonFileToXml (const char *fname, const char *root_name,
 	return NULL;
     }
 
-    sd.sd_docp->URL = (xmlChar *) xmlStrdup((const xmlChar *) "json.input");
+    xmlDocSetURL(sd.sd_docp, (xmlChar *) xmlStrdup((const xmlChar *) "json.input"));
 
     slaxParse(&sd);
 

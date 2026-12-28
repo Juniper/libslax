@@ -1,0 +1,4 @@
+compiled 4 patterns
+<small xmlns:q="http://example.com/my" xmlns:my="http://example.com/my" v="2">2</small>
+<big xmlns:my="http://example.com/my" v="6">6</big>
+<big xmlns:my="http://example.com/my" v="13">13</big>

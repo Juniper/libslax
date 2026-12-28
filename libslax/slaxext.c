@@ -65,6 +65,8 @@
 
 #include <libxslt/xsltutils.h>
 #include <libxslt/transform.h>
+#include <libxslt/extra.h>
+#include <libexslt/exslt.h>
 #include <libxml/xpathInternals.h>
 #include <libxml/parserInternals.h>
 #include <libxml/uri.h>
@@ -138,8 +140,8 @@ slaxTransformError (xmlXPathParserContextPtr ctxt, const char *fmt, ...)
     va_end(vap);
     buf[sizeof(buf) - 1] = '\0'; /* Ensure NUL terminated string */
 
-    xsltTransformError(tctxt, tctxt ? tctxt->style : NULL,
-		       tctxt? tctxt->inst : NULL, "%s\n", buf);
+    xsltTransformError(tctxt, tctxt ? xsltTransformContextGetStyle(tctxt) : NULL,
+		       tctxt? xsltTransformContextGetInst(tctxt) : NULL, "%s\n", buf);
 }
 
 /*
@@ -156,8 +158,8 @@ slaxTransformError2 (xsltTransformContextPtr tctxt, const char *fmt, ...)
     va_end(vap);
     buf[sizeof(buf) - 1] = '\0'; /* Ensure NUL terminated string */
 
-    xsltTransformError(tctxt, tctxt ? tctxt->style : NULL,
-		       tctxt? tctxt->inst : NULL, "%s\n", buf);
+    xsltTransformError(tctxt, tctxt ? xsltTransformContextGetStyle(tctxt) : NULL,
+		       tctxt? xsltTransformContextGetInst(tctxt) : NULL, "%s\n", buf);
 }
 
 /*
@@ -262,7 +264,7 @@ slaxTraceCompile (xsltStylesheetPtr style, xmlNodePtr inst,
     }
 
     /* Prebuild the namespace list */
-    comp->tp_nslist = xmlGetNsList(inst->doc, inst);
+    comp->tp_nslist = xmlGetNsList(xmlNodeGetDoc(inst), inst);
     if (comp->tp_nslist != NULL) {
 	int i = 0;
 	while (comp->tp_nslist[i] != NULL)
@@ -299,21 +301,22 @@ slaxTraceElement (xsltTransformContextPtr ctxt,
 	 * install fake ones, eval the expression, then restore
 	 * the saved values.
 	 */
-	xmlNsPtr *save_nslist = ctxt->xpathCtxt->namespaces;
-	int save_nscount = ctxt->xpathCtxt->nsNr;
-	xmlNodePtr save_context = ctxt->xpathCtxt->node;
+	xmlXPathContextPtr xpathCtxt = xsltTransformContextGetXpathCtxt(ctxt);
+	xmlNsPtr *save_nslist = xmlXPathContextGetNamespaces(xpathCtxt);
+	int save_nscount = xmlXPathContextGetNsNr(xpathCtxt);
+	xmlNodePtr save_context = xmlXPathContextGetNode(xpathCtxt);
 
-	ctxt->xpathCtxt->namespaces = comp->tp_nslist;
-	ctxt->xpathCtxt->nsNr = comp->tp_nscount;
-	ctxt->xpathCtxt->node = node;
+	xmlXPathContextSetNamespaces(xpathCtxt, comp->tp_nslist);
+	xmlXPathContextSetNsNr(xpathCtxt, comp->tp_nscount);
+	xmlXPathContextSetNode(xpathCtxt, node);
 
-	value = xmlXPathCompiledEval(comp->tp_select, ctxt->xpathCtxt);
+	value = xmlXPathCompiledEval(comp->tp_select, xpathCtxt);
 
-	ctxt->xpathCtxt->node = save_context;
-	ctxt->xpathCtxt->nsNr = save_nscount;
-	ctxt->xpathCtxt->namespaces = save_nslist;
+	xmlXPathContextSetNode(xpathCtxt, save_context);
+	xmlXPathContextSetNsNr(xpathCtxt, save_nscount);
+	xmlXPathContextSetNamespaces(xpathCtxt, save_nslist);
 
-    } else if (inst->children) {
+    } else if (xmlNodeGetChildren(inst)) {
 	/*
 	 * The content of the element is a template that generates
 	 * the value.
@@ -331,15 +334,15 @@ slaxTraceElement (xsltTransformContextPtr ctxt,
 	xsltRegisterLocalRVT(ctxt, container);	
 
 	/* Set up the insertion point for new output */
-	save_insert = ctxt->insert;
-	ctxt->insert = (xmlNodePtr) container;
+	save_insert = xsltTransformContextGetInsert(ctxt);
+	xsltTransformContextSetInsert(ctxt, xmlDocAsNode(container));
 
 	/* Apply the template code inside the element */
 	xsltApplyOneTemplate(ctxt, node,
-			      inst->children, NULL, NULL);
-	ctxt->insert = save_insert;
+			      xmlNodeGetChildren(inst), NULL, NULL);
+	xsltTransformContextSetInsert(ctxt, save_insert);
 
-	value = xmlXPathNewValueTree((xmlNodePtr) container);
+	value = xmlXPathNewValueTree(xmlDocAsNode(container));
 
     } else
 	return;
@@ -353,32 +356,32 @@ slaxTraceElement (xsltTransformContextPtr ctxt,
      */
     xsltExtensionInstructionResultRegister(ctxt, value);
 
-    switch (value->type) {
+    switch (xmlXPathObjectGetType(value)) {
     case XPATH_STRING:
-	if (value->stringval)
+	if (xmlXPathObjectGetStringval(value))
 	    slaxTraceCallback(slaxTraceCallbackData, NULL,
-			      "%s", value->stringval);
+			      "%s", xmlXPathObjectGetStringval(value));
 	break;
 
     case XPATH_NUMBER:
-	slaxTraceCallback(slaxTraceCallbackData, NULL, "%f", value->floatval);
+	slaxTraceCallback(slaxTraceCallbackData, NULL, "%f", xmlXPathObjectGetFloatval(value));
 	break;
 
     case XPATH_XSLT_TREE:
     case XPATH_NODESET:
-	if (value->nodesetval) {
+	if (xmlXPathObjectGetNodesetval(value)) {
 	    int i;
-	    xmlNodeSetPtr tab = value->nodesetval;
-	    for (i = 0; i < tab->nodeNr; i++) {
+	    xmlNodeSetPtr tab = xmlXPathObjectGetNodesetval(value);
+	    for (i = 0; i < xmlNodeSetGetNodeNr(tab); i++) {
 		slaxTraceCallback(slaxTraceCallbackData,
-				  tab->nodeTab[i], NULL);
+				  xmlNodeSetGetNodeEntry(tab, i), NULL);
 	    }
 	}
 	break;
 
     case XPATH_BOOLEAN:
 	slaxTraceCallback(slaxTraceCallbackData, NULL, "%s",
-			  value->boolval ? "true" : "false");
+			  xmlXPathObjectGetBoolval(value) ? "true" : "false");
 	break;
 
     default:
@@ -397,6 +400,32 @@ slaxTraceEnable (slaxTraceCallback_t func, void *data)
 {
     slaxTraceCallback = func;
     slaxTraceCallbackData = data;
+}
+
+/*
+ * Return non-zero if a trace callback is set, so slax:trace has
+ * somewhere to write.
+ */
+int
+slaxTraceIsEnabled (void)
+{
+    return slaxTraceCallback != NULL;
+}
+
+/*
+ * Pass one trace item to the trace callback: 'nodep' when it's a
+ * node, else the string 'str'.  This is how pin's slax:trace writes.
+ */
+void
+slaxTraceNode (xmlNodePtr nodep, const char *str)
+{
+    if (slaxTraceCallback == NULL)
+	return;
+
+    if (nodep)
+	slaxTraceCallback(slaxTraceCallbackData, nodep, NULL);
+    else
+	slaxTraceCallback(slaxTraceCallbackData, NULL, "%s", str ?: "");
 }
 
 /* ---------------------------------------------------------------------- */
@@ -457,7 +486,7 @@ slaxWhileCompile (xsltStylesheetPtr style, xmlNodePtr inst,
 			 (xsltElemPreCompDeallocator) slaxWhileFreeComp);
     comp->wp_test = NULL;
 
-    if (inst->children == NULL) {
+    if (xmlNodeGetChildren(inst) == NULL) {
 	xsltGenericError(xsltGenericErrorContext,
 			 "warning: tight while loop was detected\n");
     }
@@ -482,7 +511,7 @@ slaxWhileCompile (xsltStylesheetPtr style, xmlNodePtr inst,
     xmlFree(test);
 
     /* Prebuild the namespace list */
-    comp->wp_nslist = xmlGetNsList(inst->doc, inst);
+    comp->wp_nslist = xmlGetNsList(xmlNodeGetDoc(inst), inst);
     if (comp->wp_nslist != NULL) {
 	int i = 0;
 	while (comp->wp_nslist[i] != NULL)
@@ -522,34 +551,35 @@ slaxWhileElement (xsltTransformContextPtr ctxt,
 	 * install fake ones, eval the expression, then restore
 	 * the saved values.
 	 */
-	xmlNsPtr *save_nslist = ctxt->xpathCtxt->namespaces;
-	int save_nscount = ctxt->xpathCtxt->nsNr;
-	xmlNodePtr save_context = ctxt->xpathCtxt->node;
+	xmlXPathContextPtr xpathCtxt = xsltTransformContextGetXpathCtxt(ctxt);
+	xmlNsPtr *save_nslist = xmlXPathContextGetNamespaces(xpathCtxt);
+	int save_nscount = xmlXPathContextGetNsNr(xpathCtxt);
+	xmlNodePtr save_context = xmlXPathContextGetNode(xpathCtxt);
 
-	ctxt->xpathCtxt->namespaces = comp->wp_nslist;
-	ctxt->xpathCtxt->nsNr = comp->wp_nscount;
-	ctxt->xpathCtxt->node = node;
+	xmlXPathContextSetNamespaces(xpathCtxt, comp->wp_nslist);
+	xmlXPathContextSetNsNr(xpathCtxt, comp->wp_nscount);
+	xmlXPathContextSetNode(xpathCtxt, node);
 
 	/* If the user typed 'quit' or 'run' at the debugger prompt, bail */
-        if (ctxt->debugStatus == XSLT_DEBUG_QUIT
-			|| ctxt->debugStatus == XSLT_DEBUG_RUN_RESTART)
+        if (xslDebugStatus == XSLT_DEBUG_QUIT
+		|| xslDebugStatus == XSLT_DEBUG_RUN_RESTART)
 	    break;
 
 	/*
 	 * If a "terminate" statement has been executed, the context
 	 * state show us as stopped.  We need to notice this.
 	 */
-        if (ctxt->state == XSLT_STATE_STOPPED)
+        if (xsltTransformContextGetState(ctxt) == XSLT_STATE_STOPPED)
 	    break;
 
-        if (ctxt->debugStatus != XSLT_DEBUG_NONE)
-            xslHandleDebugger(inst, node, ctxt->templ, ctxt);
+        if (xslDebugStatus != XSLT_DEBUG_NONE)
+            xslHandleDebugger(inst, node, xsltTransformContextGetTempl(ctxt), ctxt);
 
-	value = xmlXPathCompiledEvalToBoolean(comp->wp_test, ctxt->xpathCtxt);
+	value = xmlXPathCompiledEvalToBoolean(comp->wp_test, xpathCtxt);
 
-	ctxt->xpathCtxt->node = save_context;
-	ctxt->xpathCtxt->nsNr = save_nscount;
-	ctxt->xpathCtxt->namespaces = save_nslist;
+	xmlXPathContextSetNode(xpathCtxt, save_context);
+	xmlXPathContextSetNsNr(xpathCtxt, save_nscount);
+	xmlXPathContextSetNamespaces(xpathCtxt, save_nslist);
 
 	if (value < 0) {
 	    xsltGenericError(xsltGenericErrorContext, "while: test fails\n");
@@ -559,7 +589,7 @@ slaxWhileElement (xsltTransformContextPtr ctxt,
 
 	/* Apply the template code inside the element */
 	xsltApplyOneTemplate(ctxt, node,
-			      inst->children, NULL, NULL);
+			      xmlNodeGetChildren(inst), NULL, NULL);
     }
 }
 
@@ -618,8 +648,8 @@ slaxExtBuildSequence (xmlXPathParserContextPtr ctxt, int nargs)
 	nodep = xmlNewDocRawNode(container, NULL,
 				 (const xmlChar *) "item", (xmlChar *) buf);
 	if (nodep) {
-	    nodep = slaxAddChild((xmlNodePtr) container, nodep);
-	    xmlXPathNodeSetAdd(ret->nodesetval, nodep);
+	    nodep = slaxAddChild(xmlDocAsNode(container), nodep);
+	    xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), nodep);
 	}
     }
 
@@ -651,18 +681,18 @@ slaxExtFirstOf (xmlXPathParserContext *ctxt, int nargs)
 	if (xop == NULL)
 	    continue;
 
-	if (xop->type == XPATH_NODESET && xop->nodesetval == NULL) {
+	if (xmlXPathObjectGetType(xop) == XPATH_NODESET && xmlXPathObjectGetNodesetval(xop) == NULL) {
 	    xmlXPathFreeObject(xop);
 	    continue;
 	}
 	
-	if (xop->nodesetval && xop->nodesetval->nodeNr == 0) {
+	if (xmlXPathObjectGetNodesetval(xop) && xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)) == 0) {
 	    xmlXPathFreeObject(xop);
 	    continue;
 	}
 
-	if (xop->type == XPATH_STRING
-		    && (!xop->stringval || !*xop->stringval)) {
+	if (xmlXPathObjectGetType(xop) == XPATH_STRING
+		    && (!xmlXPathObjectGetStringval(xop) || !*xmlXPathObjectGetStringval(xop))) {
 	    xmlXPathFreeObject(xop);
 	    continue;
 	}
@@ -1376,7 +1406,7 @@ slaxExtBreakString (xmlDocPtr container, xmlNodeSet *results, char *content,
 	clone = slaxExtMakeTextNode(container, nsp, name, NULL, 0);
 	if (clone) {
 	    xmlXPathNodeSetAdd(results, clone);
-	    clone = slaxAddChild((xmlNodePtr) container, clone);
+	    clone = slaxAddChild(xmlDocAsNode(container), clone);
 	}
 	return;
     }
@@ -1387,7 +1417,7 @@ slaxExtBreakString (xmlDocPtr container, xmlNodeSet *results, char *content,
 				    content, strlen(content));
 	if (clone) {
 	    xmlXPathNodeSetAdd(results, clone);
-	    clone = slaxAddChild((xmlNodePtr) container, clone);
+	    clone = slaxAddChild(xmlDocAsNode(container), clone);
 	}
 	return;
     }
@@ -1409,7 +1439,7 @@ slaxExtBreakString (xmlDocPtr container, xmlNodeSet *results, char *content,
 	    if (last)
 		xmlAddSibling(last, clone);
 
-	    clone = slaxAddChild((xmlNodePtr) container, clone);
+	    clone = slaxAddChild(xmlDocAsNode(container), clone);
 	    last = clone;
 	}
 
@@ -1462,36 +1492,36 @@ slaxExtBreakLines (xmlXPathParserContext *ctxt, int nargs)
 	    continue;
 
 	obj = stack[ndx];
-	if (obj->nodesetval) {
+	if (xmlXPathObjectGetNodesetval(obj)) {
 	    int i;
-	    for (i = 0; i < obj->nodesetval->nodeNr; i++) {
-		xmlNode *nop = obj->nodesetval->nodeTab[i];
-		if (nop == NULL || nop->children == NULL)
+	    for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(obj)); i++) {
+		xmlNode *nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(obj), i);
+		if (nop == NULL || xmlNodeGetChildren(nop) == NULL)
 		    continue;
 
 		/*
 		 * If we're handed a fragment, assume they wanted the
 		 * contents.
 		 */
-		if (XSLT_IS_RES_TREE_FRAG(nop))
-		    nop = nop->children;
+		if (xsltIsResultTreeFragment(nop))
+		    nop = xmlNodeGetChildren(nop);
 
 		/*
 		 * Whiffle thru the children looking for a node
 		 */
 		xmlNode *cop;
-		for (cop = nop->children; cop; cop = cop->next) {
-		    if (cop->type != XML_TEXT_NODE)
+		for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+		    if (xmlNodeGetType(cop) != XML_TEXT_NODE)
 			continue;
 
 		    slaxExtBreakString(container, results,
-				       (char *) cop->content,
-				       nop->ns, (const char *) nop->name);
+				       (char *) xmlNodeGetContentRaw(cop),
+				       xmlNodeGetNs(nop), (const char *) xmlNodeGetName(nop));
 		}
 	    }
 
-	} else if (obj->stringval) {
-	    slaxExtBreakString(container, results, (char *) obj->stringval,
+	} else if (xmlXPathObjectGetStringval(obj)) {
+	    slaxExtBreakString(container, results, (char *) xmlXPathObjectGetStringval(obj),
 			       NULL, ELT_TEXT);
 	}
     }
@@ -1557,11 +1587,11 @@ slaxExtJoin (xmlXPathParserContext *ctxt, int nargs)
 	    continue;
 
 	obj = stack[ndx];
-	if (obj->nodesetval) {
+	if (xmlXPathObjectGetNodesetval(obj)) {
 	    int i;
-	    for (i = 0; i < obj->nodesetval->nodeNr; i++) {
-		xmlNode *nop = obj->nodesetval->nodeTab[i];
-		if (nop == NULL || nop->children == NULL)
+	    for (i = 0; i < xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(obj)); i++) {
+		xmlNode *nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(obj), i);
+		if (nop == NULL || xmlNodeGetChildren(nop) == NULL)
 		    continue;
 
 		/*
@@ -1569,8 +1599,8 @@ slaxExtJoin (xmlXPathParserContext *ctxt, int nargs)
 		 * contents.
 		 */
 		int follow = FALSE;
-		if (XSLT_IS_RES_TREE_FRAG(nop)) {
-		    nop = nop->children;
+		if (xsltIsResultTreeFragment(nop)) {
+		    nop = xmlNodeGetChildren(nop);
 		    follow = TRUE;
 		}
 
@@ -1578,16 +1608,16 @@ slaxExtJoin (xmlXPathParserContext *ctxt, int nargs)
 		 * Whiffle thru the children looking for a node
 		 */
 		xmlNode *cop;
-		for ( ; nop; nop = follow ? nop->next : NULL) {
-		    if (nop->type == XML_TEXT_NODE) {
-			cp = nop->content;
+		for ( ; nop; nop = follow ? xmlNodeGetNext(nop) : NULL) {
+		    if (xmlNodeGetType(nop) == XML_TEXT_NODE) {
+			cp = xmlNodeGetContentRaw(nop);
 			if (cp)
 			    need_joiner = JAPPEND(cp);
 
-		    } else if (nop->type == XML_ELEMENT_NODE) {
-			for (cop = nop->children; cop; cop = cop->next) {
-			    if (cop->type == XML_TEXT_NODE) {
-				cp = cop->content;
+		    } else if (xmlNodeGetType(nop) == XML_ELEMENT_NODE) {
+			for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+			    if (xmlNodeGetType(cop) == XML_TEXT_NODE) {
+				cp = xmlNodeGetContentRaw(cop);
 				if (cp)
 				    need_joiner = JAPPEND(cp);
 			    }
@@ -1596,8 +1626,8 @@ slaxExtJoin (xmlXPathParserContext *ctxt, int nargs)
 		}
 	    }
 
-	} else if (obj->stringval) {
-	    cp = obj->stringval;
+	} else if (xmlXPathObjectGetStringval(obj)) {
+	    cp = xmlXPathObjectGetStringval(obj);
 	    need_joiner = JAPPEND(cp);
 	}
     }
@@ -1683,14 +1713,7 @@ slaxExtRegex (xmlXPathParserContext *ctxt, int nargs)
     if (return_boolean)
 	nmatch = 0;		/* Boolean doesn't care for patterns */
 
-    /*
-     * Create a Result Value Tree container, and register it with RVT garbage 
-     * collector. 
-     */
-    container = slaxMakeRtf(ctxt);
-    if (container == NULL)
-	return;
-
+    container = NULL;
     bzero(&pm, sizeof(pm));
 
     rc = regcomp(&reg, (const char *) pattern, cflags);
@@ -1721,6 +1744,19 @@ slaxExtRegex (xmlXPathParserContext *ctxt, int nargs)
 	    max = i;
 	}
 
+	/*
+	 * Create a Result Value Tree container, and register it with RVT
+	 * garbage collector.  Only needed for the node-set-returning path;
+	 * the boolean path above returns before reaching here.
+	 */
+	container = slaxMakeRtf(ctxt);
+	if (container == NULL) {
+	    regfree(&reg);
+	    xmlFree(target_str);
+	    xmlFree(pattern);
+	    return;
+	}
+
 	results = xmlXPathNodeSetCreate(NULL);
 
 	for (i = 0; i <= max; i++) {
@@ -1734,7 +1770,7 @@ slaxExtRegex (xmlXPathParserContext *ctxt, int nargs)
 		if (last)
 		    xmlAddSibling(last, newp);
 
-		newp = slaxAddChild((xmlNodePtr) container, newp);
+		newp = slaxAddChild(xmlDocAsNode(container), newp);
 		last = newp;
 	    }
 	}
@@ -1786,21 +1822,21 @@ slaxExtEmpty (xmlXPathParserContext *ctxt, int nargs)
 	     * we need to keep popping (and freeing) the stack
 	     */
 
-	} else if (xop->nodesetval) {
-	    if (xop->nodesetval->nodeNr > 1) {
+	} else if (xmlXPathObjectGetNodesetval(xop)) {
+	    if (xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)) > 1) {
 		empty = FALSE;
 
-	    } else if (xop->nodesetval->nodeNr == 1) {
-		xmlNodePtr nop = xop->nodesetval->nodeTab[0];
-		if (XSLT_IS_RES_TREE_FRAG(nop)) {
-		    if (nop->children != NULL)
+	    } else if (xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)) == 1) {
+		xmlNodePtr nop = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), 0);
+		if (xsltIsResultTreeFragment(nop)) {
+		    if (xmlNodeGetChildren(nop) != NULL)
 			empty = FALSE;
 		} else 
 		    empty = FALSE;
 	    }
 
-	} else if (xop->stringval) {
-	    if (*xop->stringval)
+	} else if (xmlXPathObjectGetStringval(xop)) {
+	    if (*xmlXPathObjectGetStringval(xop))
 		empty = FALSE;
 	}
 
@@ -1809,8 +1845,49 @@ slaxExtEmpty (xmlXPathParserContext *ctxt, int nargs)
 
     if (empty)
 	xmlXPathReturnTrue(ctxt);
-    else 
+    else
 	xmlXPathReturnFalse(ctxt);
+}
+
+/*
+ * Return TRUE if the two arguments are equal.  Two node-sets are
+ * compared structurally, ignoring purely cosmetic indentation
+ * whitespace (see slaxNodeSetEqual()), so reformatted XML with the
+ * same content still compares equal; anything else is compared as a
+ * string, the normal XPath way of comparing a scalar.
+ *
+ * Usage:  item[slax:equal(., $other)]
+ */
+static void
+slaxExtEqual (xmlXPathParserContext *ctxt, int nargs)
+{
+    if (nargs != 2) {
+	xmlXPathSetArityError(ctxt);
+	return;
+    }
+
+    xmlXPathObject *xop2 = valuePop(ctxt);
+    xmlXPathObject *xop1 = valuePop(ctxt);
+    int result;
+
+    if (xmlXPathObjectGetNodesetval(xop1) && xmlXPathObjectGetNodesetval(xop2)) {
+	result = slaxNodeSetEqual(xmlXPathObjectGetNodesetval(xop1),
+				   xmlXPathObjectGetNodesetval(xop2));
+
+    } else {
+	xmlChar *s1 = xmlXPathCastToString(xop1);
+	xmlChar *s2 = xmlXPathCastToString(xop2);
+
+	result = streq((const char *) s1, (const char *) s2);
+
+	xmlFreeAndEasy(s1);
+	xmlFreeAndEasy(s2);
+    }
+
+    xmlXPathFreeObject(xop1);
+    xmlXPathFreeObject(xop2);
+
+    xmlXPathReturnBoolean(ctxt, result);
 }
 
 /*
@@ -1834,6 +1911,7 @@ slaxExtEndsWith (xmlXPathParserContext *ctxt, int nargs)
 
     char *str = (char *) xmlXPathPopString(ctxt);
     if (str == NULL) {
+	xmlFree(pat);
 	xmlXPathSetArityError(ctxt);
 	return;
     }
@@ -1843,6 +1921,9 @@ slaxExtEndsWith (xmlXPathParserContext *ctxt, int nargs)
     int delta = slen - plen;
 
     int result = (delta >= 0 && strcmp(str + delta, pat) == 0);
+
+    xmlFree(pat);
+    xmlFree(str);
     xmlXPathReturnBoolean(ctxt, result);
 }
 
@@ -2367,7 +2448,7 @@ slaxExtSplit (xmlXPathParserContext *ctxt, int nargs)
 	    if (last)
 		xmlAddSibling(last, newp);
 
-	    newp = slaxAddChild((xmlNodePtr) container, newp);
+	    newp = slaxAddChild(xmlDocAsNode(container), newp);
 	    last = newp;
 	}
 
@@ -2384,7 +2465,7 @@ slaxExtSplit (xmlXPathParserContext *ctxt, int nargs)
 
 	if (last)
 	    xmlAddSibling(last, newp);
-	newp = slaxAddChild((xmlNodePtr) container, newp);
+	newp = slaxAddChild(xmlDocAsNode(container), newp);
     }
 
  done:
@@ -2844,8 +2925,8 @@ slaxExtEvaluate (xmlXPathParserContext *ctxt, int nargs)
     if (nargs != 1) {
 	xsltPrintErrorContext(xsltXPathGetTransformContext(ctxt), NULL, NULL);
         xsltGenericError(xsltGenericErrorContext,
-			 "slax:evalute: invalid number of args %d\n", nargs);
-	ctxt->error = XPATH_INVALID_ARITY;
+			 "slax:evaluate: invalid number of args %d\n", nargs);
+	xmlXPathParserContextSetError(ctxt, XPATH_INVALID_ARITY);
 	return;
     }
 
@@ -2862,7 +2943,7 @@ slaxExtEvaluate (xmlXPathParserContext *ctxt, int nargs)
     sexpr = slaxSlaxToXpath("slax:evaluate", 1, (const char *) str, &errors);
     if (sexpr == NULL || errors > 0) {
         xsltGenericError(xsltGenericErrorContext,
-			 "slax:evalute: invalid expression: %s\n", str);
+			 "slax:evaluate: invalid expression: %s\n", str);
 	valuePush(ctxt, xmlXPathNewNodeSet(NULL));
 	xmlFreeAndEasy(sexpr);
 	xmlFree(str);
@@ -2871,7 +2952,7 @@ slaxExtEvaluate (xmlXPathParserContext *ctxt, int nargs)
 
     xmlFree(str);
 
-    ret = xmlXPathEval((const xmlChar *) sexpr, ctxt->context);
+    ret = xmlXPathEval((const xmlChar *) sexpr, xmlXPathParserContextGetContext(ctxt));
     if (ret)
 	valuePush(ctxt, ret);
     else {
@@ -2912,8 +2993,8 @@ slaxExtDebug (xmlXPathParserContext *ctxt, int nargs)
     if (top == NULL)
 	goto fail;
 
-    top = slaxAddChild((xmlNodePtr) container, top);
-    xmlXPathNodeSetAdd(ret->nodesetval, top);
+    top = slaxAddChild(xmlDocAsNode(container), top);
+    xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), top);
 
     nodep = xmlNewDocNode(container, NULL,
 			  (const xmlChar *) "templates", NULL);
@@ -2922,21 +3003,24 @@ slaxExtDebug (xmlXPathParserContext *ctxt, int nargs)
 
     nodep = slaxAddChild((xmlNodePtr) top, nodep);
 
-    for (ti = 0, tj = tctxt->templNr - 1; ti < 15 && tj >= 0; ti++, tj--) {
+    for (ti = 0, tj = xsltTransformContextGetTemplNr(tctxt) - 1;
+	 ti < 15 && tj >= 0; ti++, tj--) {
+	xsltTemplatePtr tp = xsltTransformContextGetTemplEntry(tctxt, tj);
+
 	child = xmlNewDocNode(container, NULL,
 			      (const xmlChar *) "template", NULL);
 
 	if (child) {
 	    child = slaxAddChild(nodep, child);
-	    if (tctxt->templTab[tj]->name != NULL)
+	    if (xsltTemplateGetName(tp) != NULL)
 		xmlAddChildContent(container, child, (const xmlChar *) "name",
-				   tctxt->templTab[tj]->name);
-	    if (tctxt->templTab[tj]->match != NULL)
+				   xsltTemplateGetName(tp));
+	    if (xsltTemplateGetMatch(tp) != NULL)
 		xmlAddChildContent(container, child, (const xmlChar *) "match",
-				   tctxt->templTab[tj]->match);
-	    if (tctxt->templTab[tj]->mode != NULL)
+				   xsltTemplateGetMatch(tp));
+	    if (xsltTemplateGetMode(tp) != NULL)
 		xmlAddChildContent(container, child, (const xmlChar *) "mode",
-				   tctxt->templTab[tj]->mode);
+				   xsltTemplateGetMode(tp));
 	}
     }
 
@@ -2947,10 +3031,11 @@ slaxExtDebug (xmlXPathParserContext *ctxt, int nargs)
 
     nodep = slaxAddChild((xmlNodePtr) top, nodep);
 
-    for (vi = 0, vj = tctxt->varsNr - 1; vi < 15 && vj >= 0; vi++, vj--) {
+    for (vi = 0, vj = xsltTransformContextGetVarsNr(tctxt) - 1;
+	 vi < 15 && vj >= 0; vi++, vj--) {
         xsltStackElemPtr cur;
 
-        if (tctxt->varsTab[vj] == NULL)
+        if (xsltTransformContextGetVarsEntry(tctxt, vj) == NULL)
             continue;
 
 	child = xmlNewDocNode(container, NULL,
@@ -2959,31 +3044,32 @@ slaxExtDebug (xmlXPathParserContext *ctxt, int nargs)
 	if (child) {
 	    child = slaxAddChild(nodep, child);
 
-	    cur = tctxt->varsTab[vj];
+	    cur = xsltTransformContextGetVarsEntry(tctxt, vj);
 	    while (cur != NULL) {
+		xsltStylePreCompPtr comp = xsltStackElemGetComp(cur);
 		const char *tag =
-		    (cur == NULL || cur->comp == NULL) ? "unknown"
-		    : (cur->comp->type == XSLT_FUNC_PARAM) ? "param"
-		    : (cur->comp->type == XSLT_FUNC_WITHPARAM) ? "with"
-		    : (cur->comp->type == XSLT_FUNC_VARIABLE) ? "var"
+		    (cur == NULL || comp == NULL) ? "unknown"
+		    : (xsltStylePreCompGetType(comp) == XSLT_FUNC_PARAM) ? "param"
+		    : (xsltStylePreCompGetType(comp) == XSLT_FUNC_WITHPARAM) ? "with"
+		    : (xsltStylePreCompGetType(comp) == XSLT_FUNC_VARIABLE) ? "var"
 		    : "other";
 
 		xmlNodePtr grandchild = xmlNewDocNode(container, NULL,
 					    (const xmlChar *) tag, NULL);
 		if (grandchild) {
 		    grandchild = slaxAddChild(child, grandchild);
-		    if (cur->name != NULL)
+		    if (xsltStackElemGetName(cur) != NULL)
 			xmlAddChildContent(container, grandchild,
 					   (const xmlChar *) "name",
-					   cur->name);
+					   xsltStackElemGetName(cur));
 
-		    if (cur->select)
+		    if (xsltStackElemGetSelect(cur))
 			xmlAddChildContent(container, grandchild,
 					   (const xmlChar *) "select",
-					   cur->select);
+					   xsltStackElemGetSelect(cur));
 
-		    if (cur->value) {
-			xmlChar *val = xmlXPathCastToString(cur->value);
+		    if (xsltStackElemGetValue(cur)) {
+			xmlChar *val = xmlXPathCastToString(xsltStackElemGetValue(cur));
 			if (val) {
 			    xmlAddChildContent(container, grandchild,
 					       (const xmlChar *) "string",
@@ -2993,7 +3079,7 @@ slaxExtDebug (xmlXPathParserContext *ctxt, int nargs)
 		    }
 		}
 
-		cur = cur->next;
+		cur = xsltStackElemGetNext(cur);
 	    }
 	}
     }
@@ -3047,26 +3133,26 @@ slaxExtDocumentOptions (struct slaxDocumentOptions *sdop,
     if (xop == NULL)
 	return;
 
-    if (xop->type == XPATH_NODESET && xop->nodesetval == NULL)
+    if (xmlXPathObjectGetType(xop) == XPATH_NODESET && xmlXPathObjectGetNodesetval(xop) == NULL)
 	return;
 
-    if (xop->nodesetval && xop->nodesetval->nodeNr == 0)
+    if (xmlXPathObjectGetNodesetval(xop) && xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)) == 0)
 	return;
 
-    if (xop->type == XPATH_STRING) {
-	if  (!xop->stringval || !*xop->stringval)
+    if (xmlXPathObjectGetType(xop) == XPATH_STRING) {
+	if  (!xmlXPathObjectGetStringval(xop) || !*xmlXPathObjectGetStringval(xop))
 	    return;
 
-    } else if (xop->type == XPATH_NODESET || xop->type == XPATH_XSLT_TREE) {
-	if (xop->nodesetval == NULL || xop->nodesetval->nodeTab == NULL)
+    } else if (xmlXPathObjectGetType(xop) == XPATH_NODESET || xmlXPathObjectGetType(xop) == XPATH_XSLT_TREE) {
+	if (xmlXPathObjectGetNodesetval(xop) == NULL)
 	    return;
 
-	xmlNodePtr parent = xop->nodesetval->nodeTab[0];
-	if (parent == NULL || parent->children == NULL)
+	xmlNodePtr parent = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), 0);
+	if (parent == NULL || xmlNodeGetChildren(parent) == NULL)
 	    return;
 
 	xmlNodePtr child;
-	for (child = parent->children; child; child = child->next) {
+	for (child = xmlNodeGetChildren(parent); child; child = xmlNodeGetNext(child)) {
 	    slaxExtDocumentOptionsSet(sdop,
 				      (const xmlChar *) xmlNodeName(child),
 				      (const xmlChar *) xmlNodeValue(child));
@@ -3185,12 +3271,15 @@ slaxExtDocument (xmlXPathParserContext *ctxt, int nargs)
 	xop = valuePop(ctxt);
 	filename = xmlXPathPopString(ctxt);
 	slaxExtDocumentOptions(&sdo, xop);
+	xmlXPathFreeObject(xop);	/* Options are copied into sdo */
 
 	if (sdo.sdo_rpath) {
 	    /* Find the complete URL for our document */
 	    xmlChar *file_uri = xmlBuildURI(filename, sdo.sdo_rpath);
-	    if (file_uri == NULL)
+	    if (file_uri == NULL) {
+		xmlFree(filename);
 		goto fail;
+	    }
 	    xmlFree(filename);
 	    filename = file_uri;
 	}
@@ -3217,7 +3306,10 @@ slaxExtDocument (xmlXPathParserContext *ctxt, int nargs)
     for (;;) {
 	char buf[BUFSIZ];
 	
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
         rc = input->readcallback(input->context, buf, sizeof(buf));
+#pragma clang diagnostic pop
 	if (rc <= 0)
 	    break;
 	slaxDataListAddLen(&list, buf, rc);
@@ -3357,45 +3449,53 @@ slaxExtValue (xmlXPathParserContext *ctxt, int nargs)
     if (xop == NULL)
 	goto fail;
 
-    if (xop->type == XPATH_BOOLEAN)
-	xmlXPathReturnBoolean(ctxt, xop->boolval);
+    if (xmlXPathObjectGetType(xop) == XPATH_BOOLEAN)
+	xmlXPathReturnBoolean(ctxt, xmlXPathObjectGetBoolval(xop));
 
-    else if (xop->type == XPATH_NUMBER)
-	xmlXPathReturnNumber(ctxt, xop->floatval);
+    else if (xmlXPathObjectGetType(xop) == XPATH_NUMBER)
+	xmlXPathReturnNumber(ctxt, xmlXPathObjectGetFloatval(xop));
 
-    else if (xop->type == XPATH_STRING)
-	valuePush(ctxt, xmlXPathNewString(xop->stringval));
+    else if (xmlXPathObjectGetType(xop) == XPATH_STRING)
+	valuePush(ctxt, xmlXPathNewString(xmlXPathObjectGetStringval(xop)));
  
-    else if (xop->type == XPATH_XSLT_TREE) {
-	if (xop->nodesetval == NULL || xop->nodesetval->nodeNr == 0)
-	    goto fail;
-
-	parent = xop->nodesetval->nodeTab[0];
-	if (parent == NULL || parent->children == NULL)
+    else if ((xmlXPathObjectGetType(xop) == XPATH_XSLT_TREE
+		|| xmlXPathObjectGetType(xop) == XPATH_NODESET)
+	    && xmlXPathObjectGetNodesetval(xop) != NULL
+	    && xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(xop)) == 1
+	    && xsltIsResultTreeFragment(
+		   xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), 0))) {
+	/*
+	 * This is a value tree (RTF), regardless of whether XPath's
+	 * node-set/RTF type split is in effect (see
+	 * xmlXPathSetRtfType()): keep its one node (the RVT root) in
+	 * the result node-set as-is. Returning its children instead
+	 * seems more "correct" but does not work in practice: it
+	 * breaks positional/string-value semantics for callers (e.g.
+	 * value-of takes only the first child, rather than the whole
+	 * RTF's string value) -- see tests/core/test-empty-23.slax and
+	 * test-empty-33.slax.
+	 */
+	parent = xmlNodeSetGetNodeEntry(xmlXPathObjectGetNodesetval(xop), 0);
+	if (parent == NULL || xmlNodeGetChildren(parent) == NULL)
 	    goto fail;
 
 	/* If there's one TEXT child, use it directly */
-	child = parent->children;
-	if (child && child->next == NULL && child->type == XML_TEXT_NODE)
-	    xmlXPathReturnString(ctxt, xmlStrdup(child->content));
+	child = xmlNodeGetChildren(parent);
+	if (child && xmlNodeGetNext(child) == NULL && xmlNodeGetType(child) == XML_TEXT_NODE)
+	    xmlXPathReturnString(ctxt, xmlStrdup(xmlNodeGetContentRaw(child)));
 	else {
 	    ret = xmlXPathNewNodeSet(NULL);
 	    if (ret == NULL)
 		goto fail;
 
-#if THIS_FIX_DOES_NOT_WORK
-            /* For an RTF, we want the child nodes, not the parent */
-            for (child = parent->children; child; child = child->next)
-                xmlXPathNodeSetAdd(ret->nodesetval, child);
-#else
-	    xmlXPathNodeSetAdd(ret->nodesetval, parent);
-#endif
+	    xmlXPathNodeSetAdd(xmlXPathObjectGetNodesetval(ret), parent);
 
 	    valuePush(ctxt, ret);
 	}
 
-    } else if (xop->type == XPATH_NODESET) {
-	if (xop->nodesetval == NULL)
+    } else if (xmlXPathObjectGetType(xop) == XPATH_NODESET
+	    || xmlXPathObjectGetType(xop) == XPATH_XSLT_TREE) {
+	if (xmlXPathObjectGetNodesetval(xop) == NULL)
 	    goto fail;
 
 	valuePush(ctxt, xop);
@@ -3720,6 +3820,110 @@ slaxInitRandomizer (void)
 }
  
 /*
+ * Functions registered under whatever namespace the caller gives
+ * slaxExtRegisterOther() (SLAX_URI, when called with NULL).
+ */
+static slax_function_table_t slaxExtOtherTable[] = {
+    {
+	"break-lines", slaxExtBreakLines,
+	"Break a string into lines", "(string)", XPATH_NODESET, -1, 1,
+    },
+    {
+	"break_lines", slaxExtBreakLines, /*OLD*/
+	"Break a string into lines", "(string)", XPATH_NODESET, -1, 1,
+    },
+    {
+	"dampen", slaxExtDampen,
+	"Rate-limit a signal", "(tag, period, value)", XPATH_BOOLEAN, 3, -1,
+    },
+    {
+	"empty", slaxExtEmpty,
+	"Test if a value is empty", "(value)", XPATH_BOOLEAN, -1, -1,
+    },
+    {
+	"first-of", slaxExtFirstOf,
+	"Return the first non-empty argument", "(value, ...)",
+	XPATH_STRING, -1, -1,
+    },
+    {
+	"get-command", slaxExtGetCommand,
+	"Prompt for and return a command line", "(prompt)",
+	XPATH_STRING, 1, -1,
+    },
+    {
+	"get-input", slaxExtGetInput,
+	"Prompt for and return a line of input", "(prompt)",
+	XPATH_STRING, 1, -1,
+    },
+    {
+	"get-secret", slaxExtGetSecret,
+	"Prompt for and return a secret (without echo)", "(prompt)",
+	XPATH_STRING, 1, -1,
+    },
+    {
+	"getsecret", slaxExtGetSecret, /*OLD*/
+	"Prompt for and return a secret (without echo)", "(prompt)",
+	XPATH_STRING, 1, -1,
+    },
+    {
+	"input", slaxExtGetInput, /*OLD*/
+	"Prompt for and return a line of input", "(prompt)",
+	XPATH_STRING, 1, -1,
+    },
+    {
+	"is-empty", slaxExtEmpty,
+	"Test if a value is empty", "(value)", XPATH_BOOLEAN, -1, -1,
+    },
+    {
+	"output", slaxExtOutput,
+	"Emit an output message", "(value, ...)", XPATH_BOOLEAN, -1, -1,
+    },
+    {
+	"progress", slaxExtProgress,
+	"Emit a progress message", "(value, ...)", XPATH_BOOLEAN, -1, -1,
+    },
+    {
+	"printf", slaxExtPrintf,
+	"Format and return a string", "(format, ...)", XPATH_STRING, -1, 1,
+    },
+    {
+	"regex", slaxExtRegex,
+	"Match a string against a regular expression",
+	"(string, pattern, flags?)", XPATH_NODESET, -1, 2,
+    },
+    {
+	"sleep", slaxExtSleep,
+	"Sleep for a period of time", "(seconds, nanoseconds?)",
+	XPATH_BOOLEAN, -1, 1,
+    },
+    {
+	"split", slaxExtSplit,
+	"Split a string using a regular expression",
+	"(string, pattern, limit?)", XPATH_NODESET, -1, 2,
+    },
+    {
+	"sprintf", slaxExtPrintf,
+	"Format and return a string", "(format, ...)", XPATH_STRING, -1, 1,
+    },
+#if defined(HAVE_SYS_SYSCTL_H) && defined(HAVE_SYSCTLBYNAME)
+    {
+	"sysctl", slaxExtSysctl,
+	"Return a sysctl value", "(name, type?)", XPATH_STRING, -1, 1,
+    },
+#endif
+    {
+	"syslog", slaxExtSyslog,
+	"Emit a message via syslog", "(priority, value, ...)",
+	XPATH_BOOLEAN, -1, 1,
+    },
+    {
+	"trace", slaxExtTrace,
+	"Emit a trace message", "(value, ...)", XPATH_BOOLEAN, -1, -1,
+    },
+    { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 },
+};
+
+/*
  * Register our extension functions.
  */
 int
@@ -3728,34 +3932,134 @@ slaxExtRegisterOther (const char *namespace)
     if (namespace == NULL)
 	namespace = SLAX_URI;
 
-    slaxRegisterFunction(namespace, "break-lines", slaxExtBreakLines);
-    slaxRegisterFunction(namespace, "break_lines", slaxExtBreakLines); /*OLD*/
-    slaxRegisterFunction(namespace, "dampen", slaxExtDampen);
-    slaxRegisterFunction(namespace, "empty", slaxExtEmpty);
-    slaxRegisterFunction(namespace, "first-of", slaxExtFirstOf);
-    slaxRegisterFunction(namespace, "get-command", slaxExtGetCommand);
-    slaxRegisterFunction(namespace, "get-input", slaxExtGetInput);
-    slaxRegisterFunction(namespace, "get-secret", slaxExtGetSecret);
-    slaxRegisterFunction(namespace, "getsecret", slaxExtGetSecret); /*OLD*/
-    slaxRegisterFunction(namespace, "input", slaxExtGetInput); /*OLD*/
-    slaxRegisterFunction(namespace, "is-empty", slaxExtEmpty);
-    slaxRegisterFunction(namespace, "output", slaxExtOutput);
-    slaxRegisterFunction(namespace, "progress", slaxExtProgress);
-    slaxRegisterFunction(namespace, "printf", slaxExtPrintf);
-    slaxRegisterFunction(namespace, "regex", slaxExtRegex);
-    slaxRegisterFunction(namespace, "sleep", slaxExtSleep);
-    slaxRegisterFunction(namespace, "split", slaxExtSplit);
-    slaxRegisterFunction(namespace, "sprintf", slaxExtPrintf);
-#if defined(HAVE_SYS_SYSCTL_H) && defined(HAVE_SYSCTLBYNAME)
-    slaxRegisterFunction(namespace, "sysctl", slaxExtSysctl);
-#endif
-    slaxRegisterFunction(namespace, "syslog", slaxExtSyslog);
-    slaxRegisterFunction(namespace, "trace", slaxExtTrace);
+    slaxRegisterFunctionTable(namespace, slaxExtOtherTable);
 
     return 0;
 }
 
+/*
+ * Return the argument unchanged, unless it's a Result Tree Fragment, in
+ * which case retype it as a node-set, exactly as node-set() does.  This
+ * is what the compiler's own RTF-avoidance wrap ("=" and ":=", and the
+ * with-param/argument content hoists in slaxHandleEltArg()) uses
+ * instead of node-set(): unlike node-set(), it leaves a scalar (string,
+ * number, boolean) or an existing node-set untouched, so it's safe to
+ * wrap any select expression, not just ones actually at risk of being
+ * an RTF.  (Wrapping a scalar in a real node-set() either errors or,
+ * worse, turns it into a one-node node-set, which is never empty even
+ * when the scalar's string value is "" -- silently breaking boolean
+ * tests like "not($x)" on whatever used to be a plain string.)
+ *
+ * Usage:  slax-ext:no-rtf($value)
+ */
+static void
+slaxExtNoRtf (xmlXPathParserContext *ctxt, int nargs)
+{
+    xmlXPathObjectPtr xop;
+
+    if (nargs != 1) {
+	xmlXPathSetArityError(ctxt);
+	return;
+    }
+
+    xop = valuePop(ctxt);
+    if (xop && xmlXPathObjectGetType(xop) == XPATH_XSLT_TREE)
+	xmlXPathObjectSetType(xop, XPATH_NODESET);
+
+    valuePush(ctxt, xop);
+}
+
 /* ---------------------------------------------------------------------- */
+
+/*
+ * Functions registered directly under SLAX_URI (not shared with any
+ * other namespace).
+ */
+static slax_function_table_t slaxExtMainTable[] = {
+    {
+	FUNC_BUILD_SEQUENCE, slaxExtBuildSequence,
+	"Build a sequence of numbers", "(start, stop)",
+	XPATH_NODESET, 2, -1,
+    },
+    {
+	"base64-decode", slaxExtBase64Decode,
+	"Decode a base64 string", "(string, flags?)", XPATH_STRING, -1, 1,
+    },
+    {
+	"base64-encode", slaxExtBase64Encode,
+	"Encode a string as base64", "(string)", XPATH_STRING, 1, -1,
+    },
+    {
+	"debug", slaxExtDebug,
+	"Enter the slax debugger", "()", XPATH_BOOLEAN, 0, -1,
+    },
+    {
+	"document", slaxExtDocument,
+	"Write a document to a file", "(contents, options?)",
+	XPATH_BOOLEAN, -1, 1,
+    },
+    {
+	"evaluate", slaxExtEvaluate,
+	"Evaluate a string as an XPath expression", "(string)",
+	XPATH_NODESET, 1, -1,
+    },
+    {
+	"join", slaxExtJoin,
+	"Join a node-set into a string", "(separator, ...)",
+	XPATH_STRING, -1, 1,
+    },
+    {
+	"value", slaxExtValue,
+	"Return the value of a variable reference", "(name)",
+	XPATH_STRING, 1, -1,
+    },
+    {
+	"get-host", slaxExtGetHost,
+	"Resolve a hostname or address", "(name, ...)",
+	XPATH_NODESET, -1, 1,
+    },
+    {
+	"ends-with", slaxExtEndsWith,
+	"Test if a string ends with another string",
+	"(string, suffix)", XPATH_BOOLEAN, 2, -1,
+    },
+    {
+	"equal", slaxExtEqual,
+	"Test if two values are equal, ignoring indentation whitespace",
+	"(value, value)", XPATH_BOOLEAN, 2, -1,
+    },
+    { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 },
+};
+
+/*
+ * Scan the slax: extension function tables for "name", returning
+ * its recorded arity.  Returns 0 and fills nargsp/min_argsp when
+ * found, -1 (untouched) otherwise.
+ */
+int
+slaxExtFindArity (const char *name, int *nargsp, int *min_argsp,
+		   const char **descp, const char **arghelpp)
+{
+    slax_function_table_t *tables[] = { slaxExtMainTable, slaxExtOtherTable };
+    slax_function_table_t *ftp;
+    unsigned i;
+
+    for (i = 0; i < sizeof(tables) / sizeof(tables[0]); i++) {
+	for (ftp = tables[i]; ftp->ft_name; ftp++) {
+	    if (streq(ftp->ft_name, name)) {
+		*nargsp = ftp->ft_nargs;
+		*min_argsp = ftp->ft_min_args;
+		if (descp)
+		    *descp = ftp->ft_desc;
+		if (arghelpp)
+		    *arghelpp = ftp->ft_arghelp;
+		return 0;
+	    }
+	}
+    }
+
+    return -1;
+}
 
 /**
  * Registers the SLAX-only (not shared) extension functions
@@ -3769,20 +4073,24 @@ slaxExtRegister (void)
     slaxRegisterElement(SLAX_URI, ELT_WHILE,
 			slaxWhileCompile, slaxWhileElement);
 
-    slaxRegisterFunction(SLAX_URI, FUNC_BUILD_SEQUENCE, slaxExtBuildSequence);
-
-    slaxRegisterFunction(SLAX_URI, "base64-decode", slaxExtBase64Decode);
-    slaxRegisterFunction(SLAX_URI, "base64-encode", slaxExtBase64Encode);
-    slaxRegisterFunction(SLAX_URI, "debug", slaxExtDebug);
-    slaxRegisterFunction(SLAX_URI, "document", slaxExtDocument);
-    slaxRegisterFunction(SLAX_URI, "evaluate", slaxExtEvaluate);
-    slaxRegisterFunction(SLAX_URI, "join", slaxExtJoin);
-    slaxRegisterFunction(SLAX_URI, "value", slaxExtValue);
-
-    slaxRegisterFunction(SLAX_URI, "get-host", slaxExtGetHost);
-    slaxRegisterFunction(SLAX_URI, "ends-with", slaxExtEndsWith);
+    slaxRegisterFunctionTable(SLAX_URI, slaxExtMainTable);
 
     slaxExtRegisterOther(NULL);
 
     slaxMvarRegister();
+
+    /*
+     * "exsl:node-set" shares its implementation with "slax-ext:node-set"
+     * (registered via xsltRegisterAllExtras()), so that code compiled
+     * with the "exsl" prefix by default (see slaxAvoidRtf()) resolves
+     * without requiring libexslt's own, more restrictive node-set().
+     */
+    slaxRegisterFunction((const char *) EXSL_URI, "node-set", xsltFunctionNodeSet);
+
+    /*
+     * The compiler's own RTF-avoidance wrap uses this instead of
+     * node-set() (see slaxAvoidRtf()/slaxHandleEltArg() in
+     * slaxloader.c and slaxExtNoRtf()'s comment above).
+     */
+    slaxRegisterFunction((const char *) EXT_URI, "no-rtf", slaxExtNoRtf);
 }

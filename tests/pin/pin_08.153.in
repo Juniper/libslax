@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.153.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Division and mod by zero follow IEEE 754, as XPath requires.
+    Expected (xsltproc, one line):
+      <out><r a="Infinity" b="-Infinity" c="NaN" d="NaN" e="NaN" f="true" g="Infinity" h="1" i="3.5"/><n>Infinity</n><m>NaN</m></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <r a="{1 div 0}" b="{-1 div 0}" c="{0 div 0}" d="{5 mod 0}"
+         e="{5.5 mod 0}" f="{1 div 0 &gt; 5}" g="{2 * (1 div 0)}"
+         h="{7 mod 2}" i="{7 div 2}"/>
+      <n><xsl:value-of select="@z div 0 + 1 div 0"/></n>
+      <m><xsl:value-of select="@z mod 0"/></m>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

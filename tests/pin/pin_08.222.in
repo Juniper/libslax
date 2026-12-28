@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.222.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:apply-imports where there's no current template rule (in an
+    xsl:for-each, in a named template) and with an xsl:with-param
+    child are compile errors.  xsltproc rejects with-param at compile
+    time, and the other two at run time ("It is an error to call
+    'apply-imports' when there's no current template rule.").
+  -->
+
+  <xsl:import href="pin_08.222_imp.xsl"/>
+
+  <xsl:template match="/">
+    <r>
+      <xsl:apply-templates select="top/y"/>
+      <xsl:call-template name="nt"/>
+    </r>
+  </xsl:template>
+
+  <xsl:template match="y">
+    <m-y>
+      <xsl:for-each select="../x">
+        <fe><xsl:apply-imports/></fe>
+      </xsl:for-each>
+      <xsl:apply-imports>
+        <xsl:with-param name="p" select="'given'"/>
+      </xsl:apply-imports>
+    </m-y>
+  </xsl:template>
+
+  <xsl:template name="nt"><nt><xsl:apply-imports/></nt></xsl:template>
+</xsl:stylesheet>

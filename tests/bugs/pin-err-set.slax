@@ -1,0 +1,12 @@
+version 1.3;
+
+/*
+ * "set" of an undeclared variable is skipped with a warning.  --run
+ * says "mvar variable not found: nope"; --pin gives the location of
+ * $nope with the line and a caret.  Both give <out>1</out>.
+ */
+main <top> {
+    mvar $m = 1;
+    set $nope = 2;
+    <out> $m;
+}

@@ -10,7 +10,7 @@
 #ifndef LIBSLAX_SLAX_H
 #define LIBSLAX_SLAX_H
 
-#include <libslax/slaxversion.h>
+#include "slaxconfig.h"
 #include <libpsu/psucommon.h>
 
 #define SLAX_VERSION "1.3"
@@ -53,6 +53,11 @@ typedef unsigned long slaxWriterFlags_t;
 /* Flags for slaxWriterFlags_t */
 #define SWDF_PARTIAL	(1<<0)	/* Partial SLAX document */
 #define SWDF_WANT_PARENS (1<<1)	/* Want parens even for version 1.3+ */
+#define SWDF_RTFS	(1<<4)	/* Decompile node-set() wrap pairs as
+				   ":=" instead of "=" (--rtfs); bit
+				   4 to avoid colliding with the internal
+				   SWF_* bits in slaxwriter.c, which share
+				   this flags word */
 
 /**
  * slaxWriteDocFlags:
@@ -166,6 +171,8 @@ slaxEmitProgressMessages (int);
 #define SIF_HISTORY	(1<<0)	/* Add input line to history */
 #define SIF_SECRET	(1<<1)	/* Secret/password text (do not echo) */
 #define SIF_NO_TTY	(1<<2)	/* Avoid the real terminal tty (use stdin) */
+#define SIF_QUOTED_LINES (1<<3)	/* A quoted line has its matching first/last
+				   quote discarded (hidden test-only option) */
 
 /*
  * IO hooks
@@ -227,6 +234,10 @@ typedef unsigned slaxDebugFlags_t;
 #define SDBF_PROFILE_ONLY	(1<<1) /* Just report profile output */
 #define SDBF_PROFILE_BRIEF	(1<<2) /* ... and only brief output */
 #define SDBF_PROFILE_WALL	(1<<3) /* ... and wall-clock output */
+#define SDBF_ECHO_INPUT		(1<<4) /* Echo each command before running it */
+#define SDBF_PROFILE_CALLGRAPH	(1<<5) /* Profile via xsltApplyStylesheetUser */
+#define SDBF_PROFILE_FLAMEGRAPH (1<<6) /* Profile via per-path self time */
+#define SDBF_PROFILE_FIXED	(1<<7) /* Report 42 for timings (for tests) */
 
 int
 slaxDebugInitFlags (slaxDebugFlags_t flags);
@@ -246,12 +257,35 @@ void
 slaxDebugSetScriptBuffer (const char *buffer);
 
 /**
+ * Give the debugger the filename to use for the callgraph/flamegraph
+ * profiler report ("--profile-mode callgraph|flamegraph" on the
+ * command line); the report is written to this file directly, never
+ * via slaxIoWriteOutputToFileStart(), so no other output ever lands
+ * in it.  The same slot is set interactively by "profile callgraph
+ * <file>"/"profile flamegraph <file>".
+ *
+ * @filename target file for the report, or NULL for none
+ */
+void
+slaxDebugSetProfileFile (const char *filename);
+
+/**
  * Set a search path for included and imported files
  *
  * @includes array of search paths
  */
 void
 slaxDebugSetIncludes (const char **includes);
+
+/**
+ * Called whenever a variable is assigned a new value, whether by
+ * normal script execution or by an interactive "set"/"append", so
+ * any matching watchpoint can force an interactive stop.
+ *
+ * @name bare name (no leading "$") of the variable just assigned
+ */
+void
+slaxDebugCheckWatchpoints (const char *name);
 
 /**
  * Apply a stylesheet to an input document, returning the results.
@@ -279,6 +313,21 @@ slaxExtRegisterOther (const char *namespace);
  * Registers the SLAX extensions
  */
 void slaxExtRegister (void);
+
+/*
+ * Look up the arity of a slax: extension function by name, as
+ * recorded in its slax_function_table_t entry.  Returns 0 and
+ * fills nargsp/min_argsp if found; returns -1 (leaving them
+ * untouched) if "name" is not a known slax: function.
+ *
+ * descp/arghelpp are optional (pass NULL if not wanted); when found,
+ * they're filled with the entry's ft_desc/ft_arghelp (may themselves
+ * be NULL if the table entry doesn't set them), for use as a
+ * diagnostic "consider" hint.
+ */
+int
+slaxExtFindArity (const char *name, int *nargsp, int *min_argsp,
+		   const char **descp, const char **arghelpp);
 
 /**
  * Initial the randomizer
@@ -343,5 +392,13 @@ slaxDynMarkLoaded (const char *);
 
 void
 slaxDynMarkExslt (void);
+
+/*
+ * Give the script's doc to the extension functions called under pin,
+ * which parse it into the stylesheet behind their transform context.
+ * The doc is taken over; NULL frees the current one.
+ */
+void
+slaxDynSetPinScript (xmlDocPtr docp);
 
 #endif /* LIBSLAX_SLAX_H */

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.22.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:xutil="http://xml.libslax.org/xutil">
+
+  <!--
+    A dynamically loaded module's function with a fixed argument
+    count (xutil:set-node-type takes exactly 2) called with the
+    wrong argc must fail at compile time, as pin_09.04 does for bit:.
+  -->
+  <xsl:template match="start">
+    <xsl:value-of select="xutil:set-node-type(.)"/>
+  </xsl:template>
+
+</xsl:stylesheet>

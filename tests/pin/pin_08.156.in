@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.156.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Core test-empty-18's pattern.  "../../id" steps down from an
+    ancestor, which the stream may not have seen, so pin warns and
+    keeps the whole input.
+    Expected (xsltproc, one line):
+      <out><f>alpha</f></out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="id"/>
+
+  <xsl:template match='foo[concat(../../id/text(), "/", text())]'>
+    <f><xsl:value-of select="."/></f>
+  </xsl:template>
+</xsl:stylesheet>

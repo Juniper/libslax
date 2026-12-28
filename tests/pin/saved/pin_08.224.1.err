@@ -1,0 +1,21 @@
+../../../tests/pin/pin_08.224.in:32:12: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('by-k', 'x')
+32 |       <one><xsl:for-each select="key('by-k', 'x')"><i id="{@id}"/></xsl:for-each></one>
+   |            ^
+../../../tests/pin/pin_08.224.in:33:14: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('by-n', 'two')
+33 |       <child><xsl:for-each select="key('by-n', 'two')"><i id="{@id}"/></xsl:for-each></child>
+   |              ^
+../../../tests/pin/pin_08.224.in:34:13: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('by-k', 'nope'))
+34 |       <none><xsl:value-of select="count(key('by-k', 'nope'))"/></none>
+   |             ^
+../../../tests/pin/pin_08.224.in:35:16: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('o:both', 'two')
+35 |       <several><xsl:for-each select="key('o:both', 'two')"><i id="{@id}"/></xsl:for-each></several>
+   |                ^
+../../../tests/pin/pin_08.224.in:36:16: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('m:both', top/want)
+36 |       <nodeset><xsl:for-each select="key('m:both', top/want)"><i id="{@id}"/></xsl:for-each></nodeset>
+   |                ^
+../../../tests/pin/pin_08.224.in:37:12: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('by-k', //a/@k))
+37 |       <dup><xsl:value-of select="count(key('by-k', //a/@k))"/></dup>
+   |            ^
+../../../tests/pin/pin_08.224.in:38:13: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('by-n', 'one')/@k
+38 |       <path><xsl:value-of select="key('by-n', 'one')/@k"/></path>
+   |             ^

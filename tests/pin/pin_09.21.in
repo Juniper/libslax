@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.21.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:str="http://exslt.org/strings">
+
+  <!--
+    str:padding() has no arity table, so the wrong argc gets past
+    compile.  The function sets an XPath error, and the call must
+    fail the run at its line, as slaxproc does, not yield "".
+    Expected: <before/>, then one error at the str:padding() line.
+  -->
+  <xsl:template match="start">
+    <before/>
+    <xsl:value-of select="str:padding()"/>
+    <after/>
+  </xsl:template>
+
+</xsl:stylesheet>

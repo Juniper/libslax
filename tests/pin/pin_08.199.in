@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.199.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Positional patterns t[1] and t[last()]: a g's children from its
+    first t on are kept and run at g's close.  A lone t matches both;
+    the later template wins.
+
+    Expected (xsltproc, one line):
+      <out><g>u0<first>a1</first>u1<a>a2</a><last>a3</last></g><g><last>b1</last></g><g>none</g></out>
+  -->
+
+<xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="g"><g><xsl:apply-templates/></g></xsl:template>
+<xsl:template match="t"><a><xsl:value-of select="."/></a></xsl:template>
+<xsl:template match="t[1]"><first><xsl:value-of select="."/></first></xsl:template>
+<xsl:template match="t[last()]"><last><xsl:value-of select="."/></last></xsl:template>
+</xsl:stylesheet>

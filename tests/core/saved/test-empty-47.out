@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<out>
+  <a-text>first</a-text>
+  <a-id>id1</a-id>
+  <b-text>second</b-text>
+  <b-id>id2</b-id>
+  <same-id>false</same-id>
+  <same-text>false</same-text>
+</out>

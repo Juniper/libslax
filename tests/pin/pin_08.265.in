@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.265.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    An undefined variable in a predicate stops the run, at its
+    column.  slaxproc:
+
+      fatal error: the variable '$nope' is undefined
+  -->
+  <xsl:template match="/">
+    <out>
+      <xsl:value-of select="count(//i[. = $nope])"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

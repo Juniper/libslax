@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.05.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:exsl="http://exslt.org/common"
+    xmlns:slax="http://xml.libslax.org/slax"
+    xmlns:xutil="http://xml.libslax.org/xutil"
+    extension-element-prefixes="exsl slax xutil">
+
+  <!--
+    Extension function arguments keep their XPath types, and a
+    node-set argument reaches the function as copies of its nodes:
+    object-type of each type, xml-to-string of an element, an
+    attribute, text nodes, the context element and an empty set,
+    xml-to-slax of an element, and printf with a node-set and a
+    number.  Expected, from slaxproc without pin (the markup is text,
+    so it is escaped there):
+      t1 number, t2 boolean, t3 string, t4 node-set,
+      s1 <item id="i2">two <b>bold</b> tail</item>
+      s2 ' id="i1"', s3 'onetwo  tail',
+      s4 '<item id="i1" kind="a"> "one";' and a newline,
+      s5 one, s6 92, s7 empty, n1 one|2
+  -->
+  <xsl:template match="top">
+    <out>
+      <t1><xsl:value-of select="exsl:object-type(1)"/></t1>
+      <t2><xsl:value-of select="exsl:object-type(true())"/></t2>
+      <t3><xsl:value-of select="exsl:object-type('s')"/></t3>
+      <t4><xsl:value-of select="exsl:object-type(item)"/></t4>
+      <s1><xsl:value-of select="xutil:xml-to-string(item[2])"/></s1>
+      <s2><xsl:value-of select="xutil:xml-to-string(item[1]/@id)"/></s2>
+      <s3><xsl:value-of select="xutil:xml-to-string(item/text())"/></s3>
+      <s4><xsl:value-of select="xutil:xml-to-slax(item[1], '1.3')"/></s4>
+      <s5><xsl:value-of select="xutil:xml-to-string(item[1]/node())"/></s5>
+      <s6><xsl:value-of select="string-length(xutil:xml-to-string(.))"/></s6>
+      <s7><xsl:value-of select="xutil:xml-to-string(nothing)"/></s7>
+      <n1><xsl:value-of select="slax:printf('%s|%s', item, count(item))"/></n1>
+    </out>
+  </xsl:template>
+
+</xsl:stylesheet>

@@ -1,0 +1,15 @@
+../../../tests/pin/pin_08.233.in:35:5: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+35 |     <xsl:number level="multiple" count="ch|sec|p"/>
+   |     ^
+../../../tests/pin/pin_08.233.in:37:5: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+37 |     <xsl:number level="multiple" count="ch|sec|p" from="ch"/>
+   |     ^
+../../../tests/pin/pin_08.233.in:39:5: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+39 |     <xsl:number level="multiple" count="ch|sec|p" from="sec"/>
+   |     ^
+../../../tests/pin/pin_08.233.in:41:5: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+41 |     <xsl:number level="multiple" count="ch|sec|h"/>
+   |     ^
+../../../tests/pin/pin_08.233.in:43:5: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+43 |     <xsl:number level="multiple" count="nope" format="(1)"/>
+   |     ^

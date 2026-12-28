@@ -1,0 +1,3 @@
+XPath error : Undefined namespace prefix: a
+*[a:b]
+     ^

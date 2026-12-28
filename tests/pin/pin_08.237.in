@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.237.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Grouping and attribute value templates.  pin treats format,
+    grouping-separator and grouping-size as AVTs, as the spec says;
+    xsltproc treats only format as one, and writes g2 and g3 as
+    "12{345{678" and "12345678".  lang and letter-value are
+    ignored (xsltproc says "not implemented").
+
+    xsltproc:
+
+      <out>
+      g1=12,345,678 g4=12345678 g5=12345678 g6=1.23.45.67
+      f=[xlii] g2=12{345{678 g3=12345678 l=c</out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:text>&#10;g1=</xsl:text>
+      <xsl:number value="12345678" grouping-separator=","
+                  grouping-size="3"/>
+      <xsl:text> g4=</xsl:text>
+      <xsl:number value="12345678" grouping-separator=","/>
+      <xsl:text> g5=</xsl:text>
+      <xsl:number value="12345678" grouping-size="2"/>
+      <xsl:text> g6=</xsl:text>
+      <xsl:number value="1234567" format="0001" grouping-separator="."
+                  grouping-size="2"/>
+      <xsl:text>&#10;f=</xsl:text>
+      <xsl:number value="42" format="{concat('[', 'i', ']')}"/>
+      <xsl:text> g2=</xsl:text>
+      <xsl:number value="12345678" grouping-separator="{'_'}"
+                  grouping-size="3"/>
+      <xsl:text> g3=</xsl:text>
+      <xsl:number value="12345678" grouping-separator="_"
+                  grouping-size="{1 + 2}"/>
+      <xsl:text> l=</xsl:text>
+      <xsl:number value="3" format="a" lang="fr"
+                  letter-value="alphabetic"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

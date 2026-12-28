@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.16.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A streamed for-each may hold a nested for-each, with a sort, whose
+    paths go back up to the streamed item (parent::g).
+    Expected (as xsltproc):
+      b g1: a G1/2/u2, G1/1/u1; b g2: a G2/3/u3
+  -->
+  <xsl:template match="top">
+    <out>
+      <xsl:for-each select="g">
+        <b n="{@n}">
+          <xsl:for-each select="t">
+            <xsl:sort select="@k" data-type="number" order="descending"/>
+            <a><xsl:value-of select="concat(parent::g/name, '/', @k, '/', u)"/></a>
+          </xsl:for-each>
+        </b>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

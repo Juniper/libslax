@@ -1,0 +1,40 @@
+version 1.3;
+
+/*
+# quiet dump clean slax xml pin_09.28.xml
+ */
+
+/*
+ * slax:while runs its body while its test is true; a local made in
+ * the body is new each pass.  position() and last() inside a while
+ * are the enclosing for-each's, and a while(false()) never runs.
+ * Expected (as slaxproc): count 3, 2, 1; each i gives its n and
+ * position/last pairs twice, with <first/> after the first; no
+ * <never/>.
+ */
+
+match / {
+    <out> {
+        mvar $c = 3;
+        while ($c > 0) {
+            var $here = $c;
+            <count> $here;
+            set $c = $c - 1;
+        }
+
+        for-each (doc/i) {
+            mvar $j = 0;
+            while ($j < 2) {
+                <pos n=@n p=position() l=last()>;
+                set $j = $j + 1;
+                if ($j = 1) {
+                    <first n=@n>;
+                }
+            }
+        }
+
+        while (false()) {
+            <never>;
+        }
+    }
+}

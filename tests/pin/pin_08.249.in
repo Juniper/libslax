@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.249.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
+
+  <!--
+    A variable in a loop body holds the mvar as it was at that item.
+    Matches slaxproc.  Expected (one line):
+
+      <c>1</c><c>2</c><c>3</c><out><a/><x>1</x><x>2</x><x>3</x></out>
+  -->
+
+  <xsl:template match="/">
+    <xsl:variable name="m" mutable="yes">
+      <a/>
+    </xsl:variable>
+    <xsl:for-each select="/doc/i">
+      <xsl:variable name="snap" select="$m"/>
+      <slax:append-to-variable name="m">
+        <x>
+          <xsl:value-of select="."/>
+        </x>
+      </slax:append-to-variable>
+      <c>
+        <xsl:value-of select="count($snap/*)"/>
+      </c>
+    </xsl:for-each>
+    <out>
+      <xsl:copy-of select="$m"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

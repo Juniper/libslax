@@ -33,10 +33,10 @@ static const char *
 jsonAttribValue (xmlNodePtr nodep, const char *name)
 {
     xmlAttrPtr attr = xmlHasProp(nodep, (const xmlChar *) name);
+    xmlNodePtr child = attr ? xmlAttrGetChildren(attr) : NULL;
 
-    if (attr && attr->children
-	    && attr->children->type == XML_TEXT_NODE)
-	return (const char *) attr->children->content;
+    if (child && xmlNodeGetType(child) == XML_TEXT_NODE)
+	return (const char *) xmlNodeGetContentRaw(child);
 
     return NULL;
 }
@@ -47,8 +47,9 @@ jsonHasChildNodes (xmlNodePtr nodep)
     if (nodep == NULL)
 	return FALSE;
 
-    for (nodep = nodep->children; nodep; nodep = nodep->next)
-	if (nodep->type != XML_TEXT_NODE)
+    for (nodep = xmlNodeGetChildren(nodep); nodep;
+	 nodep = xmlNodeGetNext(nodep))
+	if (xmlNodeGetType(nodep) != XML_TEXT_NODE)
 	    return TRUE;
 
     return FALSE;
@@ -59,7 +60,7 @@ jsonName (xmlNodePtr nodep)
 {
     const char *name = jsonAttribValue(nodep, ATT_NAME);
     if (name == NULL)
-	name = (const char *) nodep->name;
+	name = (const char *) xmlNodeGetName(nodep);
 
     return name;
 }
@@ -67,8 +68,10 @@ jsonName (xmlNodePtr nodep)
 static const char *
 jsonValue (xmlNodePtr nodep)
 {
-    if (nodep && nodep->children && nodep->children->type == XML_TEXT_NODE)
-	return (const char *) nodep->children->content;
+    xmlNodePtr child = nodep ? xmlNodeGetChildren(nodep) : NULL;
+
+    if (child && xmlNodeGetType(child) == XML_TEXT_NODE)
+	return (const char *) xmlNodeGetContentRaw(child);
 
     return NULL;
 }
@@ -86,19 +89,6 @@ jsonNameNeedsQuotes (const char *str, unsigned flags)
     return "\"";
 }
 
-#if 0
-static const char *
-jsonNeedsComma (xmlNodePtr nodep UNUSED)
-{
-    xmlNodePtr nextp;
-    for (nextp = nodep->next; nextp; nextp = nextp->next)
-	if (nextp->type != XML_TEXT_NODE)
-	    return ",";
-
-    return "";
-}
-#endif
-
 static void
 jsonEscape (char *buf, int bufsiz, const char *str)
 {
@@ -115,6 +105,8 @@ jsonEscape (char *buf, int bufsiz, const char *str)
 	    esc = 'r';
 	else if (*str == '\t')
 	    esc = 't';
+	else if (*str == '"' || *str == '\\')
+	    esc = *str;
 	else {
 	    *buf++ = *str;
 	    bufsiz -= 1;
@@ -203,17 +195,34 @@ jsonWriteNode (slax_writer_t *swp, xmlNodePtr nodep, unsigned flags)
 
     } else {
 	const char *value = jsonValue(nodep);
-	int vlen = value ? strlen(value) + 1 : 0;
-	char evalue[vlen * 2 + 1];
-	if (value) {
-	    jsonEscape(evalue, sizeof(evalue), value);
-	    value = evalue;
-	}
+	/*
+	 * A node with no ATT_TYPE never went through JSON construction,
+	 * but may still carry a data_type tag from xsltValueOf()/
+	 * xsltCopyOf() (or xutil:set-node-type()); for those, write the
+	 * value bare instead of defaulting to a quoted JSON string.
+	 */
+	xmlDataType data_type = type ? XML_DATA_TYPE_NONE : xmlNodeGetDataType(nodep);
+	int bare = (data_type == XML_DATA_TYPE_BOOLEAN
+		    || data_type == XML_DATA_TYPE_INT64
+		    || data_type == XML_DATA_TYPE_UINT64
+		    || data_type == XML_DATA_TYPE_DOUBLE);
 
 	if (!(flags & JWF_ARRAY))
 	    slaxWrite(swp, "%s%s%s: ", quote, name, quote);
 
-	slaxWrite(swp, "\"%s\"%s", value ?: "", comma);
+	if (bare) {
+	    slaxWrite(swp, "%s%s", value ?: "", comma);
+
+	} else {
+	    int vlen = value ? strlen(value) + 1 : 0;
+	    char evalue[vlen * 2 + 1];
+	    if (value) {
+		jsonEscape(evalue, sizeof(evalue), value);
+		value = evalue;
+	    }
+
+	    slaxWrite(swp, "\"%s\"%s", value ?: "", comma);
+	}
 	jsonWriteNewline(swp, 0, flags);
     }
 

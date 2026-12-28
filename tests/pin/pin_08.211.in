@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.211.xml
+# quiet dump clean xml pin_08.211.xml indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Core test-json-01's cases: its result (saved test-json-01.out,
+    with JSON text in "input" and "back", and the json-to-xml form in
+    "xml") is the input, copied to a "json" result.  Run 1 is one
+    line; run 2 ("indent", as "slaxproc -g") is pretty.  Expected:
+    "slaxproc -r" (and "-r -g") on this file, converted with
+    "slaxproc -s", with the same input.
+  -->
+
+  <xsl:output method="json"/>
+
+  <xsl:template match="/">
+    <xsl:copy-of select="*"/>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.216.xml method count
+# quiet dump clean xml pin_08.216.xml buf
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Run 1: "count", a test-only method that pin_08 registers, so it
+    covers nus_output_method_register(); it writes the number of each
+    kind of event at finish.  The result has 4 elements (one copied),
+    one namespace, 2 attributes, a comment, a PI and 3 text nodes.
+    Run 2: "buf": the "xml" output goes to a memory stream, printed
+    after "- - - buf - - -" (no spaces), the same bytes as stdout
+    would get.
+  -->
+
+  <xsl:template match="/">
+    <r xmlns:p="urn:p">
+      <p:a x="1">hi</p:a>
+      <xsl:comment>c</xsl:comment>
+      <xsl:processing-instruction name="pi">d</xsl:processing-instruction>
+      <b>2</b>
+      <xsl:copy-of select="top/in"/>
+    </r>
+  </xsl:template>
+</xsl:stylesheet>

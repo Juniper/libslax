@@ -1,0 +1,19 @@
+version 1.1;
+
+/*
+ * Regression test: same forward-reference case as test-empty-43,
+ * but for a dynamic "element" statement's name expression and a
+ * dynamic "attribute" statement's name expression, each bound by
+ * a "ns" declared inside the block that follows it.
+ */
+match / {
+    <top> {
+	element e:object-type(1) {
+	    ns e = "http://exslt.org/common";
+	    attribute e:object-type("y") {
+		ns e = "http://exslt.org/common";
+		expr "val";
+	    }
+	}
+    }
+}

@@ -1,0 +1,17 @@
+<script>
+   <state id="1" action="save">
+      <rule tag="a" action="save-with-attributes"/>
+   </state>
+</script>
+<top>
+   <a xmlns:b="urn:b" b:foo="x" c="1"/>
+   <a xmlns:b="urn:b" b:foo="y" b:bar="z" c="2"/>
+   <a xmlns:b="urn:other" b:foo="w" c="3"/>
+   <a xmlns:b="urn:b" c="4" b:foo="v">
+      <a c="5" b:foo="u">
+         <n>text</n>
+      </a>
+      <n>more</n>
+   </a>
+   <a xmlns:b="urn:b" xmlns:d="urn:d" b:foo="t" b:bar="s" d:baz="r"/>
+</top>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" version="1.0" extension-element-prefixes="slax">
   <xsl:param name="full"/>
   <xsl:variable name="bad"/>
   <xsl:variable name="good" select="&quot;first&quot;"/>
@@ -96,16 +96,14 @@ including them in tests is a Bad Idea (tm). -->
       </printf>
       <is-empty>
         <xsl:variable name="e1"/>
-        <xsl:variable name="e2-temp-1">
+        <xsl:variable name="e2">
           <test/>
         </xsl:variable>
-        <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="e2" select="slax-ext:node-set($e2-temp-1)"/>
         <xsl:variable name="ne1" select="&quot;test&quot;"/>
         <xsl:variable name="ne2">
           <test/>
         </xsl:variable>
-        <xsl:variable name="slax-ne3" mvarname="ne3"/>
-        <xsl:variable xmlns:slax="http://xml.libslax.org/slax" name="ne3" mutable="yes" select="slax:mvar-init(&quot;ne3&quot;, &quot;slax-ne3&quot;, $slax-ne3)" svarname="slax-ne3"/>
+        <xsl:variable name="ne3" mutable="yes"/>
         <e1>
           <xsl:value-of xmlns:slax="http://xml.libslax.org/slax" select="slax:is-empty($e1)"/>
         </e1>
@@ -121,7 +119,7 @@ including them in tests is a Bad Idea (tm). -->
         <ne2>
           <xsl:value-of xmlns:slax="http://xml.libslax.org/slax" select="slax:is-empty($ne2)"/>
         </ne2>
-        <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="ne3" svarname="slax-ne3">
+        <slax:set-variable xmlns:slax="http://xml.libslax.org/slax" name="ne3">
           <test/>
         </slax:set-variable>
         <ne3>
@@ -181,12 +179,11 @@ including them in tests is a Bad Idea (tm). -->
           <xsl:message>after</xsl:message>
         </sleep>
         <sysctl>
-          <xsl:variable name="names-temp-2">
+          <xsl:variable name="names">
             <v>kern.ostype</v>
             <v>kern.osrelease</v>
             <v>kern.hostname</v>
           </xsl:variable>
-          <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="names" select="slax-ext:node-set($names-temp-2)"/>
           <xsl:for-each select="$names/v">
             <var name="{.}">
               <xsl:value-of xmlns:slax="http://xml.libslax.org/slax" select="slax:sysctl(.)"/>

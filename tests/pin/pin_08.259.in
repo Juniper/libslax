@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.259.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A global whose body calls a template that reads a later global
+    sees that global's value.  slaxproc gives:
+
+      <out><w><x>bee2</x></w></out>
+  -->
+  <xsl:variable name="a">
+    <w>
+      <xsl:if test="count(//i) &gt; 0">
+        <xsl:call-template name="t"/>
+      </xsl:if>
+    </w>
+  </xsl:variable>
+  <xsl:variable name="b" select="concat('bee', count(//i))"/>
+  <xsl:template name="t">
+    <x>
+      <xsl:value-of select="$b"/>
+    </x>
+  </xsl:template>
+  <xsl:template match="/">
+    <out>
+      <xsl:copy-of select="$a"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

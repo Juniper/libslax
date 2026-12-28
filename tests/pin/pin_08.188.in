@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.188.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A match="/" template whose one reader is a bare apply-templates
+    streams it (A7): the root element is dispatched as it opens, the
+    items as they arrive, and what follows the apply (end) runs once
+    the root element closes.  Text with no template is copied.
+
+    Expected (xsltproc):
+      <out>h<i n="1">a</i><i n="2">b</i>w<i n="3">c</i>tail<i n="4">d</i><end/></out>
+  -->
+
+<xsl:template match="/"><out><xsl:apply-templates/><end/></out></xsl:template>
+<xsl:template match="item"><i n="{@n}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

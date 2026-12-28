@@ -46,6 +46,7 @@ struct slax_writer_s {
 #define SWF_FORLOOP	(1<<1)	/* Just wrote a "for" loop */
 #define SWF_LINENO	(1<<2)	/* Show line numbers */
 #define SWF_WANT_PARENS	(1<<3)	/* Don't do the no-parens style (1.3) */
+#define SWF_DOTDOTDOT	(1<<4)	/* Expression is a for/for-each select */
 
 /* Values for sw_vers */
 #define SWF_VERS_10	10	/* Version 1.0 features only */
@@ -53,13 +54,53 @@ struct slax_writer_s {
 #define SWF_VERS_12	12	/* Version 1.2 features only */
 #define SWF_VERS_13	13	/* Version 1.3 features only */
 
-static const char slaxVarNsCall[] = EXT_PREFIX ":node-set(";
+static const char slaxVarNsCallExt[] = EXT_PREFIX ":node-set(";
+static const char slaxVarNsCallExsl[] = EXSL_PREFIX ":node-set(";
+static const char slaxVarNsCallNoRtf[] = EXT_PREFIX ":no-rtf(";
 static char slaxForVariablePrefix[] = FOR_VARIABLE_PREFIX;
 static char slaxTernaryPrefix[] = SLAX_TERNARY_PREFIX;
 static char slaxEltArgPrefix[] = SLAX_ELTARG_PREFIX;
 static char slaxEltArgCall[] = EXT_PREFIX ":node-set($" SLAX_ELTARG_PREFIX;
 char slaxEltArgCallPref[] = EXT_PREFIX ":node-set($";
 static char slaxEltArgCallP2[] = EXT_PREFIX ":node-set";
+static char slaxEltArgCallExsl[] = EXSL_PREFIX ":node-set($" SLAX_ELTARG_PREFIX;
+char slaxEltArgCallPrefExsl[] = EXSL_PREFIX ":node-set($";
+static char slaxEltArgCallP2Exsl[] = EXSL_PREFIX ":node-set";
+static char slaxEltArgCallNoRtf[] = EXT_PREFIX ":no-rtf($" SLAX_ELTARG_PREFIX;
+char slaxEltArgCallPrefNoRtf[] = EXT_PREFIX ":no-rtf($";
+static char slaxEltArgCallP2NoRtf[] = EXT_PREFIX ":no-rtf";
+
+/*
+ * Return a pointer just past whichever RTF-avoidance wrap call prefix
+ * (the legacy "slax-ext:node-set(", the "exsl:node-set(" the
+ * "exsl-node-set-default" plan emitted for a while, or the current
+ * "slax-ext:no-rtf(", see slaxAvoidRtf() in slaxloader.c) matches the
+ * start of "str", or NULL if none do.  Lets the decompiler recognize
+ * the wrap regardless of which form was in effect when the SLAX was
+ * compiled.
+ */
+static const char *
+slaxVarNsCallMatch (const char *str)
+{
+    size_t len;
+
+    if (str == NULL)
+	return NULL;
+
+    len = sizeof(slaxVarNsCallExt) - 1;
+    if (strncmp(str, slaxVarNsCallExt, len) == 0)
+	return str + len;
+
+    len = sizeof(slaxVarNsCallExsl) - 1;
+    if (strncmp(str, slaxVarNsCallExsl, len) == 0)
+	return str + len;
+
+    len = sizeof(slaxVarNsCallNoRtf) - 1;
+    if (strncmp(str, slaxVarNsCallNoRtf, len) == 0)
+	return str + len;
+
+    return NULL;
+}
 
 #define SLAX_CONTINUATION 2 /* Multiplier for indent of continuation lines  */
 #define SLAX_FUZZ 10	    /* Fuzz factor for indentation */
@@ -90,6 +131,7 @@ slaxWantParens (slax_writer_t *swp)
 }
 
 /* Forward function declarations */
+static int slaxTreeUsesExsl (xmlNodePtr nodep);
 static void slaxWriteChildren(slax_writer_t *, xmlDocPtr, xmlNodePtr,
 			      int, int, int);
 static void slaxWriteXslElement(slax_writer_t *swp, xmlDocPtr docp,
@@ -253,8 +295,10 @@ slaxWriteRealloc (slax_writer_t *swp, int need)
 static int
 slaxIsXsl (xmlNodePtr nodep)
 {
-    if (nodep && nodep->ns && nodep->ns->href
-		&& streq((const char *) nodep->ns->href, XSL_URI))
+    xmlNsPtr ns = nodep ? xmlNodeGetNs(nodep) : NULL;
+
+    if (ns && xmlNsGetHref(ns)
+		&& streq((const char *) xmlNsGetHref(ns), XSL_URI))
 	return TRUE;
     return FALSE;
 }
@@ -262,8 +306,10 @@ slaxIsXsl (xmlNodePtr nodep)
 static int
 slaxIsXslAttr (xmlAttrPtr attrp)
 {
-    if (attrp && attrp->ns && attrp->ns->href
-		&& streq((const char *) attrp->ns->href, XSL_URI))
+    xmlNsPtr ns = attrp ? xmlAttrGetNs(attrp) : NULL;
+
+    if (ns && xmlNsGetHref(ns)
+		&& streq((const char *) xmlNsGetHref(ns), XSL_URI))
 	return TRUE;
     return FALSE;
 }
@@ -271,7 +317,7 @@ slaxIsXslAttr (xmlAttrPtr attrp)
 static inline int
 slaxIsXslElement (xmlNodePtr nodep, const char *name)
 {
-    return nodep && nodep->type == XML_ELEMENT_NODE
+    return nodep && xmlNodeGetType(nodep) == XML_ELEMENT_NODE
 	&& slaxIsXsl(nodep) && streq(xmlNodeName(nodep), name);
 }
 
@@ -387,11 +433,11 @@ slaxWriteNamespaceAlias (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 static int
 slaxWriteIsXmlns (xmlAttrPtr attrp)
 {
-    return slaxIsXmlns((const char *) attrp->name);
+    return slaxIsXmlns((const char *) xmlAttrGetName(attrp));
 }
 
 static int
-slaxWriteAllNs2 (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
+slaxWriteAllNs2 (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 {
     char *excludes = slaxGetAttrib(nodep, ATT_EXCLUDE_RESULT_PREFIXES);
     char *extensions = slaxGetAttrib(nodep, ATT_EXTENSION_ELEMENT_PREFIXES);
@@ -399,34 +445,51 @@ slaxWriteAllNs2 (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
     xmlNodePtr childp;
     xmlNsPtr cur;
 
-    for (cur = nodep->nsDef; cur; cur = cur->next) {
-	if (cur->href && streq((const char *) cur->href, XSL_URI))
+    for (cur = xmlNodeGetNsDef(nodep); cur; cur = xmlNsGetNext(cur)) {
+	if (xmlNsGetHref(cur) && streq((const char *) xmlNsGetHref(cur), XSL_URI))
 	    continue;
 
-	if (slaxIsReserved((const char *) cur->prefix))
+	if (slaxIsReserved((const char *) xmlNsGetPrefix(cur)))
 	    continue;
 
-	if (cur->prefix) {
+	/*
+	 * The "exsl" namespace is added unconditionally whenever we
+	 * wrap a ":=" assignment (see slaxAvoidRtf()), but the
+	 * decompiler may later collapse that wrap's
+	 * "exsl:node-set(...)" text back into a plain ":=", leaving
+	 * the namespace declared but never referenced.  Skip it in
+	 * that case; genuine hand-written "exsl:" usage elsewhere in
+	 * the tree still gets its "ns" line.
+	 */
+	if (xmlNsGetPrefix(cur)
+		&& streq((const char *) xmlNsGetPrefix(cur), EXSL_PREFIX)) {
+	    xmlNodePtr root = docp ? xmlDocGetRootElement(docp) : nodep;
+
+	    if (!slaxTreeUsesExsl(root))
+		continue;
+	}
+
+	if (xmlNsGetPrefix(cur)) {
 	    const char *tag1 = "";
 	    const char *tag2 = "";
 
-	    slaxWrite(swp, "ns %s ", cur->prefix);
-	    if (excludes && slaxNsIsMember(cur->prefix, excludes))
+	    slaxWrite(swp, "ns %s ", xmlNsGetPrefix(cur));
+	    if (excludes && slaxNsIsMember(xmlNsGetPrefix(cur), excludes))
 		tag1 = "exclude ";
-	    if (extensions && slaxNsIsMember(cur->prefix, extensions))
+	    if (extensions && slaxNsIsMember(xmlNsGetPrefix(cur), extensions))
 		tag2 = "extension ";
-	    slaxWrite(swp, "%s%s= \"%s\";", tag1, tag2, cur->href);
-	} else slaxWrite(swp, "ns \"%s\";", cur->href);
+	    slaxWrite(swp, "%s%s= \"%s\";", tag1, tag2, xmlNsGetHref(cur));
+	} else slaxWrite(swp, "ns \"%s\";", xmlNsGetHref(cur));
 
 	slaxWriteNewline(swp, 0);
 	hit += 1;
     }
 
     if (slaxV11(swp)) {
-	for (childp = nodep->children; childp; childp = childp->next) {
-	    if (childp->type ==  XML_ELEMENT_NODE
+	for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	    if (xmlNodeGetType(childp) ==  XML_ELEMENT_NODE
 		&& slaxIsXsl(childp)
-		&& streq((const char *) childp->name, "namespace-alias")) {
+		&& streq((const char *) xmlNodeGetName(childp), "namespace-alias")) {
 
 		slaxWriteNamespaceAlias(swp, docp, childp);
 		hit += 1;
@@ -573,9 +636,9 @@ slaxWriteText (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
     xmlNodePtr childp;
     int disable_escaping = slaxIsDisableOutputEscaping(nodep);
 
-    for (childp = nodep->children; childp; childp = childp->next) {
-	if (childp->type == XML_TEXT_NODE)
-	    slaxWriteExpr(swp, childp->content, FALSE, disable_escaping);
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	if (xmlNodeGetType(childp) == XML_TEXT_NODE)
+	    slaxWriteExpr(swp, xmlNodeGetContentRaw(childp), FALSE, disable_escaping);
     }
 }
 
@@ -585,21 +648,21 @@ slaxNeedsBraces (xmlNodePtr nodep)
     xmlNodePtr childp;
     int hits = 0;
 
-    if (nodep->nsDef)
+    if (xmlNodeGetNsDef(nodep))
 	return TRUE;
 
-    for (childp = nodep->children; childp; childp = childp->next) {
-	if (childp->type == XML_TEXT_NODE) {
-	    if (!slaxIsWhiteString(childp->content))
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	if (xmlNodeGetType(childp) == XML_TEXT_NODE) {
+	    if (!slaxIsWhiteString(xmlNodeGetContentRaw(childp)))
 		if (hits++)
 		    return TRUE;
 	    continue;
 	}
 
-	if (childp->type == XML_ELEMENT_NODE && slaxIsXsl(childp)) {
+	if (xmlNodeGetType(childp) == XML_ELEMENT_NODE && slaxIsXsl(childp)) {
 
-	    if (streq((const char *) childp->name, ELT_VALUE_OF)
-		    || streq((const char *) childp->name, ELT_TEXT)) {
+	    if (streq((const char *) xmlNodeGetName(childp), ELT_VALUE_OF)
+		    || streq((const char *) xmlNodeGetName(childp), ELT_TEXT)) {
 		if (slaxIsDisableOutputEscaping(childp))
 		    return TRUE;
 
@@ -630,18 +693,18 @@ slaxNeedsBlock (xmlNodePtr nodep)
     xmlNodePtr childp;
     int count = 0;
 
-    if (nodep->nsDef)
+    if (xmlNodeGetNsDef(nodep))
 	return TRUE;
 
-    for (childp = nodep->children; childp; childp = childp->next) {
-	if (childp->type == XML_TEXT_NODE) {
-	    if (slaxIsWhiteString(childp->content))
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	if (xmlNodeGetType(childp) == XML_TEXT_NODE) {
+	    if (slaxIsWhiteString(xmlNodeGetContentRaw(childp)))
 		continue;
 	    if (count++)
 		return TRUE;
 	}
 
-	if (childp->type == XML_ELEMENT_NODE) {
+	if (xmlNodeGetType(childp) == XML_ELEMENT_NODE) {
 	    /*
 	     * If this is an XSLT element, we need to bust it out
 	     */
@@ -737,7 +800,9 @@ slaxRewriteEltArg (slax_writer_t *swp, xmlNodePtr nodep,
 	ssp = *tailp;
 	if (ssp == NULL)
 	    break;
-	if (!streq(ssp->ss_token, slaxEltArgCallP2))
+	if (!streq(ssp->ss_token, slaxEltArgCallP2)
+	    && !streq(ssp->ss_token, slaxEltArgCallP2Exsl)
+	    && !streq(ssp->ss_token, slaxEltArgCallP2NoRtf))
 	    continue;
 	ssp = ssp->ss_next;
 	if (ssp == NULL)
@@ -765,10 +830,10 @@ slaxRewriteEltArg (slax_writer_t *swp, xmlNodePtr nodep,
 	 * and nodep is the node where we should be looking for our definition.
 	 */
 	slaxLog("slaxRewriteEltArg: found '%s'", varname);
-	for (curp = nodep; curp; curp = curp->prev) {
-	    if (curp->type != XML_ELEMENT_NODE)
+	for (curp = nodep; curp; curp = xmlNodeGetPrev(curp)) {
+	    if (xmlNodeGetType(curp) != XML_ELEMENT_NODE)
 		continue;
-	    if (!streq(ELT_VARIABLE, (const char *) curp->name))
+	    if (!streq(ELT_VARIABLE, (const char *) xmlNodeGetName(curp)))
 		continue;
 	    if (!slaxIsXsl(curp))
 		continue;
@@ -810,7 +875,7 @@ slaxRewriteEltArg (slax_writer_t *swp, xmlNodePtr nodep,
 	    slaxWriteNewline(&sw, NEWL_INDENT);
 	}
 
-	slaxWriteChildren(&sw, curp->doc, curp, TRUE, FALSE, need_braces);
+	slaxWriteChildren(&sw, xmlNodeGetDoc(curp), curp, TRUE, FALSE, need_braces);
 
 	if (need_braces)
 	    slaxWrite(&sw, "}");
@@ -867,7 +932,54 @@ slaxRewriteEltArg (slax_writer_t *swp, xmlNodePtr nodep,
 	slaxStringFree(trash);
     }
 
+    xmlFreeAndEasy(sw.sw_buf);
+
     return results;
+}
+
+/*
+ * Return TRUE if xpath is one slax:build-sequence() call and nothing
+ * else (no other call to it inside), so it can be written as "...".
+ */
+static int
+slaxWriteIsSequence (const char *xpath)
+{
+    static const char fname[] = SLAX_PREFIX ":" FUNC_BUILD_SEQUENCE "(";
+    const char *cp = xpath;
+    int depth = 0;
+
+    while (isspace((int) *cp))
+	cp += 1;
+
+    if (strncmp(cp, fname, sizeof(fname) - 1) != 0)
+	return FALSE;
+
+    cp += sizeof(fname) - 2;	/* Point at the '(' */
+    if (strstr(cp, FUNC_BUILD_SEQUENCE "(") != NULL)
+	return FALSE;
+
+    for ( ; *cp; cp++) {
+	if (*cp == '\'' || *cp == '"') {
+	    const char *ep = strchr(cp + 1, *cp);
+	    if (ep == NULL)
+		return FALSE;
+	    cp = ep;
+	} else if (*cp == '(') {
+	    depth += 1;
+	} else if (*cp == ')') {
+	    depth -= 1;
+	    if (depth == 0)
+		break;
+	}
+    }
+
+    if (*cp != ')')
+	return FALSE;
+
+    for (cp += 1; isspace((int) *cp); cp++)
+	continue;
+
+    return (*cp == '\0');
 }
 
 /*
@@ -896,15 +1008,22 @@ slaxMakeExpressionString (slax_writer_t *swp, xmlNodePtr nodep,
     sd.sd_ctxt = ctxt;
     sd.sd_flags |= SDF_NO_SLAX_KEYWORDS;
 
+    /*
+     * The parser takes "..." only as the whole select of a for or
+     * for-each, so only there can build-sequence() be written as one.
+     */
+    if ((swp->sw_flags & SWF_DOTDOTDOT) && slaxWriteIsSequence(xpath))
+	sd.sd_flags |= SDF_DOTDOTDOT;
+
     /* sd_nodep is used for ternary expression, which aren't in SLAX-1.0 */
     if (slaxV11(swp))
 	sd.sd_nodep = nodep;
 
-    ctxt->version = xmlCharStrdup(XML_DEFAULT_VERSION);
-    ctxt->userData = &sd;
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
 
     if (nodep)
-	sd.sd_line = nodep->line;
+	sd.sd_line = xmlNodeGetLine(nodep);
 
     fakep = xmlNewNode(NULL, (const xmlChar *) ELT_STYLESHEET);
     if (fakep == NULL)
@@ -914,7 +1033,7 @@ slaxMakeExpressionString (slax_writer_t *swp, xmlNodePtr nodep,
 			    (const xmlChar *) XSL_PREFIX);
     xmlSetNs(fakep, sd.sd_xsl_ns); /* Noop if NULL */
 
-    nodePush(ctxt, fakep);
+    xmlParserPushNode(ctxt, fakep);
 
     sd.sd_len = strlen(xpath);
     buf = alloca(sd.sd_len + 1);
@@ -925,7 +1044,7 @@ slaxMakeExpressionString (slax_writer_t *swp, xmlNodePtr nodep,
 
     rc = slaxParse(&sd);
 
-    fakep = nodePop(ctxt);
+    fakep = xmlParserPopNode(ctxt);
     if (fakep)
 	xmlFreeNode(fakep);
 
@@ -1227,9 +1346,6 @@ slaxMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
 	return (char *) xmlCharStrdup("\"\"");
 
     buf = alloca(blen + 1);
-    if (buf == NULL)
-	return NULL;
-
     endp = buf + blen;
     memcpy(buf, value, blen + 1);
 
@@ -1306,13 +1422,13 @@ slaxMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
 	memcpy(sbuf, start, slen);
 	sbuf[slen] = '\0';
 
-	sbuf = slaxMakeExpression(swp, nodep, sbuf);
+	char *mbuf = slaxMakeExpression(swp, nodep, sbuf);
 
-	if (sbuf == NULL
-	    || slaxStringAddTail(&tail, first, sbuf, strlen(sbuf), M_XPATH))
+	if (mbuf == NULL
+	    || slaxStringAddTail(&tail, first, mbuf, strlen(mbuf), M_XPATH))
 	    goto fail;
 
-	xmlFree(sbuf);
+	xmlFree(mbuf);
 
 	start = cur + 1;
     }
@@ -1361,26 +1477,26 @@ slaxWriteContent (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
     xmlNodePtr childp;
     int first = TRUE;
 
-    for (childp = nodep->children; childp; childp = childp->next) {
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 
-	if (childp->type == XML_TEXT_NODE) {
-	    if (!slaxIsWhiteString(childp->content)) {
+	if (xmlNodeGetType(childp) == XML_TEXT_NODE) {
+	    if (!slaxIsWhiteString(xmlNodeGetContentRaw(childp))) {
 		if (!first)
 		    slaxWrite(swp, " _ ");
 		else first = FALSE;
 		unsigned flags = slaxWriteContentQuote(swp,
-					    (const char *) childp->content);
+				    (const char *) xmlNodeGetContentRaw(childp));
 		const char *quote = (flags & SEF_SINGLEQ) ? "'" : "\"";
 		slaxWrite(swp, quote);
-		slaxWriteEscaped(swp, (char *) childp->content, flags);
+		slaxWriteEscaped(swp, (char *) xmlNodeGetContentRaw(childp), flags);
 		slaxWrite(swp, quote);
 	    }
 	    continue;
 	}
 
-	if (childp->type == XML_ELEMENT_NODE && slaxIsXsl(childp)) {
+	if (xmlNodeGetType(childp) == XML_ELEMENT_NODE && slaxIsXsl(childp)) {
 
-	    if (streq((const char *) childp->name, ELT_VALUE_OF)) {
+	    if (streq((const char *) xmlNodeGetName(childp), ELT_VALUE_OF)) {
 		char *sel = slaxGetAttrib(childp, ATT_SELECT);
 		if (sel) {
 		    if (!first)
@@ -1390,22 +1506,22 @@ slaxWriteContent (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
 		    xmlFreeAndEasy(sel);
 		}
 
-	    } else if (streq((const char *) childp->name, ELT_TEXT)) {
+	    } else if (streq((const char *) xmlNodeGetName(childp), ELT_TEXT)) {
 		xmlNodePtr gcp;
 
-		for (gcp = childp->children; gcp; gcp = gcp->next) {
-		    if (gcp->type == XML_TEXT_NODE
-			&& !slaxIsWhiteString(gcp->content)) {
+		for (gcp = xmlNodeGetChildren(childp); gcp; gcp = xmlNodeGetNext(gcp)) {
+		    if (xmlNodeGetType(gcp) == XML_TEXT_NODE
+			&& !slaxIsWhiteString(xmlNodeGetContentRaw(gcp))) {
 			if (!first)
 			    slaxWrite(swp, " _ ");
 			else
 			    first = FALSE;
 
 			unsigned flags = slaxWriteContentQuote(swp,
-					    (const char *) gcp->content);
+					    (const char *) xmlNodeGetContentRaw(gcp));
 			const char *quote = (flags & SEF_SINGLEQ) ? "'" : "\"";
 			slaxWrite(swp, quote);
-			slaxWriteEscaped(swp, (char *) gcp->content, flags);
+			slaxWriteEscaped(swp, (char *) xmlNodeGetContentRaw(gcp), flags);
 			slaxWrite(swp, quote);
 		    }
 		}
@@ -1419,19 +1535,19 @@ slaxWriteJsonArrayOneliner (xmlNodePtr nodep)
 {
     xmlNodePtr childp;
 
-    for (nodep = nodep->children; nodep; nodep = nodep->next) {
-	if (nodep->type != XML_ELEMENT_NODE) /* Must be an element */
+    for (nodep = xmlNodeGetChildren(nodep); nodep; nodep = xmlNodeGetNext(nodep)) {
+	if (xmlNodeGetType(nodep) != XML_ELEMENT_NODE) /* Must be an element */
 	    return FALSE;
 
 	/* Should look at the attributes of that element, but .... */
 
-	childp = nodep->children;
+	childp = xmlNodeGetChildren(nodep);
 	if (childp == NULL) /* Must have one child */
 	    return FALSE;
-	if (childp->next != NULL) /* Must have one exactly child */
+	if (xmlNodeGetNext(childp) != NULL) /* Must have one exactly child */
 	    return FALSE;
 
-	if (childp->type != XML_TEXT_NODE) /* Must be a text node */
+	if (xmlNodeGetType(childp) != XML_TEXT_NODE) /* Must be a text node */
 	    return FALSE;
     }
 
@@ -1441,19 +1557,21 @@ slaxWriteJsonArrayOneliner (xmlNodePtr nodep)
 static int
 slaxWriteJsonIsArray (xmlNodePtr nodep)
 {
-    if (nodep->parent == NULL)
+    xmlNodePtr parent = xmlNodeGetParent(nodep);
+
+    if (parent == NULL)
 	return FALSE;
 
     if (!slaxJsonIsTaggedNode(nodep))
 	return FALSE;
 
-    if (nodep->parent) {
+    if (parent) {
 	xmlAttrPtr attrp;
-	for (attrp = nodep->parent->properties; attrp; attrp = attrp->next) {
-	    if (attrp->children && attrp->children->content) {
-		char *content = (char *) attrp->children->content;
+	for (attrp = xmlNodeGetProperties(parent); attrp; attrp = xmlAttrGetNext(attrp)) {
+	    if (xmlAttrGetChildren(attrp) && xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
+		char *content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
 
-		if (streq((const char *) attrp->name, ATT_TYPE)
+		if (streq((const char *) xmlAttrGetName(attrp), ATT_TYPE)
 		    && streq(content, VAL_ARRAY))
 		    return TRUE;
 	    }
@@ -1468,13 +1586,14 @@ slaxWriteJsonValueTyped (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 			 xmlNodePtr nodep, int trailing_newline,
 			 const char *type_name)
 {
-    const char *comma = nodep->next ? "," : "";
+    const char *comma = xmlNodeGetNext(nodep) ? "," : "";
 
     if (type_name == NULL) {
 	goto simple;
     } else if (streq(type_name, "number")) {
-	if (nodep->children && nodep->children->type == XML_TEXT_NODE) {
-	    slaxWrite(swp, " %s%s", nodep->children->content, comma);
+	xmlNodePtr children = xmlNodeGetChildren(nodep);
+	if (children && xmlNodeGetType(children) == XML_TEXT_NODE) {
+	    slaxWrite(swp, " %s%s", xmlNodeGetContentRaw(children), comma);
 	    if (trailing_newline)
 		slaxWriteNewline(swp, 0);
 	} else goto simple;
@@ -1488,8 +1607,8 @@ slaxWriteJsonValueTyped (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 
     } else {
     simple:
-	if (nodep->children)
-	    slaxWrite(swp, " \"%s\"%s", nodep->children->content, comma);
+	if (xmlNodeGetChildren(nodep))
+	    slaxWrite(swp, " \"%s\"%s", xmlNodeGetContentRaw(xmlNodeGetChildren(nodep)), comma);
 
 	if (trailing_newline)
 	    slaxWriteNewline(swp, 0);
@@ -1502,11 +1621,11 @@ slaxWriteJsonValue (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
 {
     xmlAttrPtr attrp;
 
-    for (attrp = nodep->properties; attrp; attrp = attrp->next) {
-	if (attrp->children && attrp->children->content) {
-	    char *content = (char *) attrp->children->content;
+    for (attrp = xmlNodeGetProperties(nodep); attrp; attrp = xmlAttrGetNext(attrp)) {
+	if (xmlAttrGetChildren(attrp) && xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
+	    char *content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
 
-	    if (streq((const char *) attrp->name, ATT_TYPE)) {
+	    if (streq((const char *) xmlAttrGetName(attrp), ATT_TYPE)) {
 		slaxWriteJsonValueTyped(swp, docp, nodep, trailing_newline,
 					content);
 		return;
@@ -1523,18 +1642,18 @@ slaxWriteJsonElement (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
     int array = slaxWriteJsonIsArray(nodep);
 
     if (elt_name == NULL)
-	elt_name = (const char *) nodep->name;
+	elt_name = (const char *) xmlNodeGetName(nodep);
 
     if (!array)
 	slaxWrite(swp, "\"%s\":", elt_name);
 
     if (type_name == NULL) {
-	if (nodep->children == NULL) {
+	if (xmlNodeGetChildren(nodep) == NULL) {
 	    slaxWrite(swp, "(null: %s)", type_name);
 	    if (trailing_newline)
 		slaxWriteNewline(swp, 0);
 
-	} else if (nodep->children->type != XML_TEXT_NODE) {
+	} else if (xmlNodeGetType(xmlNodeGetChildren(nodep)) != XML_TEXT_NODE) {
 	    slaxWrite(swp, " {");
 	    slaxWriteNewline(swp, NEWL_INDENT);
 	    slaxWriteChildren(swp, docp, nodep, FALSE, FALSE, trailing_newline);
@@ -1553,7 +1672,7 @@ slaxWriteJsonElement (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
 	    xmlNodePtr childp;
 
 	    slaxWrite(swp, " [");
-	    for (childp = nodep->children; childp; childp = childp->next) {
+	    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 		slaxWriteJsonValue(swp, docp, childp, FALSE);
 	    }
 	    slaxWrite(swp, " ],");
@@ -1610,7 +1729,7 @@ slaxWriteAttributes (slax_writer_t *swp, xmlNodePtr nodep, int *must_bracesp)
     const char *pref = NULL;
     xmlAttrPtr attrp;
 
-    for (attrp = nodep->properties; attrp; attrp = attrp->next) {
+    for (attrp = xmlNodeGetProperties(nodep); attrp; attrp = xmlAttrGetNext(attrp)) {
 	static char ext_attr[] = ATT_EXTENSION_ELEMENT_PREFIXES;
 
 	if (slaxWriteIsXmlns(attrp)) /* Skip namespaces */ {
@@ -1619,11 +1738,11 @@ slaxWriteAttributes (slax_writer_t *swp, xmlNodePtr nodep, int *must_bracesp)
 	}
 
 	if (slaxIsXslAttr(attrp)
-	    && streq((const char *) attrp->name, ext_attr))
+	    && streq((const char *) xmlAttrGetName(attrp), ext_attr))
 	    continue;
 
-	if (attrp->children && attrp->children->content) {
-	    char *content = (char *) attrp->children->content;
+	if (xmlAttrGetChildren(attrp) && xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
+	    char *content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
 
 	    /*
 	     * The attribute might be an attribute value template,
@@ -1633,13 +1752,14 @@ slaxWriteAttributes (slax_writer_t *swp, xmlNodePtr nodep, int *must_bracesp)
 	     */
 	    content = slaxMakeAttribValueTemplate(swp, nodep, content);
 
-	    pref = (attrp->ns && attrp->ns->prefix)
-		? (const char *) attrp->ns->prefix : NULL;
+	    xmlNsPtr attrns = xmlAttrGetNs(attrp);
+	    pref = (attrns && xmlNsGetPrefix(attrns))
+		? (const char *) xmlNsGetPrefix(attrns) : NULL;
 
-	    slaxWriteAttribCheckNewline(swp, pref, attrp->name, content);
+	    slaxWriteAttribCheckNewline(swp, pref, xmlAttrGetName(attrp), content);
 
 	    slaxWrite(swp, " %s%s%s%s=%s", pref ?: "", pref ? ":" : "",
-		      attrp->name, slaxSpacesAroundAttributeEquals,
+		      xmlAttrGetName(attrp), slaxSpacesAroundAttributeEquals,
 		      slaxSpacesAroundAttributeEquals);
 	    slaxWrite(swp, "%s", content ?: UNKNOWN_EXPR);
 	    xmlFreeAndEasy(content);
@@ -1654,21 +1774,22 @@ slaxWriteElementFull (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
 {
     const char *pref = NULL;
 
-    if (nodep->ns && nodep->ns->prefix)
-	pref = (const char *) nodep->ns->prefix;
+    xmlNsPtr nodens = xmlNodeGetNs(nodep);
+    if (nodens && xmlNsGetPrefix(nodens))
+	pref = (const char *) xmlNsGetPrefix(nodens);
 
     if (pref == NULL) {
 	char *json = NULL, *type_name = NULL, *elt_name = NULL;
 	xmlAttrPtr attrp;
-	for (attrp = nodep->properties; attrp; attrp = attrp->next) {
-	    if (attrp->children && attrp->children->content) {
-		char *content = (char *) attrp->children->content;
+	for (attrp = xmlNodeGetProperties(nodep); attrp; attrp = xmlAttrGetNext(attrp)) {
+	    if (xmlAttrGetChildren(attrp) && xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
+		char *content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
 
-		if (streq((const char *) attrp->name, ATT_JSON)) {
+		if (streq((const char *) xmlAttrGetName(attrp), ATT_JSON)) {
 		    json = content;
-		} else if (streq((const char *) attrp->name, ATT_TYPE)) {
+		} else if (streq((const char *) xmlAttrGetName(attrp), ATT_TYPE)) {
 		    type_name = content;
-		} else if (streq((const char *) attrp->name, ATT_NAME)) {
+		} else if (streq((const char *) xmlAttrGetName(attrp), ATT_NAME)) {
 		    elt_name = content;
 		} else {
 		    break;
@@ -1688,21 +1809,21 @@ slaxWriteElementFull (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
 	}
     }
 
-    slaxWrite(swp, "<%s%s%s", pref ?: "", pref ? ":" : "", nodep->name);
+    slaxWrite(swp, "<%s%s%s", pref ?: "", pref ? ":" : "", xmlNodeGetName(nodep));
 
-    if (nodep->properties)
+    if (xmlNodeGetProperties(nodep))
 	slaxWriteAttributes(swp, nodep, &must_braces);
 
     slaxWrite(swp, ">");
 
-    if (nodep->nsDef)
+    if (xmlNodeGetNsDef(nodep))
 	must_braces = TRUE;
 
     if (must_braces) {
 	slaxWrite(swp, " ");
 
     } else {
-	if (nodep->children == NULL) {
+	if (xmlNodeGetChildren(nodep) == NULL) {
 	    if (trailing_newline) {
 		slaxWrite(swp, ";");
 		slaxWriteNewline(swp, 0);
@@ -1744,7 +1865,7 @@ static void
 slaxWriteElementSimple (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 			xmlNodePtr nodep)
 {
-    slaxWrite(swp, "%s;", nodep->name);
+    slaxWrite(swp, "%s;", xmlNodeGetName(nodep));
     slaxWriteNewline(swp, 0);
 }
 
@@ -1753,7 +1874,7 @@ slaxWriteImport (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
 {
     char *href = slaxGetAttrib(nodep, ATT_HREF);
 
-    slaxWrite(swp, "%s \"%s\";", nodep->name, href ? href : "????");
+    slaxWrite(swp, "%s \"%s\";", xmlNodeGetName(nodep), href ? href : "????");
     slaxWriteNewline(swp, 0);
 
     xmlFreeAndEasy(href);
@@ -1775,6 +1896,18 @@ slaxWriteTemplateNeedsNewline (slax_writer_t *swp, const char *rname,
     return (starting_length + my_length + SLAX_FUZZ >= line_width);
 }
 
+/*
+ * Forward declarations; full definitions (and the "why") are with
+ * slaxWriteVariable(), the primary user of this var/param-RTF-wrap
+ * unrolling logic.
+ */
+static int
+slaxVarWasAssign (slax_writer_t *swp, xmlNodePtr nodep, char *name, char *sel);
+static char *
+slaxVarIsAssign (slax_writer_t *swp, xmlNodePtr nodep, char *name);
+static const char *
+slaxVarAssignOperator (slax_writer_t *swp);
+
 static void
 slaxWriteNamedTemplateParams (slax_writer_t *swp, xmlDocPtr docp,
 			      xmlNodePtr nodep, int all, int complex)
@@ -1782,23 +1915,36 @@ slaxWriteNamedTemplateParams (slax_writer_t *swp, xmlDocPtr docp,
     int first = TRUE;
     xmlNodePtr childp;
 
-    for (childp = nodep->children; childp; childp = childp->next) {
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 	char *name, *rname;
 	char *sel;
 
-	if (childp->type != XML_ELEMENT_NODE
+	if (xmlNodeGetType(childp) != XML_ELEMENT_NODE
 	    || !slaxIsXsl(childp)
-	    || !streq((const char *) childp->name, ELT_PARAM))
+	    || !streq((const char *) xmlNodeGetName(childp), ELT_PARAM))
 	    continue;
 
+	name = slaxGetAttrib(childp, ATT_NAME);
 	sel = slaxGetAttrib(childp, ATT_SELECT);
-	if (sel || childp->children == NULL) {
+
+	/*
+	 * Skip the wrapper half of a param RTF-avoidance pair; it's
+	 * reconstructed (using ":=") when we reach the sibling that
+	 * holds the real content.  See slaxVarWasAssign().
+	 */
+	if (slaxVarWasAssign(swp, childp, name, sel)) {
+	    xmlFreeAndEasy(name);
+	    xmlFreeAndEasy(sel);
+	    continue;
+	}
+
+	if (sel || xmlNodeGetChildren(childp) == NULL) {
 	    if (complex && !all) {
+		xmlFreeAndEasy(name);
 		xmlFreeAndEasy(sel);
 		continue;
 	    }
 
-	    name = slaxGetAttrib(childp, ATT_NAME);
 	    rname = (name && *name == '$') ? name + 1 : name;
 
 	    if (all) {
@@ -1831,11 +1977,11 @@ slaxWriteNamedTemplateParams (slax_writer_t *swp, xmlDocPtr docp,
 
 	} else {
 	    if (!complex) {
+		xmlFreeAndEasy(name);
 		xmlFreeAndEasy(sel);
 		continue;
 	    }
 
-	    name = slaxGetAttrib(childp, ATT_NAME);
 	    rname = (name && *name == '$') ? name + 1 : name;
 
 	    if (slaxV11(swp) && name
@@ -1846,13 +1992,27 @@ slaxWriteNamedTemplateParams (slax_writer_t *swp, xmlDocPtr docp,
 		continue;
 	    }
 
-	    slaxWrite(swp, "param $%s = {", rname);
+	    char *aname = slaxVarIsAssign(swp, childp, name);
+	    const char *operator;
+
+	    if (aname) {
+		operator = slaxVarAssignOperator(swp);
+	    } else {
+		operator = "=";
+		aname = rname;
+	    }
+
+	    slaxWrite(swp, "param $%s %s {", aname, operator);
 	    slaxWriteNewline(swp, NEWL_INDENT);
 
+	    slaxWriteAllNs(swp, docp, childp);
 	    slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
-	    
+
 	    slaxWrite(swp, "}");
 	    slaxWriteNewline(swp, NEWL_OUTDENT);
+
+	    if (aname != rname)
+		xmlFreeAndEasy(aname);
 	}
 
 	xmlFreeAndEasy(name);
@@ -1871,13 +2031,13 @@ slaxWriteNamedTemplateParams (slax_writer_t *swp, xmlDocPtr docp,
 static int
 slaxNeedsBlankline (xmlNodePtr nodep)
 {
-    if (nodep->prev == NULL)
+    if (xmlNodeGetPrev(nodep) == NULL)
 	return TRUE;
 
     /* Allow whitespace-only text nodes */
-    for (nodep = nodep->prev; nodep && nodep->type == XML_TEXT_NODE;
-	 nodep = nodep->prev)
-	if (!slaxIsWhiteString(nodep->content))
+    for (nodep = xmlNodeGetPrev(nodep); nodep && xmlNodeGetType(nodep) == XML_TEXT_NODE;
+	 nodep = xmlNodeGetPrev(nodep))
+	if (!slaxIsWhiteString(xmlNodeGetContentRaw(nodep)))
 	    return TRUE;
 
     /*
@@ -1888,7 +2048,7 @@ slaxNeedsBlankline (xmlNodePtr nodep)
      * If not, we assume it's unrelated to the element and want
      * to emit a blank line.
      */
-    if (nodep && nodep->type != XML_COMMENT_NODE)
+    if (nodep && xmlNodeGetType(nodep) != XML_COMMENT_NODE)
 	return TRUE;
 
     return FALSE;
@@ -1899,16 +2059,16 @@ slaxWriteIsMainElt (xmlNodePtr nodep)
 {
     xmlNodePtr res = NULL;
 
-    for ( ; nodep; nodep = nodep->next) {
+    for ( ; nodep; nodep = xmlNodeGetNext(nodep)) {
 	if (slaxNodeIsXsl(nodep, NULL))
 	    return NULL;
 
-	if (nodep->type == XML_ELEMENT_NODE) {
+	if (xmlNodeGetType(nodep) == XML_ELEMENT_NODE) {
 	    if (res)
 		return NULL;
 	    res = nodep;
-	} else if (nodep->type == XML_TEXT_NODE
-		   && slaxStringIsWhitespace((const char *) nodep->content)) {
+	} else if (xmlNodeGetType(nodep) == XML_TEXT_NODE
+		   && slaxStringIsWhitespace((const char *) xmlNodeGetContentRaw(nodep))) {
 	    continue;
 	} else
 	    return NULL;
@@ -1943,18 +2103,18 @@ slaxWriteTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     } else if (match) {
 	if (slaxV12(swp) && streq(match, "/")) {
-	    xmlNodePtr childp = nodep->children;
+	    xmlNodePtr childp = xmlNodeGetChildren(nodep);
 
 	    slaxWrite(swp, "main");
 
 	    if (childp && priority == NULL && mode == NULL
-		&& nodep->nsDef == NULL) {
+		&& xmlNodeGetNsDef(nodep) == NULL) {
 		childp = slaxWriteIsMainElt(childp);
 		if (childp) {
 		    /* We have the case where 'main' can take an element */
 		    slaxWrite(swp, " ");
 		    slaxWriteElementFull(swp, docp, childp, TRUE, TRUE);
-		    return;
+		    goto done;
 		}
 	    }
 
@@ -1967,7 +2127,7 @@ slaxWriteTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	/* XXX error */
     }
 
-    if (nodep->children || priority || mode || nodep->nsDef) {
+    if (xmlNodeGetChildren(nodep) || priority || mode || xmlNodeGetNsDef(nodep)) {
 	slaxWrite(swp, " {");
 	slaxWriteNewline(swp, NEWL_INDENT);
 
@@ -1987,7 +2147,7 @@ slaxWriteTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	 * If we emitted a mode or priority statement and we need
 	 * to emit some content, emit a blank line first.
 	 */
-	if (hit && nodep->children)
+	if (hit && xmlNodeGetChildren(nodep))
 	    slaxWriteBlankline(swp);
 
 	slaxWriteNamedTemplateParams(swp, docp, nodep, name == NULL, TRUE);
@@ -2003,6 +2163,7 @@ slaxWriteTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	slaxWriteNewline(swp, 0);
     }
 
+ done:
     xmlFreeAndEasy(mode);
     xmlFreeAndEasy(priority);
     xmlFreeAndEasy(match);
@@ -2021,10 +2182,10 @@ slaxWriteFunctionResultNeedsBraces (slax_writer_t *swp UNUSED, xmlNodePtr nodep)
 {
     xmlNsPtr cur;
 
-    for (cur = nodep->nsDef; cur; cur = cur->next) {
-	if (cur->href && streq((const char *) cur->href, XSL_URI))
+    for (cur = xmlNodeGetNsDef(nodep); cur; cur = xmlNsGetNext(cur)) {
+	if (xmlNsGetHref(cur) && streq((const char *) xmlNsGetHref(cur), XSL_URI))
 	    continue;
-	if (slaxIsReserved((const char *) cur->prefix))
+	if (slaxIsReserved((const char *) xmlNsGetPrefix(cur)))
 	    continue;
 	return TRUE;
     }
@@ -2035,14 +2196,14 @@ slaxWriteFunctionResultNeedsBraces (slax_writer_t *swp UNUSED, xmlNodePtr nodep)
 static void
 slaxWriteFunctionElement (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 {
-    const char *name = (const char *) nodep->name;
+    const char *name = (const char *) xmlNodeGetName(nodep);
     char *sel = NULL, *fn;
 
     if (streq(name, "function")) {
 	fn = slaxGetAttrib(nodep, ATT_NAME);
 
 	if (fn == NULL) {
-	    slaxLog("slax: function with out a name");
+	    slaxLog("slax: function without a name");
 	    return;
 	}
 
@@ -2054,7 +2215,7 @@ slaxWriteFunctionElement (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	slaxWrite(swp, ") {");
 	slaxWriteNewline(swp, NEWL_INDENT);
 
-	slaxWriteNamedTemplateParams(swp, docp, nodep, fn == NULL, TRUE);
+	slaxWriteNamedTemplateParams(swp, docp, nodep, FALSE, TRUE);
 
 	xmlFree(fn);
 
@@ -2125,22 +2286,23 @@ slaxIsSimpleElement (xmlNodePtr nodep)
     if (slaxJsonIsTaggedNode(nodep))
 	return FALSE;
 
-    for ( ; nodep; nodep = nodep->next) {
-	if (nodep->type == XML_ELEMENT_NODE) {
-	    if (nodep->ns && nodep->ns->href) {
+    for ( ; nodep; nodep = xmlNodeGetNext(nodep)) {
+	if (xmlNodeGetType(nodep) == XML_ELEMENT_NODE) {
+	    xmlNsPtr ns = xmlNodeGetNs(nodep);
+	    if (ns && xmlNsGetHref(ns)) {
 		/* Two special namespaces mean this is not simple */
 		if (slaxIsXsl(nodep))
 		    return FALSE;
 
-		if (streq((const char *) nodep->ns->href, SLAX_URI))
+		if (streq((const char *) xmlNsGetHref(ns), SLAX_URI))
 		    return FALSE;
 	    }
 
 	    if (hit++)
 		return FALSE;
 
-	} else if (nodep->type == XML_TEXT_NODE) {
-	    if (!slaxIsWhiteString(nodep->content))
+	} else if (xmlNodeGetType(nodep) == XML_TEXT_NODE) {
+	    if (!slaxIsWhiteString(xmlNodeGetContentRaw(nodep)))
 		return FALSE;
 
 	} else {
@@ -2160,12 +2322,13 @@ slaxWriterFindNext (xmlNodePtr start, const char *name,
 {
     xmlNodePtr cur;
 
-    for (cur = start; cur; cur = cur->next) {
-	if (cur->type != XML_ELEMENT_NODE)
+    for (cur = start; cur; cur = xmlNodeGetNext(cur)) {
+	if (xmlNodeGetType(cur) != XML_ELEMENT_NODE)
 	    continue;
 
-	if (cur->ns && streq((const char *) cur->name, name)
-		    && streq((const char *) cur->ns->href, uri))
+	xmlNsPtr curns = xmlNodeGetNs(cur);
+	if (curns && streq((const char *) xmlNodeGetName(cur), name)
+		    && streq((const char *) xmlNsGetHref(curns), uri))
 	    return cur;
 
 	if (first)
@@ -2205,25 +2368,25 @@ slaxWriteForLoop (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr outer_var,
     if (vselect[0] != '.' || vselect[1] != '\0')
 	return TRUE;
 
-    outer_for = slaxWriterFindNext(outer_var->next,
+    outer_for = slaxWriterFindNext(xmlNodeGetNext(outer_var),
 				   ELT_FOR_EACH, XSL_URI, TRUE);
     if (outer_for == NULL)
 	return TRUE;
 
-    inner_var = slaxWriterFindNext(outer_for->children,
+    inner_var = slaxWriterFindNext(xmlNodeGetChildren(outer_for),
 				   ELT_VARIABLE, XSL_URI, FALSE);
     if (inner_var == NULL)
 	return TRUE;
 
-    inner_for = slaxWriterFindNext(inner_var->next,
+    inner_for = slaxWriterFindNext(xmlNodeGetNext(inner_var),
 				   ELT_FOR_EACH, XSL_URI, TRUE);
     if (inner_for == NULL)
 	return TRUE;
 
     /* Some final checks */
     /* Check: nothing else in for loop */
-    for (cur = inner_for->next; cur; cur = cur->next) {
-	if (cur->type == XML_ELEMENT_NODE)
+    for (cur = xmlNodeGetNext(inner_for); cur; cur = xmlNodeGetNext(cur)) {
+	if (xmlNodeGetType(cur) == XML_ELEMENT_NODE)
 	    return TRUE;
     }
 
@@ -2248,6 +2411,7 @@ slaxWriteForLoop (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr outer_var,
     expr = slaxGetAttrib(outer_for, ATT_SELECT);
 
     slaxWriteBlankline(swp);
+    swp->sw_flags |= SWF_DOTDOTDOT;
     if (!slaxWantParens(swp)) {
 	slaxWrite(swp, "for $%s in ", cp);
 	slaxWriteExpression(swp, outer_for, expr, " {", NEWL_INDENT);
@@ -2255,19 +2419,20 @@ slaxWriteForLoop (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr outer_var,
 	slaxWrite(swp, "for $%s (", cp);
 	slaxWriteExpression(swp, outer_for, expr, ") {", NEWL_INDENT);
     }
+    swp->sw_flags &= ~SWF_DOTDOTDOT;
 
     xmlFree(cp);
     xmlFree(expr);
 
     /* Now we need to check for any "sort" statements */
-    for (cur = outer_for->children; cur; cur = cur->next) {
+    for (cur = xmlNodeGetChildren(outer_for); cur; cur = xmlNodeGetNext(cur)) {
 	if (cur == inner_var)
 	    break;
 
-	if (cur->type != XML_ELEMENT_NODE)
+	if (xmlNodeGetType(cur) != XML_ELEMENT_NODE)
 	    continue;
 
-	if (cur->ns && streq((const char *) cur->name, ELT_SORT)
+	if (xmlNodeGetNs(cur) && streq((const char *) xmlNodeGetName(cur), ELT_SORT)
 		&& slaxIsXsl(cur))
 	    slaxWriteSort(swp, docp, cur);
     }
@@ -2298,11 +2463,10 @@ slaxVarAssignName (const char *name)
     const char *cp, *start, *endp;
     char *vname;
 
-    if (name == NULL
-	    || strncmp(name, slaxVarNsCall, sizeof(slaxVarNsCall) - 1) != 0)
+    cp = slaxVarNsCallMatch(name);
+    if (cp == NULL)
 	return NULL;
 
-    cp = name + sizeof(slaxVarNsCall) - 1;
     if (*cp++ != '$')
 	return NULL;
 
@@ -2333,6 +2497,7 @@ slaxVarAssignName (const char *name)
     return NULL;
 }
 
+
 /*
  * Was this variable the second part of the expansion of an assignment
  * operator?  In order to avoid RTFs, we turn "var $x := <this>;" into
@@ -2352,8 +2517,8 @@ slaxVarWasAssign (slax_writer_t *swp UNUSED, xmlNodePtr nodep,
 	return FALSE;
 
     /* Find the previous variable and look at the variable name */
-    for (cur = nodep->prev; cur; cur = cur->prev) {
-	if (cur->type == XML_ELEMENT_NODE) {
+    for (cur = xmlNodeGetPrev(nodep); cur; cur = xmlNodeGetPrev(cur)) {
+	if (xmlNodeGetType(cur) == XML_ELEMENT_NODE) {
 	    /*
 	     * XXX this can't be right; 'nodep' should be 'cur', but
 	     * making that change breaks 'make test'.  Likely the
@@ -2388,8 +2553,8 @@ slaxVarIsAssign (slax_writer_t *swp UNUSED, xmlNodePtr nodep, char *name UNUSED)
     xmlNodePtr cur;
 
     /* Find the next variable and look at the select attribute */
-    for (cur = nodep->next; cur; cur = cur->next) {
-	if (cur->type == XML_ELEMENT_NODE) {
+    for (cur = xmlNodeGetNext(nodep); cur; cur = xmlNodeGetNext(cur)) {
+	if (xmlNodeGetType(cur) == XML_ELEMENT_NODE) {
 	    cp = slaxGetAttrib(cur, ATT_SELECT);
 	    vname = slaxVarAssignName(cp);
 	    xmlFree(cp);
@@ -2404,17 +2569,151 @@ slaxVarIsAssign (slax_writer_t *swp UNUSED, xmlNodePtr nodep, char *name UNUSED)
     return NULL;
 }
 
+/*
+ * Choose the operator to re-emit for the first half of a collapsed
+ * ":=" wrap pair (see slaxVarIsAssign()).  A wrap pair found in
+ * arbitrary (hand-written, or older-compiled) XSLT input doesn't by
+ * itself say whether the author meant "=" or ":="; by default we
+ * decompile it back to the simpler "=".  Passing "--rtfs" with
+ * "--xslt-to-slax" (as SWDF_RTFS) asks for the unambiguous ":="
+ * instead.
+ */
+static const char *
+slaxVarAssignOperator (slax_writer_t *swp)
+{
+    return (swp->sw_flags & SWDF_RTFS) ? ":=" : "=";
+}
+
+/*
+ * Extract the raw "$name" referenced inside a call to node-set(), with
+ * no splitting at "-temp-".  Used to recognize a with-param's hoisted
+ * RTF-avoidance variable by its exact, full name.  The caller must
+ * free the string.
+ */
+static char *
+slaxVarNodeSetName (const char *sel)
+{
+    const char *cp, *start;
+    char *vname;
+
+    cp = slaxVarNsCallMatch(sel);
+    if (cp == NULL)
+	return NULL;
+
+    if (*cp++ != '$')
+	return NULL;
+
+    start = cp;
+    for ( ; *cp; cp++) {
+	if (*cp == ')') {
+	    vname = xmlMalloc(cp - start + 1);
+	    if (vname == NULL) /* Cannot happen, but feels good anyway */
+		return NULL;
+
+	    memcpy(vname, start, cp - start);
+	    vname[cp - start] = '\0';
+
+	    return vname;
+	}
+
+	if (!slaxIsVarChar(*cp))
+	    return NULL;
+    }
+
+    return NULL;
+}
+
+/*
+ * Is "nodep" a variable that was hoisted out of a with-param's content
+ * by slaxAvoidRtf(), to be re-inlined as "with $x := { ... }" when we
+ * reach the call-template/apply-templates that references it?  A
+ * with-param's value can't be referenced by a sibling with-param (see
+ * slaxAvoidRtf() in slaxloader.c), so unlike the var/param wrap pair,
+ * this hoisted variable sits before the call, not before a with-param.
+ */
+static int
+slaxVarIsWithParamHoist (xmlNodePtr nodep, const char *name)
+{
+    xmlNodePtr cur, wp;
+    char *sel, *vname;
+    int rc = FALSE;
+
+    for (cur = xmlNodeGetNext(nodep); cur; cur = xmlNodeGetNext(cur)) {
+	if (xmlNodeGetType(cur) != XML_ELEMENT_NODE)
+	    continue;
+
+	/* Other hoisted with-param variables for this same call may sit here */
+	if (streq((const char *) xmlNodeGetName(cur), ELT_VARIABLE))
+	    continue;
+
+	if (!streq((const char *) xmlNodeGetName(cur), ELT_CALL_TEMPLATE)
+		&& !streq((const char *) xmlNodeGetName(cur), ELT_APPLY_TEMPLATES))
+	    break;
+
+	for (wp = xmlNodeGetChildren(cur); wp && !rc; wp = xmlNodeGetNext(wp)) {
+	    if (xmlNodeGetType(wp) != XML_ELEMENT_NODE)
+		continue;
+	    if (!streq((const char *) xmlNodeGetName(wp), ELT_WITH_PARAM))
+		continue;
+
+	    sel = slaxGetAttrib(wp, ATT_SELECT);
+	    vname = slaxVarNodeSetName(sel);
+	    xmlFreeAndEasy(sel);
+
+	    if (vname && streq(vname, name))
+		rc = TRUE;
+	    xmlFreeAndEasy(vname);
+	}
+
+	break;
+    }
+
+    return rc;
+}
+
+/*
+ * Does with-param "name"'s "sel" reference a variable hoisted out of
+ * its OWN content by slaxAvoidRtf() (see slaxVarIsWithParamHoist())?
+ * This is distinct from a select that instead came from
+ * slaxHandleEltArg()'s unrelated, pre-existing elt-arg mechanism
+ * (named "slax-temp-arg-N", not "name-temp-N") -- both shapes look
+ * alike (a bare node-set() select), but recompiling the elt-arg form
+ * takes the parens-style call-argument grammar path, so the two must
+ * stay distinguished here to keep decompiled output round-trip
+ * stable: a with-param's own hoist always redecompiles back to
+ * braces-style "with $name = { ... }" (see slaxWriteCallTemplate()
+ * and slaxWriteApplyTemplates()), never collapsed into the call's
+ * parens list, so recompiling it takes the same with-param grammar
+ * path that produced it in the first place.
+ */
+static int
+slaxVarIsWithParamHoistSel (const char *name, const char *sel)
+{
+    char *vname;
+    int rc;
+
+    if (name == NULL || sel == NULL)
+	return FALSE;
+
+    vname = slaxVarAssignName(sel);
+    if (vname == NULL)
+	return FALSE;
+
+    rc = streq(vname, name);
+    xmlFree(vname);
+
+    return rc;
+}
+
 static char *
 slaxVarAssignContents (const char *expr)
 {
     const char *cp, *endp;
     char *res;
 
-    if (expr == NULL
-	    || strncmp(expr, slaxVarNsCall, sizeof(slaxVarNsCall) - 1) != 0)
+    cp = slaxVarNsCallMatch(expr);
+    if (cp == NULL)
 	return NULL;
-
-    cp = expr + sizeof(slaxVarNsCall) - 1;
 
     endp = cp + strlen(cp) - 1;
     if (*endp != ')')
@@ -2427,61 +2726,70 @@ slaxVarAssignContents (const char *expr)
     return res;
 }
 
+/*
+ * Return TRUE if the "exsl" namespace is genuinely referenced
+ * somewhere under nodep in the decompiled output.  slaxAvoidRtf()
+ * unconditionally declares "exsl" on the tree whenever it wraps a
+ * select in "exsl:node-set(...)", but slaxWriteVariable() always
+ * strips that wrap back off at print time (see slaxVarAssignContents()
+ * and slaxVarWasAssign()) -- so the attribute's literal
+ * "exsl:node-set(...)" text never actually makes it into the
+ * decompiled output, even though the namespace node stays on the
+ * tree.  We use the same slaxVarAssignContents() match the real
+ * unwrap uses to recognize and skip over those attributes, so we
+ * only count an "exsl:" occurrence as "used" when the real write
+ * pass would print it too.
+ */
+static int
+slaxTreeUsesExsl (xmlNodePtr nodep)
+{
+    xmlAttrPtr attrp;
+    xmlNodePtr childp;
+    char *content;
+    char *contents;
+
+    for (attrp = xmlNodeGetProperties(nodep); attrp; attrp = xmlAttrGetNext(attrp)) {
+	content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
+	if (content == NULL)
+	    continue;
+
+	contents = slaxVarAssignContents(content);
+	if (contents) {
+	    xmlFree(contents);
+	    continue;
+	}
+
+	if (strstr(content, EXSL_PREFIX ":"))
+	    return TRUE;
+    }
+
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	if (xmlNodeGetType(childp) == XML_ELEMENT_NODE
+		&& slaxTreeUsesExsl(childp))
+	    return TRUE;
+    }
+
+    return FALSE;
+}
+
 static void
 slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 {
     char *name;
     char *sel;
-    char *mvarname = slaxGetAttrib(nodep, ATT_MVARNAME);
-    char *svarname;
-    const char *tag = (nodep->name[0] == 'v') ? "var" : "param";
+    char *mutable = slaxGetAttrib(nodep, ATT_MUTABLE);
+    const char *tag = (xmlNodeGetName(nodep)[0] == 'v') ? "var" : "param";
     xmlNodePtr vnode = nodep;
     char *aname;
     const char *operator;
-    int is_mvar = FALSE;
 
-    if (mvarname) {
-	/*
-	 * If this variable has an 'mvarname' attribute, then we are
-	 * looking at the shadow variable of a mutable variable (aka
-	 * "mvar").  Since shadow variables aren't seen in real SLAX
-	 * code, we skip it, knowing that we'll see the real part
-	 * later.
-	 */
-	xmlFree(mvarname);
-	return;
+    if (mutable) {
+	tag = "mvar";
+	xmlFree(mutable);
     }
 
     name = slaxGetAttrib(nodep, ATT_NAME);
     sel = slaxGetAttrib(nodep, ATT_SELECT);
-    svarname = slaxGetAttrib(nodep, ATT_SVARNAME);
-
-    if (svarname) {
-	/*
-	 * If this variable has an 'svarname' attribute, then we are
-	 * looking at the real part of a mutable variable (aka
-	 * "mvar").  We know that if the mvar is initialized with an
-	 * RTF, then the shadow variable has the contents and the real
-	 * variable has a select attribute containing a call to
-	 * "slax:mvar-init()" with the svarname passed as the only
-	 * parameter.  But the select could also have a scalar value.
-	 * If the select refers to the svar, we need to go find it and
-	 * use that value as the initializer for the mvar.
-	 */
-	const char mvar_init[] = SLAX_PREFIX ":" FUNC_MVAR_INIT "(";
-	tag = "mvar";
-
-	is_mvar = TRUE;
-
-	if (sel && strncmp(sel, mvar_init, strlen(mvar_init)) == 0) {
-	    for (vnode = nodep->prev; vnode; vnode = vnode->prev)
-		if (vnode->type == XML_ELEMENT_NODE)
-		    break;
-	    if (vnode == NULL || vnode->children == NULL)
-		vnode = nodep;	/* Revert */
-	}
-	xmlFree(svarname);
-    }
 
     if (name && sel && slaxV11(swp)
 	&& strncmp(name, slaxForVariablePrefix + 1,
@@ -2525,31 +2833,44 @@ slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
     }
 
     /*
+     * Skip a variable hoisted out of a with-param's RTF-avoidance
+     * wrap; it's reconstructed (using "with $x := { ... }") when we
+     * reach the call-template/apply-templates that references it.
+     * See slaxVarIsWithParamHoist().
+     */
+    if (name && sel == NULL && xmlNodeGetChildren(vnode)
+	    && slaxVarIsWithParamHoist(nodep, name)) {
+	xmlFreeAndEasy(sel);
+	xmlFreeAndEasy(name);
+	return;
+    }
+
+    /*
      * If this is the first part of assignment, use the name of
      * the real variable.
      */
     aname = slaxVarIsAssign(swp, nodep, name);
     if (aname) {
-	operator = ":=";
+	operator = slaxVarAssignOperator(swp);
     } else {
 	operator = "=";
 	aname = name;
     }
 
-    if (vnode->children) {
-	xmlNodePtr childp = vnode->children;
+    if (xmlNodeGetChildren(vnode)) {
+	xmlNodePtr childp = xmlNodeGetChildren(vnode);
 
-	if (childp->next == NULL && childp->type == XML_TEXT_NODE) {
+	if (xmlNodeGetNext(childp) == NULL && xmlNodeGetType(childp) == XML_TEXT_NODE) {
 	    /*
 	     * If there's only one child and it's text, we can emit
 	     * a simple string initializer.
 	     */
 	    slaxWrite(swp, "%s $%s %s \"", tag, aname, operator);
-	    slaxWriteEscaped(swp, (char *) childp->content, SEF_DOUBLEQ);
+	    slaxWriteEscaped(swp, (char *) xmlNodeGetContentRaw(childp), SEF_DOUBLEQ);
 	    slaxWrite(swp, "\";");
 	    slaxWriteNewline(swp, 0);
 
-	} else if (childp->next == NULL && !slaxWantParens(swp)
+	} else if (xmlNodeGetNext(childp) == NULL && !slaxWantParens(swp)
 		   && slaxIsXslElement(childp, ELT_CALL_TEMPLATE)) {
 
 	    slaxWrite(swp, "%s $%s %s ", tag, aname, operator);
@@ -2564,6 +2885,7 @@ slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	    slaxWrite(swp, "%s $%s %s {", tag, aname, operator);
 	    slaxWriteNewline(swp, NEWL_INDENT);
 
+	    slaxWriteAllNs(swp, docp, vnode);
 	    slaxWriteChildren(swp, docp, vnode, FALSE, FALSE, TRUE);
 
 	    slaxWrite(swp, "}");
@@ -2572,36 +2894,6 @@ slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     } else if (sel) {
 	char *selval = sel;
-
-	if (is_mvar) {
-	    /*
-	     * We are looking at an initialization that is a call to
-	     * mvar-init().  We know the real expression is the optional
-	     * fourth argument.  The other args are the mvar name,
-	     * the shadow variable name, and the shadow variable value.
-	     *    $x = slax:mvar-init("x", "slax-x", $slax-x, real/value);
-	     *                           a         b        c
-	     * So we skip over the first three commas and use anything
-	     * else as the initial value.  If there is no fourth
-	     * argument, there's no initial value.
-	     */
-	    do {
-		char *cp = strchr(sel, ','); /* Find 'a' */
-		if (cp == NULL)
-		    break;
-		cp = strchr(cp + 1, ','); /* Find 'b' */
-		if (cp == NULL)
-		    break;
-		cp = strchr(cp + 1, ','); /* Find 'c' */
-		if (cp == NULL)
-		    goto emit_simple;
-
-		selval = cp + 1;
-		cp = selval + strlen(selval) - 1;
-		if (*cp == ')')
-		    *cp = '\0';
-	    } while (0);
-	}
 
 	/*
 	 * The select might be an assignment if this is a function.
@@ -2612,7 +2904,7 @@ slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	if (contents) {
 	    xmlFreeAndEasy(expr);
 	    expr = contents;
-	    operator = ":=";
+	    operator = slaxVarAssignOperator(swp);
 
 	    slaxWrite(swp, "%s $%s %s ", tag, aname, operator);
 	    slaxWriteValue(swp, expr); /* Might be 'contents' */
@@ -2627,8 +2919,6 @@ slaxWriteVariable (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	xmlFreeAndEasy(expr);
 
     } else {
-
-    emit_simple:
 	slaxWrite(swp, "%s $%s;", tag, aname);
 	slaxWriteNewline(swp, 0);
     }
@@ -2646,16 +2936,16 @@ slaxWriteTraceStmt (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 {
     char *sel = slaxGetAttrib(nodep, ATT_SELECT);
 
-    if (nodep->children) {
-	xmlNodePtr childp = nodep->children;
+    if (xmlNodeGetChildren(nodep)) {
+	xmlNodePtr childp = xmlNodeGetChildren(nodep);
 
-	if (childp->next == NULL && childp->type == XML_TEXT_NODE) {
+	if (xmlNodeGetNext(childp) == NULL && xmlNodeGetType(childp) == XML_TEXT_NODE) {
 	    /*
 	     * If there's only one child and it's text, we can emit
 	     * a simple string value.
 	     */
 	    slaxWrite(swp, "trace \"");
-	    slaxWriteEscaped(swp, (char *) childp->content, SEF_DOUBLEQ);
+	    slaxWriteEscaped(swp, (char *) xmlNodeGetContentRaw(childp), SEF_DOUBLEQ);
 	    slaxWrite(swp, "\";");
 	    slaxWriteNewline(swp, 0);
 
@@ -2708,16 +2998,16 @@ slaxWriteMvarStmt (slax_writer_t *swp, xmlDocPtr docp UNUSED,
     const char *sn = append ? "append" : "set";
     const char *op = append ? "+=" : "=";
 
-    if (nodep->children) {
-	xmlNodePtr childp = nodep->children;
+    if (xmlNodeGetChildren(nodep)) {
+	xmlNodePtr childp = xmlNodeGetChildren(nodep);
 
-	if (childp->next == NULL && childp->type == XML_TEXT_NODE) {
+	if (xmlNodeGetNext(childp) == NULL && xmlNodeGetType(childp) == XML_TEXT_NODE) {
 	    /*
 	     * If there's only one child and it's text, we can emit
 	     * a simple string value.
 	     */
 	    slaxWrite(swp, "%s $%s %s \"", sn, name, op);
-	    slaxWriteEscaped(swp, (char *) childp->content, SEF_DOUBLEQ);
+	    slaxWriteEscaped(swp, (char *) xmlNodeGetContentRaw(childp), SEF_DOUBLEQ);
 	    slaxWrite(swp, "\";");
 	    slaxWriteNewline(swp, 0);
 
@@ -2781,16 +3071,16 @@ static void
 slaxWriteSlaxElement (slax_writer_t *swp, xmlDocPtr docp,
 		     xmlNodePtr nodep)
 {
-    if (streq((const char *) nodep->name, ELT_TRACE))
+    if (streq((const char *) xmlNodeGetName(nodep), ELT_TRACE))
 	slaxWriteTraceStmt(swp, docp, nodep);
 
-    else if (streq((const char *) nodep->name, ELT_WHILE))
+    else if (streq((const char *) xmlNodeGetName(nodep), ELT_WHILE))
 	slaxWriteWhileStmt(swp, docp, nodep);
 
-    else if (streq((const char *) nodep->name, ELT_SET_VARIABLE))
+    else if (streq((const char *) xmlNodeGetName(nodep), ELT_SET_VARIABLE))
 	slaxWriteMvarSetStmt(swp, docp, nodep);
 
-    else if (streq((const char *) nodep->name, ELT_APPEND_TO_VARIABLE))
+    else if (streq((const char *) xmlNodeGetName(nodep), ELT_APPEND_TO_VARIABLE))
 	slaxWriteMvarAppendStmt(swp, docp, nodep);
     /*
      * Add new slax elements here
@@ -2806,20 +3096,31 @@ static int
 slaxWriteIsEltArg (slax_writer_t *swp, const char *sel)
 {
     return (slaxV12(swp)
-	    && strncmp(sel, slaxEltArgCall, sizeof(slaxEltArgCall) - 1) == 0)
+	    && (strncmp(sel, slaxEltArgCall, sizeof(slaxEltArgCall) - 1) == 0
+		|| strncmp(sel, slaxEltArgCallExsl,
+			   sizeof(slaxEltArgCallExsl) - 1) == 0
+		|| strncmp(sel, slaxEltArgCallNoRtf,
+			   sizeof(slaxEltArgCallNoRtf) - 1) == 0))
 	? TRUE : FALSE;
 }
 
 static int
 slaxWriteEltArg (slax_writer_t *swp UNUSED, xmlDocPtr docp, xmlNodePtr curp,
-		 const char *sel)
+		 const char *sel, int *need_bracesp)
 {
     xmlNodePtr searchp, nodep;
     char *varname, *cp;
     int off, save_indent = swp->sw_indent, need_braces;
     char *name;
 
-    sel += sizeof(slaxEltArgCallPref) - 1;
+    if (strncmp(sel, slaxEltArgCallPref, sizeof(slaxEltArgCallPref) - 1) == 0)
+	sel += sizeof(slaxEltArgCallPref) - 1;
+    else if (strncmp(sel, slaxEltArgCallPrefExsl,
+		      sizeof(slaxEltArgCallPrefExsl) - 1) == 0)
+	sel += sizeof(slaxEltArgCallPrefExsl) - 1;
+    else
+	sel += sizeof(slaxEltArgCallPrefNoRtf) - 1;
+
     cp = strchr(sel, ')');
     if (cp == NULL)
 	return FALSE;
@@ -2832,10 +3133,10 @@ slaxWriteEltArg (slax_writer_t *swp UNUSED, xmlDocPtr docp, xmlNodePtr curp,
     slaxLog("EltArg: %s", varname);
 
     searchp = slaxHandleEltArgSafeInsert(curp);
-    for (nodep = searchp; nodep; nodep = nodep->prev) {
-	if (nodep->type != XML_ELEMENT_NODE)
+    for (nodep = searchp; nodep; nodep = xmlNodeGetPrev(nodep)) {
+	if (xmlNodeGetType(nodep) != XML_ELEMENT_NODE)
 	    continue;
-	if (!streq(ELT_VARIABLE, (const char *) nodep->name))
+	if (!streq(ELT_VARIABLE, (const char *) xmlNodeGetName(nodep)))
 	    continue;
 	if (!slaxIsXsl(nodep))
 	    continue;
@@ -2849,7 +3150,7 @@ slaxWriteEltArg (slax_writer_t *swp UNUSED, xmlDocPtr docp, xmlNodePtr curp,
 	xmlFree(name);
     }
 
-    if (nodep == NULL || nodep->children == NULL)
+    if (nodep == NULL || xmlNodeGetChildren(nodep) == NULL)
 	return FALSE;
 
     need_braces = slaxNeedsBlock(nodep);
@@ -2867,6 +3168,9 @@ slaxWriteEltArg (slax_writer_t *swp UNUSED, xmlDocPtr docp, xmlNodePtr curp,
     swp->sw_indent = save_indent;
     swp->sw_indent_extra = 0;   /* Just in case it wasn't needed */
 
+    if (need_bracesp)
+	*need_bracesp = need_braces;
+
     return TRUE;
 }
 
@@ -2876,8 +3180,8 @@ slaxWriteApplyTemplates (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
     char *mode = slaxGetAttrib(nodep, ATT_MODE);
     char *sel = slaxGetAttrib(nodep, ATT_SELECT);
     xmlNodePtr childp;
-    int has_no_contents = (nodep->children == NULL
-			&& mode == NULL && nodep->nsDef == NULL);
+    int has_no_contents = (xmlNodeGetChildren(nodep) == NULL
+			&& mode == NULL && xmlNodeGetNsDef(nodep) == NULL);
     const char *trailer = has_no_contents ? ";" : " {";
     int change = has_no_contents ? 0 : NEWL_INDENT;
 
@@ -2908,13 +3212,15 @@ slaxWriteApplyTemplates (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     slaxWriteAllNs(swp, docp, nodep);
 
-    for (childp = nodep->children; childp; childp = childp->next) {
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 	char *name;
 
-	if (childp->type != XML_ELEMENT_NODE)
+	if (xmlNodeGetType(childp) != XML_ELEMENT_NODE)
 	    continue;
 
-	if (streq((const char *) childp->name, "with-param")) {
+	if (streq((const char *) xmlNodeGetName(childp), "with-param")) {
+	    char *aname;
+	    const char *operator;
 
 	    name = slaxGetAttrib(childp, ATT_NAME);
 	    sel = slaxGetAttrib(childp, ATT_SELECT);
@@ -2924,26 +3230,96 @@ slaxWriteApplyTemplates (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 		slaxWrite(swp, "with $%s;", name);
 		slaxWriteNewline(swp, 0);
 
-	    } else {
-		slaxWrite(swp, "with $%s = ", name);
-		if (sel) {
-		    slaxWriteExpression(swp, childp, sel, ";", 0);
+	    } else if (sel) {
+		/*
+		 * The select might be a scalar wrapped in-place by
+		 * slaxAvoidRtf() (no hoisted
+		 * "-temp-" variable, since there's no element content
+		 * to split out); if so, unwrap it instead of printing
+		 * the raw node-set() call.  See slaxVarAssignContents().
+		 * Skip this when sel is an elt-arg hoist reference
+		 * (slaxWriteIsEltArg()); slaxMakeExpression() tokenizes
+		 * and rewrites it via slaxRewriteEltArg(), which assumes
+		 * the call is embedded in a larger expression and
+		 * mishandles one standing alone as the whole select.
+		 */
+		char *expr = !slaxWriteIsEltArg(swp, sel)
+		    ? slaxMakeExpression(swp, childp, sel) : NULL;
+		char *contents = expr ? slaxVarAssignContents(expr) : NULL;
 
-		} else if (childp->children) {
-		    int need_braces = slaxNeedsBlock(childp);
+		if (contents && *contents == '$' && streq(name, contents + 1)) {
+		    /*
+		     * The unwrapped value is just "$name" -- the
+		     * by-name shorthand, but compile-time RTF-avoidance
+		     * wrapped the select before we could see it as such
+		     * above.  Collapse it the same way.
+		     */
+		    slaxWrite(swp, "with $%s;", name);
+		    slaxWriteNewline(swp, 0);
+		    xmlFree(contents);
 
-		    if (need_braces) {
-			slaxWrite(swp, "{");
-			slaxWriteNewline(swp, NEWL_INDENT);
-		    }
+		} else if (contents) {
+		    slaxWrite(swp, "with $%s %s ", name,
+			      slaxVarAssignOperator(swp));
+		    slaxWriteValue(swp, contents);
+		    slaxWrite(swp, ";");
+		    slaxWriteNewline(swp, 0);
+		    xmlFree(contents);
 
-		    slaxWriteChildren(swp, docp, childp, TRUE, FALSE, TRUE);
+		} else {
+		    slaxWrite(swp, "with $%s = ", name);
 
-		    if (need_braces) {
-			slaxWrite(swp, "}");
-			slaxWriteNewline(swp, NEWL_OUTDENT);
+		    /*
+		     * The select might reference a variable hoisted out of
+		     * this with-param's content by slaxAvoidRtf(); if so,
+		     * inline that content instead of printing the raw
+		     * node-set() call.  See slaxVarIsWithParamHoist().  A
+		     * block value needs no trailing ";" (the closing "}"
+		     * already ends the statement); a bare expression does.
+		     */
+		    int elt_need_braces;
+
+		    if (slaxVarNsCallMatch(sel) != NULL
+			    && slaxWriteEltArg(swp, docp, childp, sel,
+						&elt_need_braces)) {
+			if (!elt_need_braces)
+			    slaxWrite(swp, ";");
+			slaxWriteNewline(swp, 0);
+		    } else {
+			slaxWriteExpression(swp, childp, sel, ";", 0);
 		    }
 		}
+
+		xmlFreeAndEasy(expr);
+
+	    } else if (xmlNodeGetChildren(childp)) {
+		int need_braces = slaxNeedsBlock(childp);
+
+		aname = slaxVarIsAssign(swp, childp, name);
+		if (aname) {
+		    operator = slaxVarAssignOperator(swp);
+		} else {
+		    operator = "=";
+		    aname = name;
+		}
+
+		slaxWrite(swp, "with $%s %s ", aname, operator);
+
+		if (need_braces) {
+		    slaxWrite(swp, "{");
+		    slaxWriteNewline(swp, NEWL_INDENT);
+		    slaxWriteAllNs(swp, docp, childp);
+		}
+
+		slaxWriteChildren(swp, docp, childp, TRUE, FALSE, TRUE);
+
+		if (need_braces) {
+		    slaxWrite(swp, "}");
+		    slaxWriteNewline(swp, NEWL_OUTDENT);
+		}
+
+		if (name != aname)
+		    xmlFreeAndEasy(aname);
 	    }
 
 	    xmlFreeAndEasy(sel);
@@ -2952,8 +3328,10 @@ slaxWriteApplyTemplates (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 	} else if (slaxIsXsl(childp)) {
 	    slaxWriteXslElement(swp, docp, childp, NULL);
 
-	} else if (childp->ns && childp->ns->href && slaxV11(swp)
-		   && streq((const char *) childp->ns->href, SLAX_URI)) {
+	} else if (xmlNodeGetNs(childp) && xmlNsGetHref(xmlNodeGetNs(childp))
+		   && slaxV11(swp)
+		   && streq((const char *) xmlNsGetHref(xmlNodeGetNs(childp)),
+			    SLAX_URI)) {
 	    slaxWriteSlaxElement(swp, docp, childp);
 
 	} else {
@@ -2970,6 +3348,8 @@ slaxWriteCallTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 {
     char *name = slaxGetAttrib(nodep, ATT_NAME);
     char *sel;
+    char *aname;
+    const char *operator;
     xmlNodePtr childp;
     int need_braces = FALSE;
     int first = TRUE;
@@ -2978,23 +3358,39 @@ slaxWriteCallTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     xmlFreeAndEasy(name);
 
-    if (nodep->children == NULL) {
+    if (xmlNodeGetChildren(nodep) == NULL) {
 	slaxWrite(swp, ");");
 	slaxWriteNewline(swp, 0);
 	return;
     }
 
-    for (childp = nodep->children; childp; childp = childp->next) {
-	if (childp->type != XML_ELEMENT_NODE)
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	if (xmlNodeGetType(childp) != XML_ELEMENT_NODE)
 	    continue;
 
-	if (childp->children) {
+	if (xmlNodeGetChildren(childp)) {
 	    need_braces = TRUE;
 	    continue;
 	}
 
 	name = slaxGetAttrib(childp, ATT_NAME);
 	sel = slaxGetAttrib(childp, ATT_SELECT);
+
+	/*
+	 * A with-param's own RTF-avoidance hoist (see
+	 * slaxVarIsWithParamHoistSel()) is written as braces-style
+	 * "with $name = { ... }" below, not inlined here, so that
+	 * recompiling it takes the same with-param grammar path (and
+	 * naming scheme) that produced it -- keeping the round trip
+	 * stable instead of switching to slaxHandleEltArg()'s unrelated
+	 * elt-arg mechanism.
+	 */
+	if (slaxVarIsWithParamHoistSel(name, sel)) {
+	    need_braces = TRUE;
+	    xmlFreeAndEasy(sel);
+	    xmlFreeAndEasy(name);
+	    continue;
+	}
 
 	/* Passing byname means "$a = $a", which we abbreviate as just "$a" */
 	int by_name = (name && sel && *sel == '$' && streq(name, sel + 1));
@@ -3012,15 +3408,51 @@ slaxWriteCallTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
 	slaxWrite(swp, "$%s", name);
 	if (!by_name) {
-	    slaxWrite(swp, " = ");
-	    if (sel) {
-		if (!slaxWriteIsEltArg(swp, sel)
-		    || !slaxWriteEltArg(swp, docp, childp, sel)) {
+	    /*
+	     * The select might be a scalar wrapped in-place by
+	     * slaxAvoidRtf() (no hoisted "-temp-"
+	     * variable, since there's no element content to split
+	     * out); if so, unwrap it instead of printing the raw
+	     * node-set() call.  See slaxVarAssignContents().  Skip this
+	     * when sel is an elt-arg hoist reference
+	     * (slaxWriteIsEltArg()); slaxMakeExpression() tokenizes and
+	     * rewrites it via slaxRewriteEltArg(), which assumes the
+	     * call is embedded in a larger expression and mishandles
+	     * one standing alone as the whole select.
+	     */
+	    char *expr = (sel && !slaxWriteIsEltArg(swp, sel))
+		? slaxMakeExpression(swp, nodep, sel) : NULL;
+	    char *contents = expr ? slaxVarAssignContents(expr) : NULL;
 
-		    slaxWriteExpression(swp, nodep, sel, NULL, 0);
-		}
+	    if (contents && *contents == '$' && streq(name, contents + 1)) {
+		/*
+		 * The unwrapped value is just "$name" -- the "$a = $a"
+		 * by-name abbreviation, but compile-time RTF-avoidance
+		 * wrapped the select before the "by_name" check above
+		 * could see it as such.  We've already written "$name"
+		 * above, so there's nothing more to write.
+		 */
+		xmlFree(contents);
 
-	    } else slaxWrite(swp, "''");
+	    } else if (contents) {
+		slaxWrite(swp, " %s ", slaxVarAssignOperator(swp));
+		slaxWriteValue(swp, contents);
+		xmlFree(contents);
+
+	    } else {
+		slaxWrite(swp, " = ");
+		if (sel) {
+		    if ((!slaxWriteIsEltArg(swp, sel)
+			    && slaxVarNsCallMatch(sel) == NULL)
+			|| !slaxWriteEltArg(swp, docp, childp, sel, NULL)) {
+
+			slaxWriteExpression(swp, nodep, sel, NULL, 0);
+		    }
+
+		} else slaxWrite(swp, "''");
+	    }
+
+	    xmlFreeAndEasy(expr);
 	}
 
 	xmlFreeAndEasy(sel);
@@ -3038,27 +3470,65 @@ slaxWriteCallTemplate (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
     slaxWrite(swp, " {");
     slaxWriteNewline(swp, NEWL_INDENT);
 
-    for (childp = nodep->children; childp; childp = childp->next) {
-	if (childp->type != XML_ELEMENT_NODE)
-	    continue;
-	if (childp->children == NULL)
+    slaxWriteAllNs(swp, docp, nodep);
+
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
+	if (xmlNodeGetType(childp) != XML_ELEMENT_NODE)
 	    continue;
 
+	name = slaxGetAttrib(childp, ATT_NAME);
 	sel = slaxGetAttrib(childp, ATT_SELECT);
-	if (sel) {
-	    xmlFree(sel);
+
+	/*
+	 * This with-param's own RTF-avoidance hoist (deferred here by
+	 * the parens loop above); inline the hoisted content back as
+	 * block value.  See slaxVarIsWithParamHoistSel().
+	 */
+	if (slaxVarIsWithParamHoistSel(name, sel)) {
+	    int elt_need_braces;
+
+	    slaxWrite(swp, "with $%s = ", name);
+	    if (slaxWriteEltArg(swp, docp, childp, sel, &elt_need_braces)) {
+		if (!elt_need_braces)
+		    slaxWrite(swp, ";");
+	    } else {
+		slaxWriteExpression(swp, childp, sel, NULL, 0);
+		slaxWrite(swp, ";");
+	    }
+	    slaxWriteNewline(swp, 0);
+
+	    xmlFreeAndEasy(sel);
+	    xmlFreeAndEasy(name);
 	    continue;
 	}
 
-	name = slaxGetAttrib(childp, ATT_NAME);
-	slaxWrite(swp, "with $%s = {", name ?: "????");
-	slaxWriteNewline(swp, NEWL_INDENT);
-	xmlFreeAndEasy(name);
+	xmlFreeAndEasy(sel);
 
+	if (xmlNodeGetChildren(childp) == NULL) {
+	    xmlFreeAndEasy(name);
+	    continue;
+	}
+
+	aname = slaxVarIsAssign(swp, childp, name);
+	if (aname) {
+	    operator = slaxVarAssignOperator(swp);
+	} else {
+	    operator = "=";
+	    aname = name;
+	}
+
+	slaxWrite(swp, "with $%s %s {", aname ?: "????", operator);
+	slaxWriteNewline(swp, NEWL_INDENT);
+
+	slaxWriteAllNs(swp, docp, childp);
 	slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
 
 	slaxWrite(swp, " }");
 	slaxWriteNewline(swp, NEWL_OUTDENT);
+
+	if (name != aname)
+	    xmlFreeAndEasy(aname);
+	xmlFreeAndEasy(name);
     }
 
     slaxWrite(swp, "}");
@@ -3077,6 +3547,7 @@ slaxWriteIf (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     xmlFreeAndEasy(test);
 
+    slaxWriteAllNs(swp, docp, nodep);
     slaxWriteChildren(swp, docp, nodep, FALSE, FALSE, TRUE);
 
     slaxWrite(swp, "}");
@@ -3099,9 +3570,12 @@ slaxWriteForEach (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
     slaxWriteBlankline(swp);
     slaxWrite(swp, "for-each %s", parens[0]);
+    swp->sw_flags |= SWF_DOTDOTDOT;
     slaxWriteExpression(swp, nodep, sel, parens[2], NEWL_INDENT);
+    swp->sw_flags &= ~SWF_DOTDOTDOT;
     xmlFreeAndEasy(sel);
 
+    slaxWriteAllNs(swp, docp, nodep);
     slaxWriteChildren(swp, docp, nodep, FALSE, FALSE, TRUE);
 
     slaxWrite(swp, "}");
@@ -3131,12 +3605,13 @@ slaxHasOtherAttributes (xmlNodePtr nodep, const char **skip)
     xmlAttrPtr attrp;
     const char **cpp;
 
-    for (attrp = nodep->properties; attrp; attrp = attrp->next) {
-	if (attrp->children && attrp->children->content) {
+    for (attrp = xmlNodeGetProperties(nodep); attrp; attrp = xmlAttrGetNext(attrp)) {
+	if (xmlAttrGetChildren(attrp)
+		&& xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
 
 	    /* If the attribute appears in the "skip" list, skip it */
 	    for (cpp = skip; cpp && *cpp; cpp++)
-		if (streq((const char *) attrp->name, *cpp))
+		if (streq((const char *) xmlAttrGetName(attrp), *cpp))
 		    break;
 	    if (cpp && *cpp)
 		continue;
@@ -3157,17 +3632,18 @@ slaxWriteAllAttributes (slax_writer_t *swp, xmlNodePtr nodep,
     char *content;
     const char **cpp;
 
-    for (attrp = nodep->properties; attrp; attrp = attrp->next) {
-	if (attrp->children && attrp->children->content) {
+    for (attrp = xmlNodeGetProperties(nodep); attrp; attrp = xmlAttrGetNext(attrp)) {
+	if (xmlAttrGetChildren(attrp)
+		&& xmlNodeGetContentRaw(xmlAttrGetChildren(attrp))) {
 
 	    /* If the attribute appears in the "skip" list, skip it */
 	    for (cpp = skip; cpp && *cpp; cpp++)
-		if (streq((const char *) attrp->name, *cpp))
+		if (streq((const char *) xmlAttrGetName(attrp), *cpp))
 		    break;
 	    if (cpp && *cpp)
 		continue;
 
-	    content = (char *) attrp->children->content;
+	    content = (char *) xmlNodeGetContentRaw(xmlAttrGetChildren(attrp));
 
 	    /*
 	     * The attribute might be an attribute value template,
@@ -3178,11 +3654,11 @@ slaxWriteAllAttributes (slax_writer_t *swp, xmlNodePtr nodep,
 	    if (avt)
 		content = slaxMakeAttribValueTemplate(swp, nodep, content);
 
-	    pref = (attrp->ns && attrp->ns->prefix)
-		? (const char *) attrp->ns->prefix : NULL;
+	    pref = (xmlAttrGetNs(attrp) && xmlNsGetPrefix(xmlAttrGetNs(attrp)))
+		? (const char *) xmlNsGetPrefix(xmlAttrGetNs(attrp)) : NULL;
 
 	    slaxWrite(swp, "%s%s%s %s;", pref ?: "", pref ? ":" : "",
-		      attrp->name, content ?: UNKNOWN_EXPR);
+		      xmlAttrGetName(attrp), content ?: UNKNOWN_EXPR);
 	    slaxWriteNewline(swp, 0);
 
 	    if (avt)
@@ -3299,7 +3775,7 @@ slaxWriteCopyNode (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 
     slaxWrite(swp, "copy-node%s%s", value ? " " : "", value ?: "");
 
-    if (nodep->children || use) {
+    if (xmlNodeGetChildren(nodep) || use) {
 	slaxWrite(swp, " {");
 	slaxWriteNewline(swp, NEWL_INDENT);
 
@@ -3447,7 +3923,7 @@ slaxWriteAttributeSetStatement (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 	slaxWriteBlankline(swp);
 
     slaxWrite(swp, "attribute-set %s", name);
-    if (nodep->children || nodep->nsDef || asets) {
+    if (xmlNodeGetChildren(nodep) || xmlNodeGetNsDef(nodep) || asets) {
 	slaxWrite(swp, " {");
 	slaxWriteNewline(swp, NEWL_INDENT);
 
@@ -3481,7 +3957,7 @@ slaxWriteElementStatement (slax_writer_t *swp, xmlDocPtr docp UNUSED,
     char *expr = slaxMakeAttribValueTemplate(swp, nodep, name);
 
     slaxWrite(swp, "element %s", expr);
-    if (nodep->children || nodep->nsDef || asets || ns) {
+    if (xmlNodeGetChildren(nodep) || xmlNodeGetNsDef(nodep) || asets || ns) {
 	slaxWrite(swp, " {");
 	slaxWriteNewline(swp, NEWL_INDENT);
 
@@ -3525,12 +4001,12 @@ slaxWriteChoose (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
     const char **parens = slaxParens(swp);
 
     slaxWriteBlankline(swp);
-    for (childp = nodep->children; childp; childp = childp->next) {
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 
-	if (childp->type != XML_ELEMENT_NODE)
+	if (xmlNodeGetType(childp) != XML_ELEMENT_NODE)
 	    continue;
 
-	if (streq((const char *) childp->name, ELT_WHEN)) {
+	if (streq((const char *) xmlNodeGetName(childp), ELT_WHEN)) {
 	    char *test = slaxGetAttrib(childp, ATT_TEST);
 
 	    if (!first)
@@ -3542,13 +4018,15 @@ slaxWriteChoose (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 
 	    xmlFreeAndEasy(test);
 
+	    slaxWriteAllNs(swp, docp, childp);
 	    slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
 
-	} else if (streq((const char *) childp->name, ELT_OTHERWISE)) {
+	} else if (streq((const char *) xmlNodeGetName(childp), ELT_OTHERWISE)) {
 	    slaxWriteNewline(swp, NEWL_OUTDENT);
 	    slaxWrite(swp, "} else {");
 	    slaxWriteNewline(swp, NEWL_INDENT);
 
+	    slaxWriteAllNs(swp, docp, childp);
 	    slaxWriteChildren(swp, docp, childp, FALSE, FALSE, TRUE);
 
 	} /* XXX else error */
@@ -3567,7 +4045,7 @@ slaxWritePreAndStripSpace (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 			    xmlNodePtr nodep)
 {
     if (swp->sw_indent == 0) {
-	const char *name = (const char *) nodep->name;
+	const char *name = (const char *) xmlNodeGetName(nodep);
 	char *elements = slaxGetAttrib(nodep, ATT_ELEMENTS);
     
 	slaxWrite(swp, "%s %s;", name, elements);
@@ -3597,7 +4075,7 @@ slaxWriteComplexElement (slax_writer_t *swp, xmlDocPtr docp UNUSED,
 {
     slaxWrite(swp, "%s%s%s", stmt, arg ? " " : "", arg ?: "");
 
-    if (nodep->children == NULL) {
+    if (xmlNodeGetChildren(nodep) == NULL) {
 	slaxWrite(swp, ";");
 	slaxWriteNewline(swp, 0);
 	return;
@@ -3708,7 +4186,7 @@ static void
 slaxWriteXslElement (slax_writer_t *swp, xmlDocPtr docp,
 		     xmlNodePtr nodep, int *statep)
 {
-    const char *name = (const char *) nodep->name;
+    const char *name = (const char *) xmlNodeGetName(nodep);
     slax_func_table_t *sftp;
     slax_func_t func = slaxWriteElement;
 
@@ -3716,7 +4194,7 @@ slaxWriteXslElement (slax_writer_t *swp, xmlDocPtr docp,
 	if (*statep == STATE_PAST_DECLS) {
 	    /* nothing */
 
-	} else if (nodep->type == XML_COMMENT_NODE) {
+	} else if (xmlNodeGetType(nodep) == XML_COMMENT_NODE) {
 	    /* nothing */
 
 	} else if (streq(name, "variable") || streq(name, "param")) {
@@ -3742,7 +4220,7 @@ slaxWriteXslElement (slax_writer_t *swp, xmlDocPtr docp,
 
     if (swp->sw_flags & SWF_LINENO) {
 	/* We want to show line numbers, but there's no pretty way */
-	slaxWrite(swp, "/* line %d */\n", nodep->line);
+	slaxWrite(swp, "/* line %d */\n", xmlNodeGetLine(nodep));
     }
 
     if (func)
@@ -3811,10 +4289,18 @@ slaxWriteCommentMustWrap (const char *str, int line_width)
     return FALSE;
 }
 
+static inline char *
+slaxWriteAppend (char *bp, char *ep, char ch)
+{
+    if (bp + 1 < ep)  /* Leave room for trailing NUL */
+        *bp++ = ch;
+    return bp;
+}
+
 static void
 slaxWriteComment (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
 {
-    char *cp = (char *) nodep->content;
+    char *cp = (char *) xmlNodeGetContentRaw(nodep);
     int first = TRUE;
     char *start;
 
@@ -3880,8 +4366,8 @@ slaxWriteComment (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
 	} else if (*cp == '/') {
 	    if (cp[1] == '*') {
 		/* Putting slash-star inside a comment is not permitted */
-		*bp++ = *cp;
-		*bp++ = ' ';
+		bp = slaxWriteAppend(bp, ep, *cp);
+		bp = slaxWriteAppend(bp, ep, ' ');
 		continue;
 	    }
 
@@ -3894,8 +4380,8 @@ slaxWriteComment (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
 		if (tlen == wlen)
 		    break;
 
-		*bp++ = *cp;
-		*bp++ = ' ';
+		bp = slaxWriteAppend(bp, ep, *cp);
+		bp = slaxWriteAppend(bp, ep, ' ');
 		continue;
 	    }
 
@@ -3903,13 +4389,13 @@ slaxWriteComment (slax_writer_t *swp, xmlDocPtr docp UNUSED, xmlNodePtr nodep)
 	    continue;
 	}
 
-	*bp++ = *cp;
+	bp = slaxWriteAppend(bp, ep, *cp);
     }
 
     while (bp > buf && bp[-1] == ' ')
 	bp -= 1;
 
-    *bp = '\0';
+    *bp = '\0';   /* Always room for the trailing NUL */
 
     start = buf;
 
@@ -3936,7 +4422,7 @@ slaxWriteCommentStatement (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep)
 {
     slaxWrite(swp, "comment");
 
-    if (nodep->children == NULL) {
+    if (xmlNodeGetChildren(nodep) == NULL) {
 	slaxWrite(swp, ";");
 	slaxWriteNewline(swp, 0);
 	return;
@@ -3983,18 +4469,18 @@ slaxWriteChildren (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
 	    leading_newline = FALSE;		\
         }
 
-    for (childp = nodep->children; childp; childp = childp->next) {
+    for (childp = xmlNodeGetChildren(nodep); childp; childp = xmlNodeGetNext(childp)) {
 	/*
 	 * Do not recurse if we've already seen write errors
 	 */
 	if (swp->sw_errors)
 	    return;
 
-	switch (childp->type) {
+	switch (xmlNodeGetType(childp)) {
 	case XML_TEXT_NODE:
-	    if (!slaxIsWhiteString(childp->content)) {
+	    if (!slaxIsWhiteString(xmlNodeGetContentRaw(childp))) {
 		WRITE_LEADING_NEWLINE();
-		slaxWriteExpr(swp, childp->content, initializer, FALSE);
+		slaxWriteExpr(swp, xmlNodeGetContentRaw(childp), initializer, FALSE);
 		state = STATE_PAST_DECLS;
 	    }
 	    break;
@@ -4004,14 +4490,17 @@ slaxWriteChildren (slax_writer_t *swp, xmlDocPtr docp, xmlNodePtr nodep,
 		WRITE_LEADING_NEWLINE();
 		slaxWriteXslElement(swp, docp, childp, &state);
 
-	    } else if (slaxV11(swp) && childp->ns && childp->ns->href
-		       && streq((const char *) childp->ns->href,
+	    } else if (slaxV11(swp) && xmlNodeGetNs(childp)
+		       && xmlNsGetHref(xmlNodeGetNs(childp))
+		       && streq((const char *) xmlNsGetHref(xmlNodeGetNs(childp)),
 				(const char *) FUNC_URI)) {
 		WRITE_LEADING_NEWLINE();
 		slaxWriteFunctionElement(swp, docp, childp);
 
-	    } else if (slaxV11(swp) && childp->ns && childp->ns->href
-		       && streq((const char *) childp->ns->href, SLAX_URI)) {
+	    } else if (slaxV11(swp) && xmlNodeGetNs(childp)
+		       && xmlNsGetHref(xmlNodeGetNs(childp))
+		       && streq((const char *) xmlNsGetHref(xmlNodeGetNs(childp)),
+				SLAX_URI)) {
 		WRITE_LEADING_NEWLINE();
 		slaxWriteSlaxElement(swp, docp, childp);
 
@@ -4112,7 +4601,7 @@ slaxWriteDocument (slax_writer_t *swp, xmlDocPtr docp)
     int partial = swp->sw_flags & SWDF_PARTIAL;
 
     nodep = xmlDocGetRootElement(docp);
-    if (nodep == NULL || nodep->name == NULL)
+    if (nodep == NULL || xmlNodeGetName(nodep) == NULL)
 	return TRUE;
 
     if (!partial) {
@@ -4129,14 +4618,14 @@ slaxWriteDocument (slax_writer_t *swp, xmlDocPtr docp)
     /*
      * Write out all top-level comments before doing anything else
      */
-    for (childp = docp->children; childp; childp = childp->next)
-	if (childp->type == XML_COMMENT_NODE)
+    for (childp = xmlDocGetChildren(docp); childp; childp = xmlNodeGetNext(childp))
+	if (xmlNodeGetType(childp) == XML_COMMENT_NODE)
 	    slaxWriteComment(swp, docp, childp);
 
     slaxWriteAllNs(swp, docp, nodep);
 
-    if (streq((const char *) nodep->name, ELT_STYLESHEET)
-		|| streq((const char *) nodep->name, ELT_TRANSFORM)) {
+    if (streq((const char *) xmlNodeGetName(nodep), ELT_STYLESHEET)
+		|| streq((const char *) xmlNodeGetName(nodep), ELT_TRANSFORM)) {
 	slaxWriteChildren(swp, docp, nodep, FALSE, FALSE, TRUE);
 
     } else if (partial) {
@@ -4235,7 +4724,7 @@ slaxWriteNode (slaxWriterFunc_t func, void *data, xmlNodePtr nodep,
  * The only current case is "..."/slax:build-sequnce.
  */
 int
-slaxWriteRedoFunction (slax_data_t *sdp UNUSED, const char *func,
+slaxWriteRedoFunction (slax_data_t *sdp, const char *func,
 		       slax_string_t *xpath)
 {
     slax_string_t *cur, *prev;
@@ -4243,7 +4732,8 @@ slaxWriteRedoFunction (slax_data_t *sdp UNUSED, const char *func,
 
     slaxLog("slaxWriteFunction: function %s", func);
 
-    if (xpath && streq(func, SLAX_PREFIX ":" FUNC_BUILD_SEQUENCE)) {
+    if (xpath && (sdp->sd_flags & SDF_DOTDOTDOT)
+	    && streq(func, SLAX_PREFIX ":" FUNC_BUILD_SEQUENCE)) {
 	slaxLog("slaxWriteFunction: %s ... ??? ",
 		  xpath ? xpath->ss_token : "");
 
@@ -4304,7 +4794,7 @@ slaxWriteTernaryExpression (slax_data_t *sdp, xmlNodePtr cur,
     slax_writer_t sw;
 
     bzero(&sw, sizeof(sw));
-    sw.sw_filename = (const char *) cur->doc->name;
+    sw.sw_filename = (const char *) xmlDocGetName(xmlNodeGetDoc(cur));
 
     expr = slaxMakeExpressionString(&sw, cur, xpath);
     sdp->sd_errors += sw.sw_errors;
@@ -4325,11 +4815,11 @@ slaxWriteFind (xmlNodePtr nodep, const char *name)
 {
     xmlNodePtr cur;
 
-    for (cur = nodep->children; cur; cur = cur->next) {
-	if (cur->type != XML_ELEMENT_NODE)
+    for (cur = xmlNodeGetChildren(nodep); cur; cur = xmlNodeGetNext(cur)) {
+	if (xmlNodeGetType(cur) != XML_ELEMENT_NODE)
 	    continue;
 
-	if (cur->ns && streq((const char *) cur->name, name)
+	if (xmlNodeGetNs(cur) && streq((const char *) xmlNodeGetName(cur), name)
 		&& slaxIsXsl(cur))
 	    return cur;
     }
@@ -4414,11 +4904,13 @@ slaxWriteRedoTernary (slax_data_t *sdp, slax_string_t *func)
     nodep = sdp->sd_nodep;
     slaxLog("slaxTernaryCheck: %s", vname);
 
-    for (cur = nodep->prev; cur; cur = cur->prev) {
-	if (cur->type == XML_ELEMENT_NODE) {
+    for (cur = xmlNodeGetPrev(nodep); cur; cur = xmlNodeGetPrev(cur)) {
+	if (xmlNodeGetType(cur) == XML_ELEMENT_NODE) {
 	    char *cp = slaxGetAttrib(cur, ATT_NAME);
-	    if (cp && streq(cp, vname)) {
-		xmlFree(cp);
+	    int match = (cp && streq(cp, vname));
+
+	    xmlFreeAndEasy(cp);
+	    if (match) {
 		newp = slaxWriteTernaryAsString(sdp, cur);
 		if (newp) {
 		    slaxStringFree(func);

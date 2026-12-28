@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.159.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A sort key that reads a sibling of the item's parent.  pin warns
+    and keeps the whole input.
+    Expected (xsltproc, one line):
+      <out><f>three</f><f>one</f><f>two</f></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:apply-templates select="top/grp/foo">
+        <xsl:sort select="../bar" order="descending"/>
+        <xsl:sort select="."/>
+      </xsl:apply-templates>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="foo">
+    <f><xsl:value-of select="."/></f>
+  </xsl:template>
+</xsl:stylesheet>

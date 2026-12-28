@@ -1,0 +1,14 @@
+compiled 1 pattern
+<out>
+   <a>1:a</a>
+   <a>2:b</a>
+   <a>3:c</a>
+   <i>
+      <x>1</x>
+      <x>2</x>
+   </i>
+   <i>
+      <x>3</x>
+   </i>
+   <c>2</c>
+</out>

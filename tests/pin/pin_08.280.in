@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.280.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Copies of elements in a prefixed and a default namespace, with an
+    unused namespace in scope from an ancestor, and an element that
+    redeclares a prefix.  Each copy declares what's in scope.
+  -->
+  <xsl:template match="/">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="item">
+    <xsl:copy-of select="."/>
+  </xsl:template>
+</xsl:stylesheet>

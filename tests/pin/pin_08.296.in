@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.296.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A called template counts the context's comments.
+  -->
+  <xsl:template match="item">
+    <r><xsl:call-template name="cc"/></r>
+  </xsl:template>
+  <xsl:template name="cc">
+    <n v="{count(.//comment())}"/>
+  </xsl:template>
+</xsl:stylesheet>

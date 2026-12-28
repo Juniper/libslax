@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.127.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Text keys compare as bytes, as libxslt does: digits, then upper
+    case, then "_", then lower case.  case-order is accepted and ignored,
+    also as libxslt does.
+    Expected (one line):
+      <out><d>[][1][A][Ab][B][Z][_x][a][aB][ab][b]</d><u>[][1][A][Ab][B][Z][_x][a][aB][ab][b]</u><l>[][1][A][Ab][B][Z][_x][a][aB][ab][b]</l><dd>[b][ab][aB][a][_x][Z][B][Ab][A][1][]</dd></out>
+  -->
+
+<xsl:template match="top"><out>
+<d><xsl:for-each select="w"><xsl:sort select="."/>[<xsl:value-of select="."/>]</xsl:for-each></d>
+<u><xsl:for-each select="w"><xsl:sort select="." case-order="upper-first"/>[<xsl:value-of select="."/>]</xsl:for-each></u>
+<l><xsl:for-each select="w"><xsl:sort select="." case-order="lower-first"/>[<xsl:value-of select="."/>]</xsl:for-each></l>
+<dd><xsl:for-each select="w"><xsl:sort select="." order="descending"/>[<xsl:value-of select="."/>]</xsl:for-each></dd>
+</out></xsl:template>
+</xsl:stylesheet>

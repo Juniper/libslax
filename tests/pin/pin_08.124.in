@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.124.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    The keys of pin_08.123 in a template that also applies templates,
+    so its for-each runs in the body engine (BIA_FOR_EACH) instead of
+    the op engine.  The output must be the same.
+    Expected (one line):
+      <out><p>bcdea</p><s>eabcd</s><s2>dcbae</s2><ns>adcbe</ns><up>edcba</up><kx>bdcea</kx><u>bdcea</u><var>dabce</var><dv>dbaec</dv><m1>becda</m1><el>acdeb</el><el2>bacde</el2><mk>bacde</mk><mkd>edcab</mkd><pos>adcbe</pos><nd>cebad</nd></out>
+  -->
+
+<xsl:template match="top"><out>
+<p><xsl:for-each select="i"><xsl:sort select="t[. != 'a']"/><xsl:value-of select="@id"/></xsl:for-each></p>
+<s><xsl:for-each select="i"><xsl:sort select="string(@n)" data-type="number"/><xsl:value-of select="@id"/></xsl:for-each></s>
+<s2><xsl:for-each select="i"><xsl:sort select="@n" data-type="number" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></s2>
+<ns><xsl:for-each select="i"><xsl:sort select="normalize-space(f)"/><xsl:value-of select="@id"/></xsl:for-each></ns>
+<up><xsl:for-each select="i"><xsl:sort select="../@id"/><xsl:sort select="@id" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></up>
+<kx><xsl:for-each select="i"><xsl:sort select="k/@x" data-type="number"/><xsl:value-of select="@id"/></xsl:for-each></kx>
+<u><xsl:for-each select="i"><xsl:sort select="t | k/@x"/><xsl:value-of select="@id"/></xsl:for-each></u>
+<var><xsl:variable name="m" select="'v'"/><xsl:for-each select="i"><xsl:sort select="*[name() = $m]" data-type="number"/><xsl:value-of select="@id"/></xsl:for-each></var>
+<dv><xsl:for-each select="i"><xsl:sort select="v div w" data-type="number"/><xsl:value-of select="@id"/></xsl:for-each></dv>
+<m1><xsl:for-each select="i"><xsl:sort select="w - 1" data-type="number" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></m1>
+<el><xsl:for-each select="i"><xsl:sort select="not(t)"/><xsl:sort select="t"/><xsl:value-of select="@id"/></xsl:for-each></el>
+<el2><xsl:for-each select="i"><xsl:sort select="not(t)" data-type="number"/><xsl:sort select="t"/><xsl:value-of select="@id"/></xsl:for-each></el2>
+<mk><xsl:for-each select="i"><xsl:sort select="t"/><xsl:value-of select="@id"/></xsl:for-each></mk>
+<mkd><xsl:for-each select="i"><xsl:sort select="t" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></mkd>
+<pos><xsl:for-each select="i"><xsl:sort select="position() mod 2" data-type="number"/><xsl:value-of select="@id"/></xsl:for-each></pos>
+<nd><xsl:for-each select="i"><xsl:sort select="v" data-type="number" order="descending"/><xsl:value-of select="@id"/></xsl:for-each></nd>
+<xsl:apply-templates select="zz"/></out></xsl:template>
+<xsl:template match="zz"/>
+</xsl:stylesheet>

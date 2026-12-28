@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.286.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Comments and PIs in the input: kept by a streamed copy and by the
+    ops path's copy, dropped by the built-in templates and value-of,
+    and seen by comment() and node().
+  -->
+  <xsl:template match="/">
+    <out><xsl:apply-templates/></out>
+  </xsl:template>
+
+  <xsl:template match="cp">
+    <xsl:copy-of select="."/>
+  </xsl:template>
+
+  <xsl:template match="ops">
+    <o><xsl:copy-of select="."/><xsl:copy-of select="."/></o>
+  </xsl:template>
+
+  <xsl:template match="val">[<xsl:value-of select="."/>]</xsl:template>
+
+  <xsl:template match="cnt">(<xsl:value-of select="count(comment())"/>,<xsl:value-of select="count(node())"/>)</xsl:template>
+</xsl:stylesheet>

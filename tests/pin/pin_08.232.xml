@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doc>
+  <ch>
+    <h>H1</h>
+    <p>a</p>
+    <p>b</p>
+    <n>x</n>
+    <p>c</p>
+    <sec>
+      <h>H2</h>
+      <p>d</p>
+    </sec>
+  </ch>
+  <ch>
+    <p>e</p>
+    <sec>
+      <p>f</p>
+      <h>H3</h>
+      <p>g</p>
+      <sec>
+        <p>h</p>
+      </sec>
+    </sec>
+  </ch>
+</doc>

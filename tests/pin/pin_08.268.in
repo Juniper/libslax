@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.268.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    An undefined variable in an attribute value template.  xsltproc
+    (libbxslt) puts the caret under $nope (column 20); pin points at
+    the start of the value, the "{" in column 19, since it doesn't
+    yet know a column inside the value (todo.rst T100):
+
+      pin_08.268.in:18:20: fatal error: the variable '$nope' is undefined
+      18 |     <out a="x" b="{$nope}"/>
+         |                    ^
+  -->
+  <xsl:template match="/">
+    <out a="x" b="{$nope}"/>
+  </xsl:template>
+</xsl:stylesheet>

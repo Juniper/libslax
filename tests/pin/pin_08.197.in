@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.197.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A template that counts its siblings, under the built-in parent
+    template.  From the first p on, a team's children are kept and run
+    when the team closes; the text between them stays in order.
+
+    Expected (xsltproc, one line):
+      headT1mid<p n="a" c="1"/>x<p n="b" c="0"/>yq1<p n="c" c="2"/>tail<p n="d" c="1"/><p n="e" c="0"/>
+  -->
+
+<xsl:template match="p"><xsl:variable name="s" select="@s"/><p n="{@n}" c="{count(../p[@s &gt; $s])}"/></xsl:template>
+</xsl:stylesheet>

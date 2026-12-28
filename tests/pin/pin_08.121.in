@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.121.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    An attribute value may hold either quote: from a single-quoted input
+    attribute, a literal result attribute, an AVT, xsl:attribute, or a
+    copied element.  A '"' is written as "&quot;".
+    Expected (one line):
+      <out><l v="say &quot;hi&quot;" w="it's"/><t v="say &quot;hi&quot;" w="it's"/><e v="say &quot;hi&quot;" w="&quot;q&quot;"/><a n="say &quot;hi&quot;" m="it's"/><f v="say &quot;hi&quot;" w="&quot;"/></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <l v='say "hi"' w="it's"/>
+      <t v="{a/@n}" w="{a/@m}"/>
+      <e>
+        <xsl:attribute name="v"><xsl:value-of select="a/@n"/></xsl:attribute>
+        <xsl:attribute name="w">"q"</xsl:attribute>
+      </e>
+      <xsl:copy-of select="a"/>
+      <xsl:for-each select="a">
+        <f v="{@n}" w='"'/>
+      </xsl:for-each>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

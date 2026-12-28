@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" xmlns:slax="http://xml.libslax.org/slax" xmlns:xutil="http://xml.libslax.org/xutil" version="1.0" extension-element-prefixes="slax-ext slax xutil">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:slax="http://xml.libslax.org/slax" xmlns:xutil="http://xml.libslax.org/xutil" version="1.0" extension-element-prefixes="slax xutil">
   <xsl:variable name="count" select="10"/>
-  <xsl:variable name="input-temp-1">
+  <xsl:variable name="input">
     <order>
       <fries type="number">
         <xsl:value-of select="1"/>
@@ -25,17 +25,15 @@
       </sandwich>
     </order>
   </xsl:variable>
-  <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="input" select="slax-ext:node-set($input-temp-1)"/>
   <xsl:template match="/">
     <top>
-      <xsl:variable name="full-temp-2">
+      <xsl:variable name="full">
         <full>
           <xsl:for-each xmlns:slax="http://xml.libslax.org/slax" select="slax:build-sequence(0, $count)">
             <xsl:copy-of select="$input"/>
           </xsl:for-each>
         </full>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="full" select="slax-ext:node-set($full-temp-2)"/>
       <input>
         <xsl:copy-of select="$input"/>
       </input>

@@ -13,8 +13,12 @@ ACLOCAL_AMFLAGS = -I m4
 SUBDIRS = \
     libpsu \
     parrotdb \
+    libnus \
+    libbxml \
+    libback \
+    libbxslt \
+    libpin \
     libslax \
-    libxi \
     extensions \
     slaxproc \
     tests \
@@ -22,19 +26,22 @@ SUBDIRS = \
     bin
 
 bin_SCRIPTS=slax-config
-dist_doc_DATA = Copyright doc/slax.txt
+dist_doc_DATA = Copyright
 
 EXTRA_DIST = \
     slax-config.in \
     warnings.mk \
+    lto.mk \
     README.md \
     INSTALL.md \
     packaging/rpm/libslax.spec
 
-.PHONY: test tests
+CLEANFILES =
 
-test tests:
-	@(cd tests ; ${MAKE} test)
+include ${top_srcdir}/tests/report.mk
+
+tests-run:
+	@(cd tests ; REPORT_PATH="$${REPORT_PATH}tests/" ${MAKE} tests)
 
 errors:
 	@(cd tests/errors ; ${MAKE} errors)
@@ -42,6 +49,14 @@ errors:
 docs:
 	@(cd doc ; ${MAKE} docs)
 
+if WITH_BEAR
+HW_CPU=`sysctl -n hw.ncpu`
+bear:
+	@${BEAR} -- ${MAKE} -j${HW_CPU} clean all
+else
+bear:
+	@${MAKE} clean all
+endif
 
 DIST_FILES_DIR = ~/Dropbox/dist-files/
 GH_PAGES_DIR = gh-pages/
@@ -50,18 +65,6 @@ PACKAGE_FILE = ${PACKAGE_TARNAME}-${PACKAGE_VERSION}.tar.gz
 upload: dist
 	@echo "Remember to run:"
 	@echo "        gt tag ${PACKAGE_VERSION}"
-
-upload-docs: docs
-	@echo "Uploading slax-manual.html ... "
-	@-[ -d ${GH_PAGES_DIR} ] \
-		&& echo "Updating manual on gh-pages ..." \
-		&& cp doc/slax-manual.html ${GH_PAGES_DIR} \
-		&& echo "Uploading slax-quick-reference.pdf ... " \
-		&& cp ${srcdir}/doc/slax-quick-reference.pdf ${GH_PAGES_DIR} \
-		&& (cd ${GH_PAGES_DIR} \
-			&& git commit -m 'new docs' \
-                               slax-manual.html slax-quick-reference.pdf \
-			&& git push origin gh-pages ) ; true
 
 pkgconfigdir=$(libdir)/pkgconfig
 pkgconfig_DATA = packaging/${PACKAGE_NAME}.pc
@@ -112,3 +115,23 @@ packages:
 			&& git commit -m 'new packaging data' \
                                ${GH_PACKAGING_DIR} \
 			&& git push origin gh-pages ) ; true
+
+ENT_PLIST = ${top_srcdir}/packaging/macos.entitlement.plist
+
+LEAK_ENV = DYLD_LIBRARY_PATH=${top_builddir}/libpsu/.libs:${top_builddir}/libnus/.libs:${top_builddir}/libpin/.libs:${top_builddir}/parrotdb/.libs
+
+LEAK_TEST = pin_08.test
+LEAK_TARGET = ${top_builddir}/tests/pin/.libs/${LEAK_TEST}
+LEAK_BASE = pin_08.150
+LEAK_INPUT = ${LEAK_BASE}.in
+LEAK_XML = ${LEAK_BASE}.xml
+LEAK_ARGS = \
+quiet dump clean xml \
+${top_srcdir}/tests/pin/${LEAK_XML} \
+input ${top_srcdir}/tests/pin/${LEAK_INPUT}
+
+codesign:
+	codesign -s - -f --entitlements ${ENT_PLIST} ${LEAK_TARGET}
+
+leak-test:
+	${LEAK_ENV} leaks --atExit -- ${LEAK_TARGET} ${LEAK_ARGS}

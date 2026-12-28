@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.224.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:m="urn:m" xmlns:o="urn:m"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:exsl="http://exslt.org/common"
+    extension-element-prefixes="func"
+    exclude-result-prefixes="m o func exsl">
+
+  <!--
+    xsl:key and key(): a key with one definition, keys whose use
+    reads an attribute or a child, a key (m:both) with two
+    definitions named through another prefix for the same URI, a
+    node-set value (the union over its nodes' string values), a
+    value with two hits on one node (counted once), a path from
+    key(), and key() in a global variable.
+    Expected (xsltproc, one line):
+      <out xs="2"><one><i id="1"/><i id="3"/></one><child><i id="2"/><i id="4"/></child><none>0</none><several><i id="2"/><i id="4"/></several><nodeset><i id="1"/><i id="2"/><i id="3"/><i id="4"/></nodeset><dup>4</dup><path>x</path></out>
+  -->
+
+  <xsl:key name="by-k" match="a" use="@k"/>
+  <xsl:key name="by-n" match="a" use="n"/>
+  <xsl:key name="m:both" match="a" use="@k"/>
+  <xsl:key name="m:both" match="a" use="n"/>
+
+  <xsl:variable name="xs" select="count(key('by-k', 'x'))"/>
+
+  <xsl:template match="/">
+    <out xs="{$xs}">
+      <one><xsl:for-each select="key('by-k', 'x')"><i id="{@id}"/></xsl:for-each></one>
+      <child><xsl:for-each select="key('by-n', 'two')"><i id="{@id}"/></xsl:for-each></child>
+      <none><xsl:value-of select="count(key('by-k', 'nope'))"/></none>
+      <several><xsl:for-each select="key('o:both', 'two')"><i id="{@id}"/></xsl:for-each></several>
+      <nodeset><xsl:for-each select="key('m:both', top/want)"><i id="{@id}"/></xsl:for-each></nodeset>
+      <dup><xsl:value-of select="count(key('by-k', //a/@k))"/></dup>
+      <path><xsl:value-of select="key('by-n', 'one')/@k"/></path>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

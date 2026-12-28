@@ -1,0 +1,1 @@
+<doc><cp>a<!-- one --><?tgt some data?>b<i><!--two--></i></cp><ops>c<!-- three --><?t2?>d</ops><val>e<!-- four -->f<?t3 x?></val><bi>g<!-- five -->h<?t4 y?></bi><cnt><!--x--><?p y z?><?q?></cnt></doc>

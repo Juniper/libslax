@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.164.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:p="urn:a" xmlns:q="urn:b" exclude-result-prefixes="p q">
+
+  <!--
+    Namespaces in select= name tests (todo N1): p and q are bound to
+    the input's a and b URIs.  An unprefixed name matches only a node in
+    no namespace; "p:*" matches any name in p's namespace.
+    Expected (xsltproc, one line):
+      <out>1|2|3|B|D|1|3|[C]|Y</out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:value-of select="count(top/foo)"/>|<xsl:value-of
+	  select="count(//p:foo)"/>|<xsl:value-of
+	  select="count(//p:*)"/>|<xsl:value-of
+	  select="top/q:foo"/>|<xsl:value-of
+	  select="top/p:bar/p:foo"/>|<xsl:value-of
+	  select="top/p:foo/@p:x"/>|<xsl:value-of
+	  select="top/p:foo/@x"/>|<xsl:for-each
+	  select="top/foo">[<xsl:value-of select="."/>]</xsl:for-each>|<xsl:if
+	  test="top/q:foo">Y</xsl:if><xsl:if test="top/p:zzz">N</xsl:if>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

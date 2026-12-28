@@ -1,0 +1,36 @@
+Type 'help' for help
+(sdb) profile on
+Enabling profiler
+(sdb) run
+Script exited normally
+(sdb) profile report
+File: ../../../tests/sdb/profile.slax
+ Line     Hits  %      User  %     U/Hit   System    S/Hit Source
+    1        -            -            -        -        - version 1.0;
+    2        -            -            -        -        - 
+    3        2 (1)       42(42)    42.00       42    42.00 match / {
+    4        1 (0)       42(42)    42.00       42    42.00     <out> {
+    5        1 (0)       42(42)    42.00       42    42.00         apply-templates root/item;
+    6        -            -            -        -        -     }
+    7        -            -            -        -        - }
+    8        -            -            -        -        - 
+    9       40(38)       42(42)    42.00       42    42.00 match item {
+   10       20(19)       42(42)    42.00       42    42.00     var $v = .;
+   11       40(38)       42(42)    42.00       42    42.00     <seen> $v;
+   12        -            -            -        -        - }
+Total      104           42                             42  Total
+(sdb) profile report brief
+File: ../../../tests/sdb/profile.slax
+ Line     Hits  %      User  %     U/Hit   System    S/Hit Source
+    3        2 (1)       42(42)    42.00       42    42.00 match / {
+    4        1 (0)       42(42)    42.00       42    42.00     <out> {
+    5        1 (0)       42(42)    42.00       42    42.00         apply-templates root/item;
+    9       40(38)       42(42)    42.00       42    42.00 match item {
+   10       20(19)       42(42)    42.00       42    42.00     var $v = .;
+   11       40(38)       42(42)    42.00       42    42.00     <seen> $v;
+Total      104           42                             42  Total
+(sdb) profile clear
+Clearing profile information
+(sdb) profile off
+Disabling profiler
+(sdb) quit

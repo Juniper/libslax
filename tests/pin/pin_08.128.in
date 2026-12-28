@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.128.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    xsl:sort lang is ignored, since text keys sort as bytes.  pin warns
+    once per stylesheet, at the first xsl:sort with lang:
+      pin_08.128.in:19: warning: xsl:sort: lang is ignored; text keys
+        sort as bytes
+    libxslt collates by locale when lang is given, so xsltproc says:
+      <out><a>[][_x][1][a][A][ab][aB][Ab][b][B][Z]</a><b>[Z][B][b][Ab][aB][ab][A][a][1][_x][]</b></out>
+    Expected (one line):
+      <out><a>[][1][A][Ab][B][Z][_x][a][aB][ab][b]</a><b>[b][ab][aB][a][_x][Z][B][Ab][A][1][]</b></out>
+  -->
+
+<xsl:template match="top"><out>
+<a><xsl:for-each select="w"><xsl:sort select="." lang="en"/>[<xsl:value-of select="."/>]</xsl:for-each></a>
+<b><xsl:for-each select="w"><xsl:sort select="." lang="de" order="descending"/>[<xsl:value-of select="."/>]</xsl:for-each></b>
+</out></xsl:template>
+</xsl:stylesheet>

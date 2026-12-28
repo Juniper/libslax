@@ -1,0 +1,1 @@
+<doc xmlns:p="urn:p" xmlns:u="urn:unused"><item p:x="1"><p:k>a</p:k><k>b</k><d xmlns="urn:d"><e/></d></item><sec xmlns:p="urn:p2"><item xmlns:q="urn:q"><p:k q:y="2">c</p:k></item></sec></doc>

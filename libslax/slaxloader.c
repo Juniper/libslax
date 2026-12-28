@@ -129,22 +129,40 @@ slaxCheckForQname (slax_data_t *sdp, const char *info, const char *tag)
 void
 slaxRelocateSort (slax_data_t *sdp)
 {
-    xmlNodePtr nodep = sdp->sd_ctxt->node;
+    xmlNodePtr nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
 
-    if (nodep && nodep->parent) {
-	xmlNodePtr parent = nodep->parent;
+    if (nodep && xmlNodeGetParent(nodep)) {
+	xmlNodePtr parent = xmlNodeGetParent(nodep);
         xmlChar *sel = xmlGetProp(parent, (const xmlChar *) ATT_SELECT);
 
 	if (sel && strncmp((char *) sel, "$slax-dot-", 10) == 0) {
+	    xmlNodePtr outer = xmlNodeGetParent(parent);
+	    xmlNodePtr last = NULL, cur;
+
 	    slaxLog("slaxRelocateSort: %s:%ld: must relocate",
-		      nodep->name, xmlGetLineNo(nodep));
+		      xmlNodeGetName(nodep), xmlGetLineNo(nodep));
+
 	    /*
-	     * "parent" is the inner for-each loop, and "parent->parent"
-	     * is the outer for-each loop.  Add the sort as the first
-	     * child of the outer loop.  xmlAddPrevSibling will unlink
-	     * nodep from its current location.
+	     * "parent" is the inner for-each loop, and "outer" is the
+	     * outer for-each loop.  Multiple sorts relocate one at a
+	     * time, in source order, so each one has to land after
+	     * the sorts already relocated, not before all of them, or
+	     * the sort-key priority ends up reversed.  Find the last
+	     * "sort" child the outer loop already has, and insert
+	     * after it; with no prior sort, fall back to inserting as
+	     * the first child.  Either Add function unlinks nodep
+	     * from its current location.
 	     */
-	    xmlAddPrevSibling(parent->parent->children, nodep);
+	    for (cur = xmlNodeGetChildren(outer); cur;
+			cur = xmlNodeGetNext(cur)) {
+		if (slaxNodeIsXsl(cur, ELT_SORT))
+		    last = cur;
+	    }
+
+	    if (last)
+		xmlAddNextSibling(last, nodep);
+	    else
+		xmlAddPrevSibling(xmlNodeGetChildren(outer), nodep);
 	}
 
 	xmlFreeAndEasy(sel);
@@ -168,15 +186,15 @@ slaxCommentAdd (slax_data_t *sdp, slax_string_t *value)
 
 	} else {
 	    xmlNodePtr attrp;
-	    nodePush(sdp->sd_ctxt, nodep);
+	    xmlParserPushNode(sdp->sd_ctxt, nodep);
 
 	    attrp = slaxElementAdd(sdp, ELT_VALUE_OF, NULL, NULL);
 	    if (attrp) {
-		nodePush(sdp->sd_ctxt, attrp);
+		xmlParserPushNode(sdp->sd_ctxt, attrp);
 		slaxAttribAdd(sdp, SAS_SELECT, ATT_SELECT, value);
-		nodePop(sdp->sd_ctxt);
+		xmlParserPopNode(sdp->sd_ctxt);
 	    }
-	    nodePop(sdp->sd_ctxt);
+	    xmlParserPopNode(sdp->sd_ctxt);
 	}
     }
 
@@ -184,34 +202,100 @@ slaxCommentAdd (slax_data_t *sdp, slax_string_t *value)
 }
 
 /*
- * If we know we're about to assign a result tree fragment (RTF)
- * to a variable, punt and do The Right Thing.
+ * By default, we avoid result tree fragments (RTFs) completely: the
+ * engine already treats a freshly-built RTF as a node-set
+ * (XPATH_NODESET; see "no-rtfs.rst"), so there's no need for the
+ * compiler to wrap anything or hoist content into shadow/temp
+ * variables.  "var"/"param"/"with-param" compile straight from the
+ * parsed tree, so the developer sees exactly what their code
+ * generates under the covers.
  *
- * When we're called, the variable statement has ended, so the
- * <xsl:variable> should be the node on the top of the stack.
- * If there's something inside the element (as opposed to a
- * "select" attribute or no content), then this must be building
- * an RTF, which we dislike.  Instead we convert the current variable
- * into a temporary variable, and build the real variable using a
- * call to "ext:node-set()".  We'll need define the "ext" namespace
- * on the same (new) element, so we can ensure that it's been created.
+ * "--rtfs" asks for the opposite: real RTFs at the engine level, and
+ * (via slaxSetUseRtfs() below) the old shadow/temp-variable hoisting,
+ * wrapped in "exsl:node-set()".  Only ":=" triggers this; plain "="
+ * never wraps, in either mode.
  */
+static int slaxUseRtfs = FALSE;
+
+void
+slaxSetUseRtfs (int enable)
+{
+    slaxUseRtfs = enable;
+}
+
+/*
+ * Return TRUE if "sel" is already a node-set()/no-rtf() call under the
+ * legacy "slax-ext" prefix, the "exsl" prefix, or the legacy
+ * "slax-ext:no-rtf(" wrap.  Lets slaxAvoidRtf() stay safe to call
+ * unconditionally on a select that something else (e.g.
+ * slaxHandleEltArg(), or a hand-written/previously-compiled script)
+ * may have already wrapped, without double-wrapping it.
+ */
+static int
+slaxSelectIsNodeSet (const char *sel)
+{
+    static const char ext_call[] = EXT_PREFIX ":node-set(";
+    static const char exsl_call[] = EXSL_PREFIX ":node-set(";
+    static const char no_rtf_call[] = EXT_PREFIX ":no-rtf(";
+
+    return (strncmp(sel, ext_call, sizeof(ext_call) - 1) == 0
+	    || strncmp(sel, exsl_call, sizeof(exsl_call) - 1) == 0
+	    || strncmp(sel, no_rtf_call, sizeof(no_rtf_call) - 1) == 0);
+}
+
+/*
+ * Return TRUE if "sel" is a single XPath scalar literal (a quoted
+ * string, or a plain number) with nothing else around it.  A literal
+ * like this can never be or produce a Result Tree Fragment, so
+ * wrapping it in a node-set() call (see slaxAvoidRtf()) is pointless
+ * noise -- "var $x = 2010;" has no business becoming
+ * "exsl:node-set(2010)".
+ */
+static int
+slaxSelectIsLiteral (const char *sel)
+{
+    size_t len = strlen(sel);
+    const char *cp;
+    int saw_digit = FALSE, saw_dot = FALSE;
+
+    if (len >= 2 && (sel[0] == '"' || sel[0] == '\'')
+	    && sel[len - 1] == sel[0]
+	    && memchr(sel + 1, sel[0], len - 2) == NULL)
+	return TRUE;
+
+    for (cp = sel; *cp; cp++) {
+	if (isdigit((unsigned char) *cp))
+	    saw_digit = TRUE;
+	else if (*cp == '.' && !saw_dot)
+	    saw_dot = TRUE;
+	else
+	    return FALSE;
+    }
+
+    return saw_digit;
+}
+
 void
 slaxAvoidRtf (slax_data_t *sdp)
 {
-    static const char new_value_format[] = EXT_PREFIX ":node-set($%s)";
-    static const char node_value_format[] = EXT_PREFIX ":node-set(%s)";
+    static const char new_value_format[] = "%s:node-set($%s)";
+    static const char node_value_format[] = "%s:node-set(%s)";
     static const char temp_name_format[] = "%s-temp-%u";
 
     static unsigned temp_count;
 
-    xmlNodePtr nodep = sdp->sd_ctxt->node;
+    xmlNodePtr nodep;
     xmlNodePtr newp;
     xmlChar *name;
     char *temp_name, *value, *old_value;
-    const char *format;
+    const char *format, *prefix;
     int clen, vlen;
     xmlChar *sel;
+
+    if (!slaxUseRtfs)
+	return;
+
+    nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
 
     /*
      * Parameters and variables can be assigned values in two ways,
@@ -225,10 +309,22 @@ slaxAvoidRtf (slax_data_t *sdp)
      */
     sel = xmlGetProp(nodep, (const xmlChar *) ATT_SELECT);
     if (sel) {
-	if (nodep->children != NULL) {
+	if (slaxSelectIsNodeSet((const char *) sel)) {
+	    /* Already wrapped (e.g. by slaxHandleEltArg()); leave it be */
+	    xmlFreeAndEasy(sel);
+	    return;
+	}
+
+	if (slaxSelectIsLiteral((const char *) sel)) {
+	    /* A plain literal can't be/produce an RTF; nothing to do */
+	    xmlFreeAndEasy(sel);
+	    return;
+	}
+
+	if (xmlNodeGetChildren(nodep) != NULL) {
 	    xmlParserError(sdp->sd_ctxt,
 			   "%s:%d: %s cannot have both select and children\n",
-			   sdp->sd_filename, sdp->sd_line, nodep->name);
+			   sdp->sd_filename, sdp->sd_line, xmlNodeGetName(nodep));
 	    xmlFreeAndEasy(sel);
 	    return;
 	}
@@ -236,6 +332,59 @@ slaxAvoidRtf (slax_data_t *sdp)
 	format = node_value_format;
 	old_value = (char *) sel;
 	vlen = strlen(old_value);
+
+    } else if (streq((const char *) xmlNodeGetName(nodep), ELT_WITH_PARAM)) {
+	/*
+	 * A with-param's value, unlike a variable's or a top-level
+	 * param's, can't be referenced by a sibling with-param: XSLT
+	 * 1.0 scopes each with-param's value to the calling context
+	 * only, not to its with-param siblings. So instead of leaving
+	 * the real content on this node and adding a sibling with the
+	 * node-set() select (which is what the var/param branch below
+	 * does, and which would silently produce a with-param that
+	 * fails at runtime with "variable not declared"), hoist the
+	 * content out into a real <xsl:variable>, inserted just before
+	 * the enclosing call-template/apply-templates (reusing the same
+	 * safe-insertion-point climb slaxHandleEltArg() uses, for the
+	 * same reason), and leave this with-param with just a select
+	 * referencing it.
+	 */
+	xmlNodePtr insert, children;
+
+	name = xmlGetProp(nodep, (const xmlChar *) ATT_NAME);
+	clen = name ? xmlStrlen(name) + 1 : 0;
+
+	vlen = clen + strlen(temp_name_format) + 10 + 1; /* 10 is max %u */
+	temp_name = alloca(vlen);
+	snprintf(temp_name, vlen, temp_name_format, name, ++temp_count);
+
+	newp = xmlNewDocNode(sdp->sd_docp, sdp->sd_xsl_ns,
+			      (const xmlChar *) ELT_VARIABLE, NULL);
+	if (newp == NULL) {
+	    fprintf(stderr, "could not make node: %s\n", ELT_VARIABLE);
+	    xmlFreeAndEasy(name);
+	    return;
+	}
+
+	xmlNodeSetLine(newp, xmlNodeGetLine(nodep));
+	xmlNewProp(newp, (const xmlChar *) ATT_NAME, (const xmlChar *) temp_name);
+
+	/* Move the real content off the with-param onto the new variable */
+	while ((children = xmlNodeGetChildren(nodep)) != NULL) {
+	    xmlUnlinkNode(children);
+	    xmlAddChild(newp, children);
+	}
+
+	insert = slaxHandleEltArgSafeInsert(nodep);
+	if (insert)
+	    xmlAddPrevSibling(insert, newp);
+	else
+	    slaxAddInsert(sdp, newp);
+
+	format = new_value_format;
+	old_value = temp_name;
+	/* nodep is left alone; it gets the select attribute, below */
+	xmlFreeAndEasy(name);
 
     } else {
 
@@ -251,25 +400,24 @@ slaxAvoidRtf (slax_data_t *sdp)
 	temp_name = alloca(vlen);
 	snprintf(temp_name, vlen, temp_name_format, name, ++temp_count);
 
-	(void) xmlSetProp(sdp->sd_ctxt->node, (const xmlChar *) ATT_NAME,
+	(void) xmlSetProp(xmlParserCtxtGetNode(sdp->sd_ctxt), (const xmlChar *) ATT_NAME,
 			  (xmlChar *) temp_name);
 
 	/*
 	 * Now generate the new element, using the original, user-provided
 	 * name and a call to "slax:node-set" function.
 	 */
-	newp = xmlNewDocNode(sdp->sd_docp, sdp->sd_xsl_ns, nodep->name, NULL);
+	newp = xmlNewDocNode(sdp->sd_docp, sdp->sd_xsl_ns, xmlNodeGetName(nodep), NULL);
 	if (newp == NULL) {
-	    fprintf(stderr, "could not make node: %s\n", nodep->name);
+	    fprintf(stderr, "could not make node: %s\n", xmlNodeGetName(nodep));
 	    xmlFreeAndEasy(name);
 	    return;
 	}
 
-	xmlAddChild(nodep->parent, newp);
+	xmlAddChild(xmlNodeGetParent(nodep), newp);
 
 	/* Use the line number from the original node */
-	if (sdp->sd_ctxt->linenumbers)
-	    newp->line = nodep->line;
+	xmlNodeSetLine(newp, xmlNodeGetLine(nodep));
 
 	xmlNewProp(newp, (const xmlChar *) ATT_NAME, (const xmlChar *) name);
 
@@ -280,16 +428,17 @@ slaxAvoidRtf (slax_data_t *sdp)
     }
 
     /* Build the value for the new variable */
-    vlen += strlen(format) + 1;
+    prefix = EXSL_PREFIX;
+    vlen += strlen(format) + strlen(prefix) + 1;
     value = alloca(vlen);
-    snprintf(value, vlen, format, old_value);
+    snprintf(value, vlen, format, prefix, old_value);
 
     slaxLog("AvoidRTF: '%s'", value);
 
     xmlSetNsProp(nodep, NULL, (const xmlChar *) ATT_SELECT, (xmlChar *) value);
 
-    /* Add the namespace for 'slax' */
-    slaxSetExtNs(sdp, nodep, FALSE);
+    /* Add the namespace for the node-set() wrap */
+    slaxSetExslNs(sdp, nodep, FALSE);
 
     xmlFreeAndEasy(sel);
 }
@@ -373,7 +522,7 @@ slaxElementXPath (slax_data_t *sdp, slax_string_t *value,
 	    }
 
 	    slaxLexerAddChild(sdp, textp, nodep);
-	    xmlAddChild(sdp->sd_ctxt->node, textp);
+	    xmlAddChild(xmlParserCtxtGetNode(sdp->sd_ctxt), textp);
 
 	} else {
 	    slaxLexerAddChild(sdp, NULL, nodep);
@@ -411,6 +560,9 @@ slaxElementXPath (slax_data_t *sdp, slax_string_t *value,
 	return;
     }
 
+    xmlAttrSetLine(attr, value->ss_line);
+    xmlAttrSetColumn(attr, value->ss_col);
+
     xmlFree(buf);
 
     if (disable_escaping) {
@@ -435,14 +587,14 @@ slaxCheckIf (slax_data_t *sdp, xmlNodePtr choosep)
     if (choosep == NULL)
 	return;
 
-    for (nodep = choosep->children; nodep; nodep = nodep->next) {
+    for (nodep = xmlNodeGetChildren(choosep); nodep; nodep = xmlNodeGetNext(nodep)) {
 	if (count++ > 0)
 	    return;
 
-	if (nodep->type != XML_ELEMENT_NODE)
+	if (xmlNodeGetType(nodep) != XML_ELEMENT_NODE)
 	    return;
 
-	if (!streq((const char *) nodep->name, ELT_WHEN))
+	if (!streq((const char *) xmlNodeGetName(nodep), ELT_WHEN))
 	    return;
     }
 
@@ -451,20 +603,20 @@ slaxCheckIf (slax_data_t *sdp, xmlNodePtr choosep)
      * an "xsl:when".  We need to turn the "when" into an "if"
      * and re-parent it under the current context node.
      */
-    nodep = choosep->children;
+    nodep = xmlNodeGetChildren(choosep);
 
     xmlUnlinkNode(nodep);
-    if (!xmlDictOwns(sdp->sd_ctxt->dict, nodep->name))
-	xmlFree(const_drop(nodep->name));
+    if (!xmlDictOwns(xmlCtxtGetDict(sdp->sd_ctxt), xmlNodeGetName(nodep)))
+	xmlFree(const_drop(xmlNodeGetName(nodep)));
 
-    nodep->name = xmlDictLookup(sdp->sd_ctxt->dict,
-				(const xmlChar *) ELT_IF, -1);
-    if (nodep->name == NULL)
+    xmlNodeSetNameRaw(nodep, xmlDictLookup(xmlCtxtGetDict(sdp->sd_ctxt),
+				(const xmlChar *) ELT_IF, -1));
+    if (xmlNodeGetName(nodep) == NULL)
 	return;
 
     xmlUnlinkNode(choosep);
     xmlFreeNode(choosep);
-    xmlAddChild(sdp->sd_ctxt->node, nodep);
+    xmlAddChild(xmlParserCtxtGetNode(sdp->sd_ctxt), nodep);
 }
 
 void 
@@ -487,11 +639,11 @@ slaxHandleEltArgSafeInsert (xmlNodePtr base)
     const char *name;
     xmlNodePtr nodep = base;
 
-    for ( ; nodep; nodep = nodep->parent) {
+    for ( ; nodep; nodep = xmlNodeGetParent(nodep)) {
 	if (!slaxNodeIsXsl(base, NULL))
 	    break;
 
-	name = (const char *) nodep->name;
+	name = (const char *) xmlNodeGetName(nodep);
 
 	if (streq(name, ELT_VARIABLE))
 	    return nodep;
@@ -512,14 +664,14 @@ slaxHandleEltArgSafeInsert (xmlNodePtr base)
 static void
 slaxPrintNode (const char *txt, xmlNodePtr nodep)
 {
-    const char *localname = (const char *) nodep->name;
-    xmlNodePtr parent = nodep->parent;
+    const char *localname = (const char *) xmlNodeGetName(nodep);
+    xmlNodePtr parent = xmlNodeGetParent(nodep);
     const char *plocalname = NULL;
     char *name = slaxGetAttrib(nodep, ATT_NAME);
     char *pname = NULL;
 
     if (parent) {
-	plocalname = (const char *) parent->name;
+	plocalname = (const char *) xmlNodeGetName(parent);
 	pname = slaxGetAttrib(parent, ATT_NAME);
     }
 
@@ -533,7 +685,7 @@ slaxPrintNode (const char *txt, xmlNodePtr nodep)
 slax_string_t *
 slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
 {
-    static const char new_value_format[] = EXT_PREFIX ":node-set($%s)";
+    static const char new_value_format[] = "%s:node-set($%s)";
     char str[BUFSIZ];
     char *varname;
     xmlNodePtr nodep = NULL;
@@ -544,7 +696,7 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
     if (!var_on_stack) {
 	slaxHandleEltArgPrep(sdp);
     }
-    varp = nodePop(sdp->sd_ctxt);
+    varp = xmlParserPopNode(sdp->sd_ctxt);
     if (varp == NULL)
 	return NULL;
 
@@ -556,28 +708,33 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
     slaxPrintNode("slaxHandleEltArg: varp", varp);
 
     if (var_on_stack) {
-	nodep = sdp->sd_ctxt->node;
-	if (nodep == NULL)
+	nodep = xmlParserCtxtGetNode(sdp->sd_ctxt);
+	if (nodep == NULL) {
+	    xmlFree(varname);
 	    return NULL;
+	}
 
     } else {
-	nodep = nodePop(sdp->sd_ctxt);
-	if (nodep == NULL)
+	nodep = xmlParserPopNode(sdp->sd_ctxt);
+	if (nodep == NULL) {
+	    xmlFree(varname);
 	    return NULL;
+	}
 
 	xmlUnlinkNode(nodep);
 	xmlAddChild(varp, nodep);
     }
 
-    insert = slaxHandleEltArgSafeInsert(sdp->sd_ctxt->node);
+    insert = slaxHandleEltArgSafeInsert(xmlParserCtxtGetNode(sdp->sd_ctxt));
 
     slaxLog("slaxHandleEltArg: insert of '%s' is '%s'",
-	    (const char *) sdp->sd_ctxt->node->name,
-	    insert ? (const char *) insert->name : "");
+	    (const char *) xmlNodeGetName(xmlParserCtxtGetNode(sdp->sd_ctxt)),
+	    insert ? (const char *) xmlNodeGetName(insert) : "");
 
     if (insert) {
 	slaxPrintNode("slaxHandleEltArg: insert", insert);
-	slaxSetExtNs(sdp, sdp->sd_ctxt->node, FALSE);
+	if (slaxUseRtfs)
+	    slaxSetExslNs(sdp, xmlParserCtxtGetNode(sdp->sd_ctxt), FALSE);
 	xmlAddPrevSibling(insert, varp);
 
     } else {
@@ -589,10 +746,20 @@ slaxHandleEltArg (slax_data_t *sdp, int var_on_stack)
     }
 
     /* Use the line number from the original node */
-    if (sdp->sd_ctxt->linenumbers)
-	varp->line = nodep->line;
+    xmlNodeSetLine(varp, xmlNodeGetLine(nodep));
 
-    snprintf(str, sizeof(str), new_value_format, varname);
+    /*
+     * The hoist above is structurally required either way (an
+     * attribute can't hold element content), but only "--rtfs"
+     * wraps the resulting reference; natively we just reference
+     * the hoisted variable directly.
+     */
+    if (slaxUseRtfs)
+	snprintf(str, sizeof(str), new_value_format, EXSL_PREFIX, varname);
+    else
+	snprintf(str, sizeof(str), "$%s", varname);
+    xmlFree(varname);
+
     ssp = slaxStringLiteral(str, T_BARE);
 
     return ssp;
@@ -608,7 +775,7 @@ slaxMainElement (slax_data_t *sdp)
 {
     slaxLog("slaxMainElement: %p", sdp);
 
-    if (!slaxNodeIsXsl(sdp->sd_ctxt->node, ELT_TEMPLATE))
+    if (!slaxNodeIsXsl(xmlParserCtxtGetNode(sdp->sd_ctxt), ELT_TEMPLATE))
 	slaxElementPop(sdp);
     slaxElementPop(sdp);
 }
@@ -626,13 +793,13 @@ slaxBuildDoc (slax_data_t *sdp, xmlParserCtxtPtr ctxt)
     if (docp == NULL)
 	return NULL;
 
-    docp->standalone = 1;
-    if (ctxt->dict)
-	docp->dict = ctxt->dict;
+    xmlDocSetStandalone(docp, 1);
+    if (xmlCtxtGetDict(ctxt))
+	xmlDocSetDict(docp, xmlCtxtGetDict(ctxt));
     else {
-	docp->dict = xmlDictCreate();
-	if (ctxt->dict == NULL)
-	    ctxt->dict = docp->dict;
+	xmlDocSetDict(docp, xmlDictCreate());
+	if (xmlCtxtGetDict(ctxt) == NULL)
+	    xmlCtxtSetDict(ctxt, xmlDocGetDict(docp));
     }
 
     nodep = xmlNewDocNode(docp, NULL, (const xmlChar *) ELT_STYLESHEET, NULL);
@@ -643,7 +810,7 @@ slaxBuildDoc (slax_data_t *sdp, xmlParserCtxtPtr ctxt)
 	xmlSetNs(nodep, sdp->sd_xsl_ns); /* Noop if NULL */
 
 	xmlDocSetRootElement(docp, nodep);
-	nodePush(ctxt, nodep);
+	xmlParserPushNode(ctxt, nodep);
 
 	xmlAttrPtr attr = xmlNewDocProp(docp, (const xmlChar *) ATT_VERSION,
 			  (const xmlChar *) XSL_VERSION);
@@ -651,9 +818,9 @@ slaxBuildDoc (slax_data_t *sdp, xmlParserCtxtPtr ctxt)
 	    xmlAddProp(nodep, attr);
     }
 
-    if (ctxt->dict) {
-	docp->dict = ctxt->dict;
-	xmlDictReference(docp->dict);
+    if (xmlCtxtGetDict(ctxt)) {
+	xmlDocSetDict(docp, xmlCtxtGetDict(ctxt));
+	xmlDictReference(xmlDocGetDict(docp));
     }
 
     return docp;
@@ -701,18 +868,8 @@ slaxLoadFile (const char *filename, FILE *file, xmlDictPtr dict, int partial)
     if (ctxt == NULL)
 	return NULL;
 
-    /*
-     * Turn on line number recording in each node
-     */
-    ctxt->linenumbers = 1;
-
-    if (dict) {
-	if (ctxt->dict)
-	    xmlDictFree(ctxt->dict);
-
-    	ctxt->dict = dict;
- 	xmlDictReference(ctxt->dict);
-    }
+    if (dict)
+	xmlCtxtSetDict(ctxt, dict);
 
     bzero(&sd, sizeof(sd));
     sd.sd_line = 1;
@@ -722,11 +879,12 @@ slaxLoadFile (const char *filename, FILE *file, xmlDictPtr dict, int partial)
 
     strlcpy(sd.sd_filename, filename, sizeof(sd.sd_filename));
     sd.sd_file = file;
+    slaxCheckUtf8(&sd);
 
     sd.sd_ctxt = ctxt;
 
-    ctxt->version = xmlCharStrdup(XML_DEFAULT_VERSION);
-    ctxt->userData = &sd;
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
 
     sd.sd_docp = slaxBuildDoc(&sd, ctxt);
     if (sd.sd_docp == NULL) {
@@ -735,7 +893,7 @@ slaxLoadFile (const char *filename, FILE *file, xmlDictPtr dict, int partial)
     }
 
     if (filename != NULL)
-        sd.sd_docp->URL = (xmlChar *) xmlStrdup((const xmlChar *) filename);
+        xmlDocSetURL(sd.sd_docp, (xmlChar *) xmlStrdup((const xmlChar *) filename));
 
     rc = slaxParse(&sd);
 
@@ -779,18 +937,8 @@ slaxLoadBuffer (const char *filename, char *input,
     if (ctxt == NULL)
 	return NULL;
 
-    /*
-     * Turn on line number recording in each node
-     */
-    ctxt->linenumbers = 1;
-
-    if (dict) {
-	if (ctxt->dict)
-	    xmlDictFree(ctxt->dict);
-
-    	ctxt->dict = dict;
- 	xmlDictReference(ctxt->dict);
-    }
+    if (dict)
+	xmlCtxtSetDict(ctxt, dict);
 
     bzero(&sd, sizeof(sd));
     sd.sd_line = 1;
@@ -801,8 +949,8 @@ slaxLoadBuffer (const char *filename, char *input,
     strlcpy(sd.sd_filename, filename, sizeof(sd.sd_filename));
     sd.sd_ctxt = ctxt;
 
-    ctxt->version = xmlCharStrdup(XML_DEFAULT_VERSION);
-    ctxt->userData = &sd;
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
 
     sd.sd_docp = slaxBuildDoc(&sd, ctxt);
     if (sd.sd_docp == NULL) {
@@ -820,7 +968,7 @@ slaxLoadBuffer (const char *filename, char *input,
     sd.sd_line = 1;
 
     if (filename != NULL)
-        sd.sd_docp->URL = (xmlChar *) xmlStrdup((const xmlChar *) filename);
+        xmlDocSetURL(sd.sd_docp, (xmlChar *) xmlStrdup((const xmlChar *) filename));
 
     rc = slaxParse(&sd);
 
@@ -839,6 +987,78 @@ slaxLoadBuffer (const char *filename, char *input,
 
     if (res)
 	slaxDynLoad(res);	/* Check dynamic extensions */
+
+    return res;
+}
+
+/**
+ * Parse a single SLAX fragment, grafting it directly onto a node
+ * already in a live document, instead of building a fresh,
+ * disconnected document the way slaxLoadBuffer() does.  Used by sdb's
+ * "set"/"append" commands to turn user-typed text into a node that can
+ * be evaluated against the live transform.
+ *
+ * @param filename Name of the file (or "-"), for error messages
+ * @param input Input data (caller-owned; not freed here)
+ * @param context_node Live node to graft the parse onto
+ * @param ttype M_PARSE_* entry point to use
+ * @return the newly parsed node, already unlinked from context_node,
+ *         or NULL on error.  The caller owns the returned node.
+ */
+xmlNodePtr
+slaxLoadBufferAt (const char *filename, char *input,
+		   xmlNodePtr context_node, int ttype)
+{
+    slax_data_t sd;
+    xmlNodePtr res = NULL;
+    int rc;
+    xmlParserCtxtPtr ctxt = slaxSetupFakeContext();
+
+    if (ctxt == NULL)
+	return NULL;
+
+    bzero(&sd, sizeof(sd));
+    sd.sd_line = 1;
+    sd.sd_parse = sd.sd_ttype = ttype;
+    strlcpy(sd.sd_filename, filename, sizeof(sd.sd_filename));
+    sd.sd_ctxt = ctxt;
+
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
+
+    /*
+     * Reuse the live document and its existing xsl: namespace object;
+     * never build a fresh, disconnected one.
+     */
+    sd.sd_docp = xmlNodeGetDoc(context_node);
+    sd.sd_xsl_ns = xmlSearchNsByHref(sd.sd_docp, context_node,
+				      (const xmlChar *) XSL_URI);
+
+    xmlParserPushNode(ctxt, context_node); /* graft here */
+
+    sd.sd_buf = input;
+    sd.sd_len = strlen(input);
+
+    rc = slaxParse(&sd);
+
+    xmlParserPopNode(ctxt);		    /* balance the push above */
+
+    if (sd.sd_errors) {
+	slaxError("%s: %d error%s detected during parsing (%d)",
+	  sd.sd_filename, sd.sd_errors, (sd.sd_errors == 1) ? "" : "s", rc);
+    } else {
+	res = xmlGetLastChild(context_node); /* the new wrapper node */
+	if (res)
+	    xmlUnlinkNode(res);	    /* detach; caller owns it now */
+    }
+
+    /*
+     * Deliberately not slaxDataCleanup(): it would free sd_buf
+     * unconditionally (wrong here -- "input" is the caller's buffer)
+     * and free sd_docp (wrong here -- it's the live document, not a
+     * scratch one we built).
+     */
+    xmlFreeParserCtxt(sd.sd_ctxt);
 
     return res;
 }
@@ -872,8 +1092,8 @@ slaxSlaxToXpath (const char *filename UNUSED, int lineno,
     sd.sd_ctxt = ctxt;
     sd.sd_flags |= SDF_NO_SLAX_KEYWORDS;
 
-    ctxt->version = xmlCharStrdup(XML_DEFAULT_VERSION);
-    ctxt->userData = &sd;
+    xmlParserCtxtSetVersion(ctxt, xmlCharStrdup(XML_DEFAULT_VERSION));
+    xmlParserCtxtSetUserData(ctxt, &sd);
 
     sd.sd_line = lineno;
 
@@ -885,7 +1105,7 @@ slaxSlaxToXpath (const char *filename UNUSED, int lineno,
 			    (const xmlChar *) XSL_PREFIX);
     xmlSetNs(fakep, sd.sd_xsl_ns); /* Noop if NULL */
 
-    nodePush(ctxt, fakep);
+    xmlParserPushNode(ctxt, fakep);
 
     sd.sd_len = strlen(slax_expr);
     buf = alloca(sd.sd_len + 1);
@@ -896,7 +1116,7 @@ slaxSlaxToXpath (const char *filename UNUSED, int lineno,
 
     rc = slaxParse(&sd);
 
-    fakep = nodePop(ctxt);
+    fakep = xmlParserPopNode(ctxt);
     if (fakep)
 	xmlFreeNode(fakep);
 
@@ -1119,7 +1339,7 @@ slaxCtxtReadFd(xmlParserCtxtPtr ctxt, int fd, const char *URL,
 	}
     }
 
-    docp = slaxLoadFile(URL, file, ctxt->dict, 0);
+    docp = slaxLoadFile(URL, file, xmlCtxtGetDict(ctxt), 0);
 
     if (file != stdin)
 	fclose(file);
@@ -1154,6 +1374,7 @@ slaxEnable (int enable)
 	}
 
 	slaxDynInit();
+	slaxDynSetPinOps(TRUE);
 
 	/*
 	 * Save the original doc loader to pass non-slax file into
@@ -1167,6 +1388,7 @@ slaxEnable (int enable)
 	xmlSetExternalEntityLoader(slaxLoadEntity);
 
     } else if (slaxEnabled && !enable) {
+	slaxDynSetPinOps(FALSE);
 	slaxDynClean();
 	if (slaxIncludesInited)
 	    slaxDataListClean(&slaxIncludes);

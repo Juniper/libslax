@@ -1,0 +1,9 @@
+compiled 5 patterns
+<out>
+   <first n="g">
+      <first n="t">a</first>
+      <two>b</two>
+      <last>c</last>
+   </first>
+   <last>d</last>
+</out>

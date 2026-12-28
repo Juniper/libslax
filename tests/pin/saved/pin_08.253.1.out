@@ -1,0 +1,9 @@
+compiled 2 patterns
+<out xmlns:my="http://example.com/my">
+   <n>1</n>
+   <g>
+      <g0/>
+      <g1/>
+   </g>
+   <s>string</s>
+</out>

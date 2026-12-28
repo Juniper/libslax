@@ -1,0 +1,12 @@
+version 1.2;
+
+/*
+ * Regression test: same forward-reference case as test-empty-43,
+ * but for a template's own "match" pattern, whose prefix is bound
+ * by a "ns" declared inside the template body that follows.
+ */
+match doc/e:foo {
+    ns e = "http://example.com/e";
+    
+    <matched>;
+}

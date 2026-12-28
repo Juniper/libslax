@@ -26,10 +26,10 @@ match foo[../../id/text() _ "/" _ text()] {
 }
 
 main <top> {
-    var $test := my:test("fish");
-    var $this := <that> "one";
-    var $that := <your> "was";
-    var $gray := <new> "black";
+    var $test = my:test("fish");
+    var $this = <that> "one";
+    var $that = <your> "was";
+    var $gray = <new> "black";
     
     copy-of $this;
     copy-of $that;

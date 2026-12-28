@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.120.xml
+# quiet dump clean xml pin_08.120.xml param z=1
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A global keeps the type of its select: numbers compare and print as
+    numbers ("63" equals "63.0"; -2.50 prints as -2.5), false() and 1 = 1
+    are booleans, and a global made from another global keeps its type.
+    A number literal 0 is false.  A body with elements is a fragment.
+    The second run gives $z the value "1" at run time, so <z> is T.
+    Expected (one line):
+      <out><n>true</n><m>-2.5|-5</m><f>false|</f><t>T</t><e>12|true</e><r>true</r><s>abc</s><z>F</z><a n="-2.5" t="true"/><b>onetwo</b></out>
+  -->
+
+  <xsl:variable name="n" select="63"/>
+  <xsl:variable name="m" select="-2.50"/>
+  <xsl:variable name="f" select="false()"/>
+  <xsl:variable name="t" select="1 = 1"/>
+  <xsl:variable name="e" select="3 * 4"/>
+  <xsl:variable name="r" select="$n"/>
+  <xsl:variable name="s" select="'abc'"/>
+  <xsl:param name="z" select="0"/>
+  <xsl:variable name="b"><x>one</x><x>two</x></xsl:variable>
+
+  <xsl:template match="top">
+    <out>
+      <n><xsl:value-of select="$n = '63.0'"/></n>
+      <m><xsl:value-of select="$m"/>|<xsl:value-of select="$m * 2"/></m>
+      <f><xsl:value-of select="$f"/>|<xsl:if test="$f">T</xsl:if></f>
+      <t><xsl:if test="$t">T</xsl:if></t>
+      <e><xsl:value-of select="$e"/>|<xsl:value-of select="$e = 12"/></e>
+      <r><xsl:value-of select="$r = '63.0'"/></r>
+      <s><xsl:value-of select="$s"/></s>
+      <z><xsl:if test="$z">T</xsl:if><xsl:if test="not($z)">F</xsl:if></z>
+      <a n="{$m}" t="{$t}"/>
+      <b><xsl:value-of select="$b"/></b>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

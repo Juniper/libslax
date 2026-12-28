@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.118.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A named template with an empty body is still a template.  Calling it
+    does nothing, with or without params, and a later call still binds
+    its own params.
+    Expected (one line):
+      <out><s>none|one</s><s>none|two</s><x>after</x></out>
+  -->
+
+  <xsl:template match="top">
+    <out>
+      <xsl:call-template name="noop"/>
+      <xsl:for-each select="a">
+        <xsl:call-template name="noop">
+          <xsl:with-param name="p" select="n"/>
+        </xsl:call-template>
+        <xsl:call-template name="show">
+          <xsl:with-param name="q" select="n"/>
+        </xsl:call-template>
+      </xsl:for-each>
+      <x>after</x>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="noop"/>
+
+  <xsl:template name="show">
+    <xsl:param name="p" select="'none'"/>
+    <xsl:param name="q"/>
+    <s><xsl:value-of select="$p"/>|<xsl:value-of select="$q"/></s>
+  </xsl:template>
+</xsl:stylesheet>

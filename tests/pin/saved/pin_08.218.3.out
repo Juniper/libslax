@@ -1,0 +1,19 @@
+compiled 1 pattern
+--- buf ---
+<res>
+   <item type="number">1</item>
+   <name>first</name>
+   <item type="number">2</item>
+   <extra>lit</extra>
+</res>
+--- also count ---
+count: start 1
+count: open 5
+count: ns 0
+count: attrib 2
+count: attrib_raw 0
+count: end_attribs 5
+count: text 4
+count: comment 0
+count: pi 0
+count: close 5

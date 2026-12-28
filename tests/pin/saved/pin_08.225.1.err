@@ -1,0 +1,12 @@
+../../../tests/pin/pin_08.225.in:25:13: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('attr', 'x')
+25 |       <attr><xsl:for-each select="key('attr', 'x')"><i id="{../@id}" v="{.}"/></xsl:for-each></attr>
+   |             ^
+../../../tests/pin/pin_08.225.in:26:13: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('text', 'two')
+26 |       <text><xsl:for-each select="key('text', 'two')"><i id="{../../@id}"/></xsl:for-each></text>
+   |             ^
+../../../tests/pin/pin_08.225.in:27:14: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('any', 'id'))
+27 |       <names><xsl:value-of select="count(key('any', 'id'))"/>/<xsl:value-of select="count(key('any', 'k'))"/></names>
+   |              ^
+../../../tests/pin/pin_08.225.in:27:14: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: count(key('any', 'k'))
+27 |       <names><xsl:value-of select="count(key('any', 'id'))"/>/<xsl:value-of select="count(key('any', 'k'))"/></names>
+   |              ^

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.225.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:m="urn:m" xmlns:o="urn:m"
+    xmlns:func="http://exslt.org/functions"
+    xmlns:exsl="http://exslt.org/common"
+    extension-element-prefixes="func"
+    exclude-result-prefixes="m o func exsl">
+
+  <!--
+    Keys whose match is an attribute ("a/@k", "@*") or a text node
+    ("n/text()").
+    Expected (xsltproc, one line):
+      <out><attr><i id="1" v="x"/><i id="3" v="x"/></attr><text><i id="2"/><i id="4"/></text><names>4/4</names></out>
+  -->
+
+  <xsl:key name="attr" match="a/@k" use="."/>
+  <xsl:key name="text" match="n/text()" use="."/>
+  <xsl:key name="any" match="@*" use="name()"/>
+
+  <xsl:template match="/">
+    <out>
+      <attr><xsl:for-each select="key('attr', 'x')"><i id="{../@id}" v="{.}"/></xsl:for-each></attr>
+      <text><xsl:for-each select="key('text', 'two')"><i id="{../../@id}"/></xsl:for-each></text>
+      <names><xsl:value-of select="count(key('any', 'id'))"/>/<xsl:value-of select="count(key('any', 'k'))"/></names>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.290.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    count(item/comment()) at the top keeps item's comments, not
+    sub's.
+  -->
+  <xsl:template match="top">
+    <r n="{count(item/comment())}"/>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://my.example.com/my" xmlns:slax-func="http://exslt.org/functions" xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" version="1.0" extension-element-prefixes="slax-func slax-ext">
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:my="http://my.example.com/my" xmlns:slax-func="http://exslt.org/functions" version="1.0" extension-element-prefixes="slax-func">
   <slax-func:function xmlns:slax-func="http://exslt.org/functions" name="my:test">
     <xsl:param name="x"/>
     <slax-func:result xmlns:slax-func="http://exslt.org/functions">
@@ -24,19 +24,16 @@
   </xsl:template>
   <xsl:template match="/">
     <top>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="test" select="slax-ext:node-set(my:test(&quot;fish&quot;))"/>
-      <xsl:variable name="this-temp-1">
+      <xsl:variable name="test" select="my:test(&quot;fish&quot;)"/>
+      <xsl:variable name="this">
         <that>one</that>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="this" select="slax-ext:node-set($this-temp-1)"/>
-      <xsl:variable name="that-temp-2">
+      <xsl:variable name="that">
         <your>was</your>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="that" select="slax-ext:node-set($that-temp-2)"/>
-      <xsl:variable name="gray-temp-3">
+      <xsl:variable name="gray">
         <new>black</new>
       </xsl:variable>
-      <xsl:variable xmlns:slax-ext="http://xmlsoft.org/XSLT/namespace" name="gray" select="slax-ext:node-set($gray-temp-3)"/>
       <xsl:copy-of select="$this"/>
       <xsl:copy-of select="$that"/>
       <xsl:copy-of select="$gray"/>

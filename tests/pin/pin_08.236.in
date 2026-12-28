@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.236.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Token styles for value=: a, A, i, I, zero-padded decimal, and
+    the limits: roman stops at 5000, letters and roman need at least
+    1, and a token that isn't one of these is decimal.  Values round
+    half up; NaN and Infinity keep the prefix and suffix.
+
+    xsltproc:
+
+      <out>
+      a=ab A=AAA i=mcmxciv I=MMMMCMXCIX I5=MMMMM i6=5001
+      01=07 0001=12345 09=7 00=7 Ab=G x=7
+      z=0 zi=0 r1=3 r2=3 inf=(Infinity) nan=(NaN)</out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:text>&#10;a=</xsl:text>
+      <xsl:number value="28" format="a"/>
+      <xsl:text> A=</xsl:text>
+      <xsl:number value="703" format="A"/>
+      <xsl:text> i=</xsl:text>
+      <xsl:number value="1994" format="i"/>
+      <xsl:text> I=</xsl:text>
+      <xsl:number value="4999" format="I"/>
+      <xsl:text> I5=</xsl:text>
+      <xsl:number value="5000" format="I"/>
+      <xsl:text> i6=</xsl:text>
+      <xsl:number value="5001" format="i"/>
+      <xsl:text>&#10;01=</xsl:text>
+      <xsl:number value="7" format="01"/>
+      <xsl:text> 0001=</xsl:text>
+      <xsl:number value="12345" format="0001"/>
+      <xsl:text> 09=</xsl:text>
+      <xsl:number value="7" format="09"/>
+      <xsl:text> 00=</xsl:text>
+      <xsl:number value="7" format="00"/>
+      <xsl:text> Ab=</xsl:text>
+      <xsl:number value="7" format="Ab"/>
+      <xsl:text> x=</xsl:text>
+      <xsl:number value="7" format="x"/>
+      <xsl:text>&#10;z=</xsl:text>
+      <xsl:number value="0" format="a"/>
+      <xsl:text> zi=</xsl:text>
+      <xsl:number value="0" format="i"/>
+      <xsl:text> r1=</xsl:text>
+      <xsl:number value="2.5"/>
+      <xsl:text> r2=</xsl:text>
+      <xsl:number value="3.49"/>
+      <xsl:text> inf=</xsl:text>
+      <xsl:number value="1 div 0" format="(1)"/>
+      <xsl:text> nan=</xsl:text>
+      <xsl:number value="'x'" format="(1)"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

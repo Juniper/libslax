@@ -1262,6 +1262,58 @@ optional elements:
 For details on the JSON to XML encoding, refer to :ref:`json-attributes`,
 :ref:`json-arrays`, and :ref:`json-names`.
 
+A node with no "type" attribute is normally encoded as a JSON
+string.  But if the node carries a recorded in-memory type of
+"int64", "uint64", "double", or "boolean" (see
+:ref:`xutil-node-type`), that value is written bare, without quotes,
+instead::
+
+    EXAMPLE::
+        var $n = 4 + 5;
+        var $top := <top> {
+            <value> { expr $n; }
+        };
+        expr xutil:xml-to-json($top/top);
+        /* returns '{ "value": 9 }', not '{ "value": "9" }' */
+
+.. _xutil-node-type:
+
+xutil:node-type()
+~~~~~~~~~~~~~~~~~
+
+The xutil:node-type() function returns the in-memory data type
+recorded for a node, as one of the strings "string", "int64",
+"uint64", "double", or "boolean", or "" if no type has been
+recorded.  This type is tracked only in memory and is never written
+into the XML or SLAX output; it lets a script recover the type a
+value had before it was turned into text::
+
+    EXAMPLE::
+        var $foo = { "two": 2 };
+        expr xutil:node-type($foo/two); /* returns "int64" */
+
+Writing a value into a node with "expr" or "copy-of" records its
+type on that node, unless the node already held content, in which
+case the node is marked "string" instead, since its content is no
+longer a single scalar value.  A node built from JSON data (via
+json-to-xml() or the SLAX JSON literal syntax) is recorded the same
+way, based on the JSON value's own type.
+
+.. _xutil-set-node-type:
+
+xutil:set-node-type()
+~~~~~~~~~~~~~~~~~~~~~
+
+The xutil:set-node-type() function sets the in-memory data type for a
+node, using the same strings returned by xutil:node-type()::
+
+    EXAMPLE::
+        var $foo = { "two": 2 };
+        expr xutil:set-node-type($foo/two, "boolean");
+
+An unrecognized type name is rejected and the node's recorded type is
+left unchanged.
+
 xutil:slax-to-xml()
 ~~~~~~~~~~~~~~~~~~~
 
@@ -1361,6 +1413,47 @@ This function uses the same criteria as `xutil:common`.
             copy-of xutil:distinct($s1, $s2);
         }
         var $no-small-odds = xutil:distinct($list/*, 1, 3, 5, 7, 9);
+
+xutil:case()
+~~~~~~~~~~~~
+
+The `xutil:case` function converts the letter case and word
+separators of a string.  A word is a run of alphanumeric characters;
+anything else is a separator::
+
+    SYNTAX::
+        string xutil:case(case, string)
+
+The first argument selects the conversion:
+
+========= ========================================================
+ Value     Description
+========= ========================================================
+ upper     Uppercase every letter
+ lower     Lowercase every letter
+ cap       Lowercase every letter except the first
+ caps      Lowercase every letter except the first of each word
+ camel     Join words with no separator, capitalizing every word
+           but the first ("camelCase")
+ snake     Join words with "_", all lowercase ("snake_case")
+========= ========================================================
+
+"upper", "lower", "cap", and "caps" leave separators untouched;
+"camel" and "snake" collapse each run of separators between two
+words into nothing or a single "_"::
+
+    EXAMPLE::
+        var $x = "the end";
+        expr xutil:case("upper", $x); /* "THE END" */
+        expr xutil:case("lower", $x); /* "the end" */
+        expr xutil:case("cap", $x);   /* "The end" */
+        expr xutil:case("caps", $x);  /* "The End" */
+        expr xutil:case("camel", $x); /* "theEnd" */
+        expr xutil:case("snake", $x); /* "the_end" */
+
+Only ASCII letters are cased; a non-ASCII (multi-byte UTF-8)
+character is passed through unchanged but still counts as part of a
+word, so it isn't treated as a separator.
 
 The "os" Extension Library
 --------------------------

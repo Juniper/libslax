@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.287.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A key() use keeps the whole input (prb_retain_all), so the
+    copy-of and value-of templates keep the ops path.
+  -->
+  <xsl:key name="k" match="item" use="@n"/>
+
+  <xsl:template match="sec">
+    <s><xsl:copy-of select="."/></s>
+  </xsl:template>
+
+  <xsl:template match="val">[<xsl:value-of select="."/>]</xsl:template>
+
+  <xsl:template match="last">
+    <l><xsl:value-of select="key('k', '2')"/></l>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,10 @@
+== run
+pin-err-global.slax:8:13: fatal error: the variable '$five' is undefined
+8 | var $four = $five;
+  |             ^
+
+== pin
+pin-err-global.slax:8:13: fatal error: the variable '$five' is undefined
+8 | var $four = $five;
+  |             ^
+

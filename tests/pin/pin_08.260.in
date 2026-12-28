@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.260.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Globals that read each other in a cycle are a compile error.
+    xsltproc and slaxproc report "Recursive definition of a" at run
+    time.
+  -->
+  <xsl:variable name="a" select="$b"/>
+  <xsl:variable name="b" select="$c"/>
+  <xsl:variable name="c" select="$a"/>
+  <xsl:template match="/">
+    <out>
+      <xsl:value-of select="$a"/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

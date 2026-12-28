@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_09.07.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:slax="http://xml.libslax.org/slax"
+    xmlns:xutil="http://xml.libslax.org/xutil"
+    extension-element-prefixes="slax xutil">
+
+  <!--
+    Extension functions that build their results in the transform
+    context (RTFs), so each result's nodes are new nodes in the
+    store.  Expected, from slaxproc without pin:
+      r1 3 (a b c), r2 2 (x y), r3 3 (Ex E x), r4 3 (a b c),
+      r5 4 10, r6 1 text, r7 2 (one two), r8 1 z, r9 20 1 r
+  -->
+  <xsl:template match="top">
+    <xsl:variable name="rtf">
+      <this>x
+y</this>
+    </xsl:variable>
+    <xsl:variable name="tree">
+      <r><q>z</q></r>
+    </xsl:variable>
+    <out>
+      <xsl:variable name="l1" select="slax:break-lines('a&#10;b&#10;c')"/>
+      <r1 n="{count($l1)}"><xsl:copy-of select="$l1"/></r1>
+      <xsl:variable name="l2" select="slax:break-lines($rtf)"/>
+      <r2 n="{count($l2)}"><xsl:copy-of select="$l2"/></r2>
+      <xsl:variable name="l3" select="slax:regex('(E)(.)', 'Ex')"/>
+      <r3 n="{count($l3)}"><xsl:copy-of select="$l3"/></r3>
+      <xsl:variable name="l4" select="slax:split('/', 'a/b/c')"/>
+      <r4 n="{count($l4)}"><xsl:copy-of select="$l4"/></r4>
+      <xsl:variable name="l5" select="slax:build-sequence(1, 4)"/>
+      <r5 n="{count($l5)}" sum="{sum($l5)}"/>
+      <r6 n="{count($l1[2]/..)}" name="{name($l1[2])}"/>
+      <xsl:variable name="l7" select="slax:break-lines(item)"/>
+      <r7 n="{count($l7)}"><xsl:copy-of select="$l7"/></r7>
+      <xsl:variable name="s8" select="xutil:xml-to-string($tree)"/>
+      <xsl:variable name="x8" select="xutil:string-to-xml($s8)"/>
+      <r8 n="{count($x8//*)}" q="{$x8//q}"/>
+      <r9 len="{string-length($s8)}" n="{count($x8)}"
+          name="{name($x8)}"/>
+    </out>
+  </xsl:template>
+
+</xsl:stylesheet>

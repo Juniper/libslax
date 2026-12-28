@@ -1,0 +1,9 @@
+compiled 3 patterns
+<out>
+   <i>foo</i>
+   <i>bar</i>
+   <i>plain</i>
+   <t>
+      <nfoo>y</nfoo>
+   </t>
+</out>

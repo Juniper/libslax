@@ -1,0 +1,13 @@
+compiled 1 pattern
+<out>
+   <n>true</n>
+   <m>-2.5|-5</m>
+   <f>false|</f>
+   <t>T</t>
+   <e>12|true</e>
+   <r>true</r>
+   <s>abc</s>
+   <z>F</z>
+   <a n="-2.5" t="true"/>
+   <b>onetwo</b>
+</out>

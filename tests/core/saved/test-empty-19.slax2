@@ -4,7 +4,7 @@ main <top> {
     var $a = {
         call test($a = 1);
     }
-    var $b := {
+    var $b = {
         call test($a = 2);
     }
     var $c = call/call/call;

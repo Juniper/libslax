@@ -60,6 +60,22 @@ typedef unsigned char psu_byte_t; /* Simple byte (for addressing memory) */
 #define FALSE 0
 #endif
 
+/* Thread-local storage macros */
+
+#define PSU_THREAD_LOCAL_before 1
+#define PSU_THREAD_LOCAL_after 2
+#define PSU_THREAD_LOCAL_declspec 3
+
+#ifndef PSU_HAVE_THREAD_LOCAL
+#define PSU_THREAD_LOCAL(_x) _x
+#elif PSU_HAVE_THREAD_LOCAL == PSU_THREAD_LOCAL_before
+#define PSU_THREAD_LOCAL(_x) __thread _x
+#elif PSU_HAVE_THREAD_LOCAL == PSU_THREAD_LOCAL_after
+#define PSU_THREAD_LOCAL(_x) _x __thread
+#elif PSU_HAVE_THREAD_LOCAL == PSU_THREAD_LOCAL_declspec
+#define PSU_THREAD_LOCAL(_x) __declspec(_x)
+#endif
+
 /* Number of elements in a static array */
 #define PSU_NUM_ELTS(_arr) (sizeof(_arr) / sizeof(_arr[0]))
 
@@ -156,6 +172,48 @@ strerror (int num)
 #endif /* HAVE_ASPRINTF */
 
 int psu_asprintf (char **ret, const char *format, ...);
+
+/*
+ * Callback for redirecting PSU_ASSERT() failures (to syslog(), for
+ * example) instead of the default stderr-and-abort() behavior.
+ *
+ * opaque -- the pointer passed to psu_assert_set_callback()
+ * filename, line -- source location of the failing PSU_ASSERT()
+ * expr -- the stringified expression that was false
+ */
+typedef void (*psu_assert_callback_t)(void *opaque, const char *filename,
+                                      int line, const char *expr);
+
+/*
+ * Install a callback for PSU_ASSERT() failures.  Pass func=NULL to
+ * restore the default (print to stderr and abort()).  Once a callback
+ * is installed, it runs instead of the default and control returns to
+ * the caller afterward -- the callback decides whether to abort().
+ */
+void psu_assert_set_callback (psu_assert_callback_t func, void *opaque);
+
+/*
+ * Report a failing PSU_ASSERT() at filename:line, with the
+ * stringified expression "expr".  Use PSU_ASSERT(), not this function
+ * directly.
+ */
+void psu_assert (const char *filename, int line, const char *expr);
+
+/*
+ * PSU_ASSERT(_expr): if _expr is false, report the failure via
+ * psu_assert(), with the current file/line and the stringified
+ * expression.  Compiled out entirely when NDEBUG is defined, like
+ * <assert.h>'s assert().
+ */
+#ifdef NDEBUG
+#define PSU_ASSERT(_expr) ((void) 0)
+#else
+#define PSU_ASSERT(_expr) \
+    do { \
+	if (!(_expr)) \
+	    psu_assert(__FILE__, __LINE__, #_expr); \
+    } while (0)
+#endif /* NDEBUG */
 
 /*
  * The plan is to come up with something faster, but so

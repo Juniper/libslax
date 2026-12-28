@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.220.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:apply-imports from a "/" rule (reaching the imported "/"),
+    from a simple name to a path pattern, from a text() pattern, and
+    in a mode.  xsltproc gives:
+      <m-root><b1-root><m-x><b1-px/></m-x><m-y><m-qy><b1-q n="2"/>
+      </m-qy></m-y><m-z><m-t><b1-t>cz</b1-t></m-t></m-z></b1-root>
+      </m-root>
+  -->
+
+  <xsl:import href="pin_08.220_imp.xsl"/>
+
+  <xsl:template match="/"><m-root><xsl:apply-imports/></m-root></xsl:template>
+  <xsl:template match="x"><m-x><xsl:apply-imports/></m-x></xsl:template>
+  <xsl:template match="y">
+    <m-y><xsl:apply-templates select="." mode="q"/></m-y>
+  </xsl:template>
+  <xsl:template match="y" mode="q"><m-qy><xsl:apply-imports/></m-qy></xsl:template>
+  <xsl:template match="z"><m-z><xsl:apply-templates/></m-z></xsl:template>
+  <xsl:template match="c/text()"><m-t><xsl:apply-imports/></m-t></xsl:template>
+</xsl:stylesheet>

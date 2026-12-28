@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<top>
+  <two-type>int64</two-type>
+  <pi-type>double</pi-type>
+  <b-type>boolean</b-type>
+  <f-type>boolean</f-type>
+  <n-type/>
+  <s-type/>
+  <neg-type>int64</neg-type>
+  <big-type>uint64</big-type>
+  <huge-type>double</huge-type>
+  <num-dump>
+    <num>9</num>
+  </num-dump>
+  <num-type>int64</num-type>
+  <copy-type>int64</copy-type>
+  <mixed-type>string</mixed-type>
+  <good-type>boolean</good-type>
+  <bad-type/>
+  <value-as-json>{ "two": 2 }
+</value-as-json>
+  <foo-as-json>{ "two": 2, "pi": 3.14, "b": true, "f": false, "n": null, "s": "hello" }
+</foo-as-json>
+</top>

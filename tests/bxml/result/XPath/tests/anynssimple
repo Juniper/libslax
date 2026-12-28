@@ -1,0 +1,69 @@
+
+========================
+Expression: //*:foo
+Object is a Node Set :
+Set contains 3 nodes:
+1  ELEMENT foo
+2  ELEMENT a:foo
+3  ELEMENT foo
+
+========================
+Expression: //foo
+Object is a Node Set :
+Set contains 1 nodes:
+1  ELEMENT foo
+
+========================
+Expression: //*:item
+Object is a Node Set :
+Set contains 2 nodes:
+1  ELEMENT item
+    ATTRIBUTE n
+      TEXT
+        content=2
+2  ELEMENT a:item
+    ATTRIBUTE n
+      TEXT
+        content=1
+
+========================
+Expression: //item
+Object is a Node Set :
+Set contains 0 nodes:
+
+========================
+Expression: count(//*:foo)
+Object is a number : 3
+
+========================
+Expression: count(//foo)
+Object is a number : 1
+
+========================
+Expression: //*:item/@*:n
+Object is a Node Set :
+Set contains 2 nodes:
+1  ATTRIBUTE n
+    TEXT
+      content=2
+2  ATTRIBUTE n
+    TEXT
+      content=1
+
+========================
+Expression: //@*:n
+Object is a Node Set :
+Set contains 2 nodes:
+1  ATTRIBUTE n
+    TEXT
+      content=2
+2  ATTRIBUTE n
+    TEXT
+      content=1
+
+========================
+Expression: /doc/*:foo
+Object is a Node Set :
+Set contains 2 nodes:
+1  ELEMENT foo
+2  ELEMENT a:foo

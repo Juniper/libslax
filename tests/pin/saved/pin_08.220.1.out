@@ -1,0 +1,18 @@
+compiled 10 patterns
+<m-root>
+   <b1-root>
+      <m-x>
+         <b1-px/>
+      </m-x>
+      <m-y>
+         <m-qy>
+            <b1-q n="2"/>
+         </m-qy>
+      </m-y>
+      <m-z>
+         <m-t>
+            <b1-t>cz</b1-t>
+         </m-t>
+      </m-z>
+   </b1-root>
+</m-root>

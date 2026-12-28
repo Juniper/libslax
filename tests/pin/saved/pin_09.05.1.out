@@ -1,0 +1,16 @@
+compiled 1 pattern
+<out>
+   <t1>number</t1>
+   <t2>boolean</t2>
+   <t3>string</t3>
+   <t4>node-set</t4>
+   <s1>&lt;item id="i2"&gt;two &lt;b&gt;bold&lt;/b&gt; tail&lt;/item&gt;</s1>
+   <s2> id="i1"</s2>
+   <s3>onetwo  tail</s3>
+   <s4>&lt;item id="i1" kind="a"&gt; "one";
+</s4>
+   <s5>one</s5>
+   <s6>92</s6>
+   <s7/>
+   <n1>one|2</n1>
+</out>

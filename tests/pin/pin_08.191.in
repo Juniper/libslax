@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.191.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streaming apply-templates inside xsl:if and a nested literal.
+
+    Expected (xsltproc):
+      h<l><b><i>a</i><i>b</i>w<i>c</i></b></l>tail<l><b/></l>
+  -->
+
+<xsl:template match="list"><xsl:if test="@id != 'L3'"><l><b><xsl:apply-templates/></b></l></xsl:if></xsl:template>
+<xsl:template match="item"><i><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

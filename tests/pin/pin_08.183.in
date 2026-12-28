@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.183.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <!--
+    With no root template, a match whose predicate reads the element's
+    content (grp[bar], foo[text() = ...], item[b > 3]) is decided at
+    the element's close (todo-order 7.2, V47).  The first grp fails
+    its predicate and gets the built-in rule, whose apply-templates
+    still finds foo[text() = 'beta'].
+
+    Expected (xsltproc):
+      alpha<beta/>
+      <hasbar n="2">gamma<beta/></hasbar>
+      1
+      <big>5</big>
+      2x
+  -->
+<xsl:template match="grp[bar]"><hasbar n="{count(*)}"><xsl:apply-templates/></hasbar></xsl:template>
+<xsl:template match="foo[text() = 'beta']"><beta/></xsl:template>
+<xsl:template match="item[b > 3]"><big><xsl:value-of select="b"/></big></xsl:template>
+</xsl:stylesheet>

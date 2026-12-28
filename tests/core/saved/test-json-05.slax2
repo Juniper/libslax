@@ -1,0 +1,89 @@
+version 1.2;
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+main <top> {
+    /* * node-type() on values classified while parsing JSON. */
+    var $foo = {
+        <two type="number"> "2";
+        <pi type="number"> "3.14";
+        <b type="true"> "true";
+        <f type="false"> "false";
+        <n type="null"> "null";
+        <s> "hello";
+    }
+    
+    <two-type> xutil:node-type($foo/two);
+    <pi-type> xutil:node-type($foo/pi);
+    <b-type> xutil:node-type($foo/b);
+    <f-type> xutil:node-type($foo/f);
+    <n-type> xutil:node-type($foo/n);
+    <s-type> xutil:node-type($foo/s);
+    
+    /*
+     * The same classification happens via the runtime
+     * json-to-xml() function, including the uint64/double
+     * boundary cases that the literal grammar can't reach.
+     */
+    var $bar = xutil:json-to-xml('{ "neg": -5, "big": 18446744073709551615, "huge": 1e300 }');
+    <neg-type> xutil:node-type($bar/neg);
+    <big-type> xutil:node-type($bar/big);
+    <huge-type> xutil:node-type($bar/huge);
+    
+    /*
+     * value-of/copy-of classify a freshly-written node, and that
+     * classification survives a later copy-of (xsltCopyTree).
+     */
+    var $n1 = 4 + 5;
+    var $numw = <w> {
+        <num> $n1;
+    }
+    <num-dump> {
+        copy-of $numw/w/num;
+    }
+    <num-type> xutil:node-type($numw/w/num);
+    var $copy = <wrap> {
+        copy-of $foo/two;
+    }
+    <copy-type> xutil:node-type($copy/wrap/two);
+    
+    /*
+     * Writing a second value into a node that already has
+     * content marks it "string", since it's no longer a single
+     * scalar value.
+     */
+    var $mixed = <m> {
+        <node> {
+            expr $n1;
+            expr "x" _ "";
+        }
+    }
+    <mixed-type> xutil:node-type($mixed/m/node);
+    
+    /*
+     * set-node-type() round-trips a valid type name and rejects
+     * an invalid one, leaving the node's type unset.
+     */
+    var $good = <gc> {
+        <good>;
+    }
+    expr xutil:set-node-type($good/gc/good, "boolean");
+    <good-type> xutil:node-type($good/gc/good);
+    var $bad = <bc> {
+        <bad>;
+    }
+    expr xutil:set-node-type($bad/bc/bad, "not-a-type");
+    <bad-type> xutil:node-type($bad/bc/bad);
+    
+    /*
+     * xml-to-json() writes a value bare (unquoted) when the node
+     * has no "type" attribute but carries a recorded data type;
+     * JSON built through json-to-xml()/the literal grammar still
+     * round-trips through its own "type" attribute as before.
+     */
+    <value-as-json> xutil:xml-to-json($copy/wrap);
+    var $foow = <fw> {
+        copy-of $foo;
+    }
+    <foo-as-json> xutil:xml-to-json($foow/fw);
+}

@@ -1,0 +1,2 @@
+../../../tests/pin/pin_08.230.in:17: error: xsl:key 'by-k': key() can't be used in an xsl:key's match or use
+pin_08.test: pin_compile failed

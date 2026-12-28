@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.194.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streaming apply-templates on empty elements: <list/>, an
+    empty <list></list>, and a nested <list/>.
+
+    Expected (xsltproc):
+      <l id="E"/><l id="F"/><l id="G"/>
+  -->
+
+<xsl:template match="list"><l id="{@id}"><xsl:apply-templates/></l></xsl:template>
+<xsl:template match="item"><i><xsl:value-of select="."/></i></xsl:template>
+<xsl:template match="head"><h/></xsl:template>
+</xsl:stylesheet>

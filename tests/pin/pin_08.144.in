@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.144.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A template run by apply-templates that reads $g gets the global, not
+    the applying template's local $g.
+    Expected (one line):
+      <o><r>global</r><r>global</r></o>
+  -->
+
+<xsl:variable name="g" select="'global'"/>
+
+<xsl:template match="top"><o><xsl:variable name="g" select="'local'"/><xsl:apply-templates select="g"/></o></xsl:template>
+
+<xsl:template match="g"><r><xsl:value-of select="$g"/></r></xsl:template>
+</xsl:stylesheet>

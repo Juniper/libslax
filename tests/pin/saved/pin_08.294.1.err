@@ -1,0 +1,2 @@
+../../../tests/pin/pin_08.294.in:10: warning: xsl:template match "item[comment()]": the streaming filter can't take it (filter expression feature is unsupported: 'comment()'); the whole input will be buffered
+store high-water mark: 9 nodes

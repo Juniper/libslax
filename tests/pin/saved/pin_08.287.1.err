@@ -1,0 +1,3 @@
+../../../tests/pin/pin_08.287.in:20:8: warning: XPath expression reaches outside the context node's subtree and ancestors (key()); the whole input will be buffered: key('k', '2')
+20 |     <l><xsl:value-of select="key('k', '2')"/></l>
+   |        ^

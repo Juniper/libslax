@@ -1,0 +1,11 @@
+compiled 2 patterns
+<out xmlns:t="urn:t" xmlns:q="urn:q" xmlns:e2="urn:e" q:a="static" q:b="7" plain="2">
+   <x:used xmlns:x="urn:x" x:k="y"/>
+   <own xmlns:e="urn:e"/>
+   <gone/>
+   <q:vv q:s="1"/>
+   <viaif/>
+   <k xmlns:q="urn:q2" xmlns:u="urn:u">
+      <q:in/>
+   </k>
+</out>

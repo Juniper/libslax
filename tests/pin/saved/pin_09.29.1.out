@@ -1,0 +1,7 @@
+compiled 2 patterns
+<out>
+   <ea while="true" trace="true"/>
+   <i n="1"/>
+   <i n="2"/>
+   <i n="3"/>
+</out>

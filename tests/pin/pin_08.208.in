@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.208.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    method="text": only the text is written, unescaped.  Elements,
+    attributes, comments and PIs write nothing; whitespace-only input
+    text is kept; indent="yes" and the declaration have no effect;
+    there is no final newline.
+    Expected (xsltproc), after the "compiled" line, with "\n" for each
+    newline:
+      "\n  hi & bye <z>\n    \nlit & <"
+  -->
+
+  <xsl:output method="text" indent="yes" omit-xml-declaration="no"/>
+
+  <xsl:template match="/">
+    <xsl:copy-of select="top"/>
+    <xsl:comment>c</xsl:comment>
+    <xsl:processing-instruction name="p">d</xsl:processing-instruction>
+    <out b="2">lit &amp; &lt;</out>
+  </xsl:template>
+</xsl:stylesheet>

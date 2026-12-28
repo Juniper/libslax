@@ -1,0 +1,4 @@
+../../../tests/pin/pin_09.25.in:14:27: error: unknown function 'zz:foo' in namespace 'urn:zz'
+14 |     <xsl:value-of select="zz:foo(1)"/>
+   |                           ^
+pin_09.test: pin_compile failed

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.134.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    An unmatched top above the matched element: the built-in
+    template copies its text (x, version, y) and applies to g.
+    Expected (one line):
+      x7.1R1.4y<out>g1</out><out>g2</out>
+  -->
+
+<xsl:template match="g"><out><xsl:value-of select="@id"/></out></xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.189.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streaming apply-templates in a non-root template: each list
+    is opened as it arrives, its children dispatched live (wrap through
+    the built-in template), and the literal after the apply reads the
+    list's attribute at its close.  L2 is an empty tag.
+
+    Expected (xsltproc):
+      h<l id="L1"><i n="1">a</i><i n="2">b</i>w<i n="3">c</i></l><after id="L1"/>tail<l id="L2"/><after id="L2"/><l id="L3"><i n="4">d</i></l><after id="L3"/>
+  -->
+
+<xsl:template match="list"><l id="{@id}"><xsl:apply-templates/></l><after id="{@id}"/></xsl:template>
+<xsl:template match="item"><i n="{@n}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

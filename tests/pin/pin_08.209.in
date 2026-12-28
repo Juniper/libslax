@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.208.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    method="text" with no text in the result writes nothing at all:
+    no declaration, no newline.
+    Expected (xsltproc): 0 bytes after the "compiled" line.
+  -->
+
+  <xsl:output method="text" omit-xml-declaration="no"/>
+
+  <xsl:template match="/">
+    <empty a="1"/>
+    <xsl:comment>c</xsl:comment>
+  </xsl:template>
+</xsl:stylesheet>

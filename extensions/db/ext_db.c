@@ -260,8 +260,8 @@ db_input_copy (db_input_t *top, db_input_t *fromp)
     COPY_STRING(di_database);
     COPY_STRING(di_collection);
 
-    fromp->di_limit = top->di_limit;
-    fromp->di_skip = top->di_skip;
+    top->di_limit = fromp->di_limit;
+    top->di_skip = fromp->di_skip;
 
     COPY_NODE_SET(di_access);
     COPY_NODE_SET(di_fields);
@@ -272,7 +272,6 @@ db_input_copy (db_input_t *top, db_input_t *fromp)
     COPY_NODE_SET(di_sort);
     COPY_NODE_SET(di_retrieve);
     COPY_NODE_SET(di_update);
-    COPY_NODE_SET(di_access);
 
     if (fromp->di_buf.pb_buf) {
 	slaxExtPrintAppend(&pb, (const xmlChar *) fromp->di_buf.pb_buf,
@@ -301,28 +300,28 @@ db_input_parse (xmlXPathObject *ostack[], int nargs)
 	for (osi = nargs - 1; osi >= 0; osi--) {
 	    xmlXPathObject *xop = ostack[osi];
 
-	    if (xop->nodesetval) {
+	    if (xmlXPathObjectGetNodesetval(xop)) {
 		xmlNodeSetPtr nodeset;
 		xmlNodePtr nop, cop;
 		int i;
 
-		nodeset = xop->nodesetval;
-		for (i = 0; i < nodeset->nodeNr; i++) {
-		    nop = nodeset->nodeTab[i];
+		nodeset = xmlXPathObjectGetNodesetval(xop);
+		for (i = 0; i < xmlNodeSetGetNodeNr(nodeset); i++) {
+		    nop = xmlNodeSetGetNodeEntry(nodeset, i);
 
-		    if (nop->type == XML_ELEMENT_NODE)
+		    if (xmlNodeGetType(nop) == XML_ELEMENT_NODE)
 			db_parse_node(input, nop);
 
-		    for (cop = nop->children; cop; cop = cop->next) {
-			if (cop->type != XML_ELEMENT_NODE)
+		    for (cop = xmlNodeGetChildren(nop); cop; cop = xmlNodeGetNext(cop)) {
+			if (xmlNodeGetType(cop) != XML_ELEMENT_NODE)
 			    continue;
 
 			db_parse_node(input, cop);
 		    }
 		}
-	    } else if (xop->stringval) {
-		slaxExtPrintAppend(&input->di_buf, xop->stringval,
-				   xmlStrlen(xop->stringval));
+	    } else if (xmlXPathObjectGetStringval(xop)) {
+		slaxExtPrintAppend(&input->di_buf, xmlXPathObjectGetStringval(xop),
+				   xmlStrlen(xmlXPathObjectGetStringval(xop)));
 	    }
 	}
     }
@@ -870,13 +869,13 @@ extDbFindAndFetch (xmlXPathParserContext *ctxt UNUSED, int nargs UNUSED)
 	     * output and append it to result
 	     */
 	    if (streq(xmlNodeName(childp), "output")) {
-		childp = childp->children;
+		childp = xmlNodeGetChildren(childp);
 		while (childp) {
 		    newp = xmlDocCopyNode(childp, container, 1);
 		    if (newp) {
 			xmlAddChild(resultp, newp);
 		    }
-		    childp = childp->next;
+		    childp = xmlNodeGetNext(childp);
 		}
 	    } else {
 		newp = xmlDocCopyNode(childp, container, 1);
@@ -1101,54 +1100,54 @@ slax_function_table_t slaxDbTable[] = {
     {
 	"close", extDbClose,
 	"Close a database handle",
-	"(handle)", XPATH_UNDEFINED,
+	"(handle)", XPATH_UNDEFINED, 1, -1,
     },
     {
 	"create", extDbCreate,
 	"Creates a table with given schema",
-	"(handle, schema)", XPATH_NODESET,
+	"(handle, schema)", XPATH_NODESET, -1, 2,
     },
     {
 	"delete", extDbDelete,
 	"Deletes selected instances",
-	"(handle, input)", XPATH_NODESET,
+	"(handle, input)", XPATH_NODESET, -1, 2,
     },
     {
 	"fetch", extDbFetch,
 	"Fetches data from given cursor",
-	"(handle, cursor)", XPATH_XSLT_TREE,
+	"(handle, cursor)", XPATH_XSLT_TREE, -1, 1,
     },
     {
 	"find", extDbFind,
 	"Finds data that matches given input",
-	"(handle, input)", XPATH_NODESET,
+	"(handle, input)", XPATH_NODESET, -1, 2,
     },
     {
 	"find-and-fetch", extDbFindAndFetch,
 	"Finds and returns the data that matches given input",
-	"(handle, input)", XPATH_NODESET,
+	"(handle, input)", XPATH_NODESET, -1, 2,
     },
     {
 	"insert", extDbInsert,
 	"Inserts given data into the database",
-	"(handle, data)", XPATH_NODESET,
+	"(handle, data)", XPATH_NODESET, -1, 2,
     },
     {
 	"open", extDbOpen,
 	"Opens database and returns the handle. Creates if possible",
-	"(handle, options)", XPATH_NODESET,
+	"(handle, options)", XPATH_NODESET, -1, 1,
     },
     {
 	"query", extDbQuery,
 	"Queries the database",
-	"(handle, query)", XPATH_NODESET,
+	"(handle, query)", XPATH_NODESET, -1, 2,
     },
     {
 	"update", extDbUpdate,
 	"Updates selected instances with given data",
-	"(handle, input)", XPATH_NODESET,
+	"(handle, input)", XPATH_NODESET, -1, 2,
     },
-    { NULL, NULL, NULL, NULL, XPATH_UNDEFINED }
+    { NULL, NULL, NULL, NULL, XPATH_UNDEFINED, 0, 0 }
 };
 
 void

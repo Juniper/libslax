@@ -1,0 +1,28 @@
+version 1.2;
+
+/*
+ * slax:build-sequence() is written back as "..." only as the whole
+ * select of a "for" or "for-each" (todo V12); elsewhere the parser
+ * rejects "...", so the call is kept.
+ */
+main {
+    var $l5 = slax:build-sequence(1, 4);
+    
+    <out n=count(slax:build-sequence(2, 3))> {
+        for-each (1 ... 3) {
+            <a> .;
+        }
+        
+        for $i (1 ... count($l5)) {
+            <b> $i;
+        }
+        
+        for-each (slax:build-sequence(1, 3)[. > 1]) {
+            <c> .;
+        }
+        
+        for-each ($l5) {
+            <d> .;
+        }
+    }
+}

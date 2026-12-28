@@ -1,0 +1,12 @@
+compiled 1 pattern
+<out>
+   <parent>0</parent>
+   <kids>2</kids>
+   <name>[]</name>
+   <anc>2</anc>
+   <eq-text>true</eq-text>
+   <eq-path>true</eq-path>
+   <union>2</union>
+   <union-kids>3</union-kids>
+   <order>a=vb c=vc </order>
+</out>

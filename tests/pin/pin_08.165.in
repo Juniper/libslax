@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.165.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:p="urn:a" xmlns:q="urn:b" exclude-result-prefixes="p q">
+
+  <!--
+    Prefixed match patterns (todo N1): each warns and keeps the whole
+    input.  "foo" doesn't take a:foo or b:foo.
+    Expected (xsltproc, one line):
+      <out>[pA][q*B][nC][bar[ppD]]</out>
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="top/*"/></out>
+  </xsl:template>
+
+  <xsl:template match="p:foo">[p<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="q:*">[q*<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="foo">[n<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="p:bar">[bar<xsl:apply-templates/>]</xsl:template>
+  <xsl:template match="p:bar/p:foo">[pp<xsl:value-of select="."/>]</xsl:template>
+</xsl:stylesheet>
