@@ -1,0 +1,13 @@
+version 1.0;
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+match / {
+    var $ignore = xutil:max-call-depth(3);
+    apply-templates one;
+}
+
+match one {
+    var $label = "one";
+    apply-templates .;
+}

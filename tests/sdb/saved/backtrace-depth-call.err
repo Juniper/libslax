@@ -1,0 +1,25 @@
+Type 'help' for help
+(sdb) break 17
+Breakpoint 1 at file ../../../tests/sdb/backtrace-depth-call.slax, line 17
+(sdb) run
+Reached breakpoint 1, at ../../../tests/sdb/backtrace-depth-call.slax:17
+backtrace-depth-call.slax: 17:     call one();
+(sdb) where full
+#0 match / at backtrace-depth-call.slax:5
+    $ignore = [string] ""
+#1 template one() at backtrace-depth-call.slax:7
+    $label = [string] "one"
+#2 template two() at backtrace-depth-call.slax:12
+    $label = [string] "two"
+(sdb) c
+runtime error: file ../../../tests/sdb/backtrace-depth-call.slax line 11 element variable
+xsltApplySequenceConstructor: A potential infinite template recursion was detected.
+You can adjust xsltMaxDepth (--maxdepth) in order to raise the maximum number of nested template calls and variables/params (currently set to 3).
+#0 match / at backtrace-depth-call.slax:5
+    $ignore = [string] ""
+#1 template one() at backtrace-depth-call.slax:7
+    $label = [string] "one"
+#2 template two() at backtrace-depth-call.slax:12
+    $label = [string] "two"
+Script exited normally
+(sdb) quit

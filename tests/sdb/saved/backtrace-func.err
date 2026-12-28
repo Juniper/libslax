@@ -1,0 +1,10 @@
+Type 'help' for help
+(sdb) run
+runtime error: file ../../../tests/sdb/backtrace-func.slax line 12 element result
+exsltFuncFunctionFunction: Potentially infinite recursion detected in function {http://exslt.org/functions}one.
+#0 match / at backtrace-func.slax:6
+    $ignore = [string] ""
+    $depth = [number] 0.000000
+#1 <slax-func:result> at backtrace-func.slax:8
+Script exited normally
+(sdb) quit

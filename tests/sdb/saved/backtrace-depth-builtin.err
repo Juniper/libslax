@@ -1,0 +1,11 @@
+Type 'help' for help
+(sdb) run
+runtime error: file ../../../tests/sdb/backtrace-depth-builtin.xml line 1 element a
+xsltDefaultProcessOneNode: Maximum template depth exceeded.
+You can adjust xsltMaxDepth (--maxdepth) in order to raise the maximum number of nested template calls and variables/params (currently set to 3).
+#0 match / at backtrace-depth-builtin.slax:5
+    $ignore = [string] ""
+#1 <a> at backtrace-depth-builtin.slax:7
+#2 <a> at backtrace-depth-builtin.slax:7
+Script exited normally
+(sdb) quit

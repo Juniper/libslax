@@ -1,0 +1,13 @@
+version 1.0;
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+ns func extension = "http://exslt.org/functions";
+
+match / {
+    var $ignore = xutil:max-call-depth(3);
+    var $result = func:one(0);
+}
+
+function func:one ($depth) {
+    result func:one($depth + 1);
+}

@@ -1,0 +1,10 @@
+version 1.0;
+
+match / {
+    call one($depth = 0);
+}
+
+template one ($depth, $p1 = "x", $p2 = "x", $p3 = "x", $p4 = "x",
+              $p5 = "x", $p6 = "x", $p7 = "x", $p8 = "x", $p9 = "x") {
+    call one($depth = $depth + 1, $p1, $p2, $p3, $p4, $p5, $p6, $p7, $p8, $p9);
+}
