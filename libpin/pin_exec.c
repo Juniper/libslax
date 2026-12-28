@@ -1905,8 +1905,9 @@ pin_exec_rule_beats (int16_t prec, float pri, nus_rule_id_t rid,
  * ones it dropped come from prb_shadows, as do the "/" rules the
  * document node can get.
  *
- * *pcp gets the rule's nr_tree_ops.  A rule whose body the op engine
- * can't run gets a warning, and the child is skipped.
+ * *pcp gets the rule's nr_tree_ops.  Every template's body is compiled
+ * to them (pin_compile_template), so they are null only for an empty
+ * body: the child is skipped, since the template writes nothing.
  */
 static nus_rule_t *
 pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
@@ -1996,8 +1997,7 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
         const char *cname = (child->nn_type == NUS_TYPE_ELT)
             ? nus_namepool_string(pwp, child->nn_name) : NULL;
         psu_log("pin_exec: apply-templates: the template for \"%s\" "
-                "can't run in a retained subtree; skipping",
-                cname ?: "text()");
+                "is empty", cname ?: "text()");
     }
 
     return rule;

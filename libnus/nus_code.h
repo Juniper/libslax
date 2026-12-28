@@ -98,8 +98,8 @@ typedef struct nus_rule_s {
     nus_op_id_t nr_close_ops;	/* Op sequence to run on CLOSE; null = use nr_action */
     nus_op_id_t nr_tree_ops;	/* The whole body as ops, run when an
 				   apply-templates in a retained subtree
-				   reaches the element; null if the body
-				   needs more than the op engine has */
+				   reaches the element; null only for
+				   an empty body */
     nus_srcloc_t nr_src;	/* Where the template is in the script */
 
     /* Fields for the literal, wrap and body actions */

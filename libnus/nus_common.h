@@ -30,6 +30,8 @@ typedef uint16_t nus_node_flags_t; /* Flags for a node (PNF_*) */
 #define NNF_FRAGMENT		(1<<2) /* A fragment's root, not the input's */
 #define NNF_DATA_TYPE_SHIFT	3      /* Data type (BACK_DATA_TYPE_*) bits */
 #define NNF_DATA_TYPE_MASK	(7<<NNF_DATA_TYPE_SHIFT)
+#define NNF_DROP		(1<<6) /* Kept only to be read; not part
+					* of the stored result */
 
 typedef uint8_t nus_node_type_t;	/* Type of node (NUS_TYPE_*) */
 /* Type of XML nodes (for nus_node_type_t) */

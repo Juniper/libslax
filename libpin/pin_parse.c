@@ -1982,7 +1982,7 @@ pin_parse_late_defer (pin_parse_t *parsep, nus_name_id_t name_id,
     pin_insert_t *pip = parsep->pp_insert;
 
     if (!pin_parse_late_waits(parsep) || !rb->prb_late_read
-	    || pip->pin_depth == 0 || parsep->pp_dests == NULL)
+	    || pip->pin_depth == 0)
 	return FALSE;
 
     pin_istack_t *parent = pin_insert_input_frame(pip);
@@ -2244,6 +2244,68 @@ pin_insert_free_subtree (pin_insert_t *pip, nus_node_id_t top_atom)
 }
 
 /*
+ * Free the children of "parentp" (at "parent_atom") marked NNF_DROP,
+ * with their subtrees, and look below the rest.  Return the last
+ * child left, or null.
+ */
+static nus_node_id_t
+pin_parse_drop_below (pin_insert_t *pip, nus_node_t *parentp,
+		      nus_node_id_t parent_atom)
+{
+    nus_workspace_t *pwp = pip->pin_tree->nt_workspace;
+    nus_node_t *prevp = NULL;
+    nus_node_id_t prev = nus_node_id_null_atom();
+
+    for (nus_node_id_t cid = nus_node_child(parentp);
+	    !nus_node_id_is_null(cid) && !nus_node_id_equal(cid, parent_atom); ) {
+	nus_node_t *nodep = nus_node_addr(pwp, cid);
+	if (nodep == NULL)
+	    break;
+
+	nus_node_id_t next = nodep->nn_next;
+	if (nodep->nn_type != NUS_TYPE_ELT) {
+	    prev = cid;
+	    prevp = nodep;
+	} else if (nodep->nn_flags & NNF_DROP) {
+	    if (prevp)
+		prevp->nn_next = next;
+	    else
+		nus_node_set_child(parentp, nus_node_id_equal(next, parent_atom)
+				   ? nus_node_id_null_atom() : next);
+	    pin_insert_free_subtree(pip, cid);
+	} else {
+	    (void) pin_parse_drop_below(pip, nodep, cid);
+	    prev = cid;
+	    prevp = nodep;
+	}
+
+	cid = next;
+    }
+
+    return prev;
+}
+
+/*
+ * The parse is done.  With no destination, free what was kept only
+ * for the late globals (NNF_DROP), so it isn't in the stored result.
+ */
+static void
+pin_parse_drop (pin_parse_t *parsep)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+    pin_istack_t *docp = &pip->pin_stack[0];
+
+    if (parsep->pp_dests != NULL || !parsep->pp_late_bound
+	    || docp->ps_node == NULL)
+	return;
+
+    docp->ps_last_atom = pin_parse_drop_below(pip, docp->ps_node,
+					      docp->ps_atom);
+    docp->ps_last_node = nus_node_id_is_null(docp->ps_last_atom) ? NULL
+	: nus_node_addr(pip->pin_tree->nt_workspace, docp->ps_last_atom);
+}
+
+/*
  * An input element has closed and everything that reads it at its
  * close has run.  Unless it stays in the store, unlink it from its
  * parent and free it.  It is still the parent's last child, so its
@@ -2262,9 +2324,19 @@ pin_insert_release (pin_parse_t *parsep, pin_istack_t *closedp)
     if (nodep == NULL)
 	return;
 
-    /* The late globals read it, and their values hold its nodes */
-    if (closedp->ps_late_keep != PIN_LATE_NONE)
+    /*
+     * The late globals read it, and their values hold its nodes.  With
+     * no destination, the store is the result, so one that would be
+     * freed now is marked, and freed when the parse ends.
+     */
+    if (closedp->ps_late_keep != PIN_LATE_NONE) {
+        if (parsep->pp_dests == NULL
+                && !(parent->ps_hold && closedp->ps_action != PIA_DISCARD)
+                && !closedp->ps_keep_below
+                && !pin_insert_kept(parsep, closedp))
+            nodep->nn_flags |= NNF_DROP;
         return;
+    }
 
     if (parent->ps_hold && closedp->ps_action != PIA_DISCARD)
 	return;
@@ -3713,6 +3785,7 @@ pin_parse (pin_parse_t *parsep)
 
 	case NUS_TYPE_EOF:	/* End of file */
 	    pin_parse_output_finish(parsep);
+	    pin_parse_drop(parsep);
 	    if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG))
 		psu_log("store high-water mark: %u nodes (%u at end)",
 			pip->pin_live_max, pip->pin_live);
