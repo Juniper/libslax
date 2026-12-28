@@ -1,0 +1,3 @@
+../../../tests/yangc/lex-err-utf8.yang:4:22: error: invalid UTF-8 byte 0xff
+../../../tests/yangc/lex-err-utf8.yang:4:33: error: invalid UTF-8 byte 0xc3
+../../../tests/yangc/lex-err-utf8.yang:4:40: error: invalid UTF-8 byte 0xe2

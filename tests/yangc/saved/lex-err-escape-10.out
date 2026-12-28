@@ -1,0 +1,6 @@
+module "lex-err-escape-10" 1:1
+  yang-version "1.0" 2:5
+  namespace "urn:example:lex-err-escape-10" 3:5
+  prefix "t" 4:5
+  description "bad \\d escape" 6:5
+  description "good \n" 7:5

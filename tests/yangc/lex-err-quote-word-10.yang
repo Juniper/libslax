@@ -1,0 +1,7 @@
+module lex-err-quote-word-10 {
+    yang-version 1.0;
+    namespace "urn:example:lex-err-quote-word-10";
+    prefix t;
+
+    description ab"cd";
+}

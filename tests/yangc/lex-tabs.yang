@@ -1,0 +1,11 @@
+module lex-tabs {
+    yang-version 1.1;
+    namespace "urn:example:lex-tabs";
+    prefix t;
+	description "tab quote col 21
+		second with two tabs
+			third with three tabs";
+        description "spaces then
+		two tabs, within column 21
+  	mixed";
+}

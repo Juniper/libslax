@@ -1,0 +1,12 @@
+module lex-keywords {
+    yang-version 1.1;
+    namespace "urn:example:lex-keywords";
+    prefix t;
+
+    ext:thing arg;
+    ext:other "arg" { ext:inner; }
+    container c { leaf l { type string; } }
+    leaf-list ll {
+        type string;
+    }
+}

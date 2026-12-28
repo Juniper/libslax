@@ -1,0 +1,26 @@
+module lex-quote {
+    yang-version 1.1;
+    namespace "urn:example:lex-quote";
+    prefix t;
+
+    // Equivalent strings
+    description hello;
+    description "hello";
+    description 'hello';
+    description "hel" + "lo";
+    description 'hel' + "lo";
+
+    // Special strings
+    description "\"";
+    description '"';
+    description "\n";
+    description '\n';
+    description "a\tb\\c";
+    description "";
+    description '';
+
+    // Equivalent strings
+    description "first line
+       second line";
+    description "first line\n" + "  second line";
+}

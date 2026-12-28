@@ -1,0 +1,10 @@
+module "lex-concat" 1:1
+  yang-version "1.1" 2:5
+  namespace "urn:example:lex-concat" 3:5
+  prefix "t" 4:5
+  description "abc" 6:5
+  description "abc" 7:5
+  description "xy" 10:5
+  description "xy" 11:5
+  reference "+1" 12:5
+  reference "a+b" 13:5

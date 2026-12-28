@@ -1,0 +1,8 @@
+../../../tests/yangc/parse-err-recover.yang:6:26: error: expected ';' or '{' after 'type', not '}'
+../../../tests/yangc/parse-err-recover.yang:7:12: error: expected ';' or '{' after 'leaf', not a string
+../../../tests/yangc/parse-err-recover.yang:9:5: error: expected a statement keyword, not a string
+../../../tests/yangc/parse-err-recover.yang:10:5: error: '9bad-keyword' is not a valid statement keyword
+../../../tests/yangc/parse-err-recover.yang:11:12: error: expected ';' or '{' after 'leaf', not a string
+../../../tests/yangc/parse-err-recover.yang:12:23: error: expected a quoted string after '+', not a string
+../../../tests/yangc/parse-err-recover.yang:13:19: error: '+' can only join quoted strings
+../../../tests/yangc/parse-err-recover.yang:14:23: error: expected a quoted string after '+', not ';'

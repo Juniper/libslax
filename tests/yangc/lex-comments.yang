@@ -1,0 +1,18 @@
+module lex-comments {
+    yang-version 1.1;
+    namespace "urn:example:lex-comments";
+    prefix t;
+
+    // line comment
+    /* block comment */
+    description "// not a comment /* nor this */";
+    description 'a // b';
+    description a//b
+        ;
+    description /* here */ foo /* there */ ;
+    /* multi
+       line
+       comment */
+    reference "url:http://example.com/x";
+    reference /a/b/c;
+}

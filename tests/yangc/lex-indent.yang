@@ -1,0 +1,21 @@
+module lex-indent {
+    yang-version 1.1;
+    namespace "urn:example:lex-indent";
+    prefix t;
+
+    description "no strip
+no indent here";
+    description "short
+  indent of two";
+    description "trailing spaces   
+and tab	
+gone";
+    description "escaped \t
+ tab kept before newline: \t   
+x";
+    description "blank line
+
+between";
+    description "crlf
+    line two";
+}

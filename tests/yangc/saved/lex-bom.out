@@ -1,0 +1,3 @@
+module "lex-bom" 1:1
+  namespace "urn:example:lex-bom" 2:5
+  prefix "t" 3:5

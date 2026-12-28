@@ -1,0 +1,12 @@
+module "lex-keywords" 1:1
+  yang-version "1.1" 2:5
+  namespace "urn:example:lex-keywords" 3:5
+  prefix "t" 4:5
+  ext:thing "arg" 6:5
+  ext:other "arg" 7:5
+    ext:inner 7:23
+  container "c" 8:5
+    leaf "l" 8:19
+      type "string" 8:28
+  leaf-list "ll" 9:5
+    type "string" 10:9

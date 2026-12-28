@@ -1,0 +1,1 @@
+../../../tests/yangc/parse-err-extra-close.yang:6:1: error: unexpected '}'

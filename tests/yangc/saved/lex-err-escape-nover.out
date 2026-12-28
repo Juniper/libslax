@@ -1,0 +1,4 @@
+module "lex-err-escape-nover" 1:1
+  namespace "urn:example:x" 2:5
+  prefix "t" 3:5
+  description "no version, so 1.0: \\d" 4:5

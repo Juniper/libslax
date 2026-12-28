@@ -1,0 +1,5 @@
+module lex-err-utf8 {
+    namespace "urn:example:x";
+    prefix t;
+    description "bad ÿ byte and Ã( and â‚";
+}

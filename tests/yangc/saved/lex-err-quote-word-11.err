@@ -1,0 +1,2 @@
+../../../tests/yangc/lex-err-quote-word-11.yang:6:19: error: quote character (") is not allowed in an unquoted string
+../../../tests/yangc/lex-err-quote-word-11.yang:7:19: error: quote character (') is not allowed in an unquoted string

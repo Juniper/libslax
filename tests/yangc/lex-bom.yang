@@ -1,0 +1,4 @@
+﻿module lex-bom {
+    namespace "urn:example:lex-bom";
+    prefix t;
+}

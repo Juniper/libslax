@@ -1,0 +1,1 @@
+../../../tests/yangc/parse-err-trailing.yang:6:1: error: unexpected text after the end of the module

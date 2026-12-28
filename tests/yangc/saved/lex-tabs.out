@@ -1,0 +1,6 @@
+module "lex-tabs" 1:1
+  yang-version "1.1" 2:5
+  namespace "urn:example:lex-tabs" 3:5
+  prefix "t" 4:5
+  description "tab quote col 21\nsecond with two tabs\n   third with three tabs" 5:9
+  description "spaces then\ntwo tabs, within column 21\nmixed" 8:9

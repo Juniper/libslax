@@ -1,0 +1,4 @@
+../../../tests/yangc/ex7950-example-interface.yang:6:3: error: '...' is not a valid statement keyword
+../../../tests/yangc/ex7950-example-interface.yang:23:5: error: '...' is not a valid statement keyword
+../../../tests/yangc/ex7950-example-interface.yang:29:5: error: '...' is not a valid statement keyword
+../../../tests/yangc/ex7950-example-interface.yang:36:3: error: '...' is not a valid statement keyword

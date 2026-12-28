@@ -1,0 +1,1 @@
+../../../tests/yangc/parse-err-braces.yang:11:1: error: missing '}' for 'module' on line 1

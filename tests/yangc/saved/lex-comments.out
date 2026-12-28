@@ -1,0 +1,10 @@
+module "lex-comments" 1:1
+  yang-version "1.1" 2:5
+  namespace "urn:example:lex-comments" 3:5
+  prefix "t" 4:5
+  description "// not a comment /* nor this */" 8:5
+  description "a // b" 9:5
+  description "a" 10:5
+  description "foo" 12:5
+  reference "url:http://example.com/x" 16:5
+  reference "/a/b/c" 17:5

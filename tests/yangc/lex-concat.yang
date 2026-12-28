@@ -1,0 +1,14 @@
+module lex-concat {
+    yang-version 1.1;
+    namespace "urn:example:lex-concat";
+    prefix t;
+
+    description "a" + "b" + "c";
+    description "a"
+        + "b"   // comment
+        /* block */ + 'c';
+    description "x"+"y";
+    description 'x'+'y';
+    reference +1;
+    reference a+b;
+}

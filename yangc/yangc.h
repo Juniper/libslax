@@ -15,6 +15,9 @@
 #ifndef LIBSLAX_YANGC_H
 #define LIBSLAX_YANGC_H
 
+struct yc_db_s;
+typedef struct yc_db_s yc_db_t;	/* The schema db (opaque) */
+
 /*
  * Return the library's version string.
  */

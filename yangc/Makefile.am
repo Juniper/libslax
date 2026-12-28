@@ -35,7 +35,14 @@ libyangcincdir = ${includedir}/libyangc
 libyangcinc_HEADERS = \
     yangc.h
 
+noinst_HEADERS = \
+    yc_int.h
+
 libyangc_la_SOURCES = \
+    yc_db.c \
+    yc_diag.c \
+    yc_lex.c \
+    yc_parse.c \
     yc_version.c
 
 libyangc_la_LIBADD = \

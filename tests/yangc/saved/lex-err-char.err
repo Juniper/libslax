@@ -1,0 +1,2 @@
+../../../tests/yangc/lex-err-char.yang:4:22: error: character U+0000 is not allowed in YANG
+../../../tests/yangc/lex-err-char.yang:4:33: error: character U+0007 is not allowed in YANG

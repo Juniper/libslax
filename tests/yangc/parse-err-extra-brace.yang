@@ -1,0 +1,9 @@
+module parse-err-extra-brace {
+    yang-version 1.1;
+    namespace "urn:example:parse-err-extra-brace";
+    prefix t;
+
+    leaf l { type string; }
+    }
+    leaf m { type string; }
+}

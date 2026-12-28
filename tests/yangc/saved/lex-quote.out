@@ -1,0 +1,18 @@
+module "lex-quote" 1:1
+  yang-version "1.1" 2:5
+  namespace "urn:example:lex-quote" 3:5
+  prefix "t" 4:5
+  description "hello" 7:5
+  description "hello" 8:5
+  description "hello" 9:5
+  description "hello" 10:5
+  description "hello" 11:5
+  description "\"" 14:5
+  description "\"" 15:5
+  description "\n" 16:5
+  description "\\n" 17:5
+  description "a\tb\\c" 18:5
+  description "" 19:5
+  description "" 20:5
+  description "first line\nsecond line" 23:5
+  description "first line\n  second line" 25:5

@@ -1,0 +1,1 @@
+../../../tests/yangc/lex-err-escape-nover.yang:4:38: warning: unknown escape '\d'; kept

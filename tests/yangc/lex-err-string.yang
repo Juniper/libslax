@@ -1,0 +1,7 @@
+module lex-err-string {
+    yang-version 1.1;
+    namespace "urn:example:lex-err-string";
+    prefix t;
+
+    description "never ends;
+}

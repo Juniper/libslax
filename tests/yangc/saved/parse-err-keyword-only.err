@@ -1,0 +1,1 @@
+../../../tests/yangc/parse-err-keyword-only.yang:1:7: error: expected ';' or '{' after 'module', not end of file

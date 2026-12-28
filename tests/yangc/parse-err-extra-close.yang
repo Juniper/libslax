@@ -1,0 +1,6 @@
+module parse-err-extra-close {
+    yang-version 1.1;
+    namespace "urn:example:parse-err-extra-close";
+    prefix t;
+}
+}

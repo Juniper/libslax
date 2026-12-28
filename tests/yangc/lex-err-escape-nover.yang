@@ -1,0 +1,5 @@
+module lex-err-escape-nover {
+    namespace "urn:example:x";
+    prefix t;
+    description "no version, so 1.0: \d";
+}

@@ -1,0 +1,10 @@
+module parse-err-braces {
+    yang-version 1.1;
+    namespace "urn:example:parse-err-braces";
+    prefix t;
+
+    container c {
+        leaf l {
+            type string;
+    }
+}

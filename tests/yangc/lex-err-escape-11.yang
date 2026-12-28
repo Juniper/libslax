@@ -1,0 +1,10 @@
+module lex-err-escape-11 {
+    yang-version 1.1;
+    namespace "urn:example:lex-err-escape-11";
+    prefix t;
+
+    description "bad \d escape";
+    description "also \q and \
+ split";
+    description "good \n \t \\ \"";
+}
