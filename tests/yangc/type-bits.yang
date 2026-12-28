@@ -1,0 +1,14 @@
+module type-bits {
+    yang-version 1.1;
+    namespace "urn:test:type-bits";
+    prefix tb;
+
+    feature f1;
+
+    typedef b { type bits { bit a; bit b { position 5; } bit c; bit d { position 2; } } }
+    typedef bsub { type b { bit c; bit a; } }
+    typedef e { type enumeration { enum red; enum green { value 10; } enum blue; enum neg { value -5; } } }
+    typedef esub { type e { enum blue; enum red; } }
+    typedef ef { type enumeration { enum on; enum off { if-feature f1; } } }
+    typedef bmax { type bits { bit lo { position 4294967295; } } }
+}

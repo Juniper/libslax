@@ -1,0 +1,38 @@
+module type-ident
+    typedef ia
+        identityref
+            base type-ident:base-a
+    typedef ib
+        identityref
+            base type-ident:base-a
+            base type-ident:base-b
+    typedef iid
+        instance-identifier
+    typedef iid2
+        instance-identifier
+            require-instance false
+ia 'd1': ok 'type-ident:d1'
+ia 'ti:d1': ok 'type-ident:d1'
+ia 'type-ident:d2': invalid: unknown prefix 'type-ident' in 'type-ident:d2'
+ia 'ti:base-a': invalid: identity 'ti:base-a' is not derived from 'type-ident:base-a'
+ia 'ti:base-b': invalid: identity 'ti:base-b' is not derived from 'type-ident:base-a'
+ia 'ti:nope': invalid: identity 'nope' is not defined in module 'type-ident'
+ia 'x:d1': invalid: unknown prefix 'x' in 'x:d1'
+ia 'ti:off': invalid: identity 'ti:off' is disabled by an if-feature
+ia '': invalid: identity '' is not defined in module 'type-ident'
+ia 'ti:': invalid: identity '' is not defined in module 'type-ident'
+ib 'ti:both': ok 'type-ident:both'
+ib 'ti:d1': invalid: identity 'ti:d1' is not derived from 'type-ident:base-b'
+iid '/ti:a': ok '/ti:a'
+iid '/ti:a/ti:b': ok '/ti:a/ti:b'
+iid '/ti:a[ti:k="v"]': ok '/ti:a[ti:k="v"]'
+iid '/ti:a[ti:k='v'][.="x"]': ok '/ti:a[ti:k='v'][.="x"]'
+iid '/ti:a[2]': ok '/ti:a[2]'
+iid '/ti:a[k="v"]': ok '/ti:a[k="v"]'
+iid 'a': invalid: instance-identifier must start with '/'
+iid '/x:a': invalid: unknown prefix 'x'
+iid '/ti:a[': invalid: node name expected at ''
+iid '/ti:a[ti:k=v]': invalid: quoted value expected in predicate at 'v]'
+iid '/ti:a/': invalid: node name expected at ''
+iid '': invalid: instance-identifier must start with '/'
+iid2 '/ti:a': ok '/ti:a'

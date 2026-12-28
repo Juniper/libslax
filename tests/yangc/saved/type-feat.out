@@ -1,0 +1,14 @@
+module type-feat
+    typedef ef
+        enumeration
+            enum on = 0
+            enum off = 1 (disabled)
+    typedef bf
+        bits
+            bit x = 0
+            bit y = 1 (disabled)
+ef 'on': ok 'on'
+ef 'off': invalid: enum 'off' is disabled by an if-feature
+bf 'x': ok 'x'
+bf 'y': invalid: bit 'y' is disabled by an if-feature
+bf 'x y': invalid: bit 'y' is disabled by an if-feature

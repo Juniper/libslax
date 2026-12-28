@@ -1,0 +1,17 @@
+module type-string {
+    yang-version 1.1;
+    namespace "urn:test:type-string";
+    prefix ts;
+
+    typedef s { type string; }
+    typedef s3 { type string { length "2..4 | 8"; } }
+    typedef s3b { type s3 { length "3..4"; } }
+    typedef lower { type string { pattern "[a-z]+"; } }
+    typedef lowshort { type lower { length "1..5"; pattern "[^x]*"; } }
+    typedef notnum { type string { pattern "[0-9]+" { modifier invert-match;
+        error-message "digits only not allowed"; error-app-tag no-digits; } } }
+    typedef bool { type boolean; }
+    typedef emp { type empty; }
+    typedef bin { type binary { length "2..6"; } }
+    typedef bin0 { type binary; }
+}

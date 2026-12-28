@@ -1,0 +1,26 @@
+module type-range-err {
+    yang-version 1.1;
+    namespace "urn:test:type-range-err";
+    prefix tre;
+
+    typedef p { type int8 { range "1..10 | 20..30"; } }
+    leaf l1 { type p { range "5..15"; } }
+    leaf l2 { type p { range "2..3 | 3..4"; } }
+    leaf l3 { type p { range "9..2"; } }
+    leaf l4 { type p { range "11..19"; } }
+    leaf l5 { type int8 { range "0..200"; } }
+    leaf l7 { type string { range "1..2"; } }
+    leaf l8 { type int8 { length "1..2"; } }
+    leaf l10 { type string { length "max..5"; } }
+    leaf l11 { type string { pattern "[a-"; } }
+    leaf l12 { type int8 { pattern "a"; } }
+    leaf l13 { type decimal64; }
+    leaf l14 { type decimal64 { fraction-digits 2; range "1.234"; } }
+    leaf l15 { type p { fraction-digits 2; } }
+    leaf l16 { type string { length "5..4 | 1"; } }
+    leaf l17 { type int8 { range "min..max"; } }
+    leaf l18 { type int8 { range "1 | 2 | 3..5"; } }
+    leaf l19 { type leafref; }
+    leaf l20 { type identityref; }
+    leaf l21 { type union; }
+}

@@ -1,0 +1,17 @@
+../../../tests/yangc/type-range-err.yang:7:24: error: range '5..15' is not within the parent's range '1..10 | 20..30'
+../../../tests/yangc/type-range-err.yang:8:24: error: range '2..3 | 3..4' is not ascending and disjoint
+../../../tests/yangc/type-range-err.yang:9:24: error: range '9..2': '9' is greater than '2'
+../../../tests/yangc/type-range-err.yang:10:24: error: range '11..19' is not within the parent's range '1..10 | 20..30'
+../../../tests/yangc/type-range-err.yang:11:27: error: range '0..200' is not within the parent's range 'natural range'
+../../../tests/yangc/type-range-err.yang:12:29: error: range is not allowed on type 'string'
+../../../tests/yangc/type-range-err.yang:13:27: error: length is not allowed on type 'int8'
+../../../tests/yangc/type-range-err.yang:14:30: error: length 'max..5': 'max' is greater than '5'
+../../../tests/yangc/type-range-err.yang:15:30: error: pattern '[a-' is not a valid regular expression
+../../../tests/yangc/type-range-err.yang:16:28: error: pattern is not allowed on type 'int8'
+../../../tests/yangc/type-range-err.yang:17:16: error: type 'decimal64' needs fraction-digits
+../../../tests/yangc/type-range-err.yang:18:52: error: '1.234' is out of range for decimal64
+../../../tests/yangc/type-range-err.yang:19:25: error: fraction-digits is allowed only on type 'decimal64' itself
+../../../tests/yangc/type-range-err.yang:20:30: error: length '5..4 | 1': '5' is greater than '4'
+../../../tests/yangc/type-range-err.yang:23:16: error: type 'leafref' needs a path
+../../../tests/yangc/type-range-err.yang:24:16: error: type 'identityref' needs a base
+../../../tests/yangc/type-range-err.yang:25:16: error: type 'union' needs a member type

@@ -1,0 +1,18 @@
+module type-ident {
+    yang-version 1.1;
+    namespace "urn:test:type-ident";
+    prefix ti;
+
+    feature f1;
+    identity base-a;
+    identity base-b;
+    identity d1 { base base-a; }
+    identity d2 { base d1; }
+    identity both { base base-a; base base-b; }
+    identity off { base base-a; if-feature f1; }
+
+    typedef ia { type identityref { base base-a; } }
+    typedef ib { type identityref { base base-a; base base-b; } }
+    typedef iid { type instance-identifier; }
+    typedef iid2 { type instance-identifier { require-instance false; } }
+}

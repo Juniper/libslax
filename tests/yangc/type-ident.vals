@@ -1,0 +1,25 @@
+ia d1
+ia ti:d1
+ia type-ident:d2
+ia ti:base-a
+ia ti:base-b
+ia ti:nope
+ia x:d1
+ia ti:off
+ia 
+ia ti:
+ib ti:both
+ib ti:d1
+iid /ti:a
+iid /ti:a/ti:b
+iid /ti:a[ti:k="v"]
+iid /ti:a[ti:k='v'][.="x"]
+iid /ti:a[2]
+iid /ti:a[k="v"]
+iid a
+iid /x:a
+iid /ti:a[
+iid /ti:a[ti:k=v]
+iid /ti:a/
+iid 
+iid2 /ti:a

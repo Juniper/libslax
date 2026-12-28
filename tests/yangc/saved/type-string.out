@@ -1,0 +1,71 @@
+module type-string
+    typedef s
+        string
+    typedef s3
+        string
+            length: 2..4 | 8..8
+    typedef s3b
+        string (via type-string:s3)
+            length: 3..4
+    typedef lower
+        string
+            pattern "[a-z]+"
+    typedef lowshort
+        string (via type-string:lower)
+            length: 1..5
+            pattern "[a-z]+"
+            pattern "[^x]*"
+    typedef notnum
+        string
+            pattern (invert) "[0-9]+"
+    typedef bool
+        boolean
+    typedef emp
+        empty
+    typedef bin
+        binary
+            length: 2..6
+    typedef bin0
+        binary
+s 'hello': ok 'hello'
+s '': ok ''
+s3 'a': invalid: length 1 does not satisfy '2..4 | 8'
+s3 'ab': ok 'ab'
+s3 'abcde': invalid: length 5 does not satisfy '2..4 | 8'
+s3 'abcdefgh': ok 'abcdefgh'
+s3b 'ab': invalid: length 2 does not satisfy '3..4'
+s3b 'abcd': ok 'abcd'
+s3b 'abcdefgh': invalid: length 8 does not satisfy '3..4'
+lower 'abc': ok 'abc'
+lower 'ABC': invalid: 'ABC' does not match pattern '[a-z]+'
+lower 'abc1': invalid: 'abc1' does not match pattern '[a-z]+'
+lower '': invalid: '' does not match pattern '[a-z]+'
+lowshort 'abcdef': invalid: length 6 does not satisfy '1..5'
+lowshort 'abcde': ok 'abcde'
+lowshort 'axc': invalid: 'axc' does not match pattern '[^x]*'
+notnum 'abc': ok 'abc'
+notnum '123': invalid: '123' matches the inverted pattern '[0-9]+' [message: digits only not allowed] [tag set]
+    error-app-tag no-digits
+notnum '12a': ok '12a'
+bool 'true': ok 'true'
+bool 'false': ok 'false'
+bool 'TRUE': invalid: 'TRUE' is not 'true' or 'false'
+bool '1': invalid: '1' is not 'true' or 'false'
+bool ' true': invalid: ' true' is not 'true' or 'false'
+emp '': ok ''
+emp 'x': invalid: an empty value cannot have content
+bin 'YWJj': ok 'YWJj'
+bin 'YQ==': invalid: length 1 does not satisfy '2..6'
+bin 'YWJjZGVm': ok 'YWJjZGVm'
+bin 'YWJjZGVmZw==': invalid: length 7 does not satisfy '2..6'
+bin0 '': ok ''
+bin0 'YQ==': ok 'YQ=='
+bin0 'YR==': invalid: binary value has non-zero padding bits
+bin0 'YQ=': invalid: binary value is not a multiple of 4 characters
+bin0 'YQ': invalid: binary value is not a multiple of 4 characters
+bin0 'Y===': invalid: binary value has too much padding
+bin0 'YW Jj': invalid: binary value is not a multiple of 4 characters
+bin0 'YWJ$': invalid: binary value has the invalid character '$'
+bin0 'YWI=': ok 'YWI='
+bin0 'YWJ=': invalid: binary value has non-zero padding bits
+bin0 'YQ==YQ==': invalid: binary value has too much padding

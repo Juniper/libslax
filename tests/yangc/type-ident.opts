@@ -1,0 +1,1 @@
+--dump-types -F type-ident: --check-values ${SRCDIR}/type-ident.vals

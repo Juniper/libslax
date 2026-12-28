@@ -1,0 +1,17 @@
+module type-int {
+    yang-version 1.1;
+    namespace "urn:test:type-int";
+    prefix ti;
+
+    typedef t8 { type int8; }
+    typedef u8 { type uint8; }
+    typedef i16 { type int16; }
+    typedef u16 { type uint16; }
+    typedef i32 { type int32; }
+    typedef u32 { type uint32; }
+    typedef i64 { type int64; }
+    typedef u64 { type uint64; }
+    typedef lim { type int32 { range "-10..-5 | 0 | 10..max"; } }
+    typedef lim2 { type lim { range "min..-6 | 20..30"; } }
+    typedef dflt8 { type uint8; default 0x10; }
+}

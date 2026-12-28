@@ -1,0 +1,39 @@
+module type-dec
+    typedef d2
+        decimal64 fraction-digits 2
+    typedef d18
+        decimal64 fraction-digits 18
+    typedef d1r
+        decimal64 fraction-digits 1
+            range: -1.5..2.5 | 10.0..10.0
+    typedef d1s
+        decimal64 (via type-dec:d1r) fraction-digits 1
+            range: 0.0..2.0
+    leaf bad-default
+        decimal64 (via type-dec:d2) fraction-digits 2
+d2 '1': ok '1.0'
+d2 '1.5': ok '1.5'
+d2 '-0.50': ok '-0.5'
+d2 '+001.10': ok '1.1'
+d2 '1.': invalid: '1.' is not a valid decimal64
+d2 '.5': invalid: '.5' is not a valid decimal64
+d2 '1.234': invalid: '1.234' has more than 2 fraction digits or is too large
+d2 '92233720368547758.07': ok '92233720368547758.07'
+d2 '92233720368547758.08': invalid: value 92233720368547758.08 is out of range for decimal64
+d2 '-92233720368547758.08': ok '-92233720368547758.08'
+d2 '-92233720368547758.09': invalid: value -92233720368547758.09 is out of range for decimal64
+d2 '0.00': ok '0.0'
+d2 '1e3': invalid: '1e3' is not a valid decimal64
+d18 '9.223372036854775807': ok '9.223372036854775807'
+d18 '9.223372036854775808': invalid: value 9.223372036854775808 is out of range for decimal64
+d18 '-9.223372036854775808': ok '-9.223372036854775808'
+d1r '-1.5': ok '-1.5'
+d1r '-1.6': invalid: value -1.6 does not satisfy '-1.5..2.5 | 10'
+d1r '2.5': ok '2.5'
+d1r '2.6': invalid: value 2.6 does not satisfy '-1.5..2.5 | 10'
+d1r '10': ok '10.0'
+d1r '10.0': ok '10.0'
+d1r '11': invalid: value 11 does not satisfy '-1.5..2.5 | 10'
+d1s '2': ok '2.0'
+d1s '2.5': invalid: value 2.5 does not satisfy '0..2'
+d1s '0.0': ok '0.0'

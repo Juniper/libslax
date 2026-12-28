@@ -1,0 +1,11 @@
+module type-enum-v10 {
+    namespace "urn:test:type-enum-v10";
+    prefix tev;
+
+    typedef e { type enumeration { enum a; enum b; } }
+    leaf l1 { type e { enum a; } }
+    leaf l2 { type union { type empty; type string; } }
+    leaf l3 { type union { type string; type leafref { path "../l1"; } } }
+    leaf l4 { type leafref { path "../l1"; require-instance false; } }
+    leaf l5 { type string { require-instance true; } }
+}

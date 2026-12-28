@@ -1,1 +1,3 @@
 ../../../tests/yangc/gram-ok.yang:12:34: error: identity 'yt:foo' not found in module ietf-yang-types
+../../../tests/yangc/gram-ok.yang:24:132: error: default '1' is not valid: '1' matches no member of the union
+../../../tests/yangc/gram-ok.yang:24:143: error: default '2' is not valid: '2' matches no member of the union

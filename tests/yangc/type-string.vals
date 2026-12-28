@@ -1,0 +1,41 @@
+s hello
+s 
+s3 a
+s3 ab
+s3 abcde
+s3 abcdefgh
+s3b ab
+s3b abcd
+s3b abcdefgh
+lower abc
+lower ABC
+lower abc1
+lower 
+lowshort abcdef
+lowshort abcde
+lowshort axc
+notnum abc
+notnum 123
+notnum 12a
+bool true
+bool false
+bool TRUE
+bool 1
+bool  true
+emp 
+emp x
+bin YWJj
+bin YQ==
+bin YWJjZGVm
+bin YWJjZGVmZw==
+bin0 
+bin0 YQ==
+bin0 YR==
+bin0 YQ=
+bin0 YQ
+bin0 Y===
+bin0 YW Jj
+bin0 YWJ$
+bin0 YWI=
+bin0 YWJ=
+bin0 YQ==YQ==

@@ -1,0 +1,7 @@
+../../../tests/yangc/type-enum-err.yang:7:24: error: value of enum 'a' differs from the parent type's (0)
+../../../tests/yangc/type-enum-err.yang:8:24: error: enum 'z' is not in the parent type
+../../../tests/yangc/type-enum-err.yang:9:42: error: enum 'x' is repeated
+../../../tests/yangc/type-enum-err.yang:10:54: error: value of enum 'y' is the same as that of 'x'
+../../../tests/yangc/type-enum-err.yang:11:63: error: no value can be assigned to enum 'y'
+../../../tests/yangc/type-enum-err.yang:12:15: error: type 'enumeration' needs an enum
+../../../tests/yangc/type-enum-err.yang:13:16: error: type 'bits' needs a bit

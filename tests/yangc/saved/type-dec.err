@@ -1,0 +1,1 @@
+../../../tests/yangc/type-dec.yang:10:33: error: default '1.234' is not valid: '1.234' has more than 2 fraction digits or is too large

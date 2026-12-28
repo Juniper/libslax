@@ -1,0 +1,44 @@
+module type-range-err
+    typedef p
+        int8
+            range: 1..10 | 20..30
+    leaf l1
+        (unusable)
+    leaf l2
+        (unusable)
+    leaf l3
+        (unusable)
+    leaf l4
+        (unusable)
+    leaf l5
+        (unusable)
+    leaf l7
+        (unusable)
+    leaf l8
+        (unusable)
+    leaf l10
+        (unusable)
+    leaf l11
+        (unusable)
+    leaf l12
+        (unusable)
+    leaf l13
+        (unusable)
+    leaf l14
+        (unusable)
+    leaf l15
+        (unusable)
+    leaf l16
+        (unusable)
+    leaf l17
+        int8
+            range: -128..127
+    leaf l18
+        int8
+            range: 1..1 | 2..2 | 3..5
+    leaf l19
+        (unusable)
+    leaf l20
+        (unusable)
+    leaf l21
+        (unusable)

@@ -1,0 +1,74 @@
+module type-int
+    typedef t8
+        int8
+    typedef u8
+        uint8
+    typedef i16
+        int16
+    typedef u16
+        uint16
+    typedef i32
+        int32
+    typedef u32
+        uint32
+    typedef i64
+        int64
+    typedef u64
+        uint64
+    typedef lim
+        int32
+            range: -10..-5 | 0..0 | 10..2147483647
+    typedef lim2
+        int32 (via type-int:lim)
+            range: -10..-6 | 20..30
+    typedef dflt8
+        uint8
+t8 '127': ok '127'
+t8 '128': invalid: value 128 is out of range for int8
+t8 '-128': ok '-128'
+t8 '-129': invalid: value -129 is out of range for int8
+t8 '+5': ok '5'
+t8 '007': ok '7'
+t8 '-0': ok '0'
+t8 '': invalid: '' is not a valid int8
+t8 '1 2': invalid: '1 2' is not a valid int8
+t8 '0x10': invalid: '0x10' is not a valid int8
+t8 '0x10': ok '16'
+t8 '010': ok '8'
+t8 '-0x80': ok '-128'
+t8 '1.0': invalid: '1.0' is not a valid int8
+t8 'abc': invalid: 'abc' is not a valid int8
+u8 '255': ok '255'
+u8 '256': invalid: value 256 is out of range for uint8
+u8 '-1': invalid: value -1 is out of range for uint8
+i16 '32767': ok '32767'
+i16 '32768': invalid: value 32768 is out of range for int16
+i16 '-32768': ok '-32768'
+i16 '-32769': invalid: value -32769 is out of range for int16
+u16 '65535': ok '65535'
+u16 '65536': invalid: value 65536 is out of range for uint16
+i32 '2147483647': ok '2147483647'
+i32 '2147483648': invalid: value 2147483648 is out of range for int32
+i32 '-2147483648': ok '-2147483648'
+i32 '-2147483649': invalid: value -2147483649 is out of range for int32
+u32 '4294967295': ok '4294967295'
+u32 '4294967296': invalid: value 4294967296 is out of range for uint32
+i64 '9223372036854775807': ok '9223372036854775807'
+i64 '9223372036854775808': invalid: value 9223372036854775808 is out of range for int64
+i64 '-9223372036854775808': ok '-9223372036854775808'
+i64 '-9223372036854775809': invalid: value -9223372036854775809 is out of range for int64
+i64 '99999999999999999999999': invalid: value 99999999999999999999999 is out of range for int64
+u64 '18446744073709551615': ok '18446744073709551615'
+u64 '18446744073709551616': invalid: value 18446744073709551616 is out of range for uint64
+lim '-10': ok '-10'
+lim '-5': ok '-5'
+lim '-4': invalid: value -4 does not satisfy '-10..-5 | 0 | 10..max'
+lim '0': ok '0'
+lim '1': invalid: value 1 does not satisfy '-10..-5 | 0 | 10..max'
+lim '10': ok '10'
+lim '2147483647': ok '2147483647'
+lim2 '-10': ok '-10'
+lim2 '-6': ok '-6'
+lim2 '-5': invalid: value -5 does not satisfy 'min..-6 | 20..30'
+lim2 '25': ok '25'
+lim2 '0': invalid: value 0 does not satisfy 'min..-6 | 20..30'

@@ -1,0 +1,11 @@
+module type-union {
+    yang-version 1.1;
+    namespace "urn:test:type-union";
+    prefix tu;
+
+    typedef u1 { type union { type uint8 { range "0..10"; } type int32; type string { pattern "x.*"; } } }
+    typedef u2 { type union { type string; type int8; } }
+    typedef u3 { type union { type empty; type boolean; type enumeration { enum yes; enum no; } } }
+    typedef un { type union { type u1; type bits { bit a; bit b; } } }
+    typedef uv { type u1; }
+}

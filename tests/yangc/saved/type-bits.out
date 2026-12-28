@@ -1,0 +1,53 @@
+module type-bits
+    typedef b
+        bits
+            bit a = 0
+            bit b = 5
+            bit c = 6
+            bit d = 2
+    typedef bsub
+        bits (via type-bits:b)
+            bit c = 6
+            bit a = 0
+    typedef e
+        enumeration
+            enum red = 0
+            enum green = 10
+            enum blue = 11
+            enum neg = -5
+    typedef esub
+        enumeration (via type-bits:e)
+            enum blue = 11
+            enum red = 0
+    typedef ef
+        enumeration
+            enum on = 0
+            enum off = 1
+    typedef bmax
+        bits
+            bit lo = 4294967295
+b 'a': ok 'a'
+b '': ok ''
+b 'c a': ok 'a c'
+b 'd b a': ok 'a d b'
+b 'a a': invalid: bit 'a' is repeated
+b 'z': invalid: 'z' is not a bit of this type
+b 'A': invalid: 'A' is not a bit of this type
+b ' a   b': ok 'a b'
+bsub 'a c': ok 'a c'
+bsub 'c a': ok 'a c'
+bsub 'b': invalid: 'b' is not a bit of this type
+bsub 'd': invalid: 'd' is not a bit of this type
+e 'red': ok 'red'
+e 'green': ok 'green'
+e 'blue': ok 'blue'
+e 'neg': ok 'neg'
+e 'Red': invalid: 'Red' is not an enum of this type
+e '': invalid: '' is not an enum of this type
+e ' red': invalid: ' red' is not an enum of this type
+e 'purple': invalid: 'purple' is not an enum of this type
+esub 'blue': ok 'blue'
+esub 'green': invalid: 'green' is not an enum of this type
+ef 'on': ok 'on'
+ef 'off': ok 'off'
+bmax 'lo': ok 'lo'

@@ -1,0 +1,20 @@
+module type-enum-err
+    typedef e
+        enumeration
+            enum a = 0
+            enum b = 3
+            enum c = 4
+    leaf l1
+        (unusable)
+    leaf l2
+        (unusable)
+    leaf l3
+        (unusable)
+    leaf l4
+        (unusable)
+    leaf l6
+        (unusable)
+    leaf l9
+        (unusable)
+    leaf l10
+        (unusable)

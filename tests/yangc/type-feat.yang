@@ -1,0 +1,9 @@
+module type-feat {
+    yang-version 1.1;
+    namespace "urn:test:type-feat";
+    prefix tf;
+
+    feature f1;
+    typedef ef { type enumeration { enum on; enum off { if-feature f1; } } }
+    typedef bf { type bits { bit x; bit y { if-feature f1; } } }
+}

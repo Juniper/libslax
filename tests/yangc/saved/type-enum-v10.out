@@ -1,0 +1,15 @@
+module type-enum-v10
+    typedef e
+        enumeration
+            enum a = 0
+            enum b = 1
+    leaf l1
+        (unusable)
+    leaf l2
+        (unusable)
+    leaf l3
+        (unusable)
+    leaf l4
+        (unusable)
+    leaf l5
+        (unusable)

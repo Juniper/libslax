@@ -1,0 +1,14 @@
+module type-enum-err {
+    yang-version 1.1;
+    namespace "urn:test:type-enum-err";
+    prefix tee;
+
+    typedef e { type enumeration { enum a; enum b { value 3; } enum c; } }
+    leaf l1 { type e { enum a { value 1; } } }
+    leaf l2 { type e { enum z; } }
+    leaf l3 { type enumeration { enum x; enum x; } }
+    leaf l4 { type enumeration { enum x { value 1; } enum y { value 1; } } }
+    leaf l6 { type enumeration { enum x { value 2147483647; } enum y; } }
+    leaf l9 { type enumeration; }
+    leaf l10 { type bits; }
+}

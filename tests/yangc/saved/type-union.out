@@ -1,0 +1,71 @@
+module type-union
+    typedef u1
+        union
+            member 1:
+                uint8
+                    range: 0..10
+            member 2:
+                int32
+            member 3:
+                string
+                    pattern "x.*"
+    typedef u2
+        union
+            member 1:
+                string
+            member 2:
+                int8
+    typedef u3
+        union
+            member 1:
+                empty
+            member 2:
+                boolean
+            member 3:
+                enumeration
+                    enum yes = 0
+                    enum no = 1
+    typedef un
+        union
+            member 1:
+                union (via type-union:u1)
+                    member 1:
+                        uint8
+                            range: 0..10
+                    member 2:
+                        int32
+                    member 3:
+                        string
+                            pattern "x.*"
+            member 2:
+                bits
+                    bit a = 0
+                    bit b = 1
+    typedef uv
+        union (via type-union:u1)
+            member 1:
+                uint8
+                    range: 0..10
+            member 2:
+                int32
+            member 3:
+                string
+                    pattern "x.*"
+u1 '5': ok '5'
+u1 '+05': ok '5'
+u1 '11': ok '11'
+u1 '-300': ok '-300'
+u1 'xyz': ok 'xyz'
+u1 'abc': invalid: 'abc' matches no member of the union
+u1 '99999999999': invalid: '99999999999' matches no member of the union
+u2 '007': ok '007'
+u2 'abc': ok 'abc'
+u3 '': ok ''
+u3 'true': ok 'true'
+u3 'yes': ok 'yes'
+u3 'maybe': invalid: 'maybe' matches no member of the union
+un '5': ok '5'
+un 'a b': ok 'a b'
+un 'b a': ok 'a b'
+un 'c': invalid: 'c' matches no member of the union
+uv '3': ok '3'

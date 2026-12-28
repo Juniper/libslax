@@ -1,0 +1,11 @@
+module type-dec {
+    yang-version 1.1;
+    namespace "urn:test:type-dec";
+    prefix td;
+
+    typedef d2 { type decimal64 { fraction-digits 2; } }
+    typedef d18 { type decimal64 { fraction-digits 18; } }
+    typedef d1r { type decimal64 { fraction-digits 1; range "-1.5..2.5 | 10"; } }
+    typedef d1s { type d1r { range "0..2"; } }
+    leaf bad-default { type d2; default "1.234"; }
+}
