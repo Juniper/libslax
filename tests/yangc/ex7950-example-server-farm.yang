@@ -1,0 +1,160 @@
+// Source: RFC 7950, example at line 6396 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-server-farm {
+  yang-version 1.1;
+  namespace "urn:example:server-farm";
+  prefix "sfarm";
+
+  import ietf-yang-types {
+    prefix "yang";
+  }
+
+  list server {
+    key name;
+    leaf name {
+      type string;
+    }
+    action reset {
+      input {
+        leaf reset-at {
+          type yang:date-and-time;
+          mandatory true;
+         }
+       }
+       output {
+         leaf reset-finished-at {
+           type yang:date-and-time;
+           mandatory true;
+         }
+       }
+     }
+   }
+ }
+   A corresponding XML instance example of the complete rpc and
+   rpc-reply:
+
+<rpc message-id="101"
+     xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <action xmlns="urn:ietf:params:xml:ns:yang:1">
+    <server xmlns="urn:example:server-farm">
+      <name>apache-1</name>
+      <reset>
+        <reset-at>2014-07-29T13:42:00Z</reset-at>
+      </reset>
+    </server>
+  </action>
+</rpc>
+
+<rpc-reply message-id="101"
+           xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <reset-finished-at xmlns="urn:example:server-farm">
+    2014-07-29T13:42:12Z
+  </reset-finished-at>
+</rpc-reply>
+
+7.16.  The "notification" Statement
+
+   The "notification" statement is used to define a notification.  It
+   takes one argument, which is an identifier, followed by a block of
+   substatements that holds detailed notification information.  The
+   "notification" statement defines a notification node in the schema
+   tree.
+
+   A notification can be defined at the top level of a module, or
+   connected to a specific container or list data node in the schema
+   tree.
+
+   A notification MUST NOT be defined within an rpc, action, or another
+   notification, i.e., a notification node MUST NOT have an rpc, action,
+   or a notification node as one of its ancestors in the schema tree.
+   For example, this means that it is an error if a grouping that
+   contains a notification somewhere in its node hierarchy is used in an
+   rpc definition.
+
+   A notification MUST NOT have any ancestor node that is a list node
+   without a "key" statement.
+
+   Since a notification cannot be defined in a "case" statement, it is
+   an error if a grouping that contains a notification at the top of its
+   node hierarchy is used in a case definition.
+   If a leaf in the notification tree has a "mandatory" statement with
+   the value "true", the leaf MUST be present in a notification
+   instance.
+
+   If a leaf in the notification tree has a default value, the client
+   MUST use this value in the same cases as those described in
+   Section 7.6.1.  In these cases, the client MUST operationally behave
+   as if the leaf was present in the notification instance with the
+   default value as its value.
+
+   If a leaf-list in the notification tree has one or more default
+   values, the client MUST use these values in the same cases as those
+   described in Section 7.7.2.  In these cases, the client MUST
+   operationally behave as if the leaf-list was present in the
+   notification instance with the default values as its values.
+
+   Since the notification tree is not part of any datastore, all
+   "config" statements for nodes in the notification tree are ignored.
+
+7.16.1.  The notification's Substatements
+
+            +--------------+---------+-------------+
+            | substatement | section | cardinality |
+            +--------------+---------+-------------+
+            | anydata      | 7.10    | 0..n        |
+            | anyxml       | 7.11    | 0..n        |
+            | choice       | 7.9     | 0..n        |
+            | container    | 7.5     | 0..n        |
+            | description  | 7.21.3  | 0..1        |
+            | grouping     | 7.12    | 0..n        |
+            | if-feature   | 7.20.2  | 0..n        |
+            | leaf         | 7.6     | 0..n        |
+            | leaf-list    | 7.7     | 0..n        |
+            | list         | 7.8     | 0..n        |
+            | must         | 7.5.3   | 0..n        |
+            | reference    | 7.21.4  | 0..1        |
+            | status       | 7.21.2  | 0..1        |
+            | typedef      | 7.3     | 0..n        |
+            | uses         | 7.13    | 0..n        |
+            +--------------+---------+-------------+
+
+7.16.2.  NETCONF XML Encoding Rules
+
+   A notification node that is defined on the top level of a module is
+   encoded as a child XML element to the <notification> element defined
+   in "NETCONF Event Notifications" [RFC5277].  The element's local name
+   is the notification's identifier, and its namespace is the module's
+   XML namespace (see Section 7.1.3).
+   When a notification node is defined as a child to a data node, the
+   <notification> element defined in [RFC5277] contains a hierarchy of
+   nodes that identifies the node in the datastore.  It MUST contain all
+   containers and list nodes from the top level down to the list or
+   container containing the notification.  For lists, all key leafs MUST
+   also be included.  The innermost container or list contains an XML
+   element that carries the name of the defined notification.
+
+   The notification's child nodes are encoded as subelements to the
+   notification node's XML element, in any order.
+
+7.16.3.  Usage Example
+
+   The following example defines a notification at the top level of a
+   module:
+
+module example-event {
+  yang-version 1.1;
+  namespace "urn:example:event";
+  prefix "ev";
+
+  notification event {
+    leaf event-class {
+      type string;
+    }
+    leaf reporting-entity {
+      type instance-identifier;
+    }
+    leaf severity {
+      type string;
+    }
+  }
+}

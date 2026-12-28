@@ -1,0 +1,15 @@
+// Source: RFC 7950, example at line 6227 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-rock {
+  yang-version 1.1;
+  namespace "urn:example:rock";
+  prefix "rock";
+
+  rpc rock-the-house {
+    input {
+      leaf zip-code {
+        type string;
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+// Source: RFC 7950, example at line 10174 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-foo {
+  yang-version 1.1;
+  namespace "urn:example:foo";
+  prefix "foo";
+
+  import example-extensions {
+    prefix "myext";
+  }
+
+  list interface {
+    key "name";
+    leaf name {
+      type string;
+    }
+    leaf mtu {
+      type uint32;
+      description "The MTU of the interface.";
+      myext:c-define "MY_MTU";
+    }
+  }
+}

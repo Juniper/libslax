@@ -267,6 +267,39 @@ if [ $# -eq 0 ]; then
 fi
 
 #
+# Check 6: yangc.  No other library includes a yangc header, and
+# libyangc includes no libslax header (yangc the program may).
+#
+if [ $# -eq 0 ] && [ -d "$SRCDIR/yangc" ]; then
+    ls "$SRCDIR/yangc"/*.h 2>/dev/null | sed 's,.*/,,' \
+        > "$WORKDIR/yangc-headers"
+
+    for dir in libpsu parrotdb libnus libback libbxml libbxslt libpin \
+            libslax extensions slaxproc; do
+        find "$SRCDIR/$dir" -name '*.[ch]' -print 2>/dev/null
+    done | while read -r path; do
+        perl -ne 'print "$. $1\n"
+                if /^\s*#\s*include\s*[<"](?:libyangc\/|yangc\/)?([^\/>"]+)[>"]/' "$path" \
+            | while read -r line header; do
+                if grep -qxF "$header" "$WORKDIR/yangc-headers"; then
+                    echo "$path:$line: includes yangc header $header"
+                fi
+            done
+    done > "$WORKDIR/out-yangc"
+
+    for path in "$SRCDIR"/yangc/yc_*.[ch] "$SRCDIR"/yangc/yangc.h; do
+        [ -f "$path" ] || continue
+        perl -ne 'print "$.: $_" if /^\s*#\s*include\s*[<"](?:libslax\/|slax(?!config\.h))[^>"]*[>"]/' \
+            "$path" | sed "s,^,$path:," | sed 's/$/ (libyangc includes libslax)/'
+    done >> "$WORKDIR/out-yangc"
+
+    if [ -s "$WORKDIR/out-yangc" ]; then
+        cat "$WORKDIR/out-yangc"
+        STATUS=1
+    fi
+fi
+
+#
 # Check 5: symbols.  Find each file's object under objdir, preferring
 # libtool's PIC object in .libs.
 #

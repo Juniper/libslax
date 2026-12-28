@@ -1,0 +1,40 @@
+// Source: RFC 7950, example at line 2867 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-a {
+  yang-version 1.1;
+  namespace urn:example:a;
+  prefix a;
+
+  container a {
+    list b {
+      key id;
+      leaf id {
+        type string;
+      }
+      notification down {
+        leaf reason {
+          type string;
+        }
+      }
+      action reset {
+        input {
+          leaf delay {
+            type uint32;
+          }
+        }
+        output {
+          leaf result {
+            type string;
+          }
+        }
+      }
+    }
+  }
+  notification failure {
+    leaf b-ref {
+      type leafref {
+        path "/a/b/id";
+      }
+    }
+  }
+}

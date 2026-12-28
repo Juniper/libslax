@@ -1045,6 +1045,12 @@ pin_set_dyn_ops (const pin_dyn_ops_t *ops)
     pin_dyn_ops = ops;
 }
 
+const pin_dyn_ops_t *
+pin_get_dyn_ops (void)
+{
+    return pin_dyn_ops;
+}
+
 bool
 pin_filter_has_element (const char *local, const char *uri)
 {

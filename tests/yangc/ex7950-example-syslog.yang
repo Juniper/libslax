@@ -1,0 +1,25 @@
+// Source: RFC 7950, example at line 7182 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-syslog {
+  yang-version 1.1;
+
+  ...
+  feature local-storage {
+    description
+      "This feature means that the server supports local
+       storage (memory, flash, or disk) that can be used to
+       store syslog messages.";
+  }
+
+  container syslog {
+    leaf local-storage-limit {
+      if-feature local-storage;
+      type uint64;
+      units "kilobyte";
+      config false;
+      description
+        "The amount of local storage that can be
+         used to hold syslog messages.";
+    }
+  }
+}

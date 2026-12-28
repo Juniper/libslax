@@ -389,6 +389,51 @@ pin_apply \
 pin_op \
 "
 
+# yangc (libyangc): the id types and the functions over the schema db.
+# Each entry is "name:field", where the field is the atom's member name.
+yc_fixed_atoms="\
+stmt:ysid_atom \
+module:ymid_atom \
+snode:ysnid_atom \
+type:ytid_atom \
+range:yrid_atom \
+pattern:ypid_atom \
+enum:yeid_atom \
+ident:yiid_atom \
+feature:yfid_atom \
+expr:yxid_atom \
+ext:yetid_atom \
+extinst:yeiid_atom \
+lref:ylid_atom \
+"
+
+# yc_list_id_t is a plain (pa_arb) atom
+yc_plain_atoms="\
+list:yliid_atom \
+"
+
+# Define the atom_ and fixed_funcs_ variables for one yc id type.
+# The functions work on a yc_db_t, whose yd_NAME member is the table.
+yc_define () {
+    local name=$1 ; shift
+    local field=$1 ; shift
+    local id=yc_${name}_id
+
+    eval "atom_$id=\"${id}_gen.h ${id}_t ${id}_s $field ${id}_is_null \
+$id ${id}_atom_of ${id}_null_atom\""
+
+    eval "fixed_funcs_yc_$name=\"yc_${name}_funcs_gen.h ${id}_t yc_${name}_t \
+yc_db_t yd_$name yc_${name}_alloc yc_${name}_free yc_${name}_addr \
+$id ${id}_atom_of ${id}_is_null\""
+}
+
+yc_setup () {
+    local item
+    for item in $yc_fixed_atoms $yc_plain_atoms; do
+        yc_define ${item%%:*} ${item#*:}
+    done
+}
+
 # libnus plain-atom function sets: file, elem_type, base_type, field, alloc_fn, free_fn, addr_fn
 plain_nus_nodeset_chunk="
 nus_nodeset_chunk_gen.h \
@@ -683,6 +728,26 @@ do_pin() {
     local name
     for name in $pin_fixed_func_atoms; do
 	make_one_fixed_funcs_named_atom $name
+    done
+
+    write_trailers
+}
+
+# libyangc: the id types, and the functions over the schema db
+do_yc() {
+    local item
+    local name
+
+    yc_setup
+
+    for item in $yc_fixed_atoms; do
+        name=${item%%:*}
+        make_one_fixed_named_atom yc_${name}_id
+        make_one_fixed_funcs_named_atom yc_$name
+    done
+    for item in $yc_plain_atoms; do
+        name=${item%%:*}
+        make_one_named_atom yc_${name}_id
     done
 
     write_trailers

@@ -2265,6 +2265,7 @@ AC_CONFIG_FILES([
   extensions/db/sqlite/Makefile
   extensions/xutil/Makefile
   slaxproc/Makefile
+  yangc/Makefile
   tests/Makefile
   tests/base/Makefile
   tests/bugs/Makefile
@@ -2274,6 +2275,7 @@ AC_CONFIG_FILES([
   tests/pa/Makefile
   tests/pin/Makefile
   tests/reuse/Makefile
+  tests/yangc/Makefile
   tests/sdb/Makefile
   bin/Makefile
   doc/Makefile

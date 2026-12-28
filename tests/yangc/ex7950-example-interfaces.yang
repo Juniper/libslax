@@ -1,0 +1,16 @@
+// Source: RFC 7950, example at line 7121 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-interfaces {
+  yang-version 1.1;
+
+  ...
+  import example-extensions {
+    prefix "myext";
+  }
+  ...
+
+  container interfaces {
+    ...
+    myext:c-define "MY_INTERFACES";
+  }
+}

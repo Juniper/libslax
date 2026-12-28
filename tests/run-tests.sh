@@ -465,6 +465,82 @@ do_accept_pin () {
     done
 }
 
+#
+# yangc tests.  In ${SRCDIR}, "NAME.yang" (with optional "NAME.opts")
+# is compiled to out/NAME.ydb, and "NAME-TAG.xml" (with optional
+# "NAME-TAG.opts") is validated against the schema of the longest NAME
+# that has a NAME.yang.  Options for the compiler come from the
+# environment variable YANGC_OPTS.
+#
+yangc_schema_of () {
+    local base=$1
+
+    while :; do
+        case "$base" in
+        *-*) base=${base%-*} ;;
+        *) return 1 ;;
+        esac
+        if [ -f ${SRCDIR}/$base.yang ]; then
+            echo $base
+            return 0
+        fi
+    done
+}
+
+yangc_read_opts () {
+    if [ -f "$1" ]; then
+        cat "$1"
+    fi
+}
+
+do_run_yangc () {
+    local yangfile xmlfile base schema opts
+
+    mkdir -p out
+
+    for yangfile in ${SRCDIR}/*.yang; do
+        [ -f "$yangfile" ] || continue
+        base=`basename "$yangfile" .yang`
+        opts=`yangc_read_opts ${SRCDIR}/$base.opts`
+        info "... $base ..."
+        run_binary "${YANGC}" "${YANGC_OPTS} $opts -o out/$base.ydb $yangfile > out/$base.out 2> out/$base.err"
+        check_diff ${SRCDIR}/saved/$base.out out/$base.out
+        check_diff ${SRCDIR}/saved/$base.err out/$base.err
+    done
+
+    for xmlfile in ${SRCDIR}/*-*.xml; do
+        [ -f "$xmlfile" ] || continue
+        base=`basename "$xmlfile" .xml`
+        schema=`yangc_schema_of $base` || continue
+        opts=`yangc_read_opts ${SRCDIR}/$base.opts`
+        info "... $base ..."
+        run_binary "${YANGC}" "validate -s out/$schema.ydb $opts $xmlfile > out/$base.out 2> out/$base.err"
+        check_diff ${SRCDIR}/saved/$base.out out/$base.out
+        check_diff ${SRCDIR}/saved/$base.err out/$base.err
+    done
+}
+
+do_accept_yangc () {
+    local yangfile xmlfile base
+
+    mkdir -p ${SRCDIR}/saved
+
+    for yangfile in ${SRCDIR}/*.yang; do
+        [ -f "$yangfile" ] || continue
+        base=`basename "$yangfile" .yang`
+        accept_file out/$base.out ${SRCDIR}/saved/$base.out
+        accept_file out/$base.err ${SRCDIR}/saved/$base.err
+    done
+
+    for xmlfile in ${SRCDIR}/*-*.xml; do
+        [ -f "$xmlfile" ] || continue
+        base=`basename "$xmlfile" .xml`
+        yangc_schema_of $base > /dev/null || continue
+        accept_file out/$base.out ${SRCDIR}/saved/$base.out
+        accept_file out/$base.err ${SRCDIR}/saved/$base.err
+    done
+}
+
 do_run_one_core () {
     slaxfile=$1
     [ -f "$slaxfile" ] || slaxfile=${SRCDIR}/$1
@@ -646,6 +722,7 @@ do
     -C) CHECKER=$2; shift;;
     -L) TEST_LEAKS=1;;
     -s) SLAXPROC=$2; shift;;
+    -y) YANGC=$2; shift;;
     -S) SLAXOPTS=$2; shift;;
     -v) S2O=cat;;
     -V) TEST_VERBOSE=1;;
@@ -710,6 +787,14 @@ case $verb in
 
     accept-pin)
         do_accept_pin
+    ;;
+
+    run-yangc)
+        do_run_yangc
+    ;;
+
+    accept-yangc)
+        do_accept_yangc
     ;;
 
     run-one-core)

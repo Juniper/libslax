@@ -1,0 +1,23 @@
+// Source: RFC 7950, example at line 6706 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-augment {
+  yang-version 1.1;
+  namespace "urn:example:augment";
+  prefix mymod;
+
+  import ietf-interfaces {
+    prefix if;
+  }
+
+  identity some-new-iftype {
+     base if:interface-type;
+  }
+  augment "/if:interfaces/if:interface" {
+     when 'derived-from-or-self(if:type, "mymod:some-new-iftype")';
+
+     leaf mandatory-leaf {
+        mandatory true;
+        type string;
+     }
+  }
+}

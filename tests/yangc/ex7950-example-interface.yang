@@ -1,0 +1,37 @@
+// Source: RFC 7950, example at line 9641 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-interface {
+  yang-version 1.1;
+
+  ...
+  identity interface-type;
+
+  identity ethernet {
+    base interface-type;
+  }
+
+  identity fast-ethernet {
+    base ethernet;
+  }
+
+  identity gigabit-ethernet {
+    base ethernet;
+  }
+
+  list interface {
+    key name;
+    ...
+    leaf type {
+      type identityref {
+        base interface-type;
+      }
+    }
+    ...
+  }
+
+  augment "/interface" {
+    when 'derived-from(type, "exif:ethernet")';
+    // generic Ethernet definitions here
+  }
+  ...
+}

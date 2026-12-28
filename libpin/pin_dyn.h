@@ -95,6 +95,14 @@ void
 pin_set_dyn_ops (const pin_dyn_ops_t *ops);
 
 /*
+ * Return the provider registered with pin_set_dyn_ops(), or NULL if
+ * there isn't one.  For a caller that wants to use the provider
+ * directly, rather than through an XPath function call.
+ */
+const pin_dyn_ops_t *
+pin_get_dyn_ops (void);
+
+/*
  * The string value of a typed argument, as XPath's string() makes it,
  * for a typed function that wants strings.  'dp' is the one the
  * function was called with.  Free the result with pin_dyn_free().

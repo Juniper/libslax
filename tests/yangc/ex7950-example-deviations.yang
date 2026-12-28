@@ -1,0 +1,16 @@
+// Source: RFC 7950, example at line 7424 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-deviations {
+  yang-version 1.1;
+  namespace "urn:example:deviations";
+  prefix md;
+
+  import example-base {
+    prefix base;
+  }
+
+  deviation /base:system/base:daytime {
+    deviate not-supported;
+  }
+  ...
+}

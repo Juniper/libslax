@@ -1,0 +1,21 @@
+// Source: RFC 7950, example at line 6617 of yangc/RFC/rfc7950.txt
+// (hand-extracted; do not edit to track the RFC)
+module example-interface-module {
+  yang-version 1.1;
+  namespace "urn:example:interface-module";
+  prefix "if";
+
+  container interfaces {
+    list interface {
+      key "name";
+      leaf name {
+        type string;
+      }
+      notification interface-enabled {
+        leaf by-user {
+          type string;
+        }
+      }
+    }
+  }
+}
