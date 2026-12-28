@@ -577,6 +577,13 @@ struct _xmlSchemaRedef {
     const xmlChar *refTargetNs; /* The target namespace of the
                                    to-be-redefined comp. */
     xmlSchemaBucketPtr targetBucket; /* The redefined schema. */
+    xmlSchemaBasicItemPtr dupOf; /* Set when this redefinition repeats an
+                                     earlier one in the list (a "diamond"
+                                     redefinition reached via two include
+                                     paths); points at the earlier
+                                     redefinition's item, to be compared
+                                     for equality once resolution has
+                                     finished. */
 };
 
 /**
@@ -19557,13 +19564,35 @@ xmlSchemaResolveAttrUseProhibReferences (xmlSchemaAttributeUseProhibPtr prohib,
     (((xmlSchemaAttributeGroupPtr) item)->flags \
      & XML_SCHEMAS_ATTRGROUP_REDEFINED)
 
+/*
+ * Find the earliest entry in the redef list that redefines the same
+ * component as "redef" (same kind, same target bucket, same name).  Used
+ * to find what a "diamond" redefinition (the same component redefined
+ * identically via two include paths) should be compared against.
+ */
+static xmlSchemaBasicItemPtr
+xmlSchemaFindPriorRedef (xmlSchemaParserCtxtPtr pctxt, xmlSchemaRedefPtr redef)
+{
+    xmlSchemaRedefPtr cur = WXS_CONSTRUCTOR(pctxt)->redefs;
+
+    while (cur != redef) {
+        if ((cur->item->type == redef->item->type)
+                && (cur->targetBucket == redef->targetBucket)
+                && xmlStrEqual(cur->refName, redef->refName)
+                && xmlStrEqual(cur->refTargetNs, redef->refTargetNs))
+            return cur->item;
+
+        cur = cur->next;
+    }
+    return NULL;
+}
+
 static int
 xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
 {
     int err = 0;
     xmlSchemaRedefPtr redef = WXS_CONSTRUCTOR(pctxt)->redefs;
     xmlSchemaBasicItemPtr prev, item;
-    int wasRedefined;
 
     if (redef == NULL)
         return 0;
@@ -19627,31 +19656,40 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
             continue;
         }
         /*
-	 * TODO: Obtaining and setting the redefinition state is really
-	 * clumsy.
+	 * A component can be reached by more than one redefinition when
+	 * the including schemas converge on it (a "diamond": two schemas
+	 * independently redefine the same component, and a third includes
+	 * both). Every redefinition is still wired up the same way, since
+	 * a duplicate leg's own embedded self-reference (redef->reference)
+	 * must point at "prev", not be left unresolved or later resolved
+	 * by name to whichever leg was installed first. A duplicate leg
+	 * additionally gets flagged "redefined" itself, so that
+	 * xmlSchemaAddComponents() (which already skips flagged items)
+	 * does not try to register it a second time under the same name,
+	 * and records "dupOf" so xmlSchemaCheckSRCRedefineEqual() can
+	 * later compare it against the first-installed leg, once
+	 * resolution has filled in enough of both to compare safely.
 	 */
-        wasRedefined = 0;
         switch (item->type) {
         case XML_SCHEMA_TYPE_COMPLEX:
         case XML_SCHEMA_TYPE_SIMPLE:
             if ((WXS_TYPE_CAST prev)->flags & XML_SCHEMAS_TYPE_REDEFINED) {
-                wasRedefined = 1;
-                break;
+                redef->dupOf = xmlSchemaFindPriorRedef(pctxt, redef);
+                (WXS_TYPE_CAST item)->flags |= XML_SCHEMAS_TYPE_REDEFINED;
             }
-            /* Mark it as redefined. */
             (WXS_TYPE_CAST prev)->flags |= XML_SCHEMAS_TYPE_REDEFINED;
             /*
 	     * Assign the redefined type to the
 	     * base type of the redefining type.
-	     * TODO: How
 	     */
             ((xmlSchemaTypePtr) item)->baseType = (xmlSchemaTypePtr) prev;
             break;
         case XML_SCHEMA_TYPE_GROUP:
             if ((WXS_MODEL_GROUPDEF_CAST prev)->flags
                 & XML_SCHEMA_MODEL_GROUP_DEF_REDEFINED) {
-                wasRedefined = 1;
-                break;
+                redef->dupOf = xmlSchemaFindPriorRedef(pctxt, redef);
+                (WXS_MODEL_GROUPDEF_CAST item)->flags
+                    |= XML_SCHEMA_MODEL_GROUP_DEF_REDEFINED;
             }
             /* Mark it as redefined. */
             (WXS_MODEL_GROUPDEF_CAST prev)->flags
@@ -19668,8 +19706,9 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
         case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
             if ((WXS_ATTR_GROUP_CAST prev)->flags
                 & XML_SCHEMAS_ATTRGROUP_REDEFINED) {
-                wasRedefined = 1;
-                break;
+                redef->dupOf = xmlSchemaFindPriorRedef(pctxt, redef);
+                (WXS_ATTR_GROUP_CAST item)->flags
+                    |= XML_SCHEMAS_ATTRGROUP_REDEFINED;
             }
             (WXS_ATTR_GROUP_CAST prev)->flags
                 |= XML_SCHEMAS_ATTRGROUP_REDEFINED;
@@ -19697,27 +19736,6 @@ xmlSchemaCheckSRCRedefineFirst (xmlSchemaParserCtxtPtr pctxt)
             PERROR_INT("xmlSchemaResolveRedefReferences",
                        "Unexpected redefined component type");
             return -1;
-        }
-        if (wasRedefined) {
-            xmlChar *str = NULL;
-            xmlNodePtr node;
-
-            if (redef->reference)
-                node = WXS_ITEM_NODE(redef->reference);
-            else
-                node = WXS_ITEM_NODE(redef->item);
-
-            xmlSchemaCustomErr(
-                ACTXT_CAST pctxt,
-                /* TODO: error code. */
-                XML_SCHEMAP_SRC_REDEFINE, node, NULL,
-                "The referenced %s was already redefined. Multiple "
-                "redefinition of the same component is not supported",
-                xmlSchemaGetComponentDesignation(&str, prev), NULL);
-            FREE_AND_NULL(str)
-            err = pctxt->err;
-            redef = redef->next;
-            continue;
         }
         redef = redef->next;
     } while (redef != NULL);
@@ -19797,6 +19815,476 @@ xmlSchemaCheckSRCRedefineSecond (xmlSchemaParserCtxtPtr pctxt)
         redef = redef->next;
     } while (redef != NULL);
     return 0;
+}
+
+/*
+ * A small "currently comparing" stack of type pairs, carried through
+ * xmlSchemaAreStructurallyEqualTypes()'s recursion so that a cyclic type graph
+ * (an element inside T's own content model typed as T) compares
+ * equal rather than looping forever: two recursive types are equal
+ * if their finite unfoldings agree, so a pair already being compared
+ * is treated as equal (coinductively) rather than recursed into
+ * again.
+ */
+#define XML_SCHEMA_EQUAL_MAX_DEPTH 256
+
+typedef struct _xmlSchemaEqualCtxt xmlSchemaEqualCtxt;
+typedef xmlSchemaEqualCtxt *xmlSchemaEqualCtxtPtr;
+struct _xmlSchemaEqualCtxt {
+    xmlSchemaTypePtr stackA[XML_SCHEMA_EQUAL_MAX_DEPTH];
+    xmlSchemaTypePtr stackB[XML_SCHEMA_EQUAL_MAX_DEPTH];
+    int depth;
+};
+
+static int
+xmlSchemaEqualCtxtPush (xmlSchemaEqualCtxtPtr eqCtxt, xmlSchemaTypePtr a,
+                         xmlSchemaTypePtr b)
+{
+    if (eqCtxt->depth >= XML_SCHEMA_EQUAL_MAX_DEPTH)
+        return -1;
+
+    eqCtxt->stackA[eqCtxt->depth] = a;
+    eqCtxt->stackB[eqCtxt->depth] = b;
+    eqCtxt->depth += 1;
+    return 0;
+}
+
+static void
+xmlSchemaEqualCtxtPop (xmlSchemaEqualCtxtPtr eqCtxt)
+{
+    eqCtxt->depth -= 1;
+}
+
+static int
+xmlSchemaEqualCtxtContains (xmlSchemaEqualCtxtPtr eqCtxt, xmlSchemaTypePtr a,
+                             xmlSchemaTypePtr b)
+{
+    int i;
+
+    for (i = 0; i < eqCtxt->depth; i += 1) {
+        if ((eqCtxt->stackA[i] == a) && (eqCtxt->stackB[i] == b))
+            return 1;
+    }
+    return 0;
+}
+
+static int xmlSchemaAreStructurallyEqualTypes (xmlSchemaEqualCtxtPtr eqCtxt,
+                                    xmlSchemaTypePtr a, xmlSchemaTypePtr b);
+static int xmlSchemaAreEqualParticles (xmlSchemaEqualCtxtPtr eqCtxt,
+                                        xmlSchemaParticlePtr a,
+                                        xmlSchemaParticlePtr b);
+
+/*
+ * Two wildcards are equal if they accept exactly the same namespaces
+ * with the same processContents. Reuses xmlSchemaCheckCOSNSSubset()
+ * rather than a separate namespace-set-equality routine, since "a is
+ * a subset of b and b is a subset of a" is exactly set equality.
+ */
+static int
+xmlSchemaAreEqualWildcards (xmlSchemaWildcardPtr a, xmlSchemaWildcardPtr b)
+{
+    if (a == b)
+        return 1;
+    if ((a == NULL) || (b == NULL))
+        return 0;
+    if (a->processContents != b->processContents)
+        return 0;
+
+    return (xmlSchemaCheckCOSNSSubset(a, b) == 0)
+        && (xmlSchemaCheckCOSNSSubset(b, a) == 0);
+}
+
+/*
+ * Two facet sets are equal if they hold the same (kind, value, fixed)
+ * triples; order doesn't matter, so each facet in "a" just needs a
+ * match somewhere in "b" and the counts need to agree.
+ */
+static int
+xmlSchemaAreEqualFacetSets (xmlSchemaFacetLinkPtr a, xmlSchemaFacetLinkPtr b)
+{
+    xmlSchemaFacetLinkPtr curA, curB;
+    int countA = 0, countB = 0, found;
+
+    for (curA = a; curA != NULL; curA = curA->next)
+        countA += 1;
+    for (curB = b; curB != NULL; curB = curB->next)
+        countB += 1;
+    if (countA != countB)
+        return 0;
+
+    for (curA = a; curA != NULL; curA = curA->next) {
+        found = 0;
+        for (curB = b; curB != NULL; curB = curB->next) {
+            if ((curA->facet->type == curB->facet->type)
+                    && (curA->facet->fixed == curB->facet->fixed)
+                    && xmlStrEqual(curA->facet->value, curB->facet->value)) {
+                found = 1;
+                break;
+            }
+        }
+        if (! found)
+            return 0;
+    }
+    return 1;
+}
+
+/*
+ * Two attribute uses are equal if they refer to attributes with the
+ * same name/namespace, the same occurrence (required/optional/
+ * prohibited), the same effective default/fixed value, and the same
+ * declared type.
+ */
+static int
+xmlSchemaAreEqualAttrUse (xmlSchemaEqualCtxtPtr eqCtxt,
+                          xmlSchemaAttributeUsePtr a,
+                          xmlSchemaAttributeUsePtr b)
+{
+    if ((WXS_ATTRUSE_DECL_NAME(a) != WXS_ATTRUSE_DECL_NAME(b))
+            || (WXS_ATTRUSE_DECL_TNS(a) != WXS_ATTRUSE_DECL_TNS(b)))
+        return 0;
+    if (a->occurs != b->occurs)
+        return 0;
+    if (! xmlStrEqual(a->defValue, b->defValue))
+        return 0;
+
+    return xmlSchemaAreStructurallyEqualTypes(eqCtxt, WXS_ATTRUSE_TYPEDEF(a),
+                                   WXS_ATTRUSE_TYPEDEF(b));
+}
+
+/*
+ * Two attribute-use lists are equal if they have the same number of
+ * uses and every use in "a" has a match in "b". Attribute names are
+ * unique within a list, so matching "a" into "b" under an equal count
+ * is enough to establish a bijection without also matching "b" into
+ * "a".
+ */
+static int
+xmlSchemaAreEqualAttrUses (xmlSchemaEqualCtxtPtr eqCtxt,
+                          xmlSchemaItemListPtr a, xmlSchemaItemListPtr b)
+{
+    int i, j, found;
+
+    if (WXS_ILIST_IS_EMPTY(a) && WXS_ILIST_IS_EMPTY(b))
+        return 1;
+    if (WXS_ILIST_IS_EMPTY(a) || WXS_ILIST_IS_EMPTY(b))
+        return 0;
+    if (a->nbItems != b->nbItems)
+        return 0;
+
+    for (i = 0; i < a->nbItems; i += 1) {
+        found = 0;
+        for (j = 0; j < b->nbItems; j += 1) {
+            if (xmlSchemaAreEqualAttrUse(eqCtxt,
+                    WXS_ATTR_USE_CAST a->items[i],
+                    WXS_ATTR_USE_CAST b->items[j])) {
+                found = 1;
+                break;
+            }
+        }
+        if (! found)
+            return 0;
+    }
+    return 1;
+}
+
+/*
+ * Two model groups (sequence/choice/all) are equal if they're the
+ * same compositor with the same number of child particles, each
+ * equal in order. Order-sensitivity for choice/all is a deliberate
+ * simplification: the diamond redefinitions this exists for are
+ * expected to be the same source text or a mechanical transform of
+ * it, so same order is the normal case; set-based matching can be
+ * added later if a real case needs it.
+ */
+static int
+xmlSchemaAreEqualModelGroups (xmlSchemaEqualCtxtPtr eqCtxt,
+                               xmlSchemaModelGroupPtr a,
+                               xmlSchemaModelGroupPtr b)
+{
+    xmlSchemaParticlePtr curA, curB;
+
+    if (a == b)
+        return 1;
+    if ((a == NULL) || (b == NULL))
+        return 0;
+    if (a->type != b->type)
+        return 0;
+
+    curA = WXS_MODELGROUP_PARTICLE(a);
+    curB = WXS_MODELGROUP_PARTICLE(b);
+    while ((curA != NULL) && (curB != NULL)) {
+        if (! xmlSchemaAreEqualParticles(eqCtxt, curA, curB))
+            return 0;
+        curA = WXS_PTC_CAST curA->next;
+        curB = WXS_PTC_CAST curB->next;
+    }
+
+    return (curA == NULL) && (curB == NULL);
+}
+
+#define XML_SCHEMA_ELEM_EQUAL_FLAGS_MASK \
+    (XML_SCHEMAS_ELEM_NILLABLE | XML_SCHEMAS_ELEM_ABSTRACT)
+
+/*
+ * Two particles are equal if minOccurs/maxOccurs match and their
+ * terms are equal: both absent, both element declarations (same
+ * name/namespace, same nillable/abstract flags, same value
+ * constraint, recursively-equal type), both wildcards, both model
+ * groups, or both references to the same (by name/namespace) group
+ * definition. A group reference is compared by identity rather than
+ * by expanding its content: by the time this runs (late in parsing,
+ * after xmlSchemaModelGroupToModelGroupDefFixup() has already
+ * expanded every other group-ref particle term to its model group),
+ * two particles referencing the same named group already share one
+ * pointer here and hit the "both NULL... model group" case above
+ * anyway, so this branch only matters for the rarer, and
+ * intentionally stricter, case of two different group definitions.
+ */
+static int
+xmlSchemaAreEqualParticles (xmlSchemaEqualCtxtPtr eqCtxt,
+                             xmlSchemaParticlePtr a, xmlSchemaParticlePtr b)
+{
+    xmlSchemaTreeItemPtr termA, termB;
+
+    if (a == b)
+        return 1;
+    if ((a == NULL) || (b == NULL))
+        return 0;
+    if ((a->minOccurs != b->minOccurs) || (a->maxOccurs != b->maxOccurs))
+        return 0;
+
+    termA = WXS_PARTICLE_TERM(a);
+    termB = WXS_PARTICLE_TERM(b);
+
+    if (termA == termB)
+        return 1;
+    if ((termA == NULL) || (termB == NULL))
+        return 0;
+    if (termA->type != termB->type)
+        return 0;
+
+    switch (termA->type) {
+    case XML_SCHEMA_TYPE_ELEMENT:;
+        xmlSchemaElementPtr elemA = WXS_ELEM_CAST termA;
+        xmlSchemaElementPtr elemB = WXS_ELEM_CAST termB;
+
+        if ((elemA->name != elemB->name)
+                || (elemA->targetNamespace != elemB->targetNamespace))
+            return 0;
+        if ((elemA->flags & XML_SCHEMA_ELEM_EQUAL_FLAGS_MASK)
+                != (elemB->flags & XML_SCHEMA_ELEM_EQUAL_FLAGS_MASK))
+            return 0;
+        if (! xmlStrEqual(elemA->value, elemB->value))
+            return 0;
+
+        return xmlSchemaAreStructurallyEqualTypes(eqCtxt, elemA->subtypes,
+                                       elemB->subtypes);
+
+    case XML_SCHEMA_TYPE_ANY:
+        return xmlSchemaAreEqualWildcards((xmlSchemaWildcardPtr) termA,
+                                           (xmlSchemaWildcardPtr) termB);
+
+    case XML_SCHEMA_TYPE_SEQUENCE:
+    case XML_SCHEMA_TYPE_CHOICE:
+    case XML_SCHEMA_TYPE_ALL:
+        return xmlSchemaAreEqualModelGroups(eqCtxt,
+            WXS_MODEL_GROUP_CAST termA, WXS_MODEL_GROUP_CAST termB);
+
+    case XML_SCHEMA_TYPE_GROUP:;
+        xmlSchemaModelGroupDefPtr defA = WXS_MODEL_GROUPDEF_CAST termA;
+        xmlSchemaModelGroupDefPtr defB = WXS_MODEL_GROUPDEF_CAST termB;
+
+        return (defA->name == defB->name)
+            && (defA->targetNamespace == defB->targetNamespace);
+
+    default:
+        return 0;
+    }
+}
+
+/*
+ * Simple-type content: union member types (in order) or a list's
+ * item type, recursively equal; atomic types have no further
+ * structure here. Facets apply to all three varieties and are always
+ * compared.
+ */
+static int
+xmlSchemaAreEqualSimpleContent (xmlSchemaEqualCtxtPtr eqCtxt,
+                                 xmlSchemaTypePtr a, xmlSchemaTypePtr b)
+{
+    if ((WXS_IS_UNION(a) != WXS_IS_UNION(b))
+            || (WXS_IS_LIST(a) != WXS_IS_LIST(b)))
+        return 0;
+
+    if (WXS_IS_UNION(a)) {
+        xmlSchemaTypeLinkPtr curA = a->memberTypes;
+        xmlSchemaTypeLinkPtr curB = b->memberTypes;
+
+        while ((curA != NULL) && (curB != NULL)) {
+            if (! xmlSchemaAreStructurallyEqualTypes(eqCtxt, curA->type, curB->type))
+                return 0;
+            curA = curA->next;
+            curB = curB->next;
+        }
+        if ((curA != NULL) || (curB != NULL))
+            return 0;
+
+    } else if (WXS_IS_LIST(a)) {
+        if (! xmlSchemaAreStructurallyEqualTypes(eqCtxt, WXS_LIST_ITEMTYPE(a),
+                                      WXS_LIST_ITEMTYPE(b)))
+            return 0;
+    }
+
+    return xmlSchemaAreEqualFacetSets(a->facetSet, b->facetSet);
+}
+
+#define XML_SCHEMA_TYPE_EQUAL_FLAGS_MASK                           \
+    (XML_SCHEMAS_TYPE_MIXED                                        \
+     | XML_SCHEMAS_TYPE_DERIVATION_METHOD_EXTENSION                \
+     | XML_SCHEMAS_TYPE_DERIVATION_METHOD_RESTRICTION              \
+     | XML_SCHEMAS_TYPE_FINAL_EXTENSION                            \
+     | XML_SCHEMAS_TYPE_FINAL_RESTRICTION                          \
+     | XML_SCHEMAS_TYPE_FINAL_LIST                                 \
+     | XML_SCHEMAS_TYPE_FINAL_UNION                                \
+     | XML_SCHEMAS_TYPE_FINAL_DEFAULT                               \
+     | XML_SCHEMAS_TYPE_BLOCK_DEFAULT                               \
+     | XML_SCHEMAS_TYPE_BLOCK_EXTENSION                             \
+     | XML_SCHEMAS_TYPE_BLOCK_RESTRICTION                           \
+     | XML_SCHEMAS_TYPE_ABSTRACT)
+
+/*
+ * Structural equality for types, used to tell a genuine conflicting
+ * redefinition from a harmless "diamond" (the same component
+ * redefined identically via two include paths). See the comment
+ * above xmlSchemaEqualCtxtPush() for how recursive types (a type
+ * containing an element of its own type) are handled without
+ * looping. Variety flags (VARIETY_LIST/UNION/ATOMIC) and whitespace
+ * flags are deliberately left out of the mask below: the variety is
+ * already enforced by the structural branching in
+ * xmlSchemaAreEqualSimpleContent(), and the whitespace flags are a
+ * cache derived from the whitespace facet, which facetSet comparison
+ * already covers.
+ */
+static int
+xmlSchemaAreStructurallyEqualTypes (xmlSchemaEqualCtxtPtr eqCtxt, xmlSchemaTypePtr a,
+                         xmlSchemaTypePtr b)
+{
+    int equal;
+
+    if (a == b)
+        return 1;
+    if ((a == NULL) || (b == NULL))
+        return 0;
+    if (a->type != b->type)
+        return 0;
+    if (a->type == XML_SCHEMA_TYPE_BASIC)
+        return a->builtInType == b->builtInType;
+    if (a->contentType != b->contentType)
+        return 0;
+    if ((a->flags & XML_SCHEMA_TYPE_EQUAL_FLAGS_MASK)
+            != (b->flags & XML_SCHEMA_TYPE_EQUAL_FLAGS_MASK))
+        return 0;
+    if (xmlSchemaEqualCtxtContains(eqCtxt, a, b))
+        return 1;
+    if (xmlSchemaEqualCtxtPush(eqCtxt, a, b) < 0)
+        return 0;
+
+    equal = xmlSchemaAreStructurallyEqualTypes(eqCtxt, a->baseType, b->baseType);
+
+    if (equal && WXS_IS_SIMPLE(a)) {
+        equal = xmlSchemaAreEqualSimpleContent(eqCtxt, a, b);
+    } else if (equal && WXS_IS_COMPLEX(a)) {
+        equal = xmlSchemaAreEqualParticles(eqCtxt, WXS_TYPE_PARTICLE(a),
+                                            WXS_TYPE_PARTICLE(b))
+            && xmlSchemaAreEqualAttrUses(eqCtxt, WXS_LIST_CAST a->attrUses,
+                                          WXS_LIST_CAST b->attrUses)
+            && xmlSchemaAreEqualWildcards(a->attributeWildcard,
+                                           b->attributeWildcard)
+            && xmlSchemaAreStructurallyEqualTypes(eqCtxt, a->contentTypeDef,
+                                       b->contentTypeDef);
+    }
+
+    xmlSchemaEqualCtxtPop(eqCtxt);
+    return equal;
+}
+
+/*
+ * Runs once, late in xmlSchemaParse() -- after complex types have
+ * been fully fixed up, so attrUses/attributeWildcard are complete,
+ * and after group-ref particle terms have been expanded to their
+ * model group, so xmlSchemaAreEqualParticles() sees real content
+ * rather than an unresolved QName-ref. Compares every redefinition
+ * that xmlSchemaCheckSRCRedefineFirst() flagged as a repeat of an
+ * earlier one (redef->dupOf != NULL) against that earlier one, and
+ * reports the existing "already redefined" error only when they
+ * actually differ -- a diamond redefinition that resolves to the
+ * same content either way is not an error.
+ */
+static int
+xmlSchemaCheckSRCRedefineEqual (xmlSchemaParserCtxtPtr pctxt)
+{
+    xmlSchemaRedefPtr redef = WXS_CONSTRUCTOR(pctxt)->redefs;
+    xmlSchemaEqualCtxt eqCtxt;
+    int equal;
+
+    while (redef != NULL) {
+        if (redef->dupOf == NULL) {
+            redef = redef->next;
+            continue;
+        }
+
+        memset(&eqCtxt, 0, sizeof(eqCtxt));
+
+        switch (redef->item->type) {
+        case XML_SCHEMA_TYPE_COMPLEX:
+        case XML_SCHEMA_TYPE_SIMPLE:
+            equal = xmlSchemaAreStructurallyEqualTypes(&eqCtxt,
+                WXS_TYPE_CAST redef->item, WXS_TYPE_CAST redef->dupOf);
+            break;
+        case XML_SCHEMA_TYPE_GROUP:;
+            xmlSchemaModelGroupDefPtr gdA = WXS_MODEL_GROUPDEF_CAST redef->item;
+            xmlSchemaModelGroupDefPtr gdB = WXS_MODEL_GROUPDEF_CAST redef->dupOf;
+
+            equal = xmlSchemaAreEqualModelGroups(&eqCtxt,
+                (xmlSchemaModelGroupPtr) gdA->children,
+                (xmlSchemaModelGroupPtr) gdB->children);
+            break;
+        case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:;
+            xmlSchemaAttributeGroupPtr agA = WXS_ATTR_GROUP_CAST redef->item;
+            xmlSchemaAttributeGroupPtr agB = WXS_ATTR_GROUP_CAST redef->dupOf;
+
+            equal = xmlSchemaAreEqualAttrUses(&eqCtxt,
+                    WXS_LIST_CAST agA->attrUses, WXS_LIST_CAST agB->attrUses)
+                && xmlSchemaAreEqualWildcards(agA->attributeWildcard,
+                                               agB->attributeWildcard);
+            break;
+        default:
+            equal = 0;
+            break;
+        }
+
+        if (! equal) {
+            xmlChar *str = NULL;
+            xmlNodePtr node;
+
+            if (redef->reference)
+                node = WXS_ITEM_NODE(redef->reference);
+            else
+                node = WXS_ITEM_NODE(redef->item);
+
+            xmlSchemaCustomErr(
+                ACTXT_CAST pctxt,
+                XML_SCHEMAP_SRC_REDEFINE, node, NULL,
+                "The referenced %s was already redefined. Multiple "
+                "redefinition of the same component is not supported",
+                xmlSchemaGetComponentDesignation(&str, redef->dupOf), NULL);
+            FREE_AND_NULL(str);
+        }
+
+        redef = redef->next;
+    }
+
+    return pctxt->err;
 }
 
 static int
@@ -20278,6 +20766,17 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
             break;
         }
     }
+    if (pctxt->nberrors != 0)
+        goto exit_error;
+
+    /*
+     * Tolerate "diamond" redefinitions (the same component redefined
+     * identically via two include paths) by comparing every such
+     * duplicate against the one already installed, now that complex
+     * types and group references are fully built.
+     */
+    if (WXS_CONSTRUCTOR(pctxt)->redefs != NULL)
+        xmlSchemaCheckSRCRedefineEqual(pctxt);
     if (pctxt->nberrors != 0)
         goto exit_error;
 
