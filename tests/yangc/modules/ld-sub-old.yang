@@ -1,0 +1,5 @@
+submodule ld-sub-old {
+  yang-version 1;
+  belongs-to ld-version { prefix p; }
+
+}

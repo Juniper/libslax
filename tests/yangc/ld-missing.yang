@@ -1,0 +1,7 @@
+module ld-missing {
+  yang-version 1.1;
+  namespace "urn:test:ld-missing";
+  prefix t;
+  import no-such-module { prefix n; }
+  import ietf-yang-types { prefix yt; revision-date 1999-01-01; }
+}

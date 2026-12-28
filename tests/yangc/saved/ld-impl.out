@@ -1,0 +1,16 @@
+module ld-impl (implemented)
+    file: ld-impl.yang
+    namespace: urn:test:ld-impl
+    prefix: t
+    yang-version: 1.1
+    import yt: ietf-yang-types@2025-12-22
+module ietf-inet-types@2025-12-22 (implemented)
+    file: ietf-inet-types@2025-12-22.yang
+    namespace: urn:ietf:params:xml:ns:yang:ietf-inet-types
+    prefix: inet
+    yang-version: 1
+module ietf-yang-types@2025-12-22 (import-only)
+    file: ietf-yang-types@2025-12-22.yang
+    namespace: urn:ietf:params:xml:ns:yang:ietf-yang-types
+    prefix: yang
+    yang-version: 1

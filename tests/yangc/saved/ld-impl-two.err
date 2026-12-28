@@ -1,0 +1,1 @@
+yangc: error: module 'ietf-yang-types' is implemented in two revisions: 'ietf-yang-types@2013-07-15' and 'ietf-yang-types@2025-12-22'

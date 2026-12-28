@@ -1,0 +1,2 @@
+../../../tests/yangc/ld-prefix.yang:6:3: error: prefix 'yt' is already used by an import
+../../../tests/yangc/ld-prefix.yang:7:3: error: prefix 't' is already used by the module itself

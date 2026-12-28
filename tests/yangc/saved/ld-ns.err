@@ -1,0 +1,1 @@
+../../../tests/yangc/modules/ld-ns-dup.yang:3:3: error: namespace 'urn:test:ld-ns' is also used by module 'ld-ns'

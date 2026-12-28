@@ -1,0 +1,1 @@
+../../../tests/yangc/modules/ld-cyc-b.yang:5:3: error: import cycle: ld-cyc-a -> ld-cyc-b -> ld-cyc-a

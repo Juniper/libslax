@@ -1,0 +1,5 @@
+submodule ld-sub-10b {
+  yang-version 1;
+  belongs-to ld-sub-10 { prefix p; }
+
+}

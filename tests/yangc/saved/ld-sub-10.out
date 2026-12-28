@@ -1,0 +1,19 @@
+module ld-sub-10 (implemented)
+    file: ld-sub-10.yang
+    namespace: urn:test:ld-sub-10
+    prefix: t
+    yang-version: 1
+    include: ld-sub-10a
+    include: ld-sub-10b
+    sees: ld-sub-10a
+    sees: ld-sub-10b
+submodule ld-sub-10a (submodule, implemented)
+    file: ld-sub-10a.yang
+    belongs-to: ld-sub-10
+    prefix: p
+    yang-version: 1
+submodule ld-sub-10b (submodule, implemented)
+    file: ld-sub-10b.yang
+    belongs-to: ld-sub-10
+    prefix: p
+    yang-version: 1

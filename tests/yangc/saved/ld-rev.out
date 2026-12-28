@@ -1,0 +1,23 @@
+module ld-rev (implemented)
+    file: ld-rev.yang
+    namespace: urn:test:ld-rev
+    prefix: t
+    yang-version: 1.1
+    import h: ld-helper
+    import yt: ietf-yang-types@2013-07-15
+module ld-helper (import-only)
+    file: ld-helper.yang
+    namespace: urn:test:ld-helper
+    prefix: h
+    yang-version: 1.1
+    import yt: ietf-yang-types@2025-12-22
+module ietf-yang-types@2013-07-15 (import-only)
+    file: ietf-yang-types@2013-07-15.yang
+    namespace: urn:ietf:params:xml:ns:yang:ietf-yang-types
+    prefix: yang
+    yang-version: 1
+module ietf-yang-types@2025-12-22 (import-only)
+    file: ietf-yang-types@2025-12-22.yang
+    namespace: urn:ietf:params:xml:ns:yang:ietf-yang-types
+    prefix: yang
+    yang-version: 1

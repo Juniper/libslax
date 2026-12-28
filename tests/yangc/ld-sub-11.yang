@@ -1,0 +1,7 @@
+module ld-sub-11 {
+  yang-version 1.1;
+  namespace "urn:test:ld-sub-11";
+  prefix t;
+  include ld-sub-11a;
+  include ld-sub-11b;
+}

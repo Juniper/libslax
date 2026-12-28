@@ -1,0 +1,5 @@
+submodule ld-sub-wrong {
+  yang-version 1.1;
+  belongs-to other { prefix w; }
+
+}

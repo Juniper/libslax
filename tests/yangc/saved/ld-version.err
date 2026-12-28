@@ -1,0 +1,2 @@
+../../../tests/yangc/ld-version.yang:5:3: error: yang-version of submodule 'ld-sub-old' (1) differs from 'ld-version' (1.1)
+../../../tests/yangc/modules/ld-sub-old.yang: warning: submodule 'ld-sub-old' is not included by any loaded module

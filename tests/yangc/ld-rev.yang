@@ -1,0 +1,7 @@
+module ld-rev {
+  yang-version 1.1;
+  namespace "urn:test:ld-rev";
+  prefix t;
+  import ld-helper { prefix h; }
+  import ietf-yang-types { prefix yt; revision-date 2013-07-15; }
+}

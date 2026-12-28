@@ -1,0 +1,6 @@
+module ld-belongs {
+  yang-version 1.1;
+  namespace "urn:test:ld-belongs";
+  prefix t;
+  include ld-sub-wrong;
+}

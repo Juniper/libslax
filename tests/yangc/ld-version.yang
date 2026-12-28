@@ -1,0 +1,6 @@
+module ld-version {
+  yang-version 1.1;
+  namespace "urn:test:ld-version";
+  prefix t;
+  include ld-sub-old;
+}

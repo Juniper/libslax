@@ -1,0 +1,10 @@
+module ld-belongs (implemented)
+    file: ld-belongs.yang
+    namespace: urn:test:ld-belongs
+    prefix: t
+    yang-version: 1.1
+submodule ld-sub-wrong (submodule, import-only)
+    file: ld-sub-wrong.yang
+    belongs-to: other (not found)
+    prefix: w
+    yang-version: 1.1

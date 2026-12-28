@@ -1,0 +1,2 @@
+../../../tests/yangc/ld-belongs.yang:5:3: error: submodule 'ld-sub-wrong' belongs to 'other', not 'ld-belongs'
+../../../tests/yangc/modules/ld-sub-wrong.yang: warning: submodule 'ld-sub-wrong' is not included by any loaded module

@@ -1,0 +1,22 @@
+module ld-incl-cycle (implemented)
+    file: ld-incl-cycle.yang
+    namespace: urn:test:ld-incl-cycle
+    prefix: t
+    yang-version: 1.1
+    include: ld-sub-c1
+    sees: ld-sub-c1
+    sees: ld-sub-c2
+submodule ld-sub-c1 (submodule, implemented)
+    file: ld-sub-c1.yang
+    belongs-to: ld-incl-cycle
+    prefix: c
+    yang-version: 1.1
+    include: ld-sub-c2
+    sees: ld-sub-c2
+submodule ld-sub-c2 (submodule, implemented)
+    file: ld-sub-c2.yang
+    belongs-to: ld-incl-cycle
+    prefix: c
+    yang-version: 1.1
+    include: ld-sub-c1
+    sees: ld-sub-c1

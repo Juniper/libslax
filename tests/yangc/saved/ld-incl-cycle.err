@@ -1,0 +1,1 @@
+../../../tests/yangc/modules/ld-sub-c2.yang:4:3: error: include cycle: ld-sub-c1 -> ld-sub-c2 -> ld-sub-c1

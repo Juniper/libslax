@@ -1,0 +1,6 @@
+module ld-cyc-b {
+  yang-version 1.1;
+  namespace "urn:test:ld-cyc-b";
+  prefix b;
+  import ld-cyc-a { prefix a; }
+}

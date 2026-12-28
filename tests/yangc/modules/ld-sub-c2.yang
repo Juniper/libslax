@@ -1,0 +1,5 @@
+submodule ld-sub-c2 {
+  yang-version 1.1;
+  belongs-to ld-incl-cycle { prefix c; }
+  include ld-sub-c1;
+}

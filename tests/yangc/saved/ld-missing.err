@@ -1,0 +1,2 @@
+../../../tests/yangc/ld-missing.yang:5:3: error: module 'no-such-module' not found
+../../../tests/yangc/ld-missing.yang:6:3: error: module 'ietf-yang-types' revision '1999-01-01' not found

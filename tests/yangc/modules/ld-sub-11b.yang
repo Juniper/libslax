@@ -1,0 +1,5 @@
+submodule ld-sub-11b {
+  yang-version 1.1;
+  belongs-to ld-sub-11 { prefix p; }
+
+}
