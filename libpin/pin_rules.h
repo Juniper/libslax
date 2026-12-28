@@ -624,6 +624,13 @@ typedef struct pin_rulebook_s {
     pin_reads_t           prb_pat_reads;  /* Compile-time only: variables
 					     that match patterns and keys
 					     name */
+    pin_reads_t           prb_misc_reads; /* Compile-time only: variables
+					     not bound locally (globals)
+					     whose nodes have their
+					     comments and PIs read */
+    bool                  prb_late_misc;  /* Comments and PIs in the late
+					     globals' values are read, so
+					     their input set keeps them */
     uint8_t               prb_late_k_level; /* K's level (the root
 					     element is 1) */
     uint32_t              prb_late_keep;  /* The late globals' input set:

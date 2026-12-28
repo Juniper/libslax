@@ -2794,16 +2794,22 @@ typedef struct pin_keep_bnode_s {
     uint8_t pkn_misc;		/* PIN_KMISC_* */
 } pin_keep_bnode_t;
 
-/* Where a select's nodes lie, in a builder */
+/*
+ * Where a select's nodes lie, in a builder.  A global's nodes lie in
+ * the late globals' input set, not in the builder, so a misc read
+ * there is noted by the global's name (see pin_misc_global_read).
+ */
 typedef struct pin_mplace_s {
     uint8_t pmp_how;		/* PIN_MPLACE_* */
     uint32_t pmp_idx;		/* EXACT or BELOW: the builder node */
+    nus_name_id_t pmp_global;	/* GLOBAL: the variable's name */
 } pin_mplace_t;
 
 #define PIN_MPLACE_NONE		0 /* Not input nodes, or none */
 #define PIN_MPLACE_EXACT	1 /* At node pmp_idx */
 #define PIN_MPLACE_BELOW	2 /* At or below node pmp_idx */
 #define PIN_MPLACE_FAR		3 /* Anywhere */
+#define PIN_MPLACE_GLOBAL	4 /* In global pmp_global's value */
 
 /* A variable whose nodes lie at pmv_place */
 typedef struct pin_misc_var_s {
@@ -3174,7 +3180,12 @@ pin_misc_place_merge (pin_keep_build_t *kbp, pin_mplace_t a, pin_mplace_t b)
 	return b;
     if (b.pmp_how == PIN_MPLACE_NONE)
 	return a;
-    if (a.pmp_how == PIN_MPLACE_FAR || b.pmp_how == PIN_MPLACE_FAR)
+    if (a.pmp_how == PIN_MPLACE_GLOBAL && b.pmp_how == PIN_MPLACE_GLOBAL
+	    && nus_name_id_equal(a.pmp_global, b.pmp_global))
+	return a;
+    if (a.pmp_how == PIN_MPLACE_FAR || b.pmp_how == PIN_MPLACE_FAR
+	    || a.pmp_how == PIN_MPLACE_GLOBAL
+	    || b.pmp_how == PIN_MPLACE_GLOBAL)
 	return (pin_mplace_t) { .pmp_how = PIN_MPLACE_FAR };
     if (a.pmp_how == b.pmp_how && a.pmp_idx == b.pmp_idx)
 	return a;
@@ -3199,6 +3210,23 @@ pin_misc_var_find (pin_keep_build_t *kbp, const char *name)
     }
 
     return (pin_mplace_t) { .pmp_how = PIN_MPLACE_NONE };
+}
+
+/* Is variable 'name' bound in the builder (a local, not a global)? */
+static bool
+pin_misc_var_bound (pin_keep_build_t *kbp, const char *name)
+{
+    if (kbp == NULL)
+	return false;
+    if (name[0] == '$')
+	name += 1;
+
+    for (uint32_t i = 0; i < kbp->pkb_vars_count; i++) {
+	if (strcmp(kbp->pkb_vars[i].pmv_name, name) == 0)
+	    return true;
+    }
+
+    return false;
 }
 
 /* Note that variable 'name''s nodes lie at 'place' */
@@ -3569,13 +3597,15 @@ typedef struct pin_op_cursor_s {
      * For the misc set: poc_copy says the nodes of the XPath being
      * compiled are copied.  In a for-each body, poc_misc_none says the
      * items aren't input (misc reads are dropped), poc_misc_far that
-     * they may be anywhere, and poc_misc_lost that they lie somewhere
-     * below poc_kidx.  poc_mplace is where the last select's nodes lie.
+     * they may be anywhere, poc_misc_lost that they lie somewhere
+     * below poc_kidx, and poc_misc_global that they are in that
+     * global's value.  poc_mplace is where the last select's nodes lie.
      */
     bool poc_copy;
     bool poc_misc_none;
     bool poc_misc_far;
     bool poc_misc_lost;
+    nus_name_id_t poc_misc_global;
     pin_mplace_t poc_mplace;
 
     /*
@@ -3881,10 +3911,52 @@ pin_misc_lost_node (pin_op_cursor_t *cur, const char **names, int count)
 }
 
 /*
+ * Return where variable 'name''s nodes lie.  A name not bound in the
+ * builder is a global, whose nodes lie in its value (GLOBAL).
+ */
+static pin_mplace_t
+pin_misc_var_place (pin_op_cursor_t *cur, const char *name)
+{
+    if (pin_misc_var_bound(cur->poc_keep, name))
+	return pin_misc_var_find(cur->poc_keep, name);
+
+    if (name[0] == '$')
+	name += 1;
+
+    return (pin_mplace_t) {
+	.pmp_how = PIN_MPLACE_GLOBAL,
+	.pmp_global = nus_namepool_atom(cur->poc_rb->prb_workspace, name,
+					TRUE),
+    };
+}
+
+/*
+ * Note a read of misc in global 'nid''s value (prb_misc_reads).  Its
+ * nodes are in the late globals' input set, which keeps them (see
+ * pin_late_mark).
+ */
+static void
+pin_misc_global_read (pin_op_cursor_t *cur, nus_name_id_t nid)
+{
+    pin_reads_var_add_id(&cur->poc_rb->prb_misc_reads, nid);
+}
+
+/* Note a read of all misc where 'place' lies, which may be a global */
+static void
+pin_misc_place_read_cur (pin_op_cursor_t *cur, pin_mplace_t place)
+{
+    if (place.pmp_how == PIN_MPLACE_GLOBAL)
+	pin_misc_global_read(cur, place.pmp_global);
+    else if (cur->poc_keep)
+	pin_misc_place_read(cur->poc_keep, place);
+}
+
+/*
  * xo_eval_reach_depth's report of a misc read (xrn_misc_fn): the misc
  * children of the element at names[0 .. count - 1], or with 'all',
  * all misc in its subtree.  A count of -1 is a read through variable
- * 'var', or with a NULL 'var', one that may be anywhere.
+ * 'var', or with a NULL 'var', one that may be anywhere.  A global's
+ * nodes are the same wherever the read is, so it's noted first.
  */
 static void
 pin_keep_misc_fn (void *opaque, const char **names, int count, int all,
@@ -3893,8 +3965,19 @@ pin_keep_misc_fn (void *opaque, const char **names, int count, int all,
     pin_op_cursor_t *cur = opaque;
     pin_keep_build_t *kbp = cur->poc_keep;
 
+    if (count < 0 && var && !pin_misc_var_bound(kbp, var)) {
+	pin_misc_place_read_cur(cur, pin_misc_var_place(cur, var));
+	return;
+    }
+
     if (kbp == NULL || cur->poc_misc_none)
 	return;
+
+    /* In a for-each over a global's nodes, a read below them is in it */
+    if (!nus_name_id_is_null(cur->poc_misc_global) && count >= 0) {
+	pin_misc_global_read(cur, cur->poc_misc_global);
+	return;
+    }
 
     if (cur->poc_misc_far) {
 	kbp->pkb_far = true;
@@ -3905,7 +3988,7 @@ pin_keep_misc_fn (void *opaque, const char **names, int count, int all,
 	if (var == NULL)
 	    kbp->pkb_far = true;
 	else
-	    pin_misc_place_read(kbp, pin_misc_var_find(kbp, var));
+	    pin_misc_place_read_cur(cur, pin_misc_var_place(cur, var));
 	return;
     }
 
@@ -3926,6 +4009,12 @@ pin_misc_place_self (pin_op_cursor_t *cur)
 
     if (kbp == NULL || kbp->pkb_failed || cur->poc_misc_none)
 	return place;
+
+    if (!nus_name_id_is_null(cur->poc_misc_global)) {
+	place.pmp_how = PIN_MPLACE_GLOBAL;
+	place.pmp_global = cur->poc_misc_global;
+	return place;
+    }
 
     if (cur->poc_misc_far) {
 	place.pmp_how = PIN_MPLACE_FAR;
@@ -3990,7 +4079,7 @@ pin_misc_place_select (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
 
     case PXK_VAR:
     case PXK_NODE_SET:
-	place = pin_misc_var_find(cur->poc_keep, xexp->px_name);
+	place = pin_misc_var_place(cur, xexp->px_name);
 	break;
 
     default:
@@ -4015,6 +4104,10 @@ pin_misc_place_eval (pin_op_cursor_t *cur, const pin_xexpr_t *xexp,
     if (kbp == NULL || cur->poc_misc_none)
 	return place;
 
+    if (!nus_name_id_is_null(cur->poc_misc_global)
+	    && !(reach & XO_REACH_OTHER) && known >= 0)
+	return pin_misc_place_self(cur);
+
     if (cur->poc_misc_far || (reach & XO_REACH_OTHER) || kbp->pkb_failed) {
 	place.pmp_how = PIN_MPLACE_FAR;
 	return place;
@@ -4035,7 +4128,7 @@ pin_misc_place_eval (pin_op_cursor_t *cur, const pin_xexpr_t *xexp,
     }
 
     if (var)
-	return pin_misc_var_find(kbp, var);
+	return pin_misc_var_place(cur, var);
 
     /* A union or a call: its nodes, if any, are in the subtree */
     if (!(xexp->px_flags & PXF_SCALAR) && (reach & XO_REACH_SUBTREE)) {
@@ -4059,7 +4152,7 @@ pin_misc_note (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
 
     pin_pxk_t kind = pin_xexpr_kind(xexp);
     if (kind == PXK_SELF || kind == PXK_DOWN || kind == PXK_VAR)
-	pin_misc_place_read(cur->poc_keep, pin_misc_place_select(cur, xexp));
+	pin_misc_place_read_cur(cur, pin_misc_place_select(cur, xexp));
 }
 
 /* Note a graft (see pin_misc_graft_t) */
@@ -4067,7 +4160,14 @@ static void
 pin_misc_graft (pin_op_cursor_t *cur, uint8_t type, pin_mplace_t place,
 		nus_name_id_t name)
 {
-    if (cur->poc_keep)
+    /*
+     * The late globals' input set is placed before grafts are
+     * resolved, so a graft into a global's value is taken to read
+     * misc (simplification).
+     */
+    if (place.pmp_how == PIN_MPLACE_GLOBAL)
+	pin_misc_global_read(cur, place.pmp_global);
+    else if (cur->poc_keep)
 	pin_misc_graft_add(cur->poc_keep, type, place, name);
 }
 
@@ -5021,6 +5121,7 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
 	.poc_misc_none = cur->poc_misc_none,
 	.poc_misc_far = cur->poc_misc_far,
 	.poc_misc_lost = cur->poc_misc_lost,
+	.poc_misc_global = cur->poc_misc_global,
     };
 
     uint32_t seeded = pin_compile_ns_seed(tmpl, &sub);
@@ -5472,6 +5573,7 @@ pin_compile_while (xmlNodePtr child, pin_op_cursor_t *cur)
         .poc_misc_none = cur->poc_misc_none,
         .poc_misc_far = cur->poc_misc_far,
         .poc_misc_lost = cur->poc_misc_lost,
+        .poc_misc_global = cur->poc_misc_global,
     };
     pin_compile_ns_clone(&sub, cur);
 
@@ -6363,11 +6465,14 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    bool misc_none = cur->poc_misc_none;
 	    bool misc_far = cur->poc_misc_far;
 	    bool misc_lost = cur->poc_misc_lost;
+	    nus_name_id_t misc_global = cur->poc_misc_global;
 	    if (cur->poc_keep) {
 		if (place.pmp_how == PIN_MPLACE_NONE)
 		    misc_none = true;
 		else if (place.pmp_how == PIN_MPLACE_FAR)
 		    misc_far = true;
+		else if (place.pmp_how == PIN_MPLACE_GLOBAL)
+		    misc_global = place.pmp_global;
 		else if (place.pmp_how == PIN_MPLACE_BELOW) {
 		    if (cur->poc_keep->pkb_misc_only) {
 			misc_lost = true;
@@ -6414,6 +6519,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_misc_none = misc_none,
 		.poc_misc_far = misc_far,
 		.poc_misc_lost = misc_lost,
+		.poc_misc_global = misc_global,
 	    };
 	    pin_compile_ns_clone(&sub, cur);
 	    pin_compile_ops_r(child, &sub);
@@ -8495,8 +8601,9 @@ pin_reads_follow (pin_rulebook_t *rb, pin_reads_t *rp,
  * the input (kbp), and return the PIN_GLATE_* kind.  K is found by
  * walking down from the document while there's one child and it isn't
  * a leaf (kept whole, or with no children listed), so every leaf's
- * parent is at or below K.  Misc reads aren't kept by the input set,
- * so they need it all.  If "first", every global that reads the input
+ * parent is at or below K.  An element whose misc is read is kept
+ * whole (simplification: the run time keeps misc only in a global's
+ * value, PIN_LATE_ALL).  If "first", every global that reads the input
  * reads only the first match of kbp's first-only path, so when the set
  * is just that path, K is its last step and the first one to close
  * completes the set.
@@ -8508,8 +8615,10 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first)
 	return PIN_GLATE_ALL;
 
     for (uint32_t i = 0; i < kbp->pkb_count; i++) {
-	if (kbp->pkb_nodes[i].pkn_misc)
-	    return PIN_GLATE_ALL;
+	if (kbp->pkb_nodes[i].pkn_misc) {
+	    kbp->pkb_nodes[i].pkn_all = true;
+	    first = false;
+	}
     }
 
     pin_keep_wild_merge(kbp, 0);
@@ -8562,6 +8671,23 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first)
     rb->prb_late_k = kidx;
     rb->prb_late_k_level = level;
     return PIN_GLATE_CLOSE;
+}
+
+/* Do the late globals read misc in the input (see pin_late_place)? */
+static bool
+pin_late_build_misc (pin_keep_build_t *kbp)
+{
+    if (kbp == NULL)
+	return false;
+    if (kbp->pkb_failed || kbp->pkb_far)	/* Might, so say so */
+	return true;
+
+    for (uint32_t i = 0; i < kbp->pkb_count; i++) {
+	if (kbp->pkb_nodes[i].pkn_misc)
+	    return true;
+    }
+
+    return false;
 }
 
 /* Are the late globals built apart from the rest (prb_late_ops)? */
@@ -8713,6 +8839,11 @@ pin_late_mark (pin_rulebook_t *rb)
             first = false;
     }
 
+    /* A late global's value, or input it reads, has its misc read */
+    rb->prb_late_misc = any
+        && (pin_late_reads_any(rb, &rb->prb_misc_reads)
+            || pin_late_build_misc(rb->prb_late_build));
+
     if (!any)
         rb->prb_late_kind = PIN_GLATE_NONE;
     else if (unplaced || rb->prb_retain_all
@@ -8812,6 +8943,7 @@ pin_compile_globals_link (pin_rulebook_t *rb)
     rb->prb_gdecl_max = 0;
 
     pin_reads_clean(&rb->prb_pat_reads);
+    pin_reads_clean(&rb->prb_misc_reads);
     for (uint32_t i = 0; i < rb->prb_brec_count; i++)
         pin_reads_clean(&rb->prb_brecs[i].pbr_reads);
     xo_free(rb->prb_brecs);
@@ -10467,6 +10599,13 @@ pin_compile_misc (pin_rulebook_t *rb)
 
     /* The whole input is kept, and templates run anywhere in it */
     if (rb->prb_retain_all && any)
+	rb->prb_misc_all = true;
+
+    /*
+     * The late globals are built from the whole input, so their misc
+     * reads keep it all (simplification: the input set isn't used)
+     */
+    if (rb->prb_late_misc && rb->prb_late_kind == PIN_GLATE_ALL)
 	rb->prb_misc_all = true;
 
     for (uint32_t i = 0; i < rb->prb_misc_rec_count && !rb->prb_misc_all;

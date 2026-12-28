@@ -1931,7 +1931,7 @@ pin_parse_sib_defer (pin_parse_t *parsep, nus_name_id_t name_id,
     pin_insert_t *pip = parsep->pp_insert;
 
     if (rb == NULL || rb->prb_sib_name_count == 0 || pip->pin_depth == 0
-	    || parsep->pp_dests == NULL || pin_insert_top_is_output(pip))
+	    || pin_insert_top_is_output(pip))
 	return FALSE;
 
     pin_istack_t *parent = pin_insert_input_frame(pip);
@@ -2600,15 +2600,26 @@ pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
 	pin_insert_emit_text(parsep, cp, len, type, data_type);
 
     /*
-     * Output text, and content of an output element, isn't kept.
-     * Neither is text in an element that will be freed at its close.
-     * Input text the late globals read is kept until they're built.
+     * Output text, and content of an output element, isn't kept; a
+     * stylesheet's output isn't, even with no destination, since its
+     * store result is the input it kept.  Neither is text in an
+     * element that will be freed at its close.
+     * Input text the late globals read is kept until they're built,
+     * and so is misc in their values, when something reads it.
      */
-    nus_boolean_t late = ((flags & (PIN_IOF_INPUT | PIN_IOF_MISC))
-                          == PIN_IOF_INPUT
-                          && (held || pin_insert_input_frame(pip)->ps_late_keep
-                              == PIN_LATE_ALL));
-    if (!late && ((sent && !(flags & PIN_IOF_INPUT))
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    nus_boolean_t late = FALSE;
+    if (flags & PIN_IOF_INPUT) {
+        nus_boolean_t in_value = (pin_insert_input_frame(pip)->ps_late_keep
+                                  == PIN_LATE_ALL);
+        if (!(flags & PIN_IOF_MISC))
+            late = (held || in_value);
+        else
+            late = (in_value && rb && rb->prb_late_misc);
+    }
+    nus_boolean_t output = (!(flags & PIN_IOF_INPUT)
+                            && (sent || (rb && rb->prb_stylesheet)));
+    if (!late && (output
                   || pin_insert_top_is_output(pip)
                   || !pin_insert_retained(parsep, pin_insert_input_frame(pip))
                   || ((flags & PIN_IOF_MISC)

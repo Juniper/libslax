@@ -77,7 +77,8 @@ variable.  It never holds output written to the result.
 * **Comments and PIs are kept only where an expression reads them.**
   ``count(comment())`` keeps the context element's own comments, not
   those of its children; ``.//comment()`` and ``copy-of`` keep the
-  whole subtree's.  A streamed copy writes them without storing them.
+  whole subtree's, also for nodes in a global's value.  A streamed
+  copy writes them without storing them.
 * **Index mode.**  With no rulebook, nothing is dropped and the store
   holds the whole document.  This is the "index" use: parse a fixed
   file once, then run scripts and search paths against the store.
@@ -167,8 +168,9 @@ any of them can sit under the writer::
 * With a compiled stylesheet and no sink attached, ``pin_parse()``
   attaches a selector writing to stdout.  ``PIN_PF_STORE``
   (``pin_parse_flags_set()``) turns that off, leaving the store as
-  the result: the input the stylesheet kept, not its output.  A
-  rulebook without a stylesheet never gets a default sink.
+  the result: the input the stylesheet kept, not its output.  It
+  keeps and frees input as it would with a sink.  A rulebook
+  without a stylesheet never gets a default sink.
 
 "xml" and "text" write as the events arrive.  "json" keeps the whole
 result in a store fragment and writes it at the end, since a later
