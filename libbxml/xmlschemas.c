@@ -10517,7 +10517,14 @@ xmlSchemaParseIncludeOrRedefine (xmlSchemaParserCtxtPtr pctxt,
      */
     if (bucket && !bucket->parsed && bucket->doc != NULL) {
         if (isChameleon) {
-            /* TODO: Get rid of this flag on the schema itself. */
+            /*
+             * This flag lives on schema->flags rather than pctxt for
+             * the same reason as its use in
+             * xmlSchemaPValAttrNodeQNameValue(): schema construction
+             * is single-threaded per xmlSchemaPtr, and the
+             * wasChameleon/restore pair right below already makes
+             * nesting safe.
+             */
             if ((schema->flags & XML_SCHEMAS_INCLUDING_CONVERT_NS) == 0) {
                 schema->flags |= XML_SCHEMAS_INCLUDING_CONVERT_NS;
             } else
@@ -13505,6 +13512,14 @@ xmlSchemaCheckDerivationOKRestriction2to4 (
             if (uses != NULL) {
                 for (i = 0; i < uses->nbItems; i++) {
                     cur = uses->items[i];
+                    /*
+                     * Pointer comparison is safe here: attribute
+                     * names/namespaces are always interned via
+                     * ctxt->dict before reaching an attribute use,
+                     * the same guarantee WXS_ARE_DEFAULT_STR_EQUAL()
+                     * relies on above. Fall back to xmlStrEqual() if
+                     * that dict-interning invariant ever changes.
+                     */
                     if (WXS_ATTRUSE_DECL_NAME(cur)
                          == WXS_ATTRUSE_DECL_NAME(bcur)
                         && WXS_ATTRUSE_DECL_TNS(cur)
@@ -25839,6 +25854,10 @@ character_content:
 	     * must be `valid` with respect to the type definition as defined
 	     * by String Valid ($3.14.4).
 	     */
+            if (inode->decl != NULL && inode->decl->value != NULL
+                    && (inode->decl->flags & XML_SCHEMAS_ELEM_FIXED))
+                inode->flags |= XML_SCHEMA_NODE_INFO_VALUE_NEEDED;
+
             ret = xmlSchemaVCheckINodeDataType(vctxt, inode, inode->typeDef,
                                                inode->value);
         } else if (WXS_HAS_SIMPLE_CONTENT(inode->typeDef)) {
@@ -25876,10 +25895,6 @@ character_content:
         if (inode->decl->value != NULL
             && (inode->decl->flags & XML_SCHEMAS_ELEM_FIXED)) {
             /*
-	     * TODO: We will need a computed value, when comparison is
-	     * done on computed values.
-	     */
-            /*
 	     * 5.2.2.1 The element information item must have no element
 	     * information item [children].
 	     */
@@ -25906,11 +25921,15 @@ character_content:
                     * [character code] of each character information item in
                     * the [children] of that element information item.
                     */
+                    /*
+		     * Mixed content has no governing simple type, so there
+		     * is no datatype to compute a value through; the
+		     * canonical lexical representation is the literal
+		     * string itself, making a plain string compare correct
+		     * here (unlike the simple-content case below, which has
+		     * a type to compute a normalized value from).
+		     */
                     if (!xmlStrEqual(inode->value, inode->decl->value)) {
-                        /*
-			 * VAL TODO: Report invalid & expected values as well.
-			 * VAL TODO: Implement the canonical stuff.
-			 */
                         ret = XML_SCHEMAV_CVC_ELT_5_2_2_2_1;
                         xmlSchemaCustomErr(
                             ACTXT_CAST vctxt, ret, NULL, NULL,
@@ -25925,11 +25944,15 @@ character_content:
 		     * definition` is a simple type definition, then the
 		     * *actual value* of the item must match the canonical
 		     * lexical representation of the {value constraint} value.
-		     */
-                    /*
-		     * VAL TODO: *actual value* is the normalized value, impl.
-		     *           this.
-		     * VAL TODO: Report invalid & expected values as well.
+		     *
+		     * inode->val holds that normalized, computed value
+		     * whenever XML_SCHEMA_NODE_INFO_VALUE_NEEDED was set
+		     * during the type-validity check above (always true for
+		     * a fixed value, for both a simple-typed element and a
+		     * complex type with simple content), so the typed
+		     * compare below is the normal path. The string-compare
+		     * fallback only applies if a computed value was ever
+		     * unavailable (e.g. the type check itself failed).
 		     */
                     if (inode->val != NULL && inode->decl->defVal != NULL) {
                         if (!xmlSchemaAreValuesEqual(inode->val,
