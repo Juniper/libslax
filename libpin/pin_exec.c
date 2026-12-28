@@ -76,6 +76,25 @@ pin_exec_nodeset_is_true (pin_exec_state_t *esp, pin_value_t v)
  * frame of an apply-templates, starts a template, so a lookup stops
  * at the newest one and skips to the globals.
  */
+/*
+ * Stop the run for a read of the late global "vp" before it's built.
+ * The compiler makes a template that reads one wait for it, so this
+ * is an internal error.
+ */
+static void
+pin_exec_var_unbuilt (pin_exec_state_t *esp, const pin_var_binding_t *vp)
+{
+    const char *vname = esp->pes_late_wsp
+        ? nus_namepool_string(esp->pes_late_wsp, nus_name_id(vp->pvb_name))
+        : NULL;
+
+    fflush(stdout);
+    psu_complain(NULL, 0, 0, PSU_COMPLAIN_FATAL, NULL,
+                 "internal error: global '$%s' read before it was built",
+                 vname ? vname : "");
+    exit(1);
+}
+
 pin_var_binding_t *
 pin_exec_var_find (pin_exec_state_t *esp, uint32_t name_atom)
 {
@@ -90,8 +109,13 @@ pin_exec_var_find (pin_exec_state_t *esp, uint32_t name_atom)
     }
 
     for (uint32_t i = esp->pes_var_count; i > base; i--) {
-        if (esp->pes_vars[i - 1].pvb_name == name_atom)
-            return &esp->pes_vars[i - 1];
+        pin_var_binding_t *vp = &esp->pes_vars[i - 1];
+        if (vp->pvb_name != name_atom)
+            continue;
+
+        if (vp->pvb_flags & PVBF_UNBUILT)
+            pin_exec_var_unbuilt(esp, vp);
+        return vp;
     }
 
     uint32_t globals = esp->pes_global_var_count;
@@ -99,8 +123,28 @@ pin_exec_var_find (pin_exec_state_t *esp, uint32_t name_atom)
         globals = base;
 
     for (uint32_t i = globals; i > 0; i--) {
-        if (esp->pes_vars[i - 1].pvb_name == name_atom)
-            return &esp->pes_vars[i - 1];
+        pin_var_binding_t *vp = &esp->pes_vars[i - 1];
+        if (vp->pvb_name != name_atom)
+            continue;
+
+        if (vp->pvb_flags & PVBF_UNBUILT)
+            pin_exec_var_unbuilt(esp, vp);
+        return vp;
+    }
+
+    return NULL;
+}
+
+/*
+ * Return the unbuilt place of late global "name_atom", or NULL.
+ */
+static pin_var_binding_t *
+pin_exec_var_place (pin_exec_state_t *esp, uint32_t name_atom)
+{
+    for (uint32_t i = esp->pes_global_var_count; i > 0; i--) {
+        pin_var_binding_t *vp = &esp->pes_vars[i - 1];
+        if (vp->pvb_name == name_atom && (vp->pvb_flags & PVBF_UNBUILT))
+            return vp;
     }
 
     return NULL;
@@ -1358,8 +1402,15 @@ pin_op_store_var (PIN_OP_FUNC_ARGS)
     if (!own)
         pin_exec_value_capture(esp, v);
 
-    pin_var_binding_t *vp = pin_exec_var_bind(esp,
-            nus_name_id_atom_of(opp->nop_name));
+    uint32_t name = nus_name_id_atom_of(opp->nop_name);
+    pin_var_binding_t *vp = NULL;
+    if (esp->pes_late_build && (opp->nop_count & PIN_STORE_GLOBAL)) {
+        vp = pin_exec_var_place(esp, name);
+        if (vp)
+            esp->pes_unbuilt -= 1;
+    }
+    if (vp == NULL)
+        vp = pin_exec_var_bind(esp, name);
     if (vp == NULL)
         return pin_value_null();
 
@@ -3883,6 +3934,67 @@ pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 {
     int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
                                 PSF_CALL_NONE, 0, 0, TRUE, NULL);
+    esp->pes_global_var_count = esp->pes_var_count;
+    return rc;
+}
+
+const char *
+pin_exec_var_string (pin_exec_state_t *esp, nus_workspace_t *pwp,
+                     uint32_t name_atom, xo_buffer_t *bufp)
+{
+    pin_var_binding_t *vp = pin_exec_var_find(esp, name_atom);
+    if (vp == NULL)
+        return NULL;
+
+    return pin_exec_value_string(esp, pwp, vp->pvb_value, bufp);
+}
+
+int
+pin_exec_bind_late (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                    nus_op_id_t start)
+{
+    pin_rulebook_t *prbp = parsep->pp_rulebook;
+
+    /* A global's own store is on the top level of its ops */
+    for (nus_op_id_t oid = start; !nus_op_id_is_null(oid); ) {
+        nus_op_t *opp = pin_op_addr(prbp, oid);
+        if (opp == NULL)
+            break;
+
+        if (opp->nop_type == PIN_OP_STORE_VAR
+                && (opp->nop_count & PIN_STORE_GLOBAL)) {
+            pin_var_binding_t *vp = pin_exec_var_new(esp,
+                    nus_name_id_atom_of(opp->nop_name));
+            if (vp == NULL)
+                return -1;
+
+            vp->pvb_flags = PVBF_UNBUILT;
+            esp->pes_unbuilt += 1;
+        }
+        oid = opp->nop_next;
+    }
+
+    esp->pes_global_var_count = esp->pes_var_count;
+    esp->pes_late_wsp = pin_parse_workspace(parsep);
+    return 0;
+}
+
+int
+pin_exec_run_late (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                   nus_op_id_t start, nus_node_id_t doc_node)
+{
+    if (esp->pes_seq_top != 0
+            || esp->pes_var_count != esp->pes_global_var_count) {
+        fflush(stdout);
+        psu_complain(NULL, 0, 0, PSU_COMPLAIN_FATAL, NULL,
+                     "internal error: late globals built inside a template");
+        exit(1);
+    }
+
+    esp->pes_late_build = 1;
+    int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
+                                PSF_CALL_NONE, 0, 0, TRUE, NULL);
+    esp->pes_late_build = 0;
     esp->pes_global_var_count = esp->pes_var_count;
     return rc;
 }

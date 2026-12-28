@@ -1,4 +1,4 @@
-[ clean file /tmp/xi04-02.db]
+[ clean]
 intern [div] atom 0x101
 intern [span] atom 0x102
 intern [p] atom 0x71

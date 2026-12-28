@@ -51,6 +51,8 @@ typedef struct pin_parse_s {
     int pp_root_dispatch;	/* The match="/" rule's BIA_APPLY paused:
 				   dispatch the root element as usual */
     int pp_globals_built;	/* Non-zero after prb_global_ops has run */
+    int pp_late_bound;		/* Non-zero after pin_exec_bind_late() */
+    int pp_late_built;		/* Non-zero after prb_late_ops has run */
     pin_exec_state_t pp_exec;	/* Op-dispatch execution state */
     int pp_capture;            /* 1=message, 2=comment, 3=PI: text capture active */
     unsigned pp_cap_name;      /* PI target name atom */

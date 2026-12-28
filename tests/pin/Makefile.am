@@ -18,6 +18,7 @@ include ${top_srcdir}/warnings.mk
 
 AM_CFLAGS = \
     -I${top_srcdir} \
+    -DPIN_TEST_BUILDDIR=\"${abs_top_builddir}\" \
     -I${top_builddir} \
     -I${top_builddir}/parrotdb \
     -I${top_builddir}/libnus \
@@ -122,6 +123,7 @@ LDADD = \
 
 EXTRA_DIST = \
     ${TEST_CASES} \
+    pin_test.h \
     script.xml \
     script-ns.xml \
     pin_03.01.in \
@@ -741,6 +743,36 @@ EXTRA_DIST = \
     pin_08.307.xml \
     pin_08.308.in \
     pin_08.308.xml \
+    pin_08.309.in \
+    pin_08.309.xml \
+    pin_08.310.in \
+    pin_08.310.xml \
+    pin_08.311.in \
+    pin_08.311.xml \
+    pin_08.312.in \
+    pin_08.312.xml \
+    pin_08.313.in \
+    pin_08.313.xml \
+    pin_08.314.in \
+    pin_08.314.xml \
+    pin_08.315.in \
+    pin_08.315.xml \
+    pin_08.316.in \
+    pin_08.316.xml \
+    pin_08.317.in \
+    pin_08.317.xml \
+    pin_08.318.in \
+    pin_08.318.xml \
+    pin_08.319.in \
+    pin_08.319.xml \
+    pin_08.320.in \
+    pin_08.320.xml \
+    pin_08.321.in \
+    pin_08.321.xml \
+    pin_08.322.in \
+    pin_08.322.xml \
+    pin_08.323.in \
+    pin_08.323.xml \
     pin_08.docs/f.xml \
     pin_08.docs/g.xml \
     pin_08.docs/files.xml \

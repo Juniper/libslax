@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.316.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With once, a late global built from another, beside an early
+    one.
+  -->
+  <xsl:variable name="g" select="/top/config/x"/>
+  <xsl:variable name="h" select="concat('h:', $g)"/>
+  <xsl:variable name="e" select="'early'"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i h="{$h}" e="{$e}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

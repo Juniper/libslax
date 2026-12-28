@@ -261,7 +261,6 @@ pin_parse_open (pa_mmap_t *pmp, nus_workspace_t *workp, const char *name,
     char namebuf[PA_MMAP_HEADER_NAME_LEN];
 
     /*
-     * XXX okay, so this is crap, just a bunch of initialization that
      * needs to be broken out in distinct functions.
      */
 
@@ -476,6 +475,167 @@ pin_insert_push (pin_insert_t *pip, nus_node_id_t atom, nus_node_t *nodep)
     frame->ps_stream_read = parent_read;
     frame->ps_misc = PIN_MISC_NONE;
     frame->ps_misc_here = FALSE;
+    frame->ps_late_keep = PIN_LATE_NONE;
+    frame->ps_late_defer = FALSE;
+    frame->ps_late_hold = FALSE;
+    frame->ps_late_first = nus_node_id_null_atom();
+    frame->ps_late_prev = nus_node_id_null_atom();
+}
+
+/*
+ * Report an element in the late globals' input set that opens after
+ * they were built.  With prb_globals_once, the input set's steps above
+ * the last occur once; this one is a second, so the globals' values
+ * would be wrong.
+ */
+static void
+pin_insert_late_again (pin_parse_t *parsep, nus_name_id_t name_id)
+{
+    const char *name = pin_parse_namepool_string(parsep, name_id);
+
+    fflush(stdout);
+    psu_complain(NULL, 0, 0, PSU_COMPLAIN_FATAL, NULL,
+                 "--globals-once: element '%s' opens after the globals"
+                 " that read it were built", name ? name : "");
+    exit(1);
+}
+
+/*
+ * Return the place in the late globals' input set (a ps_late_keep
+ * value) of a child named 'name_id' of an element whose place is
+ * 'parent'
+ */
+static uint32_t
+pin_parse_late_child (pin_rulebook_t *rb, uint32_t parent,
+                      nus_name_id_t name_id)
+{
+    if (parent == PIN_LATE_ALL)
+        return PIN_LATE_ALL;
+
+    if (parent == PIN_LATE_NONE || rb == NULL
+            || parent >= rb->prb_keep_count)
+        return PIN_LATE_NONE;
+
+    for (uint32_t idx = rb->prb_keeps[parent].pk_child; idx;
+            idx = rb->prb_keeps[idx].pk_next) {
+        pin_keep_t *pkp = &rb->prb_keeps[idx];
+        if (nus_name_id_equal(pkp->pk_name, name_id)) {
+            /* A last step's node is a global's value, read whole */
+            return (pkp->pk_all || pkp->pk_child == 0) ? PIN_LATE_ALL : idx;
+        }
+    }
+
+    return PIN_LATE_NONE;
+}
+
+/*
+ * Place the input element just pushed, named 'name_id', in the late
+ * globals' input set, below its parent's place.  Return TRUE if it is
+ * in the set.
+ */
+static nus_boolean_t
+pin_insert_late_open (pin_parse_t *parsep, nus_name_id_t name_id)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+    pin_istack_t *psp = pin_insert_input_frame(pip);
+    uint32_t parent = pip->pin_stack[pip->pin_depth - 1].ps_late_keep;
+
+    psp->ps_late_keep = pin_parse_late_child(parsep->pp_rulebook, parent,
+                                             name_id);
+    if (psp->ps_late_keep == PIN_LATE_NONE)
+        return FALSE;
+
+    if (parsep->pp_late_built)
+        pin_insert_late_again(parsep, name_id);
+
+    return TRUE;
+}
+
+/*
+ * Build the late globals, with the document node as their context:
+ * their input set is complete.
+ */
+static void
+pin_parse_late_build (pin_parse_t *parsep)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+
+    parsep->pp_late_built = 1;
+    if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG)) {
+        psu_log("pin_parse_late_build: store before the late globals");
+        pin_parse_dump(parsep);
+    }
+
+    pin_exec_run_late(&parsep->pp_exec, parsep,
+                      parsep->pp_rulebook->prb_late_ops,
+                      pip->pin_stack[0].ps_atom);
+
+    /*
+     * What's below an open element is kept no longer.  The spine
+     * stays, so a second element on it is found (pin_insert_late_open).
+     */
+    for (nus_depth_t depth = 0; depth <= pip->pin_depth; depth++) {
+        if (pip->pin_stack[depth].ps_late_keep == PIN_LATE_ALL)
+            pip->pin_stack[depth].ps_late_keep = PIN_LATE_NONE;
+    }
+}
+
+/*
+ * True if the late globals are built when "psp"'s element, in their
+ * input set, opens or closes ("kind", PIN_GLATE_OPEN or _CLOSE)
+ */
+static nus_boolean_t
+pin_parse_late_due (pin_parse_t *parsep, pin_istack_t *psp, unsigned kind)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+
+    return (rb != NULL && parsep->pp_late_bound && !parsep->pp_late_built
+            && rb->prb_late_kind == kind
+            && psp->ps_late_keep != PIN_LATE_NONE);
+}
+
+/*
+ * True while templates must wait for the late globals: they're built
+ * when an element closes, and that hasn't happened yet
+ */
+static nus_boolean_t
+pin_parse_late_waits (pin_parse_t *parsep)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+
+    return (rb != NULL && parsep->pp_late_bound && !parsep->pp_late_built
+            && rb->prb_late_kind == PIN_GLATE_CLOSE);
+}
+
+/*
+ * An element on the input set's path, at 'level' (the root element is
+ * 1), is closing.  K's close completes the set, and so does the close
+ * of an element above K: with prb_globals_once, no more of the set
+ * can follow.
+ */
+static void
+pin_parse_late_close (pin_parse_t *parsep, pin_istack_t *psp,
+                      unsigned level)
+{
+    if (pin_parse_late_due(parsep, psp, PIN_GLATE_CLOSE)
+            && level <= parsep->pp_rulebook->prb_late_k_level)
+        pin_parse_late_build(parsep);
+}
+
+/*
+ * The root element's attributes are in the store.  If they are all
+ * the late globals read (PIN_GLATE_OPEN), build them now, before the
+ * root's rule runs.
+ */
+static void
+pin_insert_late_attribs (pin_parse_t *parsep)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+
+    if (pip->pin_depth == 1
+            && pin_parse_late_due(parsep, pin_insert_input_frame(pip),
+                                  PIN_GLATE_OPEN))
+        pin_parse_late_build(parsep);
 }
 
 /*
@@ -615,7 +775,8 @@ pin_insert_node (pin_insert_t *pip, const char *msg,
      */
     pin_istack_t *psp = pin_insert_input_frame(pip);
     if (psp->ps_action == PIA_DISCARD && type != NUS_TYPE_ELT
-	    && !pin_parse_is_attrib(type))
+	    && !pin_parse_is_attrib(type)
+            && psp->ps_late_keep != PIN_LATE_ALL)
 	return nus_node_id_null_atom();
 
     nus_node_id_t node_atom;
@@ -1413,6 +1574,10 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
 			      pin_insert_misc_child(parsep->pp_rulebook,
 						    parent_misc, name_id));
 
+    /* The late globals may read any of its attributes */
+    if (!output && pin_insert_late_open(parsep, name_id) && wrp == NULL)
+        type = PIA_SAVE_ATTRIB;
+
     /* The filter tracks input nodes; an output one won't last */
     xo_filter_t *cur_filter = pin_parse_current_filter(parsep);
     if (cur_filter && !output)
@@ -1420,6 +1585,8 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
 
     pin_insert_open_attribs(parsep, wrp, node_atom, nodep, prefix, name,
 			    attribs, type, !output);
+    if (!output)
+        pin_insert_late_attribs(parsep);
 
     if ((flags & PIN_IOF_COPY) && wrp) {
 	char nsbuf[4096];
@@ -1552,6 +1719,7 @@ pin_insert_open_input (pin_parse_t *parsep, nus_name_id_t name_id,
     }
 
     pin_insert_push(pip, node_atom, nodep);
+    (void) pin_insert_late_open(parsep, name_id);
 
     pin_istack_t *psp = pin_insert_input_frame(pip);
     psp->ps_scratch = TRUE;
@@ -1567,6 +1735,7 @@ pin_insert_open_input (pin_parse_t *parsep, nus_name_id_t name_id,
     pin_insert_open_attribs(parsep, NULL, node_atom, nodep, prefix, name,
 			    copy, PIA_SAVE_ATTRIB, TRUE);
     xo_free(copy);
+    pin_insert_late_attribs(parsep);
 }
 
 /*
@@ -1778,6 +1947,141 @@ pin_parse_sib_defer (pin_parse_t *parsep, nus_name_id_t name_id,
     return TRUE;
 }
 
+static void pin_insert_free_subtree (pin_insert_t *pip,
+				     nus_node_id_t top_atom);
+
+/*
+ * While the late globals wait, keep a child of an element on their
+ * input set's path from the first child that isn't on it: a template
+ * it runs may read them.  It, and each later child, opens retained,
+ * without dispatch, and the parent's text is held.  They run once the
+ * globals are built (pin_parse_late_flush).  Return TRUE if it's kept.
+ */
+static nus_boolean_t
+pin_parse_late_defer (pin_parse_t *parsep, nus_name_id_t name_id,
+		      const char *prefix, const char *name, char *attribs)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    pin_insert_t *pip = parsep->pp_insert;
+
+    if (!pin_parse_late_waits(parsep) || !rb->prb_late_read
+	    || pip->pin_depth == 0 || parsep->pp_dests == NULL)
+	return FALSE;
+
+    pin_istack_t *parent = pin_insert_input_frame(pip);
+    if (parent->ps_node == NULL || parent->ps_context_retain
+	    || parent->ps_action == PIA_DISCARD || parent->ps_sib_defer
+	    || parent->ps_late_keep == PIN_LATE_NONE
+	    || parent->ps_late_keep == PIN_LATE_ALL)
+	return FALSE;
+
+    if (!parent->ps_late_defer) {
+	/* A child on the path runs live; its own children may wait */
+	if (pin_parse_late_child(rb, parent->ps_late_keep, name_id)
+		!= PIN_LATE_NONE
+		&& pip->pin_depth < rb->prb_late_k_level)
+	    return FALSE;
+
+	parent->ps_late_defer = TRUE;
+	parent->ps_late_hold = parent->ps_hold;
+	parent->ps_late_prev = parent->ps_last_atom;
+	parent->ps_hold = TRUE;
+    }
+
+    pin_insert_open_flags(parsep, name_id, prefix, name, attribs,
+			  PIA_SAVE_ATTRIB, PIN_IOF_RETAIN);
+
+    pin_istack_t *framep = pin_insert_input_frame(pip);
+    framep->ps_context_retain = 1;
+
+    /* Any template may be applied to it */
+    if (rb->prb_misc_any)
+	pin_insert_misc_merge(rb, framep, PIN_MISC_ALL);
+    if (nus_node_id_is_null(parent->ps_late_first))
+	parent->ps_late_first = framep->ps_atom;
+
+    return TRUE;
+}
+
+/*
+ * Free the children of "psp" from "first", kept by
+ * pin_parse_late_defer() and now applied, except those in the late
+ * globals' input set, whose nodes the globals' values hold.  "prev"
+ * is the child before "first", or null.
+ */
+static void
+pin_parse_late_prune (pin_parse_t *parsep, pin_istack_t *psp,
+		      nus_node_id_t first, nus_node_id_t prev)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+    nus_workspace_t *pwp = pip->pin_tree->nt_workspace;
+    nus_node_t *prevp = nus_node_id_is_null(prev) ? NULL
+	: nus_node_addr(pwp, prev);
+
+    for (nus_node_id_t cid = first; !nus_node_id_is_null(cid)
+	    && !nus_node_id_equal(cid, psp->ps_atom); ) {
+	nus_node_t *nodep = nus_node_addr(pwp, cid);
+	if (nodep == NULL)
+	    break;
+
+	nus_node_id_t next = nodep->nn_next;
+	if (nodep->nn_type == NUS_TYPE_ELT
+		&& pin_parse_late_child(parsep->pp_rulebook,
+					psp->ps_late_keep, nodep->nn_name)
+		!= PIN_LATE_NONE) {
+	    if (prevp)
+		prevp->nn_next = cid;
+	    else
+		nus_node_set_child(psp->ps_node, cid);
+	    prev = cid;
+	    prevp = nodep;
+	} else
+	    pin_insert_free_subtree(pip, cid);
+
+	cid = next;
+    }
+
+    if (prevp)
+	prevp->nn_next = psp->ps_atom;
+    else
+	nus_node_set_child(psp->ps_node, nus_node_id_null_atom());
+
+    psp->ps_last_atom = prev;
+    psp->ps_last_node = prevp;
+}
+
+/*
+ * The late globals are built: apply templates to the children kept
+ * by pin_parse_late_defer(), in the parse's mode, then free them.
+ * Their output goes where the live dispatch's would have, and the
+ * live dispatch resumes.
+ */
+static void
+pin_parse_late_flush (pin_parse_t *parsep, pin_istack_t *psp)
+{
+    nus_node_id_t first = psp->ps_late_first;
+    nus_node_id_t prev = psp->ps_late_prev;
+
+    psp->ps_late_defer = FALSE;
+    psp->ps_hold = psp->ps_late_hold;
+    psp->ps_late_first = nus_node_id_null_atom();
+    psp->ps_late_prev = nus_node_id_null_atom();
+
+    if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG)) {
+	psu_log("pin_parse_late_flush: store before kept children");
+	pin_parse_dump(parsep);
+    }
+
+    if (nus_node_id_is_null(first))
+	return;
+
+    (void) pin_exec_apply_nodes(&parsep->pp_exec, parsep, psp->ps_atom,
+				first, pin_parse_current_mode(parsep));
+
+    if (!psp->ps_hold)
+	pin_parse_late_prune(parsep, psp, first, prev);
+}
+
 /*
  * The parent of children kept by pin_parse_sib_defer() is closing:
  * send its content again, and apply templates to the kept children,
@@ -1815,8 +2119,15 @@ pin_parse_close_element (pin_parse_t *parsep, const char *prefix,
 {
     pin_insert_t *pip = parsep->pp_insert;
 
-    /* Children kept for their siblings run first, inside us */
+    /*
+     * Children kept for the late globals or for their siblings run
+     * first, inside us.  Our close may complete the globals' input.
+     */
     pin_istack_t *inp = pin_insert_input_frame(pip);
+    if (inp->ps_late_defer || inp->ps_sib_defer)
+	pin_parse_late_close(parsep, inp, pip->pin_depth);
+    if (inp->ps_late_defer)
+	pin_parse_late_flush(parsep, inp);
     if (inp->ps_sib_defer && !pin_insert_top_is_output(pip))
 	pin_parse_sib_flush(parsep, inp);
 
@@ -1837,6 +2148,11 @@ pin_parse_close_element (pin_parse_t *parsep, const char *prefix,
 	pin_body_exec_advance(parsep);
     } else
 	pin_insert_close(parsep, prefix, name);
+
+    /* Our close built the late globals, so our parent's kept children run */
+    inp = pin_insert_input_frame(pip);
+    if (inp->ps_late_defer && parsep->pp_late_built)
+	pin_parse_late_flush(parsep, inp);
 
     if (pip->pin_depth != 0 || body->pbe_depth == 0)
 	return;
@@ -1923,6 +2239,10 @@ pin_insert_release (pin_parse_t *parsep, pin_istack_t *closedp)
 
     if (nodep == NULL)
 	return;
+
+    /* The late globals read it, and their values hold its nodes */
+    if (closedp->ps_late_keep != PIN_LATE_NONE)
+        return;
 
     if (parent->ps_hold && closedp->ps_action != PIA_DISCARD)
 	return;
@@ -2027,6 +2347,9 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
     pin_istack_t closed = *psp;
     bzero(psp, sizeof(*psp));
     pin_insert_pop(pip);
+
+    /* K, or an element above it, has closed: the input set is complete */
+    pin_parse_late_close(parsep, &closed, pip->pin_depth + 1u);
 
     /* A discarded element was never seen by the rules or the output */
     if (popped_action == PIA_DISCARD) {
@@ -2160,6 +2483,12 @@ pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
 						pin_insert_top_frame(pip))
 			  != NULL);
 
+    /* Input text, held while its element's children wait */
+    nus_boolean_t held = ((flags & PIN_IOF_INPUT)
+			  && pin_insert_input_frame(pip)->ps_late_defer);
+    if (held)
+	sent = FALSE;
+
     /*
      * A comment or PI is part of a copy, but not of the text the
      * built-in templates or value-of pass through.
@@ -2179,11 +2508,18 @@ pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
     /*
      * Output text, and content of an output element, isn't kept.
      * Neither is text in an element that will be freed at its close.
+     * Input text the late globals read is kept until they're built.
      */
-    if ((sent && !(flags & PIN_IOF_INPUT)) || pin_insert_top_is_output(pip)
-	    || !pin_insert_retained(parsep, pin_insert_input_frame(pip))
-	    || ((flags & PIN_IOF_MISC)
-		&& !pin_insert_misc_kept(parsep, pin_insert_input_frame(pip)))) {
+    nus_boolean_t late = ((flags & (PIN_IOF_INPUT | PIN_IOF_MISC))
+                          == PIN_IOF_INPUT
+                          && (held || pin_insert_input_frame(pip)->ps_late_keep
+                              == PIN_LATE_ALL));
+    if (!late && ((sent && !(flags & PIN_IOF_INPUT))
+                  || pin_insert_top_is_output(pip)
+                  || !pin_insert_retained(parsep, pin_insert_input_frame(pip))
+                  || ((flags & PIN_IOF_MISC)
+                      && !pin_insert_misc_kept(parsep,
+                                               pin_insert_input_frame(pip))))) {
 	pa_arb_free_atom(prp, data_atom);
 	return;
     }
@@ -2246,11 +2582,13 @@ pin_capture_flush (pin_parse_t *parsep)
  */
 
 /*
- * Look up a global variable's value.  name/nlen are the variable name
- * (without leading '$').  Returns a string or NULL if not found.
+ * Append the value of global variable "name" (nlen bytes, without the
+ * '$') to "bufp": its binding, made when the globals were built, or
+ * else the literal value the rulebook keeps.
  */
-static const char *
-pin_body_var_get (pin_parse_t *parsep, const char *name, size_t nlen)
+static void
+pin_body_var_append (pin_parse_t *parsep, const char *name, size_t nlen,
+		     xo_buffer_t *bufp)
 {
     char nbuf[nlen + 1];
     memcpy(nbuf, name, nlen);
@@ -2259,15 +2597,22 @@ pin_body_var_get (pin_parse_t *parsep, const char *name, size_t nlen)
     nus_workspace_t *pwp = pin_parse_workspace(parsep);
     nus_name_id_t nid = nus_namepool_atom(pwp, nbuf, FALSE);
     if (nus_name_id_is_null(nid))
-	return NULL;
+	return;
 
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-    if (rb) {
-	nus_name_id_t gval = pin_rulebook_global_find(rb, nid);
+    xo_buffer_t vbuf;
+    xo_buf_init(&vbuf);
+    const char *val = pin_exec_var_string(&parsep->pp_exec, pwp,
+					  nus_name_id_atom_of(nid), &vbuf);
+    if (val == NULL && parsep->pp_rulebook) {
+	nus_name_id_t gval = pin_rulebook_global_find(parsep->pp_rulebook,
+						      nid);
 	if (!nus_name_id_is_null(gval))
-	    return nus_namepool_string(pwp, gval);
+	    val = nus_namepool_string(pwp, gval);
     }
-    return NULL;
+
+    if (val)
+	xo_buf_append_str(bufp, val);
+    xo_buf_cleanup(&vbuf);
 }
 
 /*
@@ -2320,9 +2665,7 @@ pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
 	    continue;
 
 	if (expr[0] == '$') {
-	    const char *val = pin_body_var_get(parsep, expr + 1, elen - 1);
-	    if (val)
-		xo_buf_append_str(&buf, val);
+	    pin_body_var_append(parsep, expr + 1, elen - 1, &buf);
 
 	} else if (expr[0] == '@') {
 	    /*
@@ -2942,6 +3285,23 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
 	use_body = FALSE;
 
     /*
+     * Its body reads a late global that isn't built yet.  Only the
+     * elements on the globals' input path dispatch live while they
+     * wait, and those close after the globals are built, so run it as
+     * ops at its close, over its retained subtree.
+     */
+    nus_rule_t late_rule;
+    if (use_body && (prp->nr_flags & PRF_LATE_SELF)
+	    && pin_parse_late_waits(parsep)
+	    && !nus_op_id_is_null(prp->nr_tree_ops)
+	    && nus_rstate_id_is_null(prp->nr_new_state)) {
+	late_rule = *prp;
+	late_rule.nr_close_ops = prp->nr_tree_ops;
+	prp = &late_rule;
+	use_body = FALSE;
+    }
+
+    /*
      * Op-dispatch path: retain the element as context for the op sequence
      * that executes on CLOSE.  It is freed, with its descendants, once
      * the ops have run.  Op-emitted nodes go at the parent's depth.
@@ -3203,8 +3563,9 @@ pin_parse_node_dispatch (pin_parse_t *parsep, nus_node_type_t type,
     (void) pin_exec_apply_nodes(&parsep->pp_exec, parsep, inp->ps_atom,
 				node_atom, mode);
 
-    /* Unlink it again; it is still the last child */
-    if (nus_node_id_equal(inp->ps_last_atom, node_atom)) {
+    /* Unlink it again (it is still the last child), unless it's read */
+    if (nus_node_id_equal(inp->ps_last_atom, node_atom)
+            && inp->ps_late_keep != PIN_LATE_ALL) {
 	if (nus_node_id_is_null(prev_atom))
 	    nus_node_set_child(inp->ps_node, nus_node_id_null_atom());
 	else
@@ -3304,6 +3665,20 @@ pin_parse (pin_parse_t *parsep)
 	parsep->pp_globals_built = 1;
 	pin_exec_run_globals(&parsep->pp_exec, parsep, prbp->prb_global_ops,
 			     nus_node_id_null_atom());
+    }
+
+    /* The late globals have their places from the start */
+    if (prbp && !parsep->pp_late_bound
+	    && !nus_op_id_is_null(prbp->prb_late_ops)) {
+	parsep->pp_late_bound = 1;
+	pin_exec_bind_late(&parsep->pp_exec, parsep, prbp->prb_late_ops);
+
+        /* Keep their input from the document node down */
+        uint32_t late_keep = prbp->prb_late_keep;
+        if (late_keep != 0 && late_keep < prbp->prb_keep_count
+                && prbp->prb_late_kind != PIN_GLATE_ALL)
+            pip->pin_stack[0].ps_late_keep
+                = prbp->prb_keeps[late_keep].pk_all ? PIN_LATE_ALL : late_keep;
     }
 
     for (;;) {
@@ -3609,8 +3984,13 @@ pin_parse (pin_parse_t *parsep)
 		    && !xo_filter_walk_matched(NULL, filter))
 		fstatus = XO_STATUS_TRACK;
 
-	    /* Kept for its siblings' templates, it runs at its parent's close */
-	    if (pin_parse_sib_defer(parsep, name_id, data, localp, rest)) {
+	    /*
+	     * Kept for the late globals, or for its siblings' templates,
+	     * it runs once they're built, or at its parent's close
+	     */
+	    if (pin_parse_late_defer(parsep, name_id, data, localp, rest)
+		    || pin_parse_sib_defer(parsep, name_id, data, localp,
+					   rest)) {
 		if (type == NUS_TYPE_EMPTY) {
 		    pin_parse_close_element(parsep, data, localp);
 		    if (filter)

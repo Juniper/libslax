@@ -1,0 +1,37 @@
+compiled 3 patterns
+<out>
+   <i f="one">0</i>
+   <X v="two">one</X>
+   <X v="two">two</X>
+   <i f="one">1</i>
+   <i f="one">1</i>
+   <i f="one">2</i>
+   <i f="one">3</i>
+   <i f="one">4</i>
+   <i f="one">5</i>
+   <i f="one">6</i>
+   <i f="one">7</i>
+   <i f="one">8</i>
+   <i f="one">9</i>
+   <i f="one">10</i>
+   <i f="one">11</i>
+   <i f="one">12</i>
+   <i f="one">13</i>
+   <i f="one">14</i>
+   <i f="one">15</i>
+   <i f="one">16</i>
+   <i f="one">17</i>
+   <i f="one">18</i>
+   <i f="one">19</i>
+   <i f="one">20</i>
+   <i f="one">21</i>
+   <i f="one">22</i>
+   <i f="one">23</i>
+   <i f="one">24</i>
+   <i f="one">25</i>
+   <i f="one">26</i>
+   <i f="one">27</i>
+   <i f="one">28</i>
+   <i f="one">29</i>
+   <i f="one">30</i>
+</out>

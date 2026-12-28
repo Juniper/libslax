@@ -1241,6 +1241,18 @@ pin_rulebook_get_remove_unused (pin_rulebook_t *prbp)
     return prbp->prb_remove_unused;
 }
 
+void
+pin_rulebook_set_globals_once (pin_rulebook_t *prbp, bool once)
+{
+    prbp->prb_globals_once = once;
+}
+
+bool
+pin_rulebook_get_globals_once (pin_rulebook_t *prbp)
+{
+    return prbp->prb_globals_once;
+}
+
 const char *
 pin_rulebook_output_method_name (pin_rulebook_t *prbp)
 {

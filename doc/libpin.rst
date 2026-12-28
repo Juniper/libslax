@@ -99,6 +99,17 @@ variable.  It never holds output written to the result.
   (``set``); output already written to the result can't change.  So
   output always has a destination: the sinks, or a fragment in the
   store.
+* **A global that reads the input** (``$g = /top/a/config/x``) is
+  built when that input is complete, and only that input is kept
+  until then.  A global that reads only the root element's name or
+  attributes is built when the root opens.  Otherwise the whole input
+  is kept and the global is built at the end, since another
+  ``config`` could still follow.  slaxproc ``--globals-once``
+  (``pin_rulebook_set_globals_once()``) says each element above the
+  path's last step (``top``, ``a``) occurs once, so the global is
+  built when ``a`` closes.  Until then, input outside that path waits
+  in the store, and is processed once the global is built.  An
+  element on the path that opens after that is a run-time error.
 * **A fragment is a node-set.**  A path may step into it (``$f/top``),
   as under slaxproc's default.  With the rulebook's "rtfs" mode
   (``pin_rulebook_set_rtfs()``, set by "slaxproc --rtfs"), such a

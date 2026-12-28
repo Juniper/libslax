@@ -23,7 +23,7 @@
  *   quiet            suppress debug logging
  *   clean            delete the mmap backing file before opening
  *   debug            enable PIN_PF_DEBUG on the parser
- *   db <file>        override the mmap backing file (default /tmp/pin05.sxb)
+ *   db <file>        override the mmap backing file (default: one per run)
  */
 
 #include <stdio.h>
@@ -48,8 +48,8 @@
 #include <libxo/xo_buf.h>
 #include <libxo/xo_filter.h>
 #include <libpin/pin_filter.h>
+#include "pin_test.h"
 
-#define PIN05_DB_FILE	"/tmp/pin05.sxb"
 #define PIN05_MAX_PATS	32
 
 static const char *
@@ -84,7 +84,7 @@ int
 main (int argc, char **argv)
 {
     const char *opt_filename = NULL;
-    const char *opt_db = PIN05_DB_FILE;
+    const char *opt_db = NULL;
     int opt_quiet = 0;
     int opt_dump = 0;
     int opt_clean = 0;
@@ -122,6 +122,9 @@ main (int argc, char **argv)
 
     if (!opt_quiet)
 	psu_log_enable(1);
+
+    if (opt_db == NULL)
+        opt_db = pin_test_tmp_file("pin05", "sxb");
 
     if (opt_clean)
 	unlink(opt_db);
