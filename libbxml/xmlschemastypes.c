@@ -3740,13 +3740,40 @@ xmlSchemaCompareDurations (xmlSchemaValPtr x, xmlSchemaValPtr y)
         minday = 0;
         maxday = 0;
     } else {
+        long forced_cent, best_400, worst_cent, forced_400;
+        long maxleap, minleap;
+
         if (myear > LONG_MAX / 366)
             return -2;
-        /* FIXME: This doesn't take leap year exceptions every 100/400 years
-           into account. */
-        maxday = 365 * myear + (myear + 3) / 4;
-        /* FIXME: Needs to be calculated separately */
-        minday = maxday - 1;
+
+        /*
+         * A leap year is a multiple of 4, except a century year
+         * (multiple of 100) unless it is also a multiple of 400.
+         * Without knowing which actual years myear spans, bound the
+         * leap days it can contain: any window of myear consecutive
+         * years holds between floor(myear/k) and ceil(myear/k)
+         * multiples of k, so the number of leap days is the window's
+         * multiples of 4, less whichever of its forced (guaranteed
+         * present) century years can't be saved by also landing on a
+         * multiple of 400 -- using the most/least favorable count of
+         * each for the max/min case respectively. (The naive
+         * ceil(myear/4) alone, with no century correction, remains a
+         * hard ceiling on both.)
+         */
+        forced_cent = myear / 100;
+        best_400 = (myear + 399) / 400;
+        maxleap = (myear + 3) / 4
+            - (forced_cent > best_400 ? forced_cent - best_400 : 0);
+
+        worst_cent = (myear + 99) / 100;
+        forced_400 = myear / 400;
+        minleap = myear / 4
+            - (worst_cent > forced_400 ? worst_cent - forced_400 : 0);
+        if (minleap < 0)
+            minleap = 0;
+
+        maxday = 365 * myear + maxleap;
+        minday = 365 * myear + minleap;
     }
 
     xmon = xmon % 12;
@@ -3808,6 +3835,15 @@ xmlSchemaCopyValue (xmlSchemaVal *val)
     */
     while (val != NULL) {
         switch (val->type) {
+        /*
+         * ANYTYPE can't copy the abstract ur-type. The three list
+         * types below are unreachable rather than a real gap: no
+         * constructor in this tree ever builds an xmlSchemaVal of
+         * these types (xmlSchemaVal has no list member; a list
+         * value's members are strung together via "next" instead,
+         * and xmlSchemaValAtomicListNode's populating code is dead,
+         * same as upstream libxml2 bug #158628).
+         */
         case XML_SCHEMAS_ANYTYPE:
         case XML_SCHEMAS_IDREFS:
         case XML_SCHEMAS_ENTITIES:
@@ -5336,9 +5372,6 @@ xmlSchemaValidateLengthFacetInternal (xmlSchemaFacetPtr facet,
         case XML_SCHEMAS_NAME:
         case XML_SCHEMAS_NCNAME:
         case XML_SCHEMAS_ID:
-            /*
-		* FIXME: What exactly to do with anyURI?
-		*/
         case XML_SCHEMAS_ANYURI:
             if (value != NULL)
                 len = xmlSchemaNormLen(value);

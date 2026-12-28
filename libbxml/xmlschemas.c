@@ -23633,8 +23633,13 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
             }
         } else {
             /*
-	     * Validation via a public API is not implemented yet.
+	     * actxt->type is only ever set to XML_SCHEMA_CTXT_PARSER or
+	     * XML_SCHEMA_CTXT_VALIDATOR, by this file's own parser and
+	     * validator context constructors; this is an internal
+	     * consistency check, not a live code path.
 	     */
+            AERROR_INT("xmlSchemaVCheckCVCSimpleType",
+                       "validation context has an unknown type");
             goto internal_error;
         }
         if (ret != 0) {
