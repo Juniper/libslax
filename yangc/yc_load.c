@@ -584,14 +584,6 @@ yc_load_resolve (yc_modset_t *msp, yc_modinfo_t *from, yc_stmt_id_t stmt,
         return mip;
     }
 
-    if (cand.yc_yin) {
-        yc_load_diag(from, YC_DIAG_ERROR, dbp, stmt,
-                     "%s '%s': YIN files are not yet supported ('%s')",
-                     what, name, cand.yc_path);
-        free(cand.yc_path);
-        return NULL;
-    }
-
     mip = yc_load_path(msp, cand.yc_path, cand.yc_bundled);
     free(cand.yc_path);
     if (mip == NULL)
@@ -1195,4 +1187,103 @@ yc_modset_dump (yc_modset_t *msp, FILE *fp)
                 fprintf(fp, "    sees: %s\n", other->ymi_name);
         }
     }
+}
+
+/*
+ * Extension and prefix lookups for the YIN writer.
+ */
+
+/* Find an extension statement in a module or what it includes */
+static yc_stmt_id_t
+yc_load_find_ext (yc_db_t *dbp, yc_modinfo_t *mip, const char *name)
+{
+    unsigned i;
+    yc_stmt_id_t id = yc_stmt_addr(dbp, mip->ymi_root)->ys_child;
+
+    for (; !yc_stmt_id_is_null(id); id = yc_stmt_addr(dbp, id)->ys_next) {
+        yc_stmt_t *ysp = yc_stmt_addr(dbp, id);
+        const char *arg = yc_stmt_arg(dbp, ysp);
+
+        if (ysp->ys_kw == YC_KW_EXTENSION && arg && strcmp(arg, name) == 0)
+            return id;
+    }
+
+    for (i = 0; i < mip->ymi_ref_count; i++) {
+        if (mip->ymi_refs[i].ymr_import || mip->ymi_refs[i].ymr_mod == NULL)
+            continue;
+        id = yc_load_find_ext(dbp, mip->ymi_refs[i].ymr_mod, name);
+        if (!yc_stmt_id_is_null(id))
+            return id;
+    }
+
+    return yc_stmt_id_null_atom();
+}
+
+/* Return the module a prefix names, as seen from "mip" */
+static yc_modinfo_t *
+yc_load_prefix_mod (yc_modinfo_t *mip, const char *pfx)
+{
+    unsigned i;
+
+    for (i = 0; i < mip->ymi_prefix_count; i++) {
+        yc_prefix_t *ypp = &mip->ymi_prefixes[i];
+
+        if (strcmp(ypp->yp_prefix, pfx) == 0)
+            return ypp->yp_mod ?: mip;
+    }
+
+    return NULL;
+}
+
+static const char *
+yc_load_ops_ext_arg (void *ctx, const char *keyword, int *elementp)
+{
+    yc_modset_ops_t *ymop = ctx;
+    yc_db_t *dbp = ymop->ymo_set->yms_db;
+    const char *colon = strchr(keyword, ':');
+    char *pfx = strndup(keyword, colon - keyword);
+    yc_modinfo_t *target = pfx ? yc_load_prefix_mod(ymop->ymo_mod, pfx) : NULL;
+    yc_stmt_id_t id = yc_stmt_id_null_atom();
+
+    free(pfx);
+    if (target == NULL)
+        return NULL;
+
+    /* A submodule's own prefix names the module it belongs to */
+    id = yc_load_find_ext(dbp, target, colon + 1);
+    if (yc_stmt_id_is_null(id) && target->ymi_belongs)
+        id = yc_load_find_ext(dbp, target->ymi_belongs, colon + 1);
+    if (yc_stmt_id_is_null(id))
+        return NULL;
+
+    yc_stmt_id_t aid = yc_load_child(dbp, id, YC_KW_ARGUMENT);
+    if (yc_stmt_id_is_null(aid))
+        return NULL;
+
+    const char *yin = yc_load_child_arg(dbp, aid, YC_KW_YIN_ELEMENT);
+    *elementp = yin && strcmp(yin, "true") == 0;
+    return yc_stmt_arg(dbp, yc_stmt_addr(dbp, aid));
+}
+
+static const char *
+yc_load_ops_prefix_ns (void *ctx, const char *prefix)
+{
+    yc_modset_ops_t *ymop = ctx;
+    yc_modinfo_t *target = yc_load_prefix_mod(ymop->ymo_mod, prefix);
+
+    if (target && target->ymi_belongs)
+        target = target->ymi_belongs;
+    return target ? target->ymi_namespace : NULL;
+}
+
+/* Fill in ops that resolve extensions and prefixes as "mip" sees them */
+void
+yc_modset_yin_ops (yc_modset_t *msp, yc_modinfo_t *mip,
+                   yc_modset_ops_t *ctxp, yc_yin_ops_t *opsp)
+{
+    ctxp->ymo_set = msp;
+    ctxp->ymo_mod = mip;
+    opsp->yyo_ctx = ctxp;
+    opsp->yyo_ext_arg = yc_load_ops_ext_arg;
+    opsp->yyo_prefix_ns = yc_load_ops_prefix_ns;
 }

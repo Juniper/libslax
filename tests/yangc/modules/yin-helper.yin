@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module name="yin-helper"
+        xmlns="urn:ietf:params:xml:ns:yang:yin:1">
+  <namespace uri="urn:test:yin-helper"/>
+  <prefix value="yh"/>
+  <revision date="2026-01-01"/>
+  <typedef name="small">
+    <type name="uint8">
+      <range value="1..9"/>
+    </type>
+  </typedef>
+</module>

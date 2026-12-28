@@ -1,0 +1,4 @@
+../../../tests/yangc/yin-bad.yang:5:3: error: cannot load module 'yin-bad-helper' ('../../../tests/yangc/modules/yin-bad-helper.yin')
+../../../tests/yangc/modules/yin-bad-helper.yin:4:0: error: 'prefix' needs a 'value' attribute
+../../../tests/yangc/modules/yin-bad-helper.yin:5:0: error: 'bogus' is not a YANG statement
+../../../tests/yangc/modules/yin-bad-helper.yin:6:0: error: 'leaf' has an unexpected attribute 'extra'

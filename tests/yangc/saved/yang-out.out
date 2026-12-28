@@ -1,0 +1,28 @@
+module yang-out {
+  yang-version 1.1;
+  namespace urn:test:yang-out;
+  prefix y;
+  import ietf-yang-metadata {
+    prefix md;
+  }
+  import ietf-restconf {
+    prefix rc;
+  }
+  description "A <description> with & and \"quotes\"\non two lines.";
+  md:annotation note {
+    type string;
+  }
+  rc:yang-data demo {
+    container top {
+      leaf name {
+        type string;
+        must "../name != 'x'" {
+          error-message "no x";
+        }
+      }
+    }
+  }
+  container c {
+    presence yes;
+  }
+}

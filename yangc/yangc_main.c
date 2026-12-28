@@ -27,7 +27,7 @@ yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--dump-modules] [--ietf-order] [--parse-only] file.yang ...\n"
+            "[--dump-stmts] [--dump-modules] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -71,7 +71,7 @@ yangc_check_file (const char *name)
 /* Load each file and what it needs; return true if there were errors */
 static int
 yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
-               unsigned gflags, int parse_only, yc_strings_t *pathsp,
+               int out_form, unsigned gflags, int parse_only, yc_strings_t *pathsp,
                yc_strings_t *implp, int argc, char **argv)
 {
     int failures = 0;
@@ -121,6 +121,17 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
     for (i = 0; i < argc; i++) {
         if (dump_stmts && named[i] && yc_modinfo_errors(named[i]) == 0)
             yc_stmt_dump(dbp, yc_modinfo_root(named[i]), stdout);
+
+        if (out_form == 'y' && named[i] && yc_modinfo_errors(named[i]) == 0)
+            yc_yang_write(dbp, yc_modinfo_root(named[i]), stdout);
+
+        if (out_form == 'x' && named[i] && yc_modinfo_errors(named[i]) == 0) {
+            yc_modset_ops_t ctx;
+            yc_yin_ops_t ops;
+
+            yc_modset_yin_ops(msp, named[i], &ctx, &ops);
+            yc_yin_write(dbp, yc_modinfo_root(named[i]), stdout, &ops);
+        }
     }
 
     if (dump_modules)
@@ -140,11 +151,14 @@ main (int argc, char **argv)
         { "ietf-order", no_argument, NULL, 'O' },
         { "parse-only", no_argument, NULL, 'P' },
         { "dump-modules", no_argument, NULL, 'M' },
+        { "yang", no_argument, NULL, 'Y' },
+        { "yin", no_argument, NULL, 'X' },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
     int dump_stmts = 0;
     int dump_modules = 0;
+    int out_form = 0;
     yc_strings_t paths = { NULL, 0, 0 };
     yc_strings_t implemented = { NULL, 0, 0 };
     int parse_only = 0;
@@ -164,6 +178,14 @@ main (int argc, char **argv)
         switch (opt) {
         case 'D':               /* --dump-stmts */
             dump_stmts = 1;
+            break;
+
+        case 'Y':               /* --yang */
+            out_form = 'y';
+            break;
+
+        case 'X':               /* --yin */
+            out_form = 'x';
             break;
 
         case 'M':               /* --dump-modules */
@@ -216,7 +238,7 @@ main (int argc, char **argv)
         return rc;
     }
 
-    return yangc_compile(outfile, dump_stmts, dump_modules, gflags,
+    return yangc_compile(outfile, dump_stmts, dump_modules, out_form, gflags,
                          parse_only, &paths, &implemented,
                          argc - optind, argv + optind) ? 1 : 0;
 }

@@ -1,0 +1,5 @@
+module yin-bad (implemented)
+    file: yin-bad.yang
+    namespace: urn:test:yin-bad
+    prefix: yb
+    yang-version: 1.1

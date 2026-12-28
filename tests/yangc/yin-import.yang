@@ -1,0 +1,6 @@
+module yin-import {
+  yang-version 1.1;
+  namespace "urn:test:yin-import";
+  prefix yi;
+  import yin-helper { prefix yh; }
+}

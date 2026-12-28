@@ -47,7 +47,8 @@ libyangc_la_SOURCES = \
     yc_lex.c \
     yc_load.c \
     yc_parse.c \
-    yc_version.c
+    yc_version.c \
+    yc_yin.c
 
 libyangc_la_LIBADD = \
     $(top_builddir)/libpin/libpin.la \

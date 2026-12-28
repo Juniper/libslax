@@ -468,6 +468,39 @@ yc_modinfo_root (yc_modinfo_t *mip);
 unsigned
 yc_modinfo_errors (yc_modinfo_t *mip);
 
+/*
+ * YIN input and YANG/YIN output (yc_yin.c).  Writing a YIN extension
+ * statement needs its definition, which the loader supplies through
+ * the ops: the argument name (and whether it is an element) and the
+ * namespace of a prefix.
+ */
+typedef struct yc_yin_ops_s {
+    void *yyo_ctx;
+    const char *(*yyo_ext_arg)(void *ctx, const char *keyword,
+                               int *elementp);
+    const char *(*yyo_prefix_ns)(void *ctx, const char *prefix);
+} yc_yin_ops_t;
+
+yc_stmt_id_t
+yc_yin_parse_file (yc_db_t *dbp, const char *path, yc_diag_t *ydgp);
+
+void
+yc_yang_write (yc_db_t *dbp, yc_stmt_id_t root, FILE *fp);
+
+void
+yc_yin_write (yc_db_t *dbp, yc_stmt_id_t root, FILE *fp,
+              const yc_yin_ops_t *opsp);
+
+/* Fill in ops that resolve extensions and prefixes as "mip" sees them */
+typedef struct yc_modset_ops_s {
+    yc_modset_t *ymo_set;
+    yc_modinfo_t *ymo_mod;
+} yc_modset_ops_t;
+
+void
+yc_modset_yin_ops (yc_modset_t *msp, yc_modinfo_t *mip,
+                   yc_modset_ops_t *ctxp, yc_yin_ops_t *opsp);
+
 /* Print a statement tree, for --dump-stmts */
 void
 yc_stmt_dump (yc_db_t *dbp, yc_stmt_id_t root, FILE *fp);

@@ -448,7 +448,13 @@ yc_parse_file (yc_db_t *dbp, const char *path, yc_diag_t *ydgp)
     struct stat sb;
     char *buf = NULL;
     size_t len = 0;
-    FILE *fp = fopen(path, "r");
+    size_t plen = strlen(path);
+    FILE *fp;
+
+    if (plen > 4 && strcmp(path + plen - 4, ".yin") == 0)
+        return yc_yin_parse_file(dbp, path, ydgp);
+
+    fp = fopen(path, "r");
 
     if (fp == NULL || fstat(fileno(fp), &sb) < 0) {
         yc_diag_add(ydgp, YC_DIAG_ERROR, 0, 0, "cannot read file");

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<module name="yin-out"
+  xmlns="urn:ietf:params:xml:ns:yang:yin:1"
+  xmlns:md="urn:ietf:params:xml:ns:yang:ietf-yang-metadata"
+  xmlns:rc="urn:ietf:params:xml:ns:yang:ietf-restconf">
+  <yang-version value="1.1"/>
+  <namespace uri="urn:test:yin-out"/>
+  <prefix value="y"/>
+  <import module="ietf-yang-metadata">
+    <prefix value="md"/>
+  </import>
+  <import module="ietf-restconf">
+    <prefix value="rc"/>
+  </import>
+  <description>
+    <text>A &lt;description&gt; with &amp; and "quotes"
+on two lines.</text>
+  </description>
+  <md:annotation name="note">
+    <type name="string"/>
+  </md:annotation>
+  <rc:yang-data>
+    <rc:name>demo</rc:name>
+    <container name="top">
+      <leaf name="name">
+        <type name="string"/>
+        <must condition="../name != 'x'">
+          <error-message>
+            <value>no x</value>
+          </error-message>
+        </must>
+      </leaf>
+    </container>
+  </rc:yang-data>
+  <container name="c">
+    <presence value="yes"/>
+  </container>
+</module>

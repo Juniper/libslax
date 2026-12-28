@@ -1,0 +1,11 @@
+module yin-import (implemented)
+    file: yin-import.yang
+    namespace: urn:test:yin-import
+    prefix: yi
+    yang-version: 1.1
+    import yh: yin-helper@2026-01-01
+module yin-helper@2026-01-01 (import-only)
+    file: yin-helper.yin
+    namespace: urn:test:yin-helper
+    prefix: yh
+    yang-version: 1
