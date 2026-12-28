@@ -365,8 +365,8 @@ yc_parse_stmt (yc_parse_t *ypp, yc_stmt_id_t parent, unsigned depth)
 }
 
 /* Return the YANG version a module states, defaulting to 1.0 */
-static int
-yc_parse_version (yc_db_t *dbp, yc_stmt_id_t root)
+int
+yc_stmt_version (yc_db_t *dbp, yc_stmt_id_t root)
 {
     yc_stmt_id_t id = yc_stmt_addr(dbp, root)->ys_child;
 
@@ -432,7 +432,7 @@ yc_parse_buffer (yc_db_t *dbp, const char *path, const char *buf,
     }
 
     if (!yc_stmt_id_is_null(root))
-        yc_lex_apply_version(ylp, yc_parse_version(dbp, root));
+        yc_lex_apply_version(ylp, yc_stmt_version(dbp, root));
 
  done:
     free(yp.yp_arg);

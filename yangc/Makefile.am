@@ -41,6 +41,8 @@ noinst_HEADERS = \
 libyangc_la_SOURCES = \
     yc_db.c \
     yc_diag.c \
+    yc_grammar.c \
+    yc_kw.c \
     yc_lex.c \
     yc_parse.c \
     yc_version.c

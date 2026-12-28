@@ -27,7 +27,7 @@ yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] file.yang ...\n"
+            "[--dump-stmts] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -47,7 +47,8 @@ yangc_check_file (const char *name)
 
 /* Parse each file into the db; return the number of files with errors */
 static int
-yangc_compile (const char *outfile, int dump_stmts, int argc, char **argv)
+yangc_compile (const char *outfile, int dump_stmts, unsigned gflags,
+               int parse_only, int argc, char **argv)
 {
     int failures = 0;
     int i;
@@ -64,6 +65,9 @@ yangc_compile (const char *outfile, int dump_stmts, int argc, char **argv)
 
         yc_diag_init(&diag, argv[i]);
         yc_stmt_id_t root = yc_parse_file(dbp, argv[i], &diag);
+
+        if (!parse_only && diag.ydg_errors == 0)
+            yc_grammar_check(dbp, root, gflags, &diag);
 
         yc_diag_flush(&diag, stderr);
         if (diag.ydg_errors)
@@ -83,10 +87,14 @@ main (int argc, char **argv)
 {
     static struct option long_opts[] = {
         { "dump-stmts", no_argument, NULL, 'D' },
+        { "ietf-order", no_argument, NULL, 'O' },
+        { "parse-only", no_argument, NULL, 'P' },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
     int dump_stmts = 0;
+    int parse_only = 0;
+    unsigned gflags = 0;
     int opt;
     int rc = 0;
     int validate = 0;
@@ -102,6 +110,14 @@ main (int argc, char **argv)
         switch (opt) {
         case 'D':               /* --dump-stmts */
             dump_stmts = 1;
+            break;
+
+        case 'O':               /* --ietf-order */
+            gflags |= YC_GF_IETF_ORDER;
+            break;
+
+        case 'P':               /* --parse-only */
+            parse_only = 1;
             break;
 
         case 'o':               /* Output db */
@@ -135,6 +151,6 @@ main (int argc, char **argv)
         return rc;
     }
 
-    return yangc_compile(outfile, dump_stmts, argc - optind,
-                         argv + optind) ? 1 : 0;
+    return yangc_compile(outfile, dump_stmts, gflags, parse_only,
+                         argc - optind, argv + optind) ? 1 : 0;
 }

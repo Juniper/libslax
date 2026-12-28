@@ -39,7 +39,82 @@
  * The statement tree.  The grammar check classifies each statement
  * into ys_kw; until then it is YC_KW_NONE.
  */
-#define YC_KW_NONE	0	/* Not yet classified */
+typedef enum yc_kw_e {
+    YC_KW_NONE = 0,		/* Not yet classified */
+    YC_KW_UNKNOWN,		/* Unprefixed keyword inside an extension */
+    YC_KW_EXT,			/* Extension statement ("prefix:name") */
+
+    /* In the order of RFC 7950 section 14 */
+    YC_KW_MODULE,
+    YC_KW_SUBMODULE,
+    YC_KW_YANG_VERSION,
+    YC_KW_IMPORT,
+    YC_KW_INCLUDE,
+    YC_KW_NAMESPACE,
+    YC_KW_PREFIX,
+    YC_KW_BELONGS_TO,
+    YC_KW_ORGANIZATION,
+    YC_KW_CONTACT,
+    YC_KW_DESCRIPTION,
+    YC_KW_REFERENCE,
+    YC_KW_UNITS,
+    YC_KW_REVISION,
+    YC_KW_REVISION_DATE,
+    YC_KW_EXTENSION,
+    YC_KW_ARGUMENT,
+    YC_KW_YIN_ELEMENT,
+    YC_KW_IDENTITY,
+    YC_KW_BASE,
+    YC_KW_FEATURE,
+    YC_KW_IF_FEATURE,
+    YC_KW_TYPEDEF,
+    YC_KW_TYPE,
+    YC_KW_RANGE,
+    YC_KW_FRACTION_DIGITS,
+    YC_KW_LENGTH,
+    YC_KW_PATTERN,
+    YC_KW_MODIFIER,
+    YC_KW_DEFAULT,
+    YC_KW_ENUM,
+    YC_KW_BIT,
+    YC_KW_POSITION,
+    YC_KW_VALUE,
+    YC_KW_PATH,
+    YC_KW_REQUIRE_INSTANCE,
+    YC_KW_STATUS,
+    YC_KW_CONFIG,
+    YC_KW_MANDATORY,
+    YC_KW_PRESENCE,
+    YC_KW_ORDERED_BY,
+    YC_KW_MUST,
+    YC_KW_ERROR_MESSAGE,
+    YC_KW_ERROR_APP_TAG,
+    YC_KW_MIN_ELEMENTS,
+    YC_KW_MAX_ELEMENTS,
+    YC_KW_GROUPING,
+    YC_KW_CONTAINER,
+    YC_KW_LEAF,
+    YC_KW_LEAF_LIST,
+    YC_KW_LIST,
+    YC_KW_KEY,
+    YC_KW_UNIQUE,
+    YC_KW_CHOICE,
+    YC_KW_CASE,
+    YC_KW_ANYDATA,
+    YC_KW_ANYXML,
+    YC_KW_USES,
+    YC_KW_REFINE,
+    YC_KW_AUGMENT,
+    YC_KW_WHEN,
+    YC_KW_RPC,
+    YC_KW_ACTION,
+    YC_KW_INPUT,
+    YC_KW_OUTPUT,
+    YC_KW_NOTIFICATION,
+    YC_KW_DEVIATION,
+    YC_KW_DEVIATE,
+    YC_KW_MAX			/* Count of keywords; keep last */
+} yc_kw_t;
 
 typedef uint8_t yc_stmt_flags_t;
 #define YSF_EXT		(1<<0)	/* Extension keyword ("prefix:name") */
@@ -218,6 +293,101 @@ yc_parse_buffer (yc_db_t *dbp, const char *path, const char *buf,
 
 yc_stmt_id_t
 yc_parse_file (yc_db_t *dbp, const char *path, yc_diag_t *ydgp);
+
+/* Return the module's YANG version (YC_VERSION_*); 1.0 if not stated */
+int
+yc_stmt_version (yc_db_t *dbp, yc_stmt_id_t root);
+
+/*
+ * The keyword table (yc_kw.c).  Each keyword has an argument kind
+ * and a list of the substatements it may hold.
+ */
+typedef enum yc_arg_kind_e {
+    YC_AK_NONE,			/* Takes no argument */
+    YC_AK_STRING,		/* Any string */
+    YC_AK_IDENT,		/* identifier */
+    YC_AK_PREFIX,		/* prefix-arg: an identifier */
+    YC_AK_IDREF,		/* [prefix ":"] identifier */
+    YC_AK_URI,			/* uri (loose) */
+    YC_AK_DATE,			/* date-arg */
+    YC_AK_VERSION,		/* yang-version-arg */
+    YC_AK_BOOL,			/* "true" or "false" */
+    YC_AK_STATUS,		/* current, deprecated, obsolete */
+    YC_AK_MIN_VALUE,		/* non-negative integer (32 bits) */
+    YC_AK_MAX_VALUE,		/* "unbounded" or positive integer */
+    YC_AK_ORDERED_BY,		/* user or system */
+    YC_AK_KEY,			/* key-arg */
+    YC_AK_UNIQUE,		/* unique-arg */
+    YC_AK_RANGE,		/* range-arg */
+    YC_AK_LENGTH,		/* length-arg */
+    YC_AK_FRACTION,		/* fraction-digits-arg */
+    YC_AK_POSITION,		/* position-value-arg */
+    YC_AK_INTEGER,		/* integer-value-arg (32 bits) */
+    YC_AK_ENUM_NAME,		/* enum name: not empty, no edge space */
+    YC_AK_DEVIATE,		/* deviate-arg */
+    YC_AK_IF_FEATURE,		/* identifier-ref (1.0) or expression */
+    YC_AK_PATH,			/* path-arg (leafref) */
+    YC_AK_ABS_NODEID,		/* absolute-schema-nodeid */
+    YC_AK_DESC_NODEID,		/* descendant-schema-nodeid */
+    YC_AK_AUGMENT,		/* absolute, or descendant inside uses */
+    YC_AK_MODIFIER,		/* "invert-match" */
+} yc_arg_kind_t;
+
+/* Substatement cardinality */
+#define YC_CARD_OPT	0	/* Zero or one */
+#define YC_CARD_ONE	1	/* Exactly one */
+#define YC_CARD_ANY	2	/* Zero or more */
+#define YC_CARD_PLUS	3	/* One or more */
+
+/* Substatement flags */
+#define YKSF_V11	(1<<0)	/* Allowed only in YANG 1.1 */
+#define YKSF_ONCE10	(1<<1)	/* At most once in YANG 1.0 */
+
+typedef struct yc_kw_sub_s {
+    uint8_t yks_kw;		/* YC_KW_*, or YC_KW_NONE to end the list */
+    uint8_t yks_card;		/* YC_CARD_* */
+    uint8_t yks_flags;		/* YKSF_* */
+} yc_kw_sub_t;
+
+/* Where a module's children belong, per the order of section 14 */
+#define YC_GROUP_NONE	0
+#define YC_GROUP_HEADER	1
+#define YC_GROUP_LINKAGE 2
+#define YC_GROUP_META	3
+#define YC_GROUP_REVISION 4
+#define YC_GROUP_BODY	5
+
+typedef struct yc_kw_info_s {
+    const char *yki_name;
+    uint8_t yki_kw;		/* YC_KW_* */
+    uint8_t yki_arg;		/* YC_AK_* */
+    uint8_t yki_version;	/* YC_VERSION_* that introduced it */
+    uint8_t yki_group;		/* YC_GROUP_*, for module children */
+    const yc_kw_sub_t *yki_subs; /* Allowed substatements */
+} yc_kw_info_t;
+
+/* Find a keyword by name; return NULL if it is not a YANG keyword */
+const yc_kw_info_t *
+yc_kw_lookup (const char *name);
+
+/* Return the table entry of a YC_KW_* value, or NULL */
+const yc_kw_info_t *
+yc_kw_info (unsigned kw);
+
+/* Check an argument; return NULL if it is good, else the reason */
+const char *
+yc_arg_check (yc_arg_kind_t kind, const char *arg, int version);
+
+/*
+ * Classify every statement under root (setting ys_kw) and check the
+ * keywords, their substatements and their arguments.  Problems go to
+ * ydgp.  Return the number of errors found.
+ */
+#define YC_GF_IETF_ORDER (1<<0)	/* Out-of-order statements are errors */
+
+unsigned
+yc_grammar_check (yc_db_t *dbp, yc_stmt_id_t root, unsigned flags,
+                  yc_diag_t *ydgp);
 
 /* Print a statement tree, for --dump-stmts */
 void
