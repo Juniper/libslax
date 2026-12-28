@@ -29,6 +29,7 @@ psuinc_HEADERS = \
     psubase64.h \
     psucommon.h \
     psuerror.h \
+    psufile.h \
     psulog.h \
     psulto.h \
     psustring.h \
@@ -42,6 +43,7 @@ libpsu_la_SOURCES = \
     psubase64.c \
     psucpu.c \
     psuerror.c \
+    psufile.c \
     psulog.c \
     psumemdump.c \
     psustring.c

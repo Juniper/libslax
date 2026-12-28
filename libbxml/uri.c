@@ -2003,18 +2003,19 @@ xmlResolvePath (const xmlChar *escRef, const xmlChar *base, xmlChar **out)
         i--;
 
     /*
-     * Concatenate base and ref
+     * Concatenate base and ref.  'i' is 0 when base has no directory
+     * part (a bare file name), so this is just ref; normalize it
+     * below regardless, so a base with no "/" still gets "." and
+     * ".." segments in ref collapsed.
      */
-    if (i > 0) {
-        int refLen = xmlStrlen(ref);
+    int refLen = xmlStrlen(ref);
 
-        result = xmlMalloc(i + refLen + 1);
-        if (result == NULL)
-            goto err_memory;
+    result = xmlMalloc(i + refLen + 1);
+    if (result == NULL)
+        goto err_memory;
 
-        memcpy(result, base, i);
-        memcpy(result + i, ref, refLen + 1);
-    }
+    memcpy(result, base, i);
+    memcpy(result + i, ref, refLen + 1);
 
     /*
      * Normalize

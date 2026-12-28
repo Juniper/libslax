@@ -16,6 +16,8 @@
 #include <libxml/hash.h>
 #include <libxml/parser.h>
 #include <libxml/parserInternals.h>
+#include <libxml/uri.h>
+#include <libpsu/psufile.h>
 #include "xslt.h"
 #include "xsltInternals.h"
 #include "xsltutils.h"
@@ -128,6 +130,18 @@ xsltSetLoaderFunc (xsltDocLoaderFunc f)
  *									*
  ************************************************************************/
 
+/*
+ * A document() URI that failed to load, with the file state at that
+ * attempt.  xsltLoadDocument() keeps a list of these on the context
+ * so a URI that still can't be read doesn't warn on every call, only
+ * when its state changes.
+ */
+struct _xsltFailedDoc {
+    struct _xsltFailedDoc *next;
+    xmlChar *uri;
+    psu_file_stamp_t stamp;
+};
+
 /**
  * xsltNewDocument:
  * @ctxt: an XSLT transformation context (or NULL)
@@ -235,6 +249,7 @@ void
 xsltFreeDocuments (xsltTransformContextPtr ctxt)
 {
     xsltDocumentPtr doc, cur;
+    struct _xsltFailedDoc *failed, *nextFailed;
 
     cur = ctxt->docList;
     while (cur != NULL) {
@@ -254,6 +269,14 @@ xsltFreeDocuments (xsltTransformContextPtr ctxt)
             xmlFreeDoc(doc->doc);
         xmlFree(doc);
     }
+
+    failed = ctxt->failedDocs;
+    while (failed != NULL) {
+        nextFailed = failed->next;
+        xmlFree(failed->uri);
+        xmlFree(failed);
+        failed = nextFailed;
+    }
 }
 
 /*
@@ -272,6 +295,66 @@ xsltFindPristine (xsltStylesheetPtr style, const xmlChar *URI)
     return NULL;
 }
 
+/*
+ * The local path 'URI' names, or NULL when it isn't a local file (a
+ * remote scheme or host).  Same rule as libpin's pin_xml_doc_path()
+ * (pin_xml.c); not shared, since libpsu has no libxml dependency to
+ * parse a URI with.
+ */
+static char *
+xsltDocLocalPath (const xmlChar *URI)
+{
+    xmlURIPtr uri = xmlParseURI((const char *) URI);
+    if (uri == NULL)
+        return xmlMemStrdup((const char *) URI);
+
+    char *path = NULL;
+    if (uri->path != NULL
+            && (uri->scheme == NULL || strcmp(uri->scheme, "file") == 0)
+            && (uri->server == NULL || *uri->server == '\0'
+                || strcmp(uri->server, "localhost") == 0))
+        path = xmlMemStrdup(uri->path);
+
+    xmlFreeURI(uri);
+    return path;
+}
+
+/*
+ * Fill '*stampp' with the current state of 'URI''s file, or
+ * PSU_FILE_STAMP_NONE if it doesn't name a local file.
+ */
+static void
+xsltDocStamp (const xmlChar *URI, psu_file_stamp_t *stampp)
+{
+    char *path = xsltDocLocalPath(URI);
+
+    if (path == NULL) {
+        memset(stampp, 0, sizeof(*stampp));
+        stampp->pfs_kind = PSU_FILE_STAMP_NONE;
+    } else {
+        psu_file_stamp_path(path, stampp);
+        xmlFree(path);
+    }
+}
+
+/*
+ * Record that 'URI' failed to load in state '*stampp', at the head of
+ * ctxt->failedDocs (so the newest attempt is the one checked first).
+ */
+static void
+xsltRecordFailedDoc (xsltTransformContextPtr ctxt, const xmlChar *URI,
+                      const psu_file_stamp_t *stampp)
+{
+    struct _xsltFailedDoc *failed = xmlMalloc(sizeof(*failed));
+    if (failed == NULL)
+        return;
+
+    failed->uri = xmlStrdup(URI);
+    failed->stamp = *stampp;
+    failed->next = ctxt->failedDocs;
+    ctxt->failedDocs = failed;
+}
+
 /**
  * xsltLoadDocument:
  * @ctxt: an XSLT transformation context
@@ -287,6 +370,7 @@ xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
 {
     xsltDocumentPtr ret;
     xmlDocPtr doc, pristine;
+    psu_file_stamp_t stamp;
 
     if (ctxt == NULL || URI == NULL)
         return NULL;
@@ -308,13 +392,29 @@ xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
     }
 
     /*
-     * Walk the context list to find the document if preparsed
+     * Walk the context list to find the document if preparsed.  The
+     * newest copy is first, so the first URI match wins, as long as
+     * it's still current: a stamp of NONE means it's never rechecked
+     * (the main document, an RTF, or a document("") copy of a
+     * stylesheet module -- none of those get a stamp below).
+     * Anything else is rechecked against the file's current state; a
+     * changed file is treated as no match at all, to be reloaded
+     * below.
      */
     ret = ctxt->docList;
     while (ret != NULL) {
         if (ret->doc != NULL && xmlDocGetURL(ret->doc) != NULL
-            && xmlStrEqual(xmlDocGetURL(ret->doc), URI))
-            return ret;
+            && xmlStrEqual(xmlDocGetURL(ret->doc), URI)) {
+            if (ret->stamp.pfs_kind == PSU_FILE_STAMP_NONE)
+                return ret;
+
+            xsltDocStamp(URI, &stamp);
+            if (psu_file_stamp_equal(&stamp, &ret->stamp))
+                return ret;
+
+            ret = NULL;
+            break;
+        }
         ret = ret->next;
     }
 
@@ -328,18 +428,38 @@ xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
      * and for one parsed from XML, reloading would only reproduce
      * what xsltParseStylesheetUser() already saved.  The copy then
      * gets the same xinclude, strip-space, and ordering treatment
-     * as any loaded document.
+     * as any loaded document, and is left with no stamp, since it
+     * never needs rereading.
      */
     pristine = xsltFindPristine(ctxt->style, URI);
     if (pristine != NULL) {
         doc = xmlCopyDoc(pristine, 1);
     } else {
+        struct _xsltFailedDoc *failed;
+
+        /*
+         * Stamp the path before loading.  If the newest failure for
+         * this URI is in the same state, don't retry: just say no,
+         * without warning again.
+         */
+        xsltDocStamp(URI, &stamp);
+        for (failed = ctxt->failedDocs; failed != NULL; failed = failed->next) {
+            if (xmlStrEqual(failed->uri, URI)) {
+                if (psu_file_stamp_equal(&failed->stamp, &stamp))
+                    return NULL;
+                break;
+            }
+        }
+
         doc = xsltDocDefaultLoader(URI, ctxt->dict, ctxt->parserOptions,
                                    (void *) ctxt, XSLT_LOAD_DOCUMENT);
     }
 
-    if (doc == NULL)
+    if (doc == NULL) {
+        if (pristine == NULL)
+            xsltRecordFailedDoc(ctxt, URI, &stamp);
         return NULL;
+    }
 
     if (ctxt->xinclude != 0) {
 #ifdef LIBXML_XINCLUDE_ENABLED
@@ -364,6 +484,8 @@ xsltLoadDocument (xsltTransformContextPtr ctxt, const xmlChar *URI)
         xmlXPathOrderDocElems(doc);
 
     ret = xsltNewDocument(ctxt, doc);
+    if (ret != NULL && pristine == NULL)
+        ret->stamp = stamp;
     return ret;
 }
 
