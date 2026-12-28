@@ -519,7 +519,7 @@ pin_parse_late_child (pin_rulebook_t *rb, uint32_t parent,
     for (uint32_t idx = rb->prb_keeps[parent].pk_child; idx;
             idx = rb->prb_keeps[idx].pk_next) {
         pin_keep_t *pkp = &rb->prb_keeps[idx];
-        if (nus_name_id_equal(pkp->pk_name, name_id)) {
+        if (pkp->pk_wild || nus_name_id_equal(pkp->pk_name, name_id)) {
             /* A last step's node is a global's value, read whole */
             return (pkp->pk_all || pkp->pk_child == 0) ? PIN_LATE_ALL : idx;
         }
@@ -545,8 +545,15 @@ pin_insert_late_open (pin_parse_t *parsep, nus_name_id_t name_id)
     if (psp->ps_late_keep == PIN_LATE_NONE)
         return FALSE;
 
-    if (parsep->pp_late_built)
+    if (parsep->pp_late_built) {
+        /* A later match of a first-only path isn't read */
+        if (parsep->pp_rulebook->prb_late_kind == PIN_GLATE_FIRST) {
+            psp->ps_late_keep = PIN_LATE_NONE;
+            return FALSE;
+        }
+
         pin_insert_late_again(parsep, name_id);
+    }
 
     return TRUE;
 }
@@ -582,7 +589,8 @@ pin_parse_late_build (pin_parse_t *parsep)
 
 /*
  * True if the late globals are built when "psp"'s element, in their
- * input set, opens or closes ("kind", PIN_GLATE_OPEN or _CLOSE)
+ * input set, opens or closes ("kind", PIN_GLATE_OPEN, _CLOSE or
+ * _FIRST)
  */
 static nus_boolean_t
 pin_parse_late_due (pin_parse_t *parsep, pin_istack_t *psp, unsigned kind)
@@ -604,21 +612,30 @@ pin_parse_late_waits (pin_parse_t *parsep)
     pin_rulebook_t *rb = parsep->pp_rulebook;
 
     return (rb != NULL && parsep->pp_late_bound && !parsep->pp_late_built
-            && rb->prb_late_kind == PIN_GLATE_CLOSE);
+            && (rb->prb_late_kind == PIN_GLATE_CLOSE
+                || rb->prb_late_kind == PIN_GLATE_FIRST));
 }
 
 /*
  * An element on the input set's path, at 'level' (the root element is
  * 1), is closing.  K's close completes the set, and so does the close
  * of an element above K: with prb_globals_once, no more of the set
- * can follow.
+ * can follow.  For PIN_GLATE_FIRST, K is a first-only path's last
+ * step, and its first close completes the set; the root's close
+ * means there's no match.
  */
 static void
 pin_parse_late_close (pin_parse_t *parsep, pin_istack_t *psp,
                       unsigned level)
 {
+    unsigned k_level = parsep->pp_rulebook
+        ? parsep->pp_rulebook->prb_late_k_level : 0;
+
     if (pin_parse_late_due(parsep, psp, PIN_GLATE_CLOSE)
-            && level <= parsep->pp_rulebook->prb_late_k_level)
+            && level <= k_level)
+        pin_parse_late_build(parsep);
+    else if (pin_parse_late_due(parsep, psp, PIN_GLATE_FIRST)
+            && (level == k_level || level == 1))
         pin_parse_late_build(parsep);
 }
 
@@ -1976,8 +1993,13 @@ pin_parse_late_defer (pin_parse_t *parsep, nus_name_id_t name_id,
 	return FALSE;
 
     if (!parent->ps_late_defer) {
-	/* A child on the path runs live; its own children may wait */
-	if (pin_parse_late_child(rb, parent->ps_late_keep, name_id)
+	/*
+	 * A child on the path runs live; its own children may wait.
+	 * Not for a first-only path: one of its elements may close
+	 * before the first match does.
+	 */
+	if (rb->prb_late_kind != PIN_GLATE_FIRST
+		&& pin_parse_late_child(rb, parent->ps_late_keep, name_id)
 		!= PIN_LATE_NONE
 		&& pip->pin_depth < rb->prb_late_k_level)
 	    return FALSE;

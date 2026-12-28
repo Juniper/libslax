@@ -96,6 +96,8 @@ typedef struct pin_keep_s {
     uint32_t pk_next;		/* Next sibling */
     uint8_t pk_all;		/* Keep the whole subtree */
     uint8_t pk_misc;		/* Misc set: PIN_KMISC_* */
+    uint8_t pk_wild;		/* A "*" step: matches any name (the late
+				   globals' set only) */
 } pin_keep_t;
 
 /*
@@ -104,13 +106,16 @@ typedef struct pin_keep_s {
  * parents of every path's last step.  The root element's name and
  * attributes are complete at its open.  Anything deeper is complete
  * at K's close only if each element above the last steps occurs once
- * (prb_globals_once).  Otherwise the whole input is kept and the
+ * (prb_globals_once).  Globals that read only the first match of one
+ * path (string(/a/b/c)) are complete at that match's close, with K
+ * the path's last step.  Otherwise the whole input is kept and the
  * globals are built at the root element's close, as prb_globals_late.
  */
 #define PIN_GLATE_NONE	0	/* No global reads the input */
 #define PIN_GLATE_OPEN	1	/* At the root element's open */
 #define PIN_GLATE_CLOSE	2	/* At K's close */
 #define PIN_GLATE_ALL	3	/* At the root's close (prb_globals_late) */
+#define PIN_GLATE_FIRST	4	/* At K's first close, or the root's */
 
 /* Flags for pk_misc */
 #define PIN_KMISC_HERE	(1<<0)	/* Keep the element's misc children */
@@ -235,6 +240,8 @@ typedef struct pin_global_decl_s {
     uint8_t pgd_unplaced;	/* It reads input that the late input
 				   set can't name (prb_late_kind) */
     uint8_t pgd_late;		/* It reads the input, or a late global */
+    uint8_t pgd_first;		/* It reads only the first match of a
+				   path (PIN_GLATE_FIRST) */
     nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
     nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
     pin_reads_t pgd_reads;	/* What its ops read and run */

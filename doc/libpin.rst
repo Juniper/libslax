@@ -102,14 +102,20 @@ variable.  It never holds output written to the result.
 * **A global that reads the input** (``$g = /top/a/config/x``) is
   built when that input is complete, and only that input is kept
   until then.  A global that reads only the root element's name or
-  attributes is built when the root opens.  Otherwise the whole input
-  is kept and the global is built at the end, since another
-  ``config`` could still follow.  slaxproc ``--globals-once``
+  attributes is built when the root opens.  A global that needs only
+  the path's first match (``string(/top/config/x)``,
+  ``boolean(...)``, ``(/top/config/x)[1]``, with no predicates) is
+  built when that match closes; all such globals must share one
+  path.  Otherwise the whole input is kept and the
+  global is built at the end, since another ``config`` could still
+  follow.  slaxproc ``--globals-once``
   (``pin_rulebook_set_globals_once()``) says each element above the
   path's last step (``top``, ``a``) occurs once, so the global is
   built when ``a`` closes.  Until then, input outside that path waits
   in the store, and is processed once the global is built.  An
-  element on the path that opens after that is a run-time error.
+  element on the path that opens after that is a run-time error.  A
+  ``*`` step (``/*/a/config/x``) is placed like a name: under
+  ``--globals-once``, one element there is on the path.
 * **A fragment is a node-set.**  A path may step into it (``$f/top``),
   as under slaxproc's default.  With the rulebook's "rtfs" mode
   (``pin_rulebook_set_rtfs()``, set by "slaxproc --rtfs"), such a

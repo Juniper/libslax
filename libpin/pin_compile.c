@@ -2669,6 +2669,11 @@ typedef struct pin_keep_build_s {
     bool pkb_misc_only;		/* Only the misc set is used, so no
 				   node is kept whole */
     bool pkb_far;		/* Reads misc that may lie anywhere */
+    bool pkb_star;		/* A "*" step is a node named "*" */
+    bool pkb_first_mixed;	/* First-only globals use more than one
+				   path (pin_late_first_path) */
+    char *pkb_first_path;	/* The first-only globals' path */
+    int pkb_first_steps;	/* Its number of steps */
     pin_misc_var_t *pkb_vars;
     uint32_t pkb_vars_count;
     uint32_t pkb_vars_max;
@@ -2700,6 +2705,7 @@ pin_keep_build_clean (pin_keep_build_t *kbp)
 	xo_free(kbp->pkb_vars[i].pmv_name);
     xo_free(kbp->pkb_vars);
     xo_free(kbp->pkb_grafts);
+    xo_free(kbp->pkb_first_path);
     bzero(kbp, sizeof(*kbp));
 }
 
@@ -2822,9 +2828,11 @@ pin_keep_flatten_node (pin_rulebook_t *rb, pin_keep_build_t *kbp,
     pin_keep_t *pkp = &rb->prb_keeps[out];
     bzero(pkp, sizeof(*pkp));
     pkp->pk_all = pknp->pkn_all;
-    if (idx != 0)
+    if (idx != 0) {
 	pkp->pk_name = nus_namepool_atom(rb->prb_workspace, pknp->pkn_name,
 					 TRUE);
+	pkp->pk_wild = (kbp->pkb_star && strcmp(pknp->pkn_name, "*") == 0);
+    }
     if (pknp->pkn_all)
 	return out;
 
@@ -2844,6 +2852,65 @@ pin_keep_flatten_node (pin_rulebook_t *rb, pin_keep_build_t *kbp,
     }
 
     return out;
+}
+
+/*
+ * Merge builder node 'src', and below it, into node 'dst': 'dst'
+ * then reads all that either does.  'src' stays where it is.
+ */
+static void
+pin_keep_merge (pin_keep_build_t *kbp, uint32_t dst, uint32_t src)
+{
+    if (kbp->pkb_nodes[src].pkn_all)
+	kbp->pkb_nodes[dst].pkn_all = true;
+    kbp->pkb_nodes[dst].pkn_misc |= kbp->pkb_nodes[src].pkn_misc;
+
+    for (uint32_t child = kbp->pkb_nodes[src].pkn_child; child;
+	    child = kbp->pkb_nodes[child].pkn_next) {
+	uint32_t into = pin_keep_child(kbp, dst,
+				       kbp->pkb_nodes[child].pkn_name);
+	if (into == 0) {
+	    kbp->pkb_failed = true;
+	    return;
+	}
+
+	pin_keep_merge(kbp, into, child);
+    }
+}
+
+/*
+ * Under node 'idx' and below, merge each child named beside a "*"
+ * child into the "*" one and drop it from the list, so an element
+ * matches one node (pk_wild).  The "*" node reads more than it did,
+ * which is safe.
+ */
+static void
+pin_keep_wild_merge (pin_keep_build_t *kbp, uint32_t idx)
+{
+    uint32_t wild = 0;
+    for (uint32_t child = kbp->pkb_nodes[idx].pkn_child; child;
+	    child = kbp->pkb_nodes[child].pkn_next) {
+	if (strcmp(kbp->pkb_nodes[child].pkn_name, "*") == 0)
+	    wild = child;
+    }
+
+    if (wild) {
+	uint32_t child = kbp->pkb_nodes[idx].pkn_child;
+	while (child) {
+	    uint32_t next = kbp->pkb_nodes[child].pkn_next;
+	    if (child != wild)
+		pin_keep_merge(kbp, wild, child);
+	    child = next;
+	}
+
+	kbp->pkb_nodes[wild].pkn_next = 0;
+	kbp->pkb_nodes[idx].pkn_child = wild;
+    }
+
+    for (uint32_t child = kbp->pkb_nodes[idx].pkn_child;
+	    child && !kbp->pkb_failed;
+	    child = kbp->pkb_nodes[child].pkn_next)
+	pin_keep_wild_merge(kbp, child);
 }
 
 /*
@@ -4057,6 +4124,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 	.xrn_names = names,
 	.xrn_known = cur->poc_keep ? pin_keep_context(cur, names) : -1,
 	.xrn_misc_fn = pin_keep_misc_fn,
+	.xrn_star = (cur->poc_keep && cur->poc_keep->pkb_star),
     };
     int value = cur->poc_copy ? XO_REACH_VALUE_COPY : !cur->poc_nodes_only;
     xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root, value,
@@ -7667,6 +7735,7 @@ pin_gdecl_claim (pin_rulebook_t *rb, nus_name_id_t nid, int16_t prec,
     gdp->pgd_prec = prec;
     gdp->pgd_ops = nus_op_id_null_atom();
     gdp->pgd_calls = 0;
+    gdp->pgd_first = 0;
     gdp->pgd_reads.prs_var_count = 0;
     gdp->pgd_reads.prs_call_count = 0;
     gdp->pgd_src = pin_src_node(rb, child);
@@ -7807,6 +7876,8 @@ pin_late_build_get (pin_rulebook_t *rb)
 	return NULL;
     }
 
+    /* The run time matches "*" to any name (pk_wild) */
+    kbp->pkb_star = true;
     rb->prb_late_build = kbp;
     return kbp;
 }
@@ -7821,6 +7892,182 @@ pin_late_build_free (pin_rulebook_t *rb)
     pin_keep_build_clean(rb->prb_late_build);
     xo_free(rb->prb_late_build);
     rb->prb_late_build = NULL;
+}
+
+/* One-argument functions that read only their argument's first node */
+static const char *const pin_late_first_funcs[] = {
+    "string", "number", "boolean", "normalize-space", "string-length",
+    "name", "local-name", "namespace-uri", NULL
+};
+
+/*
+ * If the expression at "node" is an absolute path of two or more
+ * child steps, each a name with no prefix or "*", with no predicates,
+ * return its text ("/a/b"), to be freed, and its step count in
+ * *stepsp.  Otherwise return NULL.
+ */
+static char *
+pin_late_first_steps (struct xo_xparse_data_s *xdp, ssize_t node,
+		      int *stepsp)
+{
+    xo_eval_expr_info_t xex;
+    if (xo_eval_expr_info(xdp, node, &xex) < 0
+	    || xex.xex_kind != XO_EKIND_PATH)
+	return NULL;
+
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+    int abs = FALSE;
+    ssize_t count = xo_eval_path_steps(xdp, xex.xex_node, steps,
+				       PIN_XEXPR_STEPS_MAX, &abs);
+    if (!abs || count < 2 || count > PIN_XEXPR_STEPS_MAX)
+	return NULL;
+
+    size_t len = 1;
+    for (ssize_t i = 0; i < count; i++) {
+	xo_eval_step_t *xesp = &steps[i];
+
+	if (xesp->xes_axis != XO_AXIS_CHILD || xesp->xes_prefix
+		|| xesp->xes_pred_count
+		|| (xesp->xes_flags & XESF_DESCENDANT))
+	    return NULL;
+
+	if (xesp->xes_ntest == XO_NTEST_STAR)
+	    len += 2;
+	else if (xesp->xes_ntest == XO_NTEST_NAME && xesp->xes_name)
+	    len += strlen(xesp->xes_name) + 1;
+	else
+	    return NULL;
+    }
+
+    char *path = xo_realloc(NULL, len);
+    if (path == NULL)
+	return NULL;
+
+    char *cp = path;
+    for (ssize_t i = 0; i < count; i++) {
+	const char *name = (steps[i].xes_ntest == XO_NTEST_STAR)
+	    ? "*" : steps[i].xes_name;
+	size_t nlen = strlen(name);
+
+	*cp++ = '/';
+	memcpy(cp, name, nlen);
+	cp += nlen;
+    }
+    *cp = '\0';
+
+    *stepsp = (int) count;
+    return path;
+}
+
+/*
+ * If expression "text" reads only the first node, in document order,
+ * of an absolute path P, return P's text, to be freed, and its step
+ * count in *stepsp; see pin_late_first_steps().  The forms are F(P),
+ * for F in pin_late_first_funcs, (P)[1], and, if "bare", P itself.
+ * Otherwise return NULL.
+ */
+static char *
+pin_late_first_expr (pin_rulebook_t *rb, const char *text, bool bare,
+		     int *stepsp)
+{
+    pin_xexpr_t *xexp = pin_xexpr_lookup(rb, text);
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    if (xexp == NULL || xexp->px_root < 0 || xfp == NULL)
+	return NULL;
+
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    ssize_t root = xexp->px_root;
+    xo_eval_expr_info_t xex;
+    ssize_t base = 0;
+    ssize_t ids[2];
+
+    if (xo_eval_filter_parts(xdp, root, &base, ids, 2) == 1) {
+	if (xo_eval_expr_info(xdp, ids[0], &xex) < 0
+		|| xex.xex_kind != XO_EKIND_NUMBER || xex.xex_name == NULL
+		|| strtod(xex.xex_name, NULL) != 1.0)
+	    return NULL;
+
+	return pin_late_first_steps(xdp, base, stepsp);
+    }
+
+    if (xo_eval_expr_info(xdp, root, &xex) < 0)
+	return NULL;
+
+    if (xex.xex_kind == XO_EKIND_PATH)
+	return bare ? pin_late_first_steps(xdp, root, stepsp) : NULL;
+
+    if (xex.xex_kind != XO_EKIND_CALL || xex.xex_name == NULL
+	    || xex.xex_argc != 1
+	    || !pin_xexpr_name_in(xex.xex_name, pin_late_first_funcs)
+	    || xo_eval_call_args(xdp, xex.xex_node, ids, 2) != 1)
+	return NULL;
+
+    return pin_late_first_steps(xdp, ids[0], stepsp);
+}
+
+/*
+ * If global "child" (with select "sel", or NULL for a body) reads
+ * only the first match of an absolute path P, return P's text, to be
+ * freed; see pin_late_first_expr().  A body must be one xsl:value-of,
+ * whose select may also be P itself, since its value is P's first
+ * node's string.
+ */
+static char *
+pin_late_first_path (pin_rulebook_t *rb, xmlNodePtr child, const char *sel,
+		     int *stepsp)
+{
+    if (sel)
+	return pin_late_first_expr(rb, sel, false, stepsp);
+
+    xmlNodePtr only = NULL;
+    for (xmlNodePtr cp = child->children; cp; cp = cp->next) {
+	if (cp->type == XML_COMMENT_NODE
+		|| (cp->type == XML_TEXT_NODE && xmlIsBlankNode(cp)))
+	    continue;
+	if (only || !pin_is_xsl(cp, "value-of"))
+	    return NULL;
+	only = cp;
+    }
+
+    if (only == NULL)
+	return NULL;
+
+    xmlChar *text = xmlGetProp(only, (const xmlChar *) "select");
+    if (text == NULL)
+	return NULL;
+
+    char *path = pin_late_first_expr(rb, (const char *) text, true, stepsp);
+    xmlFree(text);
+    return path;
+}
+
+/*
+ * Note in the late globals' builder that global "gdp" reads only the
+ * first match of its path (pin_late_first_path), or, with "path"
+ * NULL, that it doesn't
+ */
+static void
+pin_late_first_note (pin_keep_build_t *kbp, pin_global_decl_t *gdp,
+		     char *path, int steps)
+{
+    if (path == NULL)
+	return;
+
+    if (kbp == NULL) {
+	xo_free(path);
+	return;
+    }
+
+    gdp->pgd_first = 1;
+    if (kbp->pkb_first_path == NULL) {
+	kbp->pkb_first_path = path;
+	kbp->pkb_first_steps = steps;
+	return;
+    }
+
+    if (strcmp(kbp->pkb_first_path, path) != 0)
+	kbp->pkb_first_mixed = true;
+    xo_free(path);
 }
 
 /*
@@ -7887,6 +8134,12 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	gdp->pgd_unplaced = 1;
     if (pin_ops_call_out(rb, head))
 	gdp->pgd_calls = 1;
+
+    if (gdp->pgd_input && !gdp->pgd_unplaced) {
+	int steps = 0;
+	char *path = pin_late_first_path(rb, child, sel, &steps);
+	pin_late_first_note(kbp, gdp, path, steps);
+    }
 
     gdp->pgd_ops = head;
 }
@@ -8092,10 +8345,13 @@ pin_reads_follow (pin_rulebook_t *rb, pin_reads_t *rp,
  * walking down from the document while there's one child and it isn't
  * a leaf (kept whole, or with no children listed), so every leaf's
  * parent is at or below K.  Misc reads aren't kept by the input set,
- * so they need it all.
+ * so they need it all.  If "first", every global that reads the input
+ * reads only the first match of kbp's first-only path, so when the set
+ * is just that path, K is its last step and the first one to close
+ * completes the set.
  */
 static uint8_t
-pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp)
+pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first)
 {
     if (kbp == NULL || kbp->pkb_failed || kbp->pkb_far)
 	return PIN_GLATE_ALL;
@@ -8104,6 +8360,8 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp)
 	if (kbp->pkb_nodes[i].pkn_misc)
 	    return PIN_GLATE_ALL;
     }
+
+    pin_keep_wild_merge(kbp, 0);
 
     uint32_t root = pin_keep_flatten(rb, kbp);
     if (root == PIN_KEEP_ALL)
@@ -8119,6 +8377,18 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp)
 	    break;
 	kidx = child;
 	level += 1;
+    }
+
+    /* The set is one path, and K's parent is its next to last step */
+    uint32_t leaf = keeps[kidx].pk_child;
+    if (first && kbp->pkb_first_path && !kbp->pkb_first_mixed
+	    && level + 1 == kbp->pkb_first_steps
+	    && leaf && keeps[leaf].pk_next == 0
+	    && (keeps[leaf].pk_all || keeps[leaf].pk_child == 0)) {
+	rb->prb_late_keep = root;
+	rb->prb_late_k = leaf;
+	rb->prb_late_k_level = level + 1;
+	return PIN_GLATE_FIRST;
     }
 
     /* Only the root element's name and attributes are read */
@@ -8141,6 +8411,15 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp)
     rb->prb_late_k = kidx;
     rb->prb_late_k_level = level;
     return PIN_GLATE_CLOSE;
+}
+
+/* Are the late globals built apart from the rest (prb_late_ops)? */
+static bool
+pin_late_split (pin_rulebook_t *rb)
+{
+    return (rb->prb_late_kind == PIN_GLATE_OPEN
+	    || rb->prb_late_kind == PIN_GLATE_CLOSE
+	    || rb->prb_late_kind == PIN_GLATE_FIRST);
 }
 
 /* Do the reads "rp" name a late global? */
@@ -8270,6 +8549,7 @@ pin_late_mark (pin_rulebook_t *rb)
 
     bool any = false;
     bool unplaced = false;
+    bool first = true;
     for (uint32_t i = 0; i < count; i++) {
         pin_global_decl_t *gdp = &gdecls[i];
         if (!gdp->pgd_late || nus_op_id_is_null(gdp->pgd_ops))
@@ -8278,6 +8558,8 @@ pin_late_mark (pin_rulebook_t *rb)
         any = true;
         if (gdp->pgd_unplaced || (gdp->pgd_input && gdp->pgd_calls))
             unplaced = true;
+        if (gdp->pgd_input && !gdp->pgd_first)
+            first = false;
     }
 
     if (!any)
@@ -8286,13 +8568,12 @@ pin_late_mark (pin_rulebook_t *rb)
                  || pin_late_reads_any(rb, &rb->prb_pat_reads))
         rb->prb_late_kind = PIN_GLATE_ALL;
     else
-        rb->prb_late_kind = pin_late_place(rb, rb->prb_late_build);
+        rb->prb_late_kind = pin_late_place(rb, rb->prb_late_build, first);
 
     rb->prb_globals_late = (rb->prb_late_kind == PIN_GLATE_ALL);
     pin_late_build_free(rb);
 
-    if (rb->prb_late_kind == PIN_GLATE_OPEN
-            || rb->prb_late_kind == PIN_GLATE_CLOSE)
+    if (pin_late_split(rb))
         pin_late_readers(rb);
 }
 
@@ -8304,8 +8585,7 @@ pin_late_mark (pin_rulebook_t *rb)
 static void
 pin_late_to_all (pin_rulebook_t *rb)
 {
-    if (rb->prb_late_kind != PIN_GLATE_OPEN
-            && rb->prb_late_kind != PIN_GLATE_CLOSE)
+    if (!pin_late_split(rb))
         return;
 
     nus_op_t *tail = NULL;
@@ -8347,8 +8627,7 @@ pin_compile_globals_link (pin_rulebook_t *rb)
     }
 
     pin_late_mark(rb);
-    bool split = (rb->prb_late_kind == PIN_GLATE_OPEN
-                  || rb->prb_late_kind == PIN_GLATE_CLOSE);
+    bool split = pin_late_split(rb);
 
     if (count > 0) {
         uint32_t *stack = xo_realloc(NULL, count * sizeof(*stack));
