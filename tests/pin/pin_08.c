@@ -39,8 +39,9 @@
  * A test-only output method, "count", writes the number of each kind
  * of event when the output finishes.
  *   highwater            report the store's high-water mark on stderr
- *   store                no output destination: the store is the
- *                        result; write it as XML after the parse
+ *   store                no output destination (PIN_PF_STORE): the
+ *                        store is the result; write it as XML after
+ *                        the parse
  *   db <file>            override mmap backing file (default: one per run)
  */
 
@@ -425,6 +426,8 @@ main (int argc, char **argv)
 
     if (opt_debug)
 	pin_parse_flags_set(parsep, PIN_PF_DEBUG);
+    if (opt_store)
+	pin_parse_flags_set(parsep, PIN_PF_STORE);
 
     pin_parse_passthru(parsep, opt_passthru);
     pin_parse_set_filter(parsep, xfp);

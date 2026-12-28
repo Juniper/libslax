@@ -2721,20 +2721,107 @@ pin_body_frame_cleanup (pin_body_frame_t *bfp)
 }
 
 /*
- * Expand an attribute value template (AVT) string, substituting {$var}
- * with the global variable's value and {@name} with the matched
- * element's attribute (pin_subtree_attrs_only() allows nothing else).
- * Returns a newly-allocated string (caller must free), or NULL on
- * allocation failure.
+ * Make a fragment holding a copy of the matched element, with its
+ * attributes but no content, as the context node for an AVT's
+ * program: the element isn't in the store when its body runs at its
+ * open.  Returns the copy, setting *rootp to the fragment's root for
+ * nus_output_store_free_root(), or the null id.
+ */
+static nus_node_id_t
+pin_body_ctx_make (pin_parse_t *parsep, pin_body_frame_t *bfp,
+		   nus_node_id_t *rootp)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    const char *name = pin_parse_namepool_string(parsep, bfp->pbf_match_name);
+    nus_node_id_t root = nus_output_store_root(pwp);
+    nus_output_t sink = { .no_funcs = NULL };
+
+    *rootp = root;
+    if (nus_node_id_is_null(root))
+	return root;
+
+    if (nus_output_store_init(&sink, pwp, root) < 0)
+	return nus_node_id_null_atom();
+
+    const nus_output_funcs_t *funcs = sink.no_funcs;
+    void *opaque = sink.no_opaque;
+    char *copy = bfp->pbf_match_attribs
+	? pin_strdup(bfp->pbf_match_attribs) : NULL;
+
+    (void) funcs->nof_open(opaque, NULL, NULL, name ? name : "");
+
+    char *content = copy;
+    char *endp = copy ? copy + strlen(copy) : NULL;
+    while (content) {
+	char *aname, *value;
+	size_t namelen, valuelen;
+
+	if (pin_parse_next_attrib(&content, endp, &aname, &namelen,
+				  &value, &valuelen) != NULL
+		|| content == NULL)
+	    break;
+
+	aname[namelen] = '\0';
+	if (strncmp(aname, "xmlns", 5) == 0
+		&& (aname[5] == '\0' || aname[5] == ':'))
+	    continue;
+
+	/* The raw string is escaped; the program sees decoded values */
+	valuelen = nus_source_unescape(NULL, value, valuelen);
+	value[valuelen] = '\0';
+	(void) funcs->nof_attrib(opaque, NULL, NULL, aname, value);
+    }
+
+    (void) funcs->nof_close(opaque, NULL, NULL, name ? name : "");
+    nus_output_free(&sink);
+    xo_free(copy);
+
+    nus_node_t *rootnp = nus_node_addr(pwp, root);
+    return rootnp ? nus_node_child(rootnp) : nus_node_id_null_atom();
+}
+
+/* Append str to bufp, escaped for an attribute string if "escape" */
+static void
+pin_body_avt_append (xo_buffer_t *bufp, const char *str, size_t len,
+		     nus_boolean_t escape)
+{
+    const char *run = str;
+    const char *ep = str + len;
+
+    for (const char *cp = str; escape && cp < ep; cp++) {
+	const char *esc = nus_output_escape_char((unsigned char) *cp, 1);
+	if (esc == NULL)
+	    continue;
+
+	xo_buf_append(bufp, run, cp - run);
+	xo_buf_append_str(bufp, esc);
+	run = cp + 1;
+    }
+
+    xo_buf_append(bufp, run, ep - run);
+}
+
+/*
+ * Expand an attribute value template (AVT) string: {$var} is the
+ * global variable's value, {@name} the matched element's attribute,
+ * and {#N} the value of eval program N (see pin_compile_body_avt()),
+ * run against a copy of the matched element.  When "escape" is set,
+ * tmpl is an escaped attribute string, and the values are escaped to
+ * match.  Returns a newly-allocated string (caller must free), or
+ * NULL on allocation failure.
  */
 static char *
 pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
-		     const char *tmpl)
+		     const char *tmpl, nus_boolean_t escape)
 {
-    xo_buffer_t buf;
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    nus_node_id_t root = nus_node_id_null_atom();
+    nus_node_id_t ctx = nus_node_id_null_atom();
+    xo_buffer_t buf, vbuf;
     const char *p = tmpl;
 
     xo_buf_init(&buf);
+    xo_buf_init(&vbuf);
 
     while (*p) {
 	/* Escaped {{ or }} -> a single brace */
@@ -2758,28 +2845,56 @@ pin_body_avt_expand (pin_parse_t *parsep, pin_body_frame_t *bfp,
 	if (elen == 0)
 	    continue;
 
+	xo_buf_reset(&vbuf);
 	if (expr[0] == '$') {
-	    pin_body_var_append(parsep, expr + 1, elen - 1, &buf);
+	    pin_body_var_append(parsep, expr + 1, elen - 1, &vbuf);
 
 	} else if (expr[0] == '@') {
 	    /*
 	     * {@name}: the matched element isn't retained (a streaming
 	     * for-each), but its attribute string is saved in the frame.
+	     * That string is escaped; the value is decoded.
 	     */
 	    char *aname = pin_strndup(expr + 1, elen - 1);
 	    size_t vlen = 0;
 	    const char *aval = aname
 		? pin_body_find_attrib(bfp->pbf_match_attribs, aname, &vlen)
 		: NULL;
-	    if (aval && vlen > 0)
-		xo_buf_append(&buf, aval, vlen);
+	    char *dval = (aval && vlen > 0) ? pin_strndup(aval, vlen) : NULL;
+	    if (dval) {
+		vlen = nus_source_unescape(NULL, dval, vlen);
+		xo_buf_append(&vbuf, dval, (ssize_t) vlen);
+	    }
+	    xo_free(dval);
 	    xo_free(aname);
+
+	} else if (expr[0] == '#' && parsep->pp_rulebook) {
+	    if (nus_node_id_is_null(root))
+		ctx = pin_body_ctx_make(parsep, bfp, &root);
+
+	    pin_exec_marks_t marks;
+	    pin_exec_marks_save(&parsep->pp_exec, &marks);
+	    char *val = pin_exec_eval_string(parsep->pp_rulebook,
+					     &parsep->pp_exec,
+					     (uint32_t) strtoul(expr + 1,
+								NULL, 10),
+					     ctx, 1, 1);
+	    pin_exec_marks_restore(&parsep->pp_exec, parsep, &marks);
+	    xo_buf_append_str(&vbuf, val);
+	    xo_free(val);
 	}
+
+	pin_body_avt_append(&buf, xo_buf_data(&vbuf, 0), xo_buf_offset(&vbuf),
+			    escape);
     }
+
+    if (!nus_node_id_is_null(root))
+	nus_output_store_free_root(pwp, root);
 
     xo_buf_append(&buf, "", 1);
     char *res = pin_strdup(xo_buf_data(&buf, 0));
     xo_buf_cleanup(&buf);
+    xo_buf_cleanup(&vbuf);
     return res;
 }
 
@@ -2795,9 +2910,9 @@ pin_body_emit_attrib (pin_parse_t *parsep, pin_body_frame_t *bfp,
     char *xname = NULL, *xval = NULL;
 
     if (bfp && strchr(name, '{'))
-	xname = pin_body_avt_expand(parsep, bfp, name);
+	xname = pin_body_avt_expand(parsep, bfp, name, FALSE);
     if (bfp && avt && *avt)
-	xval = pin_body_avt_expand(parsep, bfp, avt);
+	xval = pin_body_avt_expand(parsep, bfp, avt, FALSE);
 
     const char *aname = xname ? xname : name;
     if (*aname != '\0')
@@ -3062,7 +3177,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		    /* AVT template: expand {$var} references */
 		    const char *avt = pin_parse_namepool_string(parsep, instr->nbi_text);
 		    if (avt && *avt) {
-			attribs = pin_body_avt_expand(parsep, bfp, avt);
+			attribs = pin_body_avt_expand(parsep, bfp, avt, TRUE);
 			act = PIA_SAVE_ATTRIB;
 		    }
 		} else if (!nus_name_id_is_null(instr->nbi_select)) {
@@ -3132,8 +3247,9 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	    if (name_expr) {
 		pin_body_frame_t *abfp = (body->pbe_depth > 0)
 					 ? &body->pbe_stack[body->pbe_depth - 1] : NULL;
-		char *tagname = abfp ? pin_body_avt_expand(parsep, abfp, name_expr)
-				     : pin_strdup(name_expr);
+		char *tagname = abfp
+		    ? pin_body_avt_expand(parsep, abfp, name_expr, FALSE)
+		    : pin_strdup(name_expr);
 		const char *tag = tagname ? tagname : name_expr;
 		nus_name_id_t tag_id = pin_parse_namepool_atom(parsep, tag);
 		char *attribs = NULL;
@@ -3141,7 +3257,8 @@ pin_body_exec_advance (pin_parse_t *parsep)
 		if (!nus_name_id_is_null(instr->nbi_text)) {
 		    const char *avt = pin_parse_namepool_string(parsep, instr->nbi_text);
 		    if (avt && *avt && abfp) {
-			attribs = pin_body_avt_expand(parsep, abfp, avt);
+			attribs = pin_body_avt_expand(parsep, abfp, avt,
+						      TRUE);
 			act = PIA_SAVE_ATTRIB;
 		    }
 		}
@@ -3733,6 +3850,28 @@ pin_parse_misc (pin_parse_t *parsep, nus_node_type_t type,
     xo_free(buf);
 }
 
+/*
+ * A stylesheet's output goes to stdout when the caller attached no
+ * destination, unless PIN_PF_STORE asks for the store as the result.
+ * The method is the selector's choice: xsl:output's, else "xml".
+ * Without a stylesheet (a rulebook alone, or index mode), the store
+ * is the result.
+ */
+static void
+pin_parse_default_output (pin_parse_t *parsep)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+
+    if (parsep->pp_dests != NULL || rb == NULL || !rb->prb_stylesheet
+	    || pin_parse_flags_isset(parsep, PIN_PF_STORE))
+	return;
+
+    nus_output_stream_t stream;
+    if (nus_output_stream_file_init(&stream, stdout) < 0
+	    || pin_parse_add_output_method(parsep, NULL, &stream, 0) < 0)
+	psu_error(NULL, 0, "unable to write the output to stdout");
+}
+
 int
 pin_parse (pin_parse_t *parsep)
 {
@@ -3746,6 +3885,8 @@ pin_parse (pin_parse_t *parsep)
     nus_name_id_t name_id;
     nus_rule_t *rulep = NULL;
     pin_insert_t *pip = parsep->pp_insert;
+
+    pin_parse_default_output(parsep);
 
     if (parsep->pp_dests
 	    && parsep->pp_output_state == PIN_OUTPUT_STATE_NONE) {

@@ -164,6 +164,11 @@ any of them can sit under the writer::
   (slaxproc ``--indent``), else ``indent=``, else the method's default
   (on for "xml", off for "json").
 * More than one selector can be attached; each gets every event.
+* With a compiled stylesheet and no sink attached, ``pin_parse()``
+  attaches a selector writing to stdout.  ``PIN_PF_STORE``
+  (``pin_parse_flags_set()``) turns that off, leaving the store as
+  the result: the input the stylesheet kept, not its output.  A
+  rulebook without a stylesheet never gets a default sink.
 
 "xml" and "text" write as the events arrive.  "json" keeps the whole
 result in a store fragment and writes it at the end, since a later
@@ -533,6 +538,10 @@ The following sequence describes a typical parse with a rulebook::
 
     pin_parse_destroy(parsep);
     pin_rulebook_close(prb);
+
+This rulebook has no stylesheet, so the store is the result.  With
+one from ``pin_compile()``, output goes to the attached sinks, or to
+stdout if there are none.
 
 Inside ``pin_parse``:
 

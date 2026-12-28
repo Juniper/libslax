@@ -84,6 +84,8 @@ typedef struct pin_parse_s {
 
 /* Flags for pp_flags: */
 #define PIN_PF_DEBUG		(1<<0) /* Make some debug output */
+#define PIN_PF_STORE		(1<<1) /* No default output: the store
+					  is the result */
 
 #define PIN_STATE_EOL		0 /* Indicates end-of-list/invalid state */
 #define PIN_STATE_INITIAL	1 /* Initial parser state */

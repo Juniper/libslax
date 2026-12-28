@@ -411,7 +411,7 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
         if (count != 1 || abs || steps[0].xes_axis != XO_AXIS_ATTRIBUTE
                 || steps[0].xes_ntest != XO_NTEST_NAME
                 || steps[0].xes_prefix || steps[0].xes_pred_count)
-            xexp->px_flags |= PXF_STEPS;
+            xexp->px_flags |= PXF_STEPS | PXF_LSTEPS;
         break;
 
     case XO_EVAL_WALK_VAR:
@@ -1360,6 +1360,11 @@ pin_compile_cond_filter (pin_rulebook_t *rb, const char *test)
 static int pin_copy_child_step(pin_rulebook_t *rb, const pin_xexpr_t *xexp,
 			       char *buf, size_t size);
 
+static int
+pin_compile_body_avt (pin_rulebook_t *rb, xmlNodePtr node,
+		      const nus_srcloc_t *locp, const char *avt,
+		      xo_buffer_t *out);
+
 /*
  * Compile the children of body_node into a linked list of body instructions.
  * *nextp is a pointer-to-pointer cursor that always points at the id field
@@ -1696,8 +1701,15 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		return;
 	    }
 	    bip->nbi_type = BIA_ELEMENT_OPEN;
+
+	    xo_buffer_t nbuf;
+	    xo_buf_init(&nbuf);
+	    nus_srcloc_t loc = pin_src_attr(rb, child, "name");
+	    (void) pin_compile_body_avt(rb, child, &loc, (const char *) ename,
+					&nbuf);
 	    bip->nbi_select = nus_namepool_atom(rb->prb_workspace,
-					      (const char *) ename, TRUE);
+						xo_buf_data(&nbuf, 0), TRUE);
+	    xo_buf_cleanup(&nbuf);
 	    xmlFree(ename);
 	    pin_compile_body_r(child, rb, nextp);
 	    nus_body_instr_t *cbip = pin_body_instr_new(rb, nextp, NULL);
@@ -1714,12 +1726,17 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		pin_warn(rb, child, "xsl:attribute: missing name attribute");
 		continue;
 	    }
-	    /* Build value AVT from child nodes */
+	    /* Build value AVT from child nodes; braces in text are literal */
 	    xo_buffer_t vbuf;
 	    xo_buf_init(&vbuf);
 	    for (xmlNodePtr vc = child->children; vc; vc = vc->next) {
 		if (vc->type == XML_TEXT_NODE && vc->content && vc->content[0]) {
-		    xo_buf_append_str(&vbuf, (const char *) vc->content);
+		    for (const char *tp = (const char *) vc->content; *tp;
+			    tp++) {
+			xo_buf_append(&vbuf, tp, 1);
+			if (*tp == '{' || *tp == '}')
+			    xo_buf_append(&vbuf, tp, 1);
+		    }
 		} else if (pin_is_xsl(vc, "value-of")) {
 		    xmlChar *sel = xmlGetProp(vc, (const xmlChar *) "select");
 		    if (sel) {
@@ -1737,13 +1754,24 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		return;
 	    }
 	    bip->nbi_type = BIA_ATTRIB;
+
+	    xo_buffer_t abuf;
+	    xo_buf_init(&abuf);
+	    nus_srcloc_t loc = pin_src_attr(rb, child, "name");
+	    (void) pin_compile_body_avt(rb, child, &loc, (const char *) aname,
+					&abuf);
 	    bip->nbi_tag = nus_namepool_atom(rb->prb_workspace,
-					   (const char *) aname, TRUE);
+					     xo_buf_data(&abuf, 0), TRUE);
 	    if (!xo_buf_is_empty(&vbuf)) {
 		xo_buf_force_nul(&vbuf);
+		xo_buf_reset(&abuf);
+		loc = pin_src_node(rb, child);
+		(void) pin_compile_body_avt(rb, child, &loc,
+					    xo_buf_data(&vbuf, 0), &abuf);
 		bip->nbi_text = nus_namepool_atom(rb->prb_workspace,
-						 xo_buf_data(&vbuf, 0), TRUE);
+						  xo_buf_data(&abuf, 0), TRUE);
 	    }
+	    xo_buf_cleanup(&abuf);
 	    xo_buf_cleanup(&vbuf);
 	    xmlFree(aname);
 	    continue;
@@ -1845,15 +1873,21 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		    const char *aval = (ap->children && ap->children->content)
 				       ? (const char *) ap->children->content : "";
 
-		    if (strchr(aval, '{'))
-			has_avt = true;
-
-		    /* Always add to AVT buffer */
-		    nus_output_append_attrib(&avtbuf, aname, aval);
-
-		    /* Only add pure-static attributes to static buffer */
-		    if (!strchr(aval, '{'))
+		    if (!strchr(aval, '{')) {
+			/* Pure-static attributes go in both buffers */
+			nus_output_append_attrib(&avtbuf, aname, aval);
 			nus_output_append_attrib(&abuf, aname, aval);
+			continue;
+		    }
+
+		    has_avt = true;
+		    xo_buffer_t vbuf;
+		    xo_buf_init(&vbuf);
+		    nus_srcloc_t loc = pin_src_attrp(rb, child, ap);
+		    (void) pin_compile_body_avt(rb, child, &loc, aval, &vbuf);
+		    nus_output_append_attrib(&avtbuf, aname,
+					     xo_buf_data(&vbuf, 0));
+		    xo_buf_cleanup(&vbuf);
 		}
 
 		if (has_avt && !xo_buf_is_empty(&avtbuf)) {
@@ -2189,8 +2223,8 @@ pin_subtree_item_only (pin_rulebook_t *rb, xmlNodePtr node)
 
 /*
  * Return true if s (len bytes) is exactly "@name" or "$name": the AVT
- * forms BIA_ can expand outside a for-each, where there is no context
- * node, only the matched element's attribute string.
+ * forms BIA_ and PIN_OP_PUSH_AVT expand by name, with no XPath
+ * program.
  */
 static bool
 pin_expr_attr_or_var (pin_rulebook_t *rb, const char *s, size_t len)
@@ -2203,13 +2237,142 @@ pin_expr_attr_or_var (pin_rulebook_t *rb, const char *s, size_t len)
 }
 
 /*
+ * Return true if the AVT expression s (len bytes) reads nothing but
+ * the context node's attributes, variables (and paths from them) and
+ * literals, through string functions.  BIA_ runs one against the
+ * matched element's attributes alone (see pin_compile_body_avt()).
+ */
+static bool
+pin_expr_body_avt (pin_rulebook_t *rb, const char *s, size_t len)
+{
+    pin_xexpr_t *xexp = pin_xexpr_get_len(rb, s, len);
+
+    return (xexp && xexp->px_root >= 0
+	    && !(xexp->px_flags & (PXF_LSTEPS | PXF_CALLS | PXF_QVAR)));
+}
+
+/*
+ * Return the "}" that ends the AVT expression starting at cp (just
+ * past its "{"), or NULL if there is none.  A brace inside a quoted
+ * string doesn't end the expression.
+ */
+static const char *
+pin_avt_expr_end (const char *cp)
+{
+    char inq = '\0';
+
+    for ( ; *cp; cp++) {
+	if (inq) {
+	    if (*cp == inq)
+		inq = '\0';
+	} else if (*cp == '\'' || *cp == '"') {
+	    inq = *cp;
+	} else if (*cp == '}') {
+	    return cp;
+	}
+    }
+
+    return NULL;
+}
+
+static uint32_t
+pin_compile_ns_count (xmlNodePtr node);
+
+static void
+pin_compile_ns_fill (pin_rulebook_t *rb, xmlNodePtr node,
+		     nus_ns_map_t *ns_map, uint32_t ns_count);
+
+/*
+ * Append the AVT "avt", from "node" at "locp", to "out" for
+ * pin_body_avt_expand(), making each "{expr}" other than a plain
+ * "{@name}" or "{$name}" into "{#N}", where N is the index of its
+ * eval program, compiled here with node's namespace bindings.  The
+ * body runs it against a copy of the matched element's attributes.
+ * Returns 0, or -1 if an expression won't compile (reported).
+ */
+static int
+pin_compile_body_avt (pin_rulebook_t *rb, xmlNodePtr node,
+		      const nus_srcloc_t *locp, const char *avt, xo_buffer_t *out)
+{
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    uint32_t ns_count = pin_compile_ns_count(node);
+    nus_ns_map_t ns_map[ns_count ?: 1];
+    int rc = 0;
+
+    pin_compile_ns_fill(rb, node, ns_map, ns_count);
+
+    for (const char *cp = avt; *cp; ) {
+	if ((cp[0] == '{' || cp[0] == '}') && cp[1] == cp[0]) {
+	    xo_buf_append(out, cp, 2);
+	    cp += 2;
+	    continue;
+	}
+
+	const char *ep = (cp[0] == '{') ? pin_avt_expr_end(cp + 1) : NULL;
+	if (ep == NULL) {
+	    xo_buf_append(out, cp, 1);
+	    cp += 1;
+	    continue;
+	}
+
+	size_t elen = (size_t) (ep - (cp + 1));
+	if (elen == 0 || pin_expr_attr_or_var(rb, cp + 1, elen)) {
+	    xo_buf_append(out, cp, (ssize_t) (elen + 2));
+	    cp = ep + 1;
+	    continue;
+	}
+
+	char *expr = pin_strndup(cp + 1, elen);
+	pin_xexpr_t *xexp = expr ? pin_xexpr_get(rb, expr) : NULL;
+	cp = ep + 1;
+
+	xo_eval_prog_t *prog = NULL;
+	if (xfp && xexp && xexp->px_root >= 0) {
+	    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+	    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+	    xo_filter_data_ops_t *ops = xo_filter_get_data_ops(xfp);
+
+	    pin_filter_set_compile_ns(xfp, ns_map, ns_count);
+	    pin_filter_clear_compile_error();
+	    prog = xo_eval_compile(xdp, xexp->px_root, dp, ops);
+	}
+
+	uint32_t idx = prog
+	    ? pin_rulebook_eval_prog_add(rb, prog, ns_map, ns_count)
+	    : UINT32_MAX;
+	if (idx == UINT32_MAX) {
+	    if (prog)
+		xo_eval_prog_destroy(prog);
+	    const char *why = pin_filter_last_compile_error();
+	    pin_error(rb, node, "unable to compile attribute value template "
+		      "expression \"%s\"%s%s", expr ? expr : "",
+		      why ? ": " : "", why ? why : "");
+	    xo_free(expr);
+	    rc = -1;
+	    continue;
+	}
+
+	pin_eval_set_src(rb, idx, locp, expr);
+	xo_free(expr);
+
+	char nbuf[16];
+	int nlen = snprintf(nbuf, sizeof(nbuf), "{#%u}", idx);
+	xo_buf_append(out, nbuf, nlen);
+    }
+
+    xo_buf_force_nul(out);
+    return rc;
+}
+
+/*
  * Return true if every node in node's subtree, skipping the subtree of
  * skip, is one BIA_ runs without the context element's children, which
  * a streaming for-each doesn't retain: literal elements and text,
  * xsl:text, xsl:value-of of an attribute or literal, xsl:if/choose on
- * attributes, and the output instructions around them.  AVTs must be
- * "{@name}" or "{$name}".  Anything else (variables, copy-of, general
- * expressions) returns false, and the template keeps buffering.
+ * attributes, and the output instructions around them.  AVTs must
+ * pass pin_expr_body_avt().  Anything else (variables, copy-of,
+ * general expressions) returns false, and the template keeps
+ * buffering.
  */
 static bool
 pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
@@ -2220,7 +2383,7 @@ pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
 
 	if (!pin_is_xsl(child, NULL)) {
 	    if (pin_is_extension_element(child)
-		    || !pin_avts_ok(rb, child, pin_expr_attr_or_var))
+		    || !pin_avts_ok(rb, child, pin_expr_body_avt))
 		return false;
 
 	} else if (pin_is_xsl(child, "value-of")) {
@@ -2245,7 +2408,7 @@ pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
 
 	} else if (pin_is_xsl(child, "element")
 		   || pin_is_xsl(child, "attribute")) {
-	    if (!pin_avts_ok(rb, child, pin_expr_attr_or_var))
+	    if (!pin_avts_ok(rb, child, pin_expr_body_avt))
 		return false;
 
 	} else if (!pin_is_xsl(child, "text")
@@ -4248,20 +4411,8 @@ pin_avt_to_xpath (pin_rulebook_t *rb, const char *avt, xo_buffer_t *out)
 	    if (*cp == '\0')
 		break;
 
-	    /* A brace inside a quoted string doesn't end the expression */
-	    const char *ep = cp + 1;
-	    char inq = '\0';
-	    for ( ; *ep; ep++) {
-		if (inq) {
-		    if (*ep == inq)
-			inq = '\0';
-		} else if (*ep == '\'' || *ep == '"') {
-		    inq = *ep;
-		} else if (*ep == '}') {
-		    break;
-		}
-	    }
-	    if (*ep != '}') {
+	    const char *ep = pin_avt_expr_end(cp + 1);
+	    if (ep == NULL) {
 		xo_buf_cleanup(&lit);
 		return false;
 	    }
@@ -10369,6 +10520,7 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
             xmlFreeDoc(copyp);
     }
 
+    rb->prb_stylesheet = 1;
     rb->prb_prec_low = import_prec;
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);

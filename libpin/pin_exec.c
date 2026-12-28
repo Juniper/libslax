@@ -2303,13 +2303,9 @@ pin_sort_compare (const void *ap, const void *bp)
     return (a < b) ? -1 : (a > b) ? 1 : 0;
 }
 
-/*
- * Evaluate sort key program idx with node as the context node.  esp
- * holds the variables in scope.  Returns a malloc'd string, never NULL.
- */
-static char *
-pin_sort_eval_key (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
-                   nus_node_id_t node, uint32_t position, uint32_t size)
+char *
+pin_exec_eval_string (pin_rulebook_t *rb, pin_exec_state_t *esp, uint32_t idx,
+                      nus_node_id_t node, uint32_t position, uint32_t size)
 {
     char *str = NULL;
 
@@ -2391,8 +2387,8 @@ pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
         order[i] = i;
         for (uint32_t k = 0; k < nkeys; k++) {
             size_t vi = (size_t) i * nkeys + k;
-            text[vi] = pin_sort_eval_key(rb, esp, keys[k].psk_prog,
-                                         nodes[i], i + 1, count);
+            text[vi] = pin_exec_eval_string(rb, esp, keys[k].psk_prog,
+                                            nodes[i], i + 1, count);
             if (keys[k].psk_number) {
                 double d;
                 num[vi] = (text[vi] && pin_sort_parse_number(text[vi], &d))

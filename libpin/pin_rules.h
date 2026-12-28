@@ -374,6 +374,8 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_CHILD_STEPS (1<<10) /* Child steps: name, "*:name" or star */
 #define PXF_KEY		(1<<11)	/* Calls key() */
 #define PXF_PCALL	(1<<12)	/* Calls a prefixed function */
+#define PXF_LSTEPS	(1<<13)	/* Has a location path other than a plain
+				   "@name" (not a path from a variable) */
 
 typedef struct pin_xexpr_s {
     char *px_text;		/* The expression, for messages */
@@ -677,6 +679,10 @@ typedef struct pin_rulebook_s {
     uint32_t              prb_global_count;
     uint32_t              prb_global_size;
     pin_output_settings_t prb_output;    /* Settings from xsl:output */
+    unsigned              prb_stylesheet : 1;   /* Compiled from a stylesheet
+					     (pin_compile), so a parse
+					     with no destination writes
+					     to stdout */
     unsigned              prb_strip_all : 1;    /* xsl:strip-space elements="*" (deep) */
     unsigned              prb_shallow_all : 1;  /* xsl:strip-space elements="*" shallow="yes" */
     nus_name_id_t        *prb_strip_names;       /* deep strip per-element list */

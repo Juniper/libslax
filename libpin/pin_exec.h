@@ -454,6 +454,16 @@ void
 pin_exec_eval_check (struct pin_rulebook_s *rb, uint32_t idx);
 
 /*
+ * Run eval program 'idx' with 'node' as the context node, at
+ * 'position' of 'size'.  esp holds the variables in scope.  Returns
+ * the string value, malloc'd, never NULL.
+ */
+char *
+pin_exec_eval_string (struct pin_rulebook_s *rb, pin_exec_state_t *esp,
+                      uint32_t idx, nus_node_id_t node, uint32_t position,
+                      uint32_t size);
+
+/*
  * Run the ops that bind global variables, with the document node as
  * their context (null when they read no input).  Unlike pin_exec_run,
  * the bindings and the fragments they hold are kept, for the whole run.
