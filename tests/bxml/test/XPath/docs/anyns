@@ -1,0 +1,9 @@
+<doc xmlns:a="http://a.example/">
+  <foo>plain</foo>
+  <a:foo>prefixed</a:foo>
+  <defns xmlns="http://default.example/">
+    <foo>defns</foo>
+    <item n="2"/>
+  </defns>
+  <a:item a:n="1"/>
+</doc>

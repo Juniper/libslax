@@ -7,7 +7,9 @@
 
   <!--
     A document that can't be loaded is a warning and an empty
-    node-set.  pin warns once per URI; xsltproc warns at each call.
+    node-set.  pin warns once per URI; xsltproc warns at each call;
+    libslax now warns once too, since it keeps the failed load's
+    stamp instead of reloading on every call.
 
     xsltproc (stderr has two "failed to load" warnings):
 

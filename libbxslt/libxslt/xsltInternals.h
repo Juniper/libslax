@@ -19,6 +19,7 @@
 #include <libxml/xmlerror.h>
 #include <libxml/dict.h>
 #include <libxml/xmlstring.h>
+#include <libpsu/psufile.h>
 #include <libxslt/xslt.h>
 #include "xsltexports.h"
 #include "numbersInternals.h"
@@ -227,6 +228,7 @@ struct _xsltDocument {
     struct _xsltDocument *includes; /* subsidiary includes */
     int preproc;                    /* pre-processing already done */
     int nbKeysComputed;
+    psu_file_stamp_t stamp;         /* file state when read; NONE = never recheck */
 };
 
 /**
@@ -835,6 +837,13 @@ struct _xsltTransformContext {
      * xslRuntimeError()
      */
     int fatalErrorReported;
+
+    /*
+     * document() URIs that failed to load, each with the file state
+     * at the time, so xsltLoadDocument() warns once per state instead
+     * of on every call.  See struct _xsltFailedDoc in documents.c.
+     */
+    struct _xsltFailedDoc *failedDocs;
 };
 
 /*

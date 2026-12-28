@@ -2629,10 +2629,10 @@ pin_filter_doc_get (xo_filter_data_t *dp, const char *uri, const char *base)
 	if (strcmp(pedp->ped_url, url) != 0)
 	    continue;
 
-	if (pedp->ped_stamp.pds_kind != PDS_KIND_NONE) {
-	    pin_doc_stamp_t now;
+	if (pedp->ped_stamp.pfs_kind != PSU_FILE_STAMP_NONE) {
+	    psu_file_stamp_t now;
 	    pin_xml_doc_stamp(url, &now);
-	    if (!pin_xml_doc_stamp_equal(&now, &pedp->ped_stamp))
+	    if (!psu_file_stamp_equal(&now, &pedp->ped_stamp))
 		break;		/* Changed; read it again */
 	}
 
@@ -2655,7 +2655,7 @@ pin_filter_doc_get (xo_filter_data_t *dp, const char *uri, const char *base)
     /* A stylesheet module may not be XML (SLAX): use its kept tree */
     struct _xmlDoc *docp = rb ? pin_rulebook_style_doc_find(rb, url) : NULL;
 
-    pin_doc_stamp_t stamp;
+    psu_file_stamp_t stamp;
     nus_node_id_t root = pin_xml_store_document(dp->xfd_workspace, url,
 						docp, &stamp);
     if (nus_node_id_is_null(root))
@@ -2711,10 +2711,11 @@ pin_filter_document (xo_filter_data_t *dp, int argc,
 
     if (argc > 1 && argv[1].xee_type == XO_EVAL_EXT_NODESET) {
 	pin_filter_ns_t *bnsp = pin_filter_ns_addr(dp, argv[1].xee_ns);
-	if (bnsp == NULL || bnsp->pfn_count == 0)
-	    return rv;		/* No base node: no documents */
-	base = pin_filter_doc_of_node(dp, bnsp->pfn_nodes[0]);
-	have_base = true;
+	/* An empty base node-set is dropped, same as no base arg at all */
+	if (bnsp != NULL && bnsp->pfn_count > 0) {
+	    base = pin_filter_doc_of_node(dp, bnsp->pfn_nodes[0]);
+	    have_base = true;
+	}
     }
 
     int rc = 0;

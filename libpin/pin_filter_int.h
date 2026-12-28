@@ -128,20 +128,15 @@ pin_xml_resolve_uri (const char *uri, const char *base);
  * Copy a document into a new store root, which the caller frees with
  * nus_output_store_free_root.  'docp' is the document, or NULL to read
  * 'url' as XML.  '*stampp' gets the state of the file that was read
- * (PDS_KIND_NONE for 'docp' or a URI that isn't a local file).
+ * (PSU_FILE_STAMP_NONE for 'docp' or a URI that isn't a local file).
  * Returns the null atom when it can't be read.
  */
 nus_node_id_t
 pin_xml_store_document (nus_workspace_t *pwp, const char *url,
-			struct _xmlDoc *docp, struct pin_doc_stamp_s *stampp);
+			struct _xmlDoc *docp, psu_file_stamp_t *stampp);
 
 /* Fill '*stampp' with the current state of 'url''s file */
 void
-pin_xml_doc_stamp (const char *url, struct pin_doc_stamp_s *stampp);
-
-/* Are two stamps the same state of a file? */
-int
-pin_xml_doc_stamp_equal (const struct pin_doc_stamp_s *ap,
-			 const struct pin_doc_stamp_s *bp);
+pin_xml_doc_stamp (const char *url, psu_file_stamp_t *stampp);
 
 #endif /* LIBSLAX_PIN_FILTER_INT_H */

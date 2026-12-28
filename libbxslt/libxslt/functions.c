@@ -256,7 +256,14 @@ xsltDocumentFunction (xmlXPathParserContextPtr ctxt, int nargs)
                           xmlXPathNewNodeSet(xmlNodeSetGetNodeEntry(
                               xmlXPathObjectGetNodesetval(obj), i)));
                 xmlXPathStringFunction(ctxt, 1);
-                if (nargs == 2) {
+                /*
+                 * An empty second argument is dropped, not used as a
+                 * base: fall back to the one-argument form, which
+                 * resolves this node's URI against its own document.
+                 */
+                if (nargs == 2 && xmlXPathObjectGetNodesetval(obj2) != NULL
+                    && xmlNodeSetGetNodeNr(xmlXPathObjectGetNodesetval(obj2))
+                        > 0) {
                     valuePush(ctxt, xmlXPathObjectCopy(obj2));
                 } else {
                     valuePush(ctxt,

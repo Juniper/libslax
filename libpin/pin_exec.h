@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <parrotdb/pacommon.h>
+#include <libpsu/psufile.h>
 #include <libpin/pin_value.h>
 #include <libnus/nus_node.h>
 #include <libnus/nus_code.h>
@@ -296,24 +297,6 @@ typedef struct pin_key_index_s {
 } pin_key_index_t;
 
 /*
- * A local file's state when document() read it, so a change can be
- * seen.  A file isn't trusted to stay the same during a run.
- */
-typedef struct pin_doc_stamp_s {
-    uint8_t pds_kind;		/* PDS_KIND_* */
-    int pds_errno;		/* Why it couldn't be opened (_ERROR) */
-    uint64_t pds_dev;		/* st_dev */
-    uint64_t pds_ino;		/* st_ino; a rename-over is a new file */
-    int64_t pds_size;		/* st_size */
-    int64_t pds_sec;		/* st_mtime */
-    long pds_nsec;		/* Its nanoseconds, when known */
-} pin_doc_stamp_t;
-
-#define PDS_KIND_NONE	0	/* Not a local file; never rechecked */
-#define PDS_KIND_FILE	1	/* A file, as stat'd */
-#define PDS_KIND_ERROR	2	/* Couldn't be stat'd or opened */
-
-/*
  * A document that document() loaded; it lives for the whole run.
  * A file that changes gets a new entry, and older ones stay, since
  * nodes from them may still be held.
@@ -321,7 +304,7 @@ typedef struct pin_doc_stamp_s {
 typedef struct pin_exec_doc_s {
     char *ped_url;		/* Absolute URI, the map's key */
     nus_node_id_t ped_root;	/* Store root; null when it failed */
-    pin_doc_stamp_t ped_stamp;	/* The file's state when read */
+    psu_file_stamp_t ped_stamp; /* The file's state when read */
 } pin_exec_doc_t;
 
 typedef struct pin_exec_state_s {

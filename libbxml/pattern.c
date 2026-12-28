@@ -173,7 +173,6 @@ struct _xmlPattern {
     void *data;               /* the associated template */
     xmlDictPtr dict;          /* the optional dictionary */
     struct _xmlPattern *next; /* next pattern if | is used */
-    const xmlChar *pattern;   /* the pattern */
     int flags;                /* flags */
     int nbStep;
     int maxStep;
@@ -242,8 +241,6 @@ xmlFreePatternInternal (xmlPatternPtr comp)
         return;
     if (comp->stream != NULL)
         xmlFreeStreamComp(comp->stream);
-    if (comp->pattern != NULL)
-        xmlFree(const_drop(comp->pattern));
     if (comp->steps != NULL) {
         if (comp->dict == NULL) {
             for (i = 0; i < comp->nbStep; i++) {

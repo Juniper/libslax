@@ -746,39 +746,13 @@ pin_xml_store_frag (xo_filter_data_t *dp, nus_output_t *sinkp)
 char *
 pin_xml_resolve_uri (const char *uri, const char *base)
 {
-    /*
-     * xmlBuildURI() leaves the reference as-is (no "." or ".."
-     * removed) for a base with no "/", such as a bare file name,
-     * so one file could have two URIs; "./" fixes that.
-     */
-    char *dotted = NULL;
-    if (base == NULL || strpbrk(base, "/:") == NULL) {
-	size_t len = base ? strlen(base) : 0;
-	dotted = xo_realloc(NULL, len + 3);
-	if (dotted == NULL)
-	    return NULL;
-	memcpy(dotted, "./", 2);
-	memcpy(dotted + 2, base ? base : "", len + 1);
-	base = dotted;
-    }
-
     xmlChar *full = xmlBuildURI((const xmlChar *) uri,
 				(const xmlChar *) base);
     const char *cp = full ? (const char *) full : uri;
-
-    /*
-     * An empty reference gives back the dotted base itself, while
-     * any other reference loses the "./" when xmlBuildURI() removes
-     * dot segments.  Drop ours, so "" and the file's name agree.
-     */
-    if (dotted && strncmp(cp, "./", 2) == 0)
-        cp += 2;
-
     char *res = pin_strdup(cp);
 
     if (full)
 	xmlFree(full);
-    xo_free(dotted);
     return res;
 }
 
@@ -803,67 +777,18 @@ pin_xml_doc_path (const char *url)
     return path;
 }
 
-/* Fill '*stampp' from 'stp' */
-static void
-pin_xml_stamp_fill (pin_doc_stamp_t *stampp, const struct stat *stp)
-{
-    memset(stampp, 0, sizeof(*stampp));
-    stampp->pds_kind = PDS_KIND_FILE;
-    stampp->pds_dev = (uint64_t) stp->st_dev;
-    stampp->pds_ino = (uint64_t) stp->st_ino;
-    stampp->pds_size = (int64_t) stp->st_size;
-#if defined(HAVE_STRUCT_STAT_ST_MTIM)
-    stampp->pds_sec = (int64_t) stp->st_mtim.tv_sec;
-    stampp->pds_nsec = stp->st_mtim.tv_nsec;
-#elif defined(HAVE_STRUCT_STAT_ST_MTIMESPEC)
-    stampp->pds_sec = (int64_t) stp->st_mtimespec.tv_sec;
-    stampp->pds_nsec = stp->st_mtimespec.tv_nsec;
-#else /* HAVE_STRUCT_STAT_ST_MTIMESPEC */
-    stampp->pds_sec = (int64_t) stp->st_mtime;
-#endif /* HAVE_STRUCT_STAT_ST_MTIM */
-}
-
-/* Make '*stampp' an error stamp for 'err' */
-static void
-pin_xml_stamp_error (pin_doc_stamp_t *stampp, int err)
-{
-    memset(stampp, 0, sizeof(*stampp));
-    stampp->pds_kind = PDS_KIND_ERROR;
-    stampp->pds_errno = err;
-}
-
 void
-pin_xml_doc_stamp (const char *url, pin_doc_stamp_t *stampp)
+pin_xml_doc_stamp (const char *url, psu_file_stamp_t *stampp)
 {
     char *path = pin_xml_doc_path(url);
-    struct stat st;
 
     if (path == NULL) {
 	memset(stampp, 0, sizeof(*stampp));
-	stampp->pds_kind = PDS_KIND_NONE;
-    } else if (stat(path, &st) < 0) {
-	pin_xml_stamp_error(stampp, errno);
+	stampp->pfs_kind = PSU_FILE_STAMP_NONE;
     } else {
-	pin_xml_stamp_fill(stampp, &st);
+	psu_file_stamp_path(path, stampp);
+	xo_free(path);
     }
-
-    xo_free(path);
-}
-
-int
-pin_xml_doc_stamp_equal (const pin_doc_stamp_t *ap,
-			 const pin_doc_stamp_t *bp)
-{
-    if (ap->pds_kind != bp->pds_kind)
-	return FALSE;
-    if (ap->pds_kind == PDS_KIND_ERROR)
-	return ap->pds_errno == bp->pds_errno;
-    if (ap->pds_kind == PDS_KIND_NONE)
-	return TRUE;
-
-    return ap->pds_dev == bp->pds_dev && ap->pds_ino == bp->pds_ino
-	&& ap->pds_size == bp->pds_size && ap->pds_sec == bp->pds_sec
-	&& ap->pds_nsec == bp->pds_nsec;
 }
 
 /* libxslt's options; its own warning stands in for libxml2's */
@@ -877,26 +802,26 @@ pin_xml_doc_stamp_equal (const pin_doc_stamp_t *ap,
  * read.
  */
 static xmlDocPtr
-pin_xml_read_document (const char *url, pin_doc_stamp_t *stampp)
+pin_xml_read_document (const char *url, psu_file_stamp_t *stampp)
 {
     char *path = pin_xml_doc_path(url);
     if (path == NULL) {
 	memset(stampp, 0, sizeof(*stampp));
-	stampp->pds_kind = PDS_KIND_NONE;
+	stampp->pfs_kind = PSU_FILE_STAMP_NONE;
 	return xmlReadFile(url, NULL, PIN_XML_DOC_OPTIONS);
     }
 
     xmlDocPtr docp = NULL;
-    struct stat st;
     int fd = open(path, O_RDONLY);
 
     if (fd < 0) {
-	pin_xml_stamp_error(stampp, errno);
-    } else if (fstat(fd, &st) < 0) {
-	pin_xml_stamp_error(stampp, errno);
+	memset(stampp, 0, sizeof(*stampp));
+	stampp->pfs_kind = PSU_FILE_STAMP_ERROR;
+	stampp->pfs_errno = errno;
     } else {
-	pin_xml_stamp_fill(stampp, &st);
-	docp = xmlReadFd(fd, url, NULL, PIN_XML_DOC_OPTIONS);
+	psu_file_stamp_fd(fd, stampp);
+	if (stampp->pfs_kind == PSU_FILE_STAMP_FILE)
+	    docp = xmlReadFd(fd, url, NULL, PIN_XML_DOC_OPTIONS);
     }
 
     if (fd >= 0)
@@ -907,7 +832,7 @@ pin_xml_read_document (const char *url, pin_doc_stamp_t *stampp)
 
 nus_node_id_t
 pin_xml_store_document (nus_workspace_t *pwp, const char *url,
-			struct _xmlDoc *docp, pin_doc_stamp_t *stampp)
+			struct _xmlDoc *docp, psu_file_stamp_t *stampp)
 {
     xmlDocPtr readp = NULL;
 
@@ -918,7 +843,7 @@ pin_xml_store_document (nus_workspace_t *pwp, const char *url,
 	docp = readp;
     } else {
 	memset(stampp, 0, sizeof(*stampp));
-	stampp->pds_kind = PDS_KIND_NONE;
+	stampp->pfs_kind = PSU_FILE_STAMP_NONE;
     }
 
     nus_output_t sink = { .no_funcs = NULL };

@@ -72,10 +72,6 @@
 #ifdef LIBXML_PATTERN_ENABLED
 #include <libxml/pattern.h>
 #endif
-#ifdef LIBXML_READER_ENABLED
-#include <libxml/xmlreader.h>
-#endif
-
 #include "private/error.h"
 #include "private/memory.h"
 #include "private/string.h"
@@ -89,10 +85,6 @@
 /* #define ENABLE_IDC_NODE_TABLES_TEST */
 
 #define DUMP_CONTENT_MODEL
-
-#ifdef LIBXML_READER_ENABLED
-/* #define XML_SCHEMA_READER_ENABLED */
-#endif
 
 #define UNBOUNDED (1 << 30)
 
@@ -863,8 +855,6 @@ struct _xmlSchemaIDCMatcher {
 /*
 * Element info flags.
 */
-#define XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES  (1 << 0)
-#define XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES (1 << 1)
 #define XML_SCHEMA_ELEM_INFO_NILLED            (1 << 2)
 #define XML_SCHEMA_ELEM_INFO_LOCAL_TYPE        (1 << 3)
 
@@ -887,6 +877,13 @@ struct _xmlSchemaNodeInfo {
     const xmlChar *localName;
     const xmlChar *nsName;
     const xmlChar *value;
+
+    /*
+     * Owned copy of value, or NULL when value is borrowed.  Cleanup
+     * frees through this field, never through the const one.
+     */
+    xmlChar *value_owned;
+
     xmlSchemaValPtr val;      /* the pre-computed value if any */
     xmlSchemaTypePtr typeDef; /* the complex/simple type definition if any */
 
@@ -946,6 +943,11 @@ struct _xmlSchemaAttrInfo {
     const xmlChar *localName;
     const xmlChar *nsName;
     const xmlChar *value;
+    /*
+     * Owned copy of value, or NULL when value is borrowed.  Cleanup
+     * frees through this field, never through the const one.
+     */
+    xmlChar *value_owned;
     xmlSchemaValPtr val;      /* the pre-computed value if any */
     xmlSchemaTypePtr typeDef; /* the complex/simple type definition if any */
     int flags;                /* combination of node info flags */
@@ -1016,10 +1018,6 @@ struct _xmlSchemaValidCtxt {
     int flags;
 
     xmlDictPtr dict;
-
-#ifdef LIBXML_READER_ENABLED
-    xmlTextReaderPtr reader;
-#endif
 
     xmlSchemaAttrInfoPtr *attrInfos;
     int nbAttrInfos;
@@ -20918,20 +20916,6 @@ xmlSchemaLookupNamespace (xmlSchemaValidCtxtPtr vctxt, const xmlChar *prefix)
             }
         }
         return NULL;
-#ifdef LIBXML_READER_ENABLED
-    } else if (vctxt->reader != NULL) {
-        xmlChar *nsName;
-
-        nsName = xmlTextReaderLookupNamespace(vctxt->reader, prefix);
-        if (nsName != NULL) {
-            const xmlChar *ret;
-
-            ret = xmlDictLookup(vctxt->dict, nsName, -1);
-            xmlFree(nsName);
-            return ret;
-        } else
-            return NULL;
-#endif
     } else {
         xmlNsPtr ns;
 
@@ -23024,59 +23008,68 @@ xmlSchemaGetFreshAttrInfo (xmlSchemaValidCtxtPtr vctxt)
     return iattr;
 }
 
-static int
+static xmlSchemaAttrInfoPtr
 xmlSchemaValidatorPushAttribute (xmlSchemaValidCtxtPtr vctxt,
                                  xmlNodePtr attrNode, int nodeLine,
                                  const xmlChar *localName,
-                                 const xmlChar *nsName, int ownedNames,
-                                 xmlChar *value, int ownedValue)
+                                 const xmlChar *nsName)
 {
-    xmlSchemaAttrInfoPtr attr;
+    xmlSchemaAttrInfoPtr iattr;
 
-    attr = xmlSchemaGetFreshAttrInfo(vctxt);
-    if (attr == NULL) {
+    iattr = xmlSchemaGetFreshAttrInfo(vctxt);
+    if (iattr == NULL) {
         VERROR_INT("xmlSchemaPushAttribute",
                    "calling xmlSchemaGetFreshAttrInfo()");
-        return -1;
+        return NULL;
     }
-    attr->node = attrNode;
-    attr->nodeLine = nodeLine;
-    attr->state = XML_SCHEMAS_ATTR_UNKNOWN;
-    attr->localName = localName;
-    attr->nsName = nsName;
-    if (ownedNames)
-        attr->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES;
+
+    iattr->localName = localName;
+    iattr->nsName = nsName;
+    iattr->node = attrNode;
+    iattr->nodeLine = nodeLine;
+    iattr->state = XML_SCHEMAS_ATTR_UNKNOWN;
+
     /*
      * Evaluate if it's an XSI attribute.
      */
-    if (nsName != NULL) {
-        if (xmlStrEqual(localName, xmlCharConstFromChar("nil"))) {
-            if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
-                attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_NIL;
-            }
-        } else if (xmlStrEqual(localName, xmlCharConstFromChar("type"))) {
-            if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
-                attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_TYPE;
-            }
-        } else if (xmlStrEqual(localName, xmlCharConstFromChar("schemaLocation"))) {
-            if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
-                attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC;
-            }
-        } else if (xmlStrEqual(localName,
-                               xmlCharConstFromChar("noNamespaceSchemaLocation"))) {
-            if (xmlStrEqual(attr->nsName, xmlSchemaInstanceNs)) {
-                attr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_NO_NS_SCHEMA_LOC;
-            }
-        } else if (xmlStrEqual(attr->nsName, xmlNamespaceNs)) {
-            attr->metaType = XML_SCHEMA_ATTR_INFO_META_XMLNS;
+    if (nsName == NULL)
+        return iattr;
+
+    if (xmlStrEqual(localName, xmlCharConstFromChar("nil"))) {
+        if (xmlStrEqual(iattr->nsName, xmlSchemaInstanceNs)) {
+            iattr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_NIL;
         }
+    } else if (xmlStrEqual(localName, xmlCharConstFromChar("type"))) {
+        if (xmlStrEqual(iattr->nsName, xmlSchemaInstanceNs)) {
+            iattr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_TYPE;
+        }
+    } else if (xmlStrEqual(localName, xmlCharConstFromChar("schemaLocation"))) {
+        if (xmlStrEqual(iattr->nsName, xmlSchemaInstanceNs)) {
+            iattr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC;
+        }
+    } else if (xmlStrEqual(localName,
+                           xmlCharConstFromChar("noNamespaceSchemaLocation"))) {
+        if (xmlStrEqual(iattr->nsName, xmlSchemaInstanceNs)) {
+            iattr->metaType = XML_SCHEMA_ATTR_INFO_META_XSI_NO_NS_SCHEMA_LOC;
+        }
+    } else if (xmlStrEqual(iattr->nsName, xmlNamespaceNs)) {
+        iattr->metaType = XML_SCHEMA_ATTR_INFO_META_XMLNS;
     }
-    attr->value = value;
-    if (ownedValue)
-        attr->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
-    if (attr->metaType != 0)
-        attr->state = XML_SCHEMAS_ATTR_META;
-    return 0;
+
+    if (iattr->metaType != 0)
+        iattr->state = XML_SCHEMAS_ATTR_META;
+
+    return iattr;
+}
+
+static void
+xmlSchemaValidatorAttrSetOwned (xmlSchemaAttrInfoPtr iattr,
+                                xmlChar *value)
+{
+    if (iattr) {
+        iattr->value = value;
+        iattr->value_owned = value;
+    }
 }
 
 /**
@@ -23088,31 +23081,14 @@ xmlSchemaClearElemInfo (xmlSchemaValidCtxtPtr vctxt, xmlSchemaNodeInfoPtr ielem)
 {
     ielem->hasKeyrefs = 0;
     ielem->appliedXPath = 0;
-    if (ielem->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
-        /*
-         * Warning: const_drop() is required here because localName
-         * and nsName sometimes own an allocated copy despite being
-         * const.
-         */
-        FREE_AND_NULL_CONST(ielem->localName);
-        FREE_AND_NULL_CONST(ielem->nsName);
+    ielem->localName = NULL;
+    ielem->nsName = NULL;
 
-    } else {
-        ielem->localName = NULL;
-        ielem->nsName = NULL;
+    if (ielem->value_owned != NULL) {
+        xmlFree(ielem->value_owned);
+        ielem->value_owned = NULL;
     }
-
-    if (ielem->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-        /*
-         * Warning: const_drop() is required here because value
-         * sometimes owns an allocated copy despite being a const
-         * field.
-         */
-        FREE_AND_NULL_CONST(ielem->value);
-
-    } else {
-        ielem->value = NULL;
-    }
+    ielem->value = NULL;
 
     if (ielem->val != NULL) {
         /*
@@ -24241,23 +24217,8 @@ xmlSchemaClearAttrInfos (xmlSchemaValidCtxtPtr vctxt)
         return;
     for (i = 0; i < vctxt->nbAttrInfos; i++) {
         attr = vctxt->attrInfos[i];
-        if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES) {
-            /*
-             * Warning: const_drop() is required here because
-             * localName and nsName sometimes own an allocated copy
-             * despite being const.
-             */
-            FREE_AND_NULL_CONST(attr->localName);
-            FREE_AND_NULL_CONST(attr->nsName);
-        }
-        if (attr->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-            /*
-             * Warning: const_drop() is required here because value
-             * sometimes owns an allocated copy despite being a const
-             * field.
-             */
-            FREE_AND_NULL_CONST(attr->value);
-        }
+        if (attr->value_owned != NULL)
+            xmlFree(attr->value_owned);
         if (attr->val != NULL) {
             xmlSchemaFreeValue(attr->val);
             attr->val = NULL;
@@ -25709,12 +25670,11 @@ unexpected_elem:
 }
 
 #define XML_SCHEMA_PUSH_TEXT_PERSIST  1
-#define XML_SCHEMA_PUSH_TEXT_CREATED  2
 #define XML_SCHEMA_PUSH_TEXT_VOLATILE 3
 
 static int
 xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
-                    const xmlChar *value, int len, int mode, int *consumed)
+                    const xmlChar *value, int len, int mode)
 {
     /*
      * Unfortunately we have to duplicate the text sometimes.
@@ -25725,8 +25685,6 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
     *
     * Process character content.
     */
-    if (consumed != NULL)
-        *consumed = 0;
     if (INODE_NILLED(vctxt->inode)) {
         /*
 	 * SPEC cvc-elt (3.3.4 - 3.2.1)
@@ -25791,17 +25749,7 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 	     * When working on a tree.
 	     */
             vctxt->inode->value = value;
-            vctxt->inode->flags &= ~XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
-            break;
-        case XML_SCHEMA_PUSH_TEXT_CREATED:
-            /*
-	     * When working with the reader.
-	     * The value will be freed by the element info.
-	     */
-            vctxt->inode->value = value;
-            if (consumed != NULL)
-                *consumed = 1;
-            vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
+            vctxt->inode->value_owned = NULL;
             break;
         case XML_SCHEMA_PUSH_TEXT_VOLATILE:
             /*
@@ -25809,10 +25757,10 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
 	     * The value will be freed by the element info.
 	     */
             if (len != -1)
-                vctxt->inode->value = xmlStrndup(value, len);
+                vctxt->inode->value_owned = xmlStrndup(value, len);
             else
-                vctxt->inode->value = xmlStrdup(value);
-            vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
+                vctxt->inode->value_owned = xmlStrdup(value);
+            vctxt->inode->value = vctxt->inode->value_owned;
             break;
         default:
             break;
@@ -25823,14 +25771,14 @@ xmlSchemaVPushText (xmlSchemaValidCtxtPtr vctxt, int nodeType,
         /*
 	 * Concat the value.
 	 */
-        if (vctxt->inode->flags & XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES) {
-            vctxt->inode->value = xmlStrncat(
-                const_drop(vctxt->inode->value), value, len);
+        if (vctxt->inode->value_owned != NULL) {
+            vctxt->inode->value_owned
+                = xmlStrncat(vctxt->inode->value_owned, value, len);
         } else {
-            vctxt->inode->value
+            vctxt->inode->value_owned
                 = xmlStrncatNew(vctxt->inode->value, value, len);
-            vctxt->inode->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_VALUES;
         }
+        vctxt->inode->value = vctxt->inode->value_owned;
     }
 
     return 0;
@@ -26016,200 +25964,6 @@ internal_error:
     return -1;
 }
 
-#ifdef XML_SCHEMA_READER_ENABLED
-static int
-xmlSchemaVReaderWalk (xmlSchemaValidCtxtPtr vctxt)
-{
-    const int WHTSP = 13, SIGN_WHTSP = 14, END_ELEM = 15;
-    int depth, nodeType, ret = 0, consumed;
-    xmlSchemaNodeInfoPtr ielem;
-
-    vctxt->depth = -1;
-    ret = xmlTextReaderRead(vctxt->reader);
-    /*
-     * Move to the document element.
-     */
-    while (ret == 1) {
-        nodeType = xmlTextReaderNodeType(vctxt->reader);
-        if (nodeType == XML_ELEMENT_NODE)
-            goto root_found;
-        ret = xmlTextReaderRead(vctxt->reader);
-    }
-    goto exit;
-
-root_found:
-
-    do {
-        depth = xmlTextReaderDepth(vctxt->reader);
-        nodeType = xmlTextReaderNodeType(vctxt->reader);
-
-        if (nodeType == XML_ELEMENT_NODE) {
-            vctxt->depth++;
-            if (xmlSchemaValidatorPushElem(vctxt) == -1) {
-                VERROR_INT("xmlSchemaVReaderWalk",
-                           "calling xmlSchemaValidatorPushElem()");
-                goto internal_error;
-            }
-            ielem = vctxt->inode;
-            ielem->localName = xmlTextReaderLocalName(vctxt->reader);
-            ielem->nsName = xmlTextReaderNamespaceUri(vctxt->reader);
-            ielem->flags |= XML_SCHEMA_NODE_INFO_FLAG_OWNED_NAMES;
-            /*
-	     * Is the element empty?
-	     */
-            ret = xmlTextReaderIsEmptyElement(vctxt->reader);
-            if (ret == -1) {
-                VERROR_INT("xmlSchemaVReaderWalk",
-                           "calling xmlTextReaderIsEmptyElement()");
-                goto internal_error;
-            }
-            if (ret) {
-                ielem->flags |= XML_SCHEMA_ELEM_INFO_EMPTY;
-            }
-            /*
-	     * Register attributes.
-	     */
-            vctxt->nbAttrInfos = 0;
-            ret = xmlTextReaderMoveToFirstAttribute(vctxt->reader);
-            if (ret == -1) {
-                VERROR_INT("xmlSchemaVReaderWalk",
-                           "calling xmlTextReaderMoveToFirstAttribute()");
-                goto internal_error;
-            }
-            if (ret == 1) {
-                do {
-                    /*
-		     * VAL TODO: How do we know that the reader works on a
-		     * node tree, to be able to pass a node here?
-		     */
-                    if (xmlSchemaValidatorPushAttribute(
-                            vctxt, NULL,
-                            (const xmlChar *) xmlTextReaderLocalName(
-                                vctxt->reader),
-                            xmlTextReaderNamespaceUri(vctxt->reader), 1,
-                            xmlTextReaderValue(vctxt->reader), 1)
-                        == -1) {
-                        VERROR_INT("xmlSchemaVReaderWalk",
-                                   "calling xmlSchemaValidatorPushAttribute()");
-                        goto internal_error;
-                    }
-                    ret = xmlTextReaderMoveToNextAttribute(vctxt->reader);
-                    if (ret == -1) {
-                        VERROR_INT(
-                            "xmlSchemaVReaderWalk",
-                            "calling xmlTextReaderMoveToFirstAttribute()");
-                        goto internal_error;
-                    }
-                } while (ret == 1);
-                /*
-		 * Back to element position.
-		 */
-                ret = xmlTextReaderMoveToElement(vctxt->reader);
-                if (ret == -1) {
-                    VERROR_INT("xmlSchemaVReaderWalk",
-                               "calling xmlTextReaderMoveToElement()");
-                    goto internal_error;
-                }
-            }
-            /*
-	     * Validate the element.
-	     */
-            ret = xmlSchemaValidateElem(vctxt);
-            if (ret != 0) {
-                if (ret == -1) {
-                    VERROR_INT("xmlSchemaVReaderWalk",
-                               "calling xmlSchemaValidateElem()");
-                    goto internal_error;
-                }
-                goto exit;
-            }
-            if (vctxt->depth == vctxt->skipDepth) {
-                int curDepth;
-                /*
-		 * Skip all content.
-		 */
-                if ((ielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY) == 0) {
-                    ret = xmlTextReaderRead(vctxt->reader);
-                    curDepth = xmlTextReaderDepth(vctxt->reader);
-                    while ((ret == 1) && (curDepth != depth)) {
-                        ret = xmlTextReaderRead(vctxt->reader);
-                        curDepth = xmlTextReaderDepth(vctxt->reader);
-                    }
-                    if (ret < 0) {
-                        /*
-			 * VAL TODO: A reader error occurred; what to do here?
-			 */
-                        ret = 1;
-                        goto exit;
-                    }
-                }
-                goto leave_elem;
-            }
-            /*
-	     * READER VAL TODO: Is an END_ELEM really never called
-	     * if the elem is empty?
-	     */
-            if (ielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY)
-                goto leave_elem;
-        } else if (nodeType == END_ELEM) {
-            /*
-	     * Process END of element.
-	     */
-        leave_elem:
-            ret = xmlSchemaValidatorPopElem(vctxt);
-            if (ret != 0) {
-                if (ret < 0) {
-                    VERROR_INT("xmlSchemaVReaderWalk",
-                               "calling xmlSchemaValidatorPopElem()");
-                    goto internal_error;
-                }
-                goto exit;
-            }
-            if (vctxt->depth >= 0)
-                ielem = vctxt->inode;
-            else
-                ielem = NULL;
-        } else if ((nodeType == XML_TEXT_NODE)
-                   || (nodeType == XML_CDATA_SECTION_NODE)
-                   || (nodeType == WHTSP) || (nodeType == SIGN_WHTSP)) {
-            /*
-	     * Process character content.
-	     */
-            xmlChar *value;
-
-            if ((nodeType == WHTSP) || (nodeType == SIGN_WHTSP))
-                nodeType = XML_TEXT_NODE;
-
-            value = xmlTextReaderValue(vctxt->reader);
-            ret = xmlSchemaVPushText(vctxt, nodeType, xmlCharConstFromChar(value), -1,
-                                     XML_SCHEMA_PUSH_TEXT_CREATED, &consumed);
-            if (!consumed)
-                xmlFree(value);
-            if (ret == -1) {
-                VERROR_INT("xmlSchemaVReaderWalk",
-                           "calling xmlSchemaVPushText()");
-                goto internal_error;
-            }
-        } else if ((nodeType == XML_ENTITY_NODE)
-                   || (nodeType == XML_ENTITY_REF_NODE)) {
-            /*
-	     * VAL TODO: What to do with entities?
-	     */
-            TODO
-        }
-        /*
-	 * Read next node.
-	 */
-        ret = xmlTextReaderRead(vctxt->reader);
-    } while (ret == 1);
-
-exit:
-    return ret;
-internal_error:
-    return -1;
-}
-#endif
-
 /* SAX validation handlers */
 
 /*
@@ -26227,7 +25981,7 @@ xmlSchemaSAXHandleText (void *ctx, const xmlChar *ch, int len)
     if (vctxt->inode->flags & XML_SCHEMA_ELEM_INFO_EMPTY)
         vctxt->inode->flags ^= XML_SCHEMA_ELEM_INFO_EMPTY;
     if (xmlSchemaVPushText(vctxt, XML_TEXT_NODE, ch, len,
-                           XML_SCHEMA_PUSH_TEXT_VOLATILE, NULL)
+                           XML_SCHEMA_PUSH_TEXT_VOLATILE)
         == -1) {
         VERROR_INT("xmlSchemaSAXHandleCDataSection",
                    "calling xmlSchemaVPushText()");
@@ -26251,7 +26005,7 @@ xmlSchemaSAXHandleCDataSection (void *ctx, const xmlChar *ch, int len)
     if (vctxt->inode->flags & XML_SCHEMA_ELEM_INFO_EMPTY)
         vctxt->inode->flags ^= XML_SCHEMA_ELEM_INFO_EMPTY;
     if (xmlSchemaVPushText(vctxt, XML_CDATA_SECTION_NODE, ch, len,
-                           XML_SCHEMA_PUSH_TEXT_VOLATILE, NULL)
+                           XML_SCHEMA_PUSH_TEXT_VOLATILE)
         == -1) {
         VERROR_INT("xmlSchemaSAXHandleCDataSection",
                    "calling xmlSchemaVPushText()");
@@ -26398,14 +26152,17 @@ xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
 	     * number, so the enclosing element's line is the best
 	     * approximation available here.
 	     */
-            ret = xmlSchemaValidatorPushAttribute(
-                vctxt, NULL, ielem->nodeLine, attributes[j], attributes[j + 2],
-                0, value, 1);
-            if (ret == -1) {
+            xmlSchemaAttrInfoPtr iattr;
+
+            iattr = xmlSchemaValidatorPushAttribute(vctxt, NULL,
+                          ielem->nodeLine, attributes[j], attributes[j + 2]);
+            if (iattr == NULL) {
                 VERROR_INT("xmlSchemaSAXHandleStartElementNs",
                            "calling xmlSchemaValidatorPushAttribute()");
                 goto internal_error;
             }
+
+            xmlSchemaValidatorAttrSetOwned(iattr, value);
         }
     }
     /*
@@ -26543,9 +26300,6 @@ xmlSchemaClearValidCtxt (xmlSchemaValidCtxtPtr vctxt)
     vctxt->flags = 0;
     vctxt->validationRoot = NULL;
     vctxt->doc = NULL;
-#ifdef LIBXML_READER_ENABLED
-    vctxt->reader = NULL;
-#endif
     vctxt->hasKeyrefs = 0;
 
     if (vctxt->value != NULL) {
@@ -26920,19 +26674,24 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
                         nsName = NULL;
                     content
                         = xmlNodeListGetString(attr->doc, attr->children, 1);
-                    ret = xmlSchemaValidatorPushAttribute(
-                        vctxt, xmlAttrAsNode(attr),
-                        /*
-			 * Note that we give it the line number of the
-			 * parent element.
-			 */
-                        ielem->nodeLine, attr->name, nsName, 0, content, 1);
-                    if (ret == -1) {
+
+                    /*
+                     * Note that we give it the line number of the
+                     * parent element.
+                     */
+                    xmlSchemaAttrInfoPtr iattr;
+                    iattr = xmlSchemaValidatorPushAttribute(vctxt,
+                                  xmlAttrAsNode(attr),
+                                  ielem->nodeLine, attr->name, nsName);
+                    if (iattr == NULL) {
                         VERROR_INT("xmlSchemaDocWalk",
                                    "calling xmlSchemaValidatorPushAttribute()");
                         xmlFree(content);
                         goto internal_error;
                     }
+
+                    xmlSchemaValidatorAttrSetOwned(iattr, content);
+
                     attr = attr->next;
                 } while (attr);
             }
@@ -26962,7 +26721,7 @@ xmlSchemaVDocWalk (xmlSchemaValidCtxtPtr vctxt)
             if (ielem != NULL && (ielem->flags & XML_SCHEMA_ELEM_INFO_EMPTY))
                 ielem->flags ^= XML_SCHEMA_ELEM_INFO_EMPTY;
             ret = xmlSchemaVPushText(vctxt, node->type, node->content, -1,
-                                     XML_SCHEMA_PUSH_TEXT_PERSIST, NULL);
+                                     XML_SCHEMA_PUSH_TEXT_PERSIST);
             if (ret < 0) {
                 VERROR_INT("xmlSchemaVDocWalk", "calling xmlSchemaVPushText()");
                 goto internal_error;
@@ -27118,15 +26877,6 @@ xmlSchemaVStart (xmlSchemaValidCtxtPtr vctxt)
          * Tree validation.
          */
         ret = xmlSchemaVDocWalk(vctxt);
-#ifdef LIBXML_READER_ENABLED
-    } else if (vctxt->reader != NULL) {
-        /*
-         * XML Reader validation.
-         */
-#ifdef XML_SCHEMA_READER_ENABLED
-        ret = xmlSchemaVReaderWalk(vctxt);
-#endif
-#endif
     } else if (vctxt->sax != NULL && vctxt->parserCtxt != NULL) {
         /*
          * SAX validation.
