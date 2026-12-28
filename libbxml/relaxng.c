@@ -10118,7 +10118,9 @@ xmlRelaxNGValidateDefinition (xmlRelaxNGValidCtxtPtr ctxt,
      * We should NOT have both ctxt->state and ctxt->states
      */
     if (ctxt->state != NULL && ctxt->states != NULL) {
-        /* TODO */
+        VALID_ERR2(XML_RELAXNG_ERR_INTERNAL,
+                   xmlCharConstFromChar("both state and states set in "
+                                        "xmlRelaxNGValidateDefinition"));
         xmlRelaxNGFreeValidState(ctxt, ctxt->state);
         ctxt->state = NULL;
     }
@@ -10131,7 +10133,9 @@ xmlRelaxNGValidateDefinition (xmlRelaxNGValidCtxtPtr ctxt,
         }
         ret = xmlRelaxNGValidateState(ctxt, define);
         if (ctxt->state != NULL && ctxt->states != NULL) {
-            /* TODO */
+            VALID_ERR2(XML_RELAXNG_ERR_INTERNAL,
+                       xmlCharConstFromChar("both state and states set in "
+                                            "xmlRelaxNGValidateDefinition"));
             xmlRelaxNGFreeValidState(ctxt, ctxt->state);
             ctxt->state = NULL;
         }
@@ -10157,7 +10161,9 @@ xmlRelaxNGValidateDefinition (xmlRelaxNGValidCtxtPtr ctxt,
          * We should NOT have both ctxt->state and ctxt->states
          */
         if (ctxt->state != NULL && ctxt->states != NULL) {
-            /* TODO */
+            VALID_ERR2(XML_RELAXNG_ERR_INTERNAL,
+                       xmlCharConstFromChar("both state and states set in "
+                                            "xmlRelaxNGValidateDefinition"));
             xmlRelaxNGFreeValidState(ctxt, ctxt->state);
             ctxt->state = NULL;
         }
@@ -10222,7 +10228,9 @@ xmlRelaxNGValidateDefinition (xmlRelaxNGValidCtxtPtr ctxt,
         }
     }
     if (ctxt->state != NULL && ctxt->states != NULL) {
-        /* TODO */
+        VALID_ERR2(XML_RELAXNG_ERR_INTERNAL,
+                   xmlCharConstFromChar("both state and states set in "
+                                        "xmlRelaxNGValidateDefinition"));
         xmlRelaxNGFreeValidState(ctxt, ctxt->state);
         ctxt->state = NULL;
     }
