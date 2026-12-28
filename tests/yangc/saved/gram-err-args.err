@@ -1,0 +1,50 @@
+../../../tests/yangc/gram-err-args.yang:5:5: error: invalid argument '1bad' for 'leaf': expected an identifier
+../../../tests/yangc/gram-err-args.yang:6:5: error: invalid argument 'xml-thing' for 'leaf': identifiers must not start with "xml"
+../../../tests/yangc/gram-err-args.yang:7:5: error: invalid argument 'a b' for 'leaf': expected an identifier
+../../../tests/yangc/gram-err-args.yang:8:5: warning: 'revision' is out of order in 'module'
+../../../tests/yangc/gram-err-args.yang:8:5: error: invalid argument '2024-13-01' for 'revision': month is out of range
+../../../tests/yangc/gram-err-args.yang:9:5: warning: 'revision' is out of order in 'module'
+../../../tests/yangc/gram-err-args.yang:9:5: error: invalid argument '2023-02-29' for 'revision': day is out of range
+../../../tests/yangc/gram-err-args.yang:10:5: warning: 'revision' is out of order in 'module'
+../../../tests/yangc/gram-err-args.yang:11:5: warning: 'revision' is out of order in 'module'
+../../../tests/yangc/gram-err-args.yang:11:5: error: invalid argument '24-1-1' for 'revision': expected a date as YYYY-MM-DD
+../../../tests/yangc/gram-err-args.yang:12:5: error: 'status' is not allowed in 'module'
+../../../tests/yangc/gram-err-args.yang:14:9: error: invalid argument 'maybe' for 'status': expected current, deprecated or obsolete
+../../../tests/yangc/gram-err-args.yang:15:9: error: invalid argument 'yes' for 'config': expected true or false
+../../../tests/yangc/gram-err-args.yang:16:9: error: 'presence' requires an argument
+../../../tests/yangc/gram-err-args.yang:18:13: error: invalid argument '' for 'key': expected at least one key leaf name
+../../../tests/yangc/gram-err-args.yang:19:13: error: invalid argument '' for 'unique': expected at least one descendant schema node identifier
+../../../tests/yangc/gram-err-args.yang:20:13: error: invalid argument '-1' for 'min-elements': expected an integer
+../../../tests/yangc/gram-err-args.yang:21:13: error: invalid argument '0' for 'max-elements': value is out of range
+../../../tests/yangc/gram-err-args.yang:22:13: error: 'max-elements' appears more than once in 'list' (first on line 21)
+../../../tests/yangc/gram-err-args.yang:23:13: error: invalid argument 'random' for 'ordered-by': expected user or system
+../../../tests/yangc/gram-err-args.yang:26:49: error: invalid argument '01' for 'min-elements': expected an integer without leading zeros
+../../../tests/yangc/gram-err-args.yang:26:66: error: invalid argument '4294967296' for 'max-elements': value is out of range
+../../../tests/yangc/gram-err-args.yang:27:19: error: invalid argument 'a/b' for 'key': expected white space between key names
+../../../tests/yangc/gram-err-args.yang:27:30: error: invalid argument '/a' for 'unique': expected a (prefixed) identifier
+../../../tests/yangc/gram-err-args.yang:31:29: error: invalid argument '1.5' for 'length': expected a length boundary
+../../../tests/yangc/gram-err-args.yang:32:29: error: invalid argument '1..' for 'length': expected a boundary after ".."
+../../../tests/yangc/gram-err-args.yang:33:32: error: invalid argument '0' for 'fraction-digits': value is out of range
+../../../tests/yangc/gram-err-args.yang:34:32: error: invalid argument '19' for 'fraction-digits': value is out of range
+../../../tests/yangc/gram-err-args.yang:36:34: error: invalid argument '' for 'enum': an enum name must not be empty
+../../../tests/yangc/gram-err-args.yang:36:44: error: invalid argument ' x' for 'enum': an enum name must not start or end with white space
+../../../tests/yangc/gram-err-args.yang:36:80: error: invalid argument '2147483648' for 'value': value is out of range
+../../../tests/yangc/gram-err-args.yang:37:66: error: invalid argument '-1' for 'position': expected an integer
+../../../tests/yangc/gram-err-args.yang:40:31: error: invalid argument 'a/b' for 'path': expected an absolute path or one starting with "../"
+../../../tests/yangc/gram-err-args.yang:41:31: error: invalid argument '../a[b = c]' for 'path': expected current() in the predicate
+../../../tests/yangc/gram-err-args.yang:42:31: error: invalid argument '/a//b' for 'path': expected a (prefixed) identifier
+../../../tests/yangc/gram-err-args.yang:44:29: error: invalid argument 'a and' for 'if-feature': unexpected text in if-feature expression
+../../../tests/yangc/gram-err-args.yang:45:29: error: invalid argument 'not(a)' for 'if-feature': unexpected text in if-feature expression
+../../../tests/yangc/gram-err-args.yang:46:29: error: invalid argument '(a' for 'if-feature': expected ")"
+../../../tests/yangc/gram-err-args.yang:47:29: error: invalid argument 'a b' for 'if-feature': unexpected text in if-feature expression
+../../../tests/yangc/gram-err-args.yang:48:44: error: invalid argument '/a' for 'refine': expected a (prefixed) identifier
+../../../tests/yangc/gram-err-args.yang:48:115: error: invalid argument '/a' for 'augment': expected a (prefixed) identifier
+../../../tests/yangc/gram-err-args.yang:49:5: error: invalid argument 'a/b' for 'augment': expected an absolute schema node identifier
+../../../tests/yangc/gram-err-args.yang:51:5: error: invalid argument 'a' for 'deviation': expected an absolute schema node identifier
+../../../tests/yangc/gram-err-args.yang:52:22: error: invalid argument 'sometimes' for 'deviate': expected not-supported, add, replace or delete
+../../../tests/yangc/gram-err-args.yang:53:29: error: invalid argument 'TRUE' for 'mandatory': expected true or false
+../../../tests/yangc/gram-err-args.yang:55:5: error: 'namespace' appears more than once in 'module' (first on line 3)
+../../../tests/yangc/gram-err-args.yang:55:5: warning: 'namespace' is out of order in 'module'
+../../../tests/yangc/gram-err-args.yang:55:5: error: invalid argument 'not a uri' for 'namespace': expected a URI with a scheme
+../../../tests/yangc/gram-err-args.yang:56:5: error: 'prefix' appears more than once in 'module' (first on line 4)
+../../../tests/yangc/gram-err-args.yang:56:5: warning: 'prefix' is out of order in 'module'

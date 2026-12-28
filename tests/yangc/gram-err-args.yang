@@ -1,0 +1,57 @@
+module gram-err-args {
+    yang-version 1.1;
+    namespace "urn:example:gram-err-args";
+    prefix t;
+    leaf 1bad { type string; }
+    leaf xml-thing { type string; }
+    leaf "a b" { type string; }
+    revision 2024-13-01;
+    revision 2023-02-29;
+    revision 2024-02-29;
+    revision 24-1-1;
+    status current;
+    container c {
+        status maybe;
+        config yes;
+        presence;
+        list l {
+            key "";
+            unique "";
+            min-elements -1;
+            max-elements 0;
+            max-elements unbounded;
+            ordered-by random;
+            leaf k { type string; }
+        }
+        list l2 { key "a  b:c"; unique "x/y z"; min-elements 01; max-elements 4294967296; }
+        list l3 { key "a/b"; unique "/a"; ordered-by user; }
+    }
+    leaf t1 { type string { length "1..5 | 7 | min..max"; pattern "x" { modifier invert-match; } } }
+    leaf t2 { type int8 { range "1..5 | 7.5 | min..max"; } }
+    leaf t3 { type string { length "1.5"; } }
+    leaf t4 { type string { length "1.."; } }
+    leaf t5 { type decimal64 { fraction-digits 0; } }
+    leaf t6 { type decimal64 { fraction-digits 19; } }
+    leaf t7 { type decimal64 { fraction-digits 18; range "-1.5..2.25"; } }
+    leaf t8 { type enumeration { enum "" ; enum " x"; enum "ok name"; enum a { value 2147483648; } enum b { value -2147483648; } } }
+    leaf t9 { type bits { bit a { position 4294967295; } bit b { position -1; } } }
+    leaf t10 { type leafref { path "../a[b = current()/../c/d]/e"; } }
+    leaf t11 { type leafref { path "/a/b:c"; } }
+    leaf t12 { type leafref { path "a/b"; } }
+    leaf t13 { type leafref { path "../a[b = c]"; } }
+    leaf t14 { type leafref { path "/a//b"; } }
+    leaf t15 { type string; if-feature "a and (b or not c)"; }
+    leaf t16 { type string; if-feature "a and"; }
+    leaf t17 { type string; if-feature "not(a)"; }
+    leaf t18 { type string; if-feature "(a"; }
+    leaf t19 { type string; if-feature "a b"; }
+    uses g { refine a/b { description x; } refine /a { description y; } augment "a/b" { leaf q { type string; } } augment "/a" { leaf r { type string; } } }
+    augment a/b { leaf q { type string; } }
+    augment "/a/b:c" { leaf q { type string; } }
+    deviation a { deviate add; }
+    deviation "/a" { deviate sometimes; }
+    leaf t20 { type string; mandatory "TRUE"; }
+    anyxml x { }
+    namespace "not a uri";
+    prefix "a-b";
+}

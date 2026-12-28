@@ -1,0 +1,4 @@
+../../../tests/yangc/gram-err-order-strict.yang:6:5: error: 'import' is out of order in 'module'
+../../../tests/yangc/gram-err-order-strict.yang:8:5: error: 'organization' is out of order in 'module'
+../../../tests/yangc/gram-err-order-strict.yang:10:5: error: 'revision' is out of order in 'module'
+../../../tests/yangc/gram-err-order-strict.yang:11:5: error: 'include' is out of order in 'module'

@@ -1,0 +1,21 @@
+module gram-err-card {
+    yang-version 1.1;
+    namespace "urn:example:gram-err-card";
+    prefix t;
+    description "a";
+    description "b";
+    reference "r";
+    leaf a { type string; type int8; }
+    leaf b { description "x"; }
+    leaf c { type string; config true; config false; mandatory true; }
+    leaf-list d { type string; default a; default b; min-elements 1; }
+    list e { key "a"; ordered-by user; ordered-by system; leaf a { type string; } }
+    deviation /t:a { }
+    deviation /t:a { deviate add; deviate delete { type string; } }
+    deviation /t:a { deviate not-supported { units x; } deviate replace { must "1"; } }
+    container f { leaf-list z { type string; } leaf y { description x; } input { } }
+    import foo;
+    foo bar;
+    leaf g { type string; container x; }
+    rpc r { input { leaf i { type string; } } input { } output { } }
+}

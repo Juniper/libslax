@@ -1,0 +1,10 @@
+module gram-ext {
+    yang-version 1.1;
+    namespace "urn:example:gram-ext";
+    prefix t;
+    import ietf-yang-types { prefix yt; }
+    extension thing { argument name { yin-element true; } description d; }
+    t:thing x { description "ok"; whatever 1; t:other { leaf zzz; } }
+    container c { t:thing y; leaf a { type string; t:thing "z"; } }
+    leaf l { type string; foo bar; }
+}

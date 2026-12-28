@@ -1,0 +1,4 @@
+../../../tests/yangc/gram-err-order.yang:6:5: warning: 'import' is out of order in 'module'
+../../../tests/yangc/gram-err-order.yang:8:5: warning: 'organization' is out of order in 'module'
+../../../tests/yangc/gram-err-order.yang:10:5: warning: 'revision' is out of order in 'module'
+../../../tests/yangc/gram-err-order.yang:11:5: warning: 'include' is out of order in 'module'

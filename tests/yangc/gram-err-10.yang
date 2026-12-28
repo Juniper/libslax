@@ -1,0 +1,19 @@
+module gram-err-10 {
+    yang-version 1;
+    namespace "urn:example:gram-err-10";
+    prefix t;
+    import a { description "x"; reference "y"; }
+    include b { description "x"; }
+    identity i { if-feature f; base a; base b; }
+    typedef tt { type string { pattern "x" { modifier invert-match; } } }
+    leaf-list ll { type string; default a; }
+    container c { action act { } notification n { must "1"; } anydata ad; }
+    leaf l1 { type string; if-feature "a and b"; }
+    leaf l2 { type string; if-feature a; }
+    rpc r { input { must "1"; } output { must "1"; } }
+    notification nn { must "1"; }
+    deviation /t:l1 { deviate add { default a; default b; } }
+    leaf l3 { type enumeration { enum a { if-feature f; } } }
+    leaf l4 { type bits { bit a { if-feature f; } } }
+    leaf l5 { type "1.1"; }
+}

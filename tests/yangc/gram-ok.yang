@@ -1,0 +1,33 @@
+module gram-ok {
+    yang-version 1.1;
+    namespace "urn:example:gram-ok";
+    prefix t;
+    import ietf-yang-types { prefix yt; revision-date 2013-07-15; description d; reference r; }
+    organization o;
+    contact c;
+    revision 2024-02-29 { description d; reference r; }
+    feature f1;
+    feature f2 { if-feature f1; }
+    identity base-id;
+    identity der { base base-id; base yt:foo; if-feature "f1 or f2"; }
+    typedef td { type string { length "1..max"; pattern "[a-z]+"; pattern "x" { modifier invert-match; error-message m; error-app-tag t; } } units u; default abc; }
+    grouping g { leaf a { type td; } action act { input { leaf i { type string; } } output { leaf o { type string; } } } notification nn { leaf n { type string; } } }
+    container c {
+        presence p;
+        must "1" { error-message m; error-app-tag t; description d; reference r; }
+        uses g { refine a { default x; } augment "act" { } }
+        list l { key "k1 yt:k2"; unique "a/b c"; min-elements 1; max-elements unbounded; ordered-by user; leaf k1 { type string; } }
+        choice ch { default s; leaf s { type string; } case c1 { leaf x { type string; } } container cc; }
+        anydata ad;
+        anyxml ax;
+        leaf lr { type leafref { path "../l[k1 = current()/../s]/k1"; require-instance false; } }
+        leaf-list ll { type union { type int8 { range "min..-1 | 5..max"; } type enumeration { enum a { value 1; } enum "b c"; } } default 1; default 2; }
+        leaf bb { type bits { bit a { position 0; } bit b; } }
+        leaf dd { type decimal64 { fraction-digits 18; range "-9.2..9.2"; } }
+    }
+    augment "/c/l" { leaf extra { type string; } case x { } }
+    rpc r1 { input { must "1"; leaf p { type string; } } output { leaf q { type string; } } }
+    notification n1 { must "1"; leaf p { type string; } }
+    deviation "/c/ad" { deviate not-supported; }
+    deviation "/c/l/k1" { deviate replace { type int8; units x; default 1; config false; mandatory true; } deviate add { must "1"; min-elements 1; } }
+}

@@ -1,0 +1,1 @@
+../../../tests/yangc/gram-err-root.yang:1:1: error: expected 'module' or 'submodule', not 'container'

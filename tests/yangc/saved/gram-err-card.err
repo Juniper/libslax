@@ -1,0 +1,16 @@
+../../../tests/yangc/gram-err-card.yang:6:5: error: 'description' appears more than once in 'module' (first on line 5)
+../../../tests/yangc/gram-err-card.yang:8:27: error: 'type' appears more than once in 'leaf' (first on line 8)
+../../../tests/yangc/gram-err-card.yang:9:5: error: 'leaf' requires a 'type' statement
+../../../tests/yangc/gram-err-card.yang:10:40: error: 'config' appears more than once in 'leaf' (first on line 10)
+../../../tests/yangc/gram-err-card.yang:12:40: error: 'ordered-by' appears more than once in 'list' (first on line 12)
+../../../tests/yangc/gram-err-card.yang:13:5: error: 'deviation' requires a 'deviate' statement
+../../../tests/yangc/gram-err-card.yang:14:52: error: 'type' is not allowed in 'deviate delete'
+../../../tests/yangc/gram-err-card.yang:15:46: error: 'units' is not allowed in 'deviate not-supported'
+../../../tests/yangc/gram-err-card.yang:15:75: error: 'must' is not allowed in 'deviate replace'
+../../../tests/yangc/gram-err-card.yang:16:48: error: 'leaf' requires a 'type' statement
+../../../tests/yangc/gram-err-card.yang:16:74: error: 'input' is not allowed in 'container'
+../../../tests/yangc/gram-err-card.yang:17:5: warning: 'import' is out of order in 'module'
+../../../tests/yangc/gram-err-card.yang:17:5: error: 'import' requires a 'prefix' statement
+../../../tests/yangc/gram-err-card.yang:18:5: error: unknown statement 'foo'
+../../../tests/yangc/gram-err-card.yang:19:27: error: 'container' is not allowed in 'leaf'
+../../../tests/yangc/gram-err-card.yang:20:47: error: 'input' appears more than once in 'rpc' (first on line 20)

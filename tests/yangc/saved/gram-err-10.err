@@ -1,0 +1,19 @@
+../../../tests/yangc/gram-err-10.yang:5:5: error: 'import' requires a 'prefix' statement
+../../../tests/yangc/gram-err-10.yang:5:16: error: 'description' in 'import' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:5:33: error: 'reference' in 'import' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:6:17: error: 'description' in 'include' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:7:18: error: 'if-feature' in 'identity' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:7:40: error: 'base' appears more than once in 'identity' (first on line 7)
+../../../tests/yangc/gram-err-10.yang:8:46: error: 'modifier' in 'pattern' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:9:33: error: 'default' in 'leaf-list' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:10:19: error: 'action' in 'container' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:10:34: error: 'notification' in 'container' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:10:63: error: 'anydata' in 'container' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:11:28: error: invalid argument 'a and b' for 'if-feature': expected a feature name (expressions need yang-version 1.1)
+../../../tests/yangc/gram-err-10.yang:13:21: error: 'must' in 'input' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:13:42: error: 'must' in 'output' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:14:23: error: 'must' in 'notification' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:15:48: error: 'default' appears more than once in 'deviate' (first on line 15)
+../../../tests/yangc/gram-err-10.yang:16:43: error: 'if-feature' in 'enum' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:17:35: error: 'if-feature' in 'bit' requires yang-version 1.1
+../../../tests/yangc/gram-err-10.yang:18:15: error: invalid argument '1.1' for 'type': expected an identifier, optionally prefixed
