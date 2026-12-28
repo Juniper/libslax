@@ -10,7 +10,8 @@
     stylesheet.  Two calls give the same nodes, its root has no
     parent, and the input still streams.  xsltproc doesn't
     normalize "./f.xml", so t7 is a second document there; pin
-    resolves both to one URI and gives 1.
+    resolves both to one URI and gives 1, and so does libslax,
+    since xmlResolvePath() now normalizes this case too.
 
     xsltproc:
 
