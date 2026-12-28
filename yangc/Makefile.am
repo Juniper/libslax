@@ -38,7 +38,8 @@ libyangcinc_HEADERS = \
 
 noinst_HEADERS = \
     yc_defs.h \
-    yc_int.h
+    yc_int.h \
+    yc_type.h
 
 libyangc_la_SOURCES = \
     yc_db.c \
@@ -49,6 +50,7 @@ libyangc_la_SOURCES = \
     yc_lex.c \
     yc_load.c \
     yc_parse.c \
+    yc_type.c \
     yc_version.c \
     yc_yin.c
 

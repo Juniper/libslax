@@ -27,8 +27,6 @@
 #include "yc_int.h"
 #include "yc_defs.h"
 
-#define YC_SNUM(_id) ((_id).ysid_atom.pfa_atom)
-
 static const char *yc_dk_names[YDK_COUNT] = {
     "typedef", "grouping", "identity", "feature", "extension"
 };
@@ -783,6 +781,9 @@ yc_iff_expr (yc_ifp_t *ifp)
     }
 }
 
+static void
+yc_defs_note_iff (yc_defset_t *dsp, yc_stmt_id_t id, yc_iff_t *expr);
+
 /*
  * Compile one if-feature statement.  If "owner" is a feature or an
  * identity the expression is kept there, and its features become
@@ -813,8 +814,13 @@ yc_defs_if_feature (yc_defset_t *dsp, yc_modinfo_t *mip, yc_stmt_id_t id,
     if (!ifp.ifp_failed && *ifp.ifp_cp)
         yc_iff_error(&ifp, "unexpected text", ifp.ifp_cp);
 
-    if (ifp.ifp_failed || owner == NULL) {
+    if (ifp.ifp_failed) {
         yc_iff_clean(&expr);
+        return;
+    }
+
+    if (owner == NULL) {
+        yc_defs_note_iff(dsp, id, &expr);
         return;
     }
 
@@ -868,6 +874,99 @@ yc_iff_eval (const yc_iff_t *yip, int (*featp)(yc_def_t *), unsigned *errp)
     }
 
     return sp == 1 ? stack[0] : 0;
+}
+
+/*
+ * Resolutions of type and base statements, kept in statement order
+ * (the walk visits statements in order) so later phases can find the
+ * typedef or identity a statement named without resolving it again.
+ */
+static void
+yc_defs_note_resolved (yc_defset_t *dsp, yc_stmt_id_t id, yc_def_t *ydp)
+{
+    if (yc_array_grow((void **) &dsp->ds_res, &dsp->ds_resmax,
+                      dsp->ds_nres, sizeof(*dsp->ds_res)) < 0)
+        return;
+
+    dsp->ds_res[dsp->ds_nres].yr_stmt = id;
+    dsp->ds_res[dsp->ds_nres].yr_def = ydp;
+    dsp->ds_nres += 1;
+}
+
+yc_def_t *
+yc_defs_resolved (yc_defset_t *dsp, yc_stmt_id_t id)
+{
+    unsigned lo = 0, hi = dsp->ds_nres;
+
+    while (lo < hi) {
+        unsigned mid = lo + (hi - lo) / 2;
+        uint32_t num = YC_SNUM(dsp->ds_res[mid].yr_stmt);
+
+        if (num == YC_SNUM(id))
+            return dsp->ds_res[mid].yr_def;
+        if (num < YC_SNUM(id))
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+
+    return NULL;
+}
+
+/*
+ * The if-feature expressions of statements that are not features or
+ * identities (enum, bit and so on), keyed by the statement holding
+ * them.  The expression is taken over by the list.
+ */
+static void
+yc_defs_note_iff (yc_defset_t *dsp, yc_stmt_id_t id, yc_iff_t *expr)
+{
+    yc_db_t *dbp = dsp->ds_db;
+
+    if (yc_array_grow((void **) &dsp->ds_sif, &dsp->ds_sifmax,
+                      dsp->ds_nsif, sizeof(*dsp->ds_sif)) < 0) {
+        yc_iff_clean(expr);
+        return;
+    }
+
+    dsp->ds_sif[dsp->ds_nsif].ysi_owner = yc_stmt_addr(dbp, id)->ys_parent;
+    dsp->ds_sif[dsp->ds_nsif].ysi_expr = *expr;
+    dsp->ds_nsif += 1;
+}
+
+static int
+yc_defs_feat_state (yc_def_t *ydp)
+{
+    return ydp->yd_enabled;
+}
+
+/* Do all the if-feature expressions of a statement hold? */
+int
+yc_defs_stmt_enabled (yc_defset_t *dsp, yc_stmt_id_t id)
+{
+    unsigned i, errs = 0;
+
+    for (i = 0; i < dsp->ds_nsif; i++)
+        if (YC_SNUM(dsp->ds_sif[i].ysi_owner) == YC_SNUM(id)
+                && !yc_iff_eval(&dsp->ds_sif[i].ysi_expr,
+                                yc_defs_feat_state, &errs))
+            return 0;
+
+    return 1;
+}
+
+/* Find a top-level definition of a module (or its submodules), quietly */
+yc_def_t *
+yc_defs_find (yc_defset_t *dsp, yc_modinfo_t *mip, yc_dk_t kind,
+              const char *name)
+{
+    return yc_defs_find_top(dsp, yc_fam(mip), kind, name);
+}
+
+yc_modinfo_t *
+yc_defs_family (yc_modinfo_t *mip)
+{
+    return yc_fam(mip);
 }
 
 /*
@@ -1116,6 +1215,7 @@ yc_defs_type (yc_defset_t *dsp, yc_modinfo_t *mip, yc_stmt_id_t id)
     if (ydp == NULL)
         return;
 
+    yc_defs_note_resolved(dsp, id, ydp);
     yc_defs_status_check(dsp, mip, id, ydp);
     yc_def_add_ref(owner, ydp);
     if (direct)
@@ -1155,6 +1255,7 @@ yc_defs_visit (yc_defset_t *dsp, yc_modinfo_t *mip, yc_stmt_id_t id)
         ydp = yc_defs_lookup(dsp, mip, id, YDK_IDENTITY, arg);
         if (ydp == NULL)
             break;
+        yc_defs_note_resolved(dsp, id, ydp);
         yc_defs_status_check(dsp, mip, id, ydp);
         owner = yc_defs_by_stmt(dsp, ysp->ys_parent);
         if (owner && owner->yd_kind == YDK_IDENTITY)
@@ -1323,6 +1424,10 @@ yc_defs_free (yc_modset_t *msp)
         free(dsp->ds_sel[i].yfs_module);
     }
 
+    for (i = 0; i < dsp->ds_nsif; i++)
+        yc_iff_clean(&dsp->ds_sif[i].ysi_expr);
+    free(dsp->ds_sif);
+    free(dsp->ds_res);
     free(dsp->ds_sel);
     free(dsp->ds_all);
     free(dsp->ds_top);

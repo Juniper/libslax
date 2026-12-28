@@ -144,6 +144,9 @@ struct yc_db_s {
     pa_fixed_t *yd_module;	/* yc_module_t table */
 };
 
+/* The number of a statement id, for sorting and searching */
+#define YC_SNUM(_id) ((_id).ysid_atom.pfa_atom)
+
 #define YC_SHIFT	12	/* Bit shift for fixed table paging */
 #define YC_MAX_ATOMS	(1<<26)	/* Max entries in a table */
 
@@ -530,6 +533,7 @@ struct yc_modset_s {
     yc_diag_t yms_diag;		/* Problems not tied to one file */
     yc_strlist_t yms_features;	/* "-F" feature selections */
     struct yc_defset_s *yms_defs; /* Definitions (yc_defs.c) */
+    struct yc_typeset_s *yms_types; /* Types (yc_type.c) */
 };
 
 

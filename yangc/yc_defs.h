@@ -81,6 +81,18 @@ typedef struct yc_fsel_s {
     unsigned yfs_max;
 } yc_fsel_t;
 
+/* The typedef or identity named by a type or base statement */
+typedef struct yc_res_s {
+    yc_stmt_id_t yr_stmt;
+    yc_def_t *yr_def;
+} yc_res_t;
+
+/* An if-feature expression held by a statement that is not a def */
+typedef struct yc_sif_s {
+    yc_stmt_id_t ysi_owner;
+    yc_iff_t ysi_expr;
+} yc_sif_t;
+
 struct yc_defset_s {
     yc_modset_t *ds_msp;
     yc_db_t *ds_db;
@@ -98,6 +110,12 @@ struct yc_defset_s {
     yc_fsel_t *ds_sel;		/* "-F" selections */
     unsigned ds_nsel;
     unsigned ds_selmax;
+    yc_res_t *ds_res;		/* Type and base resolutions, by statement */
+    unsigned ds_nres;
+    unsigned ds_resmax;
+    yc_sif_t *ds_sif;		/* If-features of enum, bit and so on */
+    unsigned ds_nsif;
+    unsigned ds_sifmax;
 };
 
 typedef struct yc_defset_s yc_defset_t;
@@ -125,6 +143,23 @@ yc_modset_add_features (yc_modset_t *msp, const char *spec);
 yc_def_t *
 yc_defs_lookup (yc_defset_t *dsp, yc_modinfo_t *mip, yc_stmt_id_t from,
                 yc_dk_t kind, const char *text);
+
+/* Return what a type or base statement resolved to, or NULL */
+yc_def_t *
+yc_defs_resolved (yc_defset_t *dsp, yc_stmt_id_t id);
+
+/* Do all the if-feature expressions held by a statement hold? */
+int
+yc_defs_stmt_enabled (yc_defset_t *dsp, yc_stmt_id_t id);
+
+/* Find a top-level definition of a module and its submodules, quietly */
+yc_def_t *
+yc_defs_find (yc_defset_t *dsp, yc_modinfo_t *mip, yc_dk_t kind,
+              const char *name);
+
+/* Return the module a file belongs to (itself, for a module) */
+yc_modinfo_t *
+yc_defs_family (yc_modinfo_t *mip);
 
 /* Is "id" derived from "base" (or is it "base", if orself)? */
 int

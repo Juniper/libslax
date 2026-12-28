@@ -22,13 +22,14 @@
 #include "slaxconfig.h"
 #include "yc_int.h"
 #include "yc_defs.h"
+#include "yc_type.h"
 
 static void
 yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--dump-modules] [--dump-defs] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
+            "[--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -72,7 +73,8 @@ yangc_check_file (const char *name)
 /* Load each file and what it needs; return true if there were errors */
 static int
 yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
-               int dump_defs, yc_strings_t *featp,
+               int dump_defs, int dump_types, const char *values_file,
+               yc_strings_t *featp,
                int out_form, unsigned gflags, int parse_only, yc_strings_t *pathsp,
                yc_strings_t *implp, int argc, char **argv)
 {
@@ -142,6 +144,19 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
         yc_modset_dump(msp, stdout);
     if (dump_defs)
         yc_defs_dump(msp, stdout);
+    if (dump_types)
+        yc_types_dump(msp, stdout);
+    if (values_file) {
+        FILE *vfp = fopen(values_file, "r");
+
+        if (vfp == NULL) {
+            fprintf(stderr, "yangc: cannot open '%s'\n", values_file);
+            failures += 1;
+        } else {
+            yc_types_check_file(msp, vfp, stdout);
+            fclose(vfp);
+        }
+    }
 
     free(named);
     yc_modset_close(msp);
@@ -158,6 +173,8 @@ main (int argc, char **argv)
         { "parse-only", no_argument, NULL, 'P' },
         { "dump-modules", no_argument, NULL, 'M' },
         { "dump-defs", no_argument, NULL, 'E' },
+        { "dump-types", no_argument, NULL, 'T' },
+        { "check-values", required_argument, NULL, 'C' },
         { "yang", no_argument, NULL, 'Y' },
         { "yin", no_argument, NULL, 'X' },
         { NULL, 0, NULL, 0 }
@@ -166,6 +183,8 @@ main (int argc, char **argv)
     int dump_stmts = 0;
     int dump_modules = 0;
     int dump_defs = 0;
+    int dump_types = 0;
+    const char *values_file = NULL;
     yc_strings_t features = { NULL, 0, 0 };
     int out_form = 0;
     yc_strings_t paths = { NULL, 0, 0 };
@@ -203,6 +222,14 @@ main (int argc, char **argv)
 
         case 'E':               /* --dump-defs */
             dump_defs = 1;
+            break;
+
+        case 'T':               /* --dump-types */
+            dump_types = 1;
+            break;
+
+        case 'C':               /* --check-values */
+            values_file = optarg;
             break;
 
         case 'F':               /* Feature selection */
@@ -254,7 +281,8 @@ main (int argc, char **argv)
         return rc;
     }
 
-    return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs, &features,
+    return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,
+                         dump_types, values_file, &features,
                          out_form, gflags, parse_only, &paths, &implemented,
                          argc - optind, argv + optind) ? 1 : 0;
 }
