@@ -150,5 +150,6 @@ typedef struct pin_var_binding_s {
 } pin_var_binding_t;
 
 #define PVBF_SHARED (1<<0)  /* pvb_own's fragment is bound elsewhere too */
+#define PVBF_UNBUILT (1<<1) /* A late global's place, not yet built */
 
 #endif /* LIBSLAX_PIN_VALUE_H */

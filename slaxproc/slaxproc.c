@@ -88,6 +88,7 @@ static int opt_no_readline;	/* Don't use readline/libedit */
 static int opt_partial;		/* Parse partial contents */
 static int opt_slax_output;	/* Make output in SLAX format */
 static int opt_remove_unused;	/* Drop unused namespace declarations */
+static int opt_globals_once;	/* A global's containers occur once */
 static int opt_rtfs;	/* Restore the RTF/node-set type distinction */
 static int opt_verbose;		/* How verbose do you want it? */
 static int opt_want_parens;	/* They really want the parens */
@@ -105,6 +106,7 @@ static struct opts {
     int o_echo_input;
     int o_encoding;
     int o_expression;
+    int o_globals_once;
     int o_ignore_arguments;
     int o_indent_width;
     int o_json;
@@ -151,6 +153,9 @@ static const char slaxproc_help[] =
 "\t--encoding <name>: specifies the input document encoding\n"
 "\t--exslt OR -e: enable the EXSLT library\n"
 "\t--expression <expr>: convert an expression\n"
+"\t--globals-once: with --pin, assume each element above the last\n"
+"\t\tstep of a global's path occurs once, so the global is built\n"
+"\t\twhen that step's parent closes\n"
 "\t--help OR -h: display this help message\n"
 "\t--html OR -H: Parse input data as HTML\n"
 "\t--ignore-arguments: Do not process any further arguments\n"
@@ -217,6 +222,7 @@ static struct option long_opts[] = {
     { "encoding", required_argument, &opts.o_encoding, 1 },
     { "exslt", no_argument, NULL, 'e' },
     { "expression", required_argument, &opts.o_expression, 1 },
+    { "globals-once", no_argument, &opts.o_globals_once, 1 },
     { "help", no_argument, NULL, 'h' },
     { "html", no_argument, NULL, 'H' },
     { "ignore-arguments", no_argument, &opts.o_ignore_arguments, 1 },
@@ -834,6 +840,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
 
     /* "--remove-unused" prunes unused namespace declarations */
     pin_rulebook_set_remove_unused(rb, opt_remove_unused);
+
+    /* "--globals-once" builds a global when its container closes */
+    pin_rulebook_set_globals_once(rb, opt_globals_once);
 
     int count = pin_compile(docp, xfp, rb, PIA_DISCARD, 0);
 
@@ -1493,6 +1502,9 @@ main (int argc UNUSED, char **argv)
 
 	    } else if (opts.o_expression) {
 		opt_expression = check_arg("expression");
+
+	    } else if (opts.o_globals_once) {
+		opt_globals_once = TRUE;
 
 	    } else if (opts.o_ignore_arguments) {
 		opt_ignore_arguments = TRUE;

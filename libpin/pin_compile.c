@@ -684,6 +684,23 @@ pin_reads_note (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
 }
 
 /*
+ * Note the variables a match pattern or key names (prb_pat_reads).  A
+ * pattern is tested when an element opens, so one that reads a late
+ * global can't wait for it to be built.
+ */
+static void
+pin_pat_reads_note (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
+{
+    if (xexp == NULL)
+        return;
+
+    for (int i = 0; i < xexp->px_var_count; i++)
+        pin_reads_var_add(rb, &rb->prb_pat_reads, xexp->px_vars[i]);
+    for (int i = 0; i < xexp->px_path_var_count; i++)
+        pin_reads_var_add(rb, &rb->prb_pat_reads, xexp->px_path_vars[i]);
+}
+
+/*
  * The record for the expression text, from the cache or parsed now;
  * see pin_xexpr_get().
  */
@@ -7770,17 +7787,57 @@ pin_brec_end (pin_rulebook_t *rb, xmlNodePtr node)
 }
 
 /*
+ * Return the builder that collects what the globals read of the
+ * input (prb_late_build), from the document node, making it on first
+ * use.  Returns NULL if out of memory.
+ */
+static pin_keep_build_t *
+pin_late_build_get (pin_rulebook_t *rb)
+{
+    if (rb->prb_late_build)
+	return rb->prb_late_build;
+
+    pin_keep_build_t *kbp = pin_calloc(1, sizeof(*kbp));
+    if (kbp == NULL)
+	return NULL;
+
+    pin_keep_build_init(kbp);
+    if (kbp->pkb_failed) {
+	xo_free(kbp);
+	return NULL;
+    }
+
+    rb->prb_late_build = kbp;
+    return kbp;
+}
+
+/* Free the late globals' builder (prb_late_build) */
+static void
+pin_late_build_free (pin_rulebook_t *rb)
+{
+    if (rb->prb_late_build == NULL)
+	return;
+
+    pin_keep_build_clean(rb->prb_late_build);
+    xo_free(rb->prb_late_build);
+    rb->prb_late_build = NULL;
+}
+
+/*
  * Compile the ops that build the value of global "name" (from "sel",
  * or else from the content of "child") and bind it, into the record
  * at index "idx" - 1, with the globals they read.  pin_compile() links
  * them into prb_global_ops.  A parameter's binding takes any value
- * given at run time instead.
+ * given at run time instead.  What it reads of the input goes into
+ * prb_late_build, so a global that reads the input can be built once
+ * that much of it has been read.
  */
 static void
 pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 			  uint32_t idx, const char *name, const char *sel)
 {
     nus_op_id_t head = nus_op_id_null_atom();
+    pin_keep_build_t *kbp = pin_late_build_get(rb);
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
@@ -7788,6 +7845,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	.poc_node = child,
 	.poc_global = 1,
 	.poc_doc_depth = 0,
+	.poc_keep = kbp,
     };
 
     rb->prb_gdecl_cur = idx;
@@ -7824,7 +7882,9 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	return;
 
     if (cur.poc_reach != XO_REACH_SELF || pin_ops_read_input(rb, head))
-	rb->prb_globals_late = true;
+	gdp->pgd_input = 1;
+    if ((cur.poc_reach & XO_REACH_OTHER) || kbp == NULL)
+	gdp->pgd_unplaced = 1;
     if (pin_ops_call_out(rb, head))
 	gdp->pgd_calls = 1;
 
@@ -7934,13 +7994,14 @@ pin_gdecl_cycle (pin_rulebook_t *rb, const uint32_t *stack, uint32_t from,
 }
 
 /*
- * Link the ops of global "idx" into prb_global_ops after those of the
- * globals it reads, depth first.  "stack" holds the globals being
- * ordered, "top" deep.  Returns -1 for a cycle (reported).
+ * Link the ops of global "idx" into the list at "headp", whose last op
+ * is "*tailp", after those of the globals it reads, depth first.
+ * "stack" holds the globals being ordered, "top" deep.  Returns -1
+ * for a cycle (reported).
  */
 static int
 pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
-                 uint32_t top, nus_op_t **tailp)
+                 uint32_t top, nus_op_id_t *headp, nus_op_t **tailp)
 {
     pin_global_decl_t *gdp = &rb->prb_gdecls[idx];
 
@@ -7963,7 +8024,7 @@ pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
         if (ridx == 0)
             continue;
 
-        if (pin_gdecl_order(rb, ridx - 1, stack, top + 1, tailp) < 0)
+        if (pin_gdecl_order(rb, ridx - 1, stack, top + 1, headp, tailp) < 0)
             return -1;
     }
 
@@ -7972,7 +8033,7 @@ pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
         return 0;
 
     if (*tailp == NULL)
-        rb->prb_global_ops = gdp->pgd_ops;
+        *headp = gdp->pgd_ops;
     else
         (*tailp)->nop_next = gdp->pgd_ops;
 
@@ -8026,12 +8087,254 @@ pin_reads_follow (pin_rulebook_t *rb, pin_reads_t *rp,
 }
 
 /*
+ * Decide when the late globals can be built, from what they read of
+ * the input (kbp), and return the PIN_GLATE_* kind.  K is found by
+ * walking down from the document while there's one child and it isn't
+ * a leaf (kept whole, or with no children listed), so every leaf's
+ * parent is at or below K.  Misc reads aren't kept by the input set,
+ * so they need it all.
+ */
+static uint8_t
+pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp)
+{
+    if (kbp == NULL || kbp->pkb_failed || kbp->pkb_far)
+	return PIN_GLATE_ALL;
+
+    for (uint32_t i = 0; i < kbp->pkb_count; i++) {
+	if (kbp->pkb_nodes[i].pkn_misc)
+	    return PIN_GLATE_ALL;
+    }
+
+    uint32_t root = pin_keep_flatten(rb, kbp);
+    if (root == PIN_KEEP_ALL)
+	return PIN_GLATE_ALL;
+
+    pin_keep_t *keeps = rb->prb_keeps;
+    uint32_t kidx = root;
+    uint8_t level = 0;
+    for (;;) {
+	uint32_t child = keeps[kidx].pk_child;
+	if (child == 0 || keeps[child].pk_next || keeps[child].pk_all
+	        || keeps[child].pk_child == 0)
+	    break;
+	kidx = child;
+	level += 1;
+    }
+
+    /* Only the root element's name and attributes are read */
+    if (level == 0) {
+	uint32_t child = keeps[root].pk_child;
+	if (child == 0 || keeps[child].pk_next || keeps[child].pk_all)
+	    return PIN_GLATE_ALL;
+
+	rb->prb_late_keep = root;
+	rb->prb_late_k = child;
+	rb->prb_late_k_level = 1;
+	return PIN_GLATE_OPEN;
+    }
+
+    /* K is the root element, which closes at the end anyway */
+    if (level == 1 || !rb->prb_globals_once)
+	return PIN_GLATE_ALL;
+
+    rb->prb_late_keep = root;
+    rb->prb_late_k = kidx;
+    rb->prb_late_k_level = level;
+    return PIN_GLATE_CLOSE;
+}
+
+/* Do the reads "rp" name a late global? */
+static bool
+pin_late_reads_any (pin_rulebook_t *rb, const pin_reads_t *rp)
+{
+    for (uint32_t i = 0; i < rp->prs_var_count; i++) {
+        uint32_t ridx = pin_gdecl_find(rb, rp->prs_vars[i]);
+        if (ridx && rb->prb_gdecls[ridx - 1].pgd_late)
+            return true;
+    }
+
+    return false;
+}
+
+/*
+ * Does the body of record "pbrp" read a late global in its own
+ * context: itself, or through the templates and functions it calls?
+ * The templates it applies are left out; they run on its children,
+ * which wait for the globals (pin_parse_late_defer).  What a callee
+ * applies is counted, to be safe.
+ */
+static bool
+pin_late_reads_self (pin_rulebook_t *rb, pin_body_rec_t *pbrp,
+                     uint32_t stamp)
+{
+    if (pin_late_reads_any(rb, &pbrp->pbr_reads))
+        return true;
+
+    pin_reads_t calls;
+    pin_reads_t reads;
+    bzero(&calls, sizeof(calls));
+    bzero(&reads, sizeof(reads));
+
+    for (uint32_t i = 0; i < pbrp->pbr_reads.prs_call_count; i++) {
+        pin_callee_t *pcep = &pbrp->pbr_reads.prs_calls[i];
+        if (pcep->pce_type != PCE_MODE)
+            pin_reads_call_add(&calls, pcep->pce_type, pcep->pce_name);
+    }
+
+    pbrp->pbr_stamp = stamp;
+    pin_reads_follow(rb, &reads, &calls, stamp);
+    bool self = pin_late_reads_any(rb, &reads);
+
+    pin_reads_clean(&calls);
+    pin_reads_clean(&reads);
+    return self;
+}
+
+/*
+ * Set PRF_LATE_READ on each match template's rule whose body reads a
+ * late global, directly or through the templates and functions it
+ * runs, and PRF_LATE_SELF on those that read one in their own context.
+ * Following a record's callees adds their reads to its own, which is
+ * fine, since the records go once linking is done; the first pass
+ * reads them as compiled.
+ */
+static void
+pin_late_readers (pin_rulebook_t *rb)
+{
+    uint32_t base = rb->prb_gdecl_count + 1;
+    uint32_t self_base = base + rb->prb_brec_count;
+
+    for (uint32_t i = 0; i < rb->prb_brec_count; i++) {
+        pin_body_rec_t *pbrp = &rb->prb_brecs[i];
+        if (nus_rule_id_is_null(pbrp->pbr_rule)
+                || !pin_late_reads_self(rb, pbrp, self_base + i))
+            continue;
+
+        nus_rule_t *prp = pin_rulebook_rule(rb, pbrp->pbr_rule);
+        if (prp)
+            prp->nr_flags |= PRF_LATE_SELF;
+    }
+
+    for (uint32_t i = 0; i < rb->prb_brec_count; i++) {
+        pin_body_rec_t *pbrp = &rb->prb_brecs[i];
+        if (nus_rule_id_is_null(pbrp->pbr_rule))
+            continue;
+
+        pbrp->pbr_stamp = base + i;  /* Itself, when it recurses */
+        pin_reads_follow(rb, &pbrp->pbr_reads, &pbrp->pbr_reads, base + i);
+        if (!pin_late_reads_any(rb, &pbrp->pbr_reads))
+            continue;
+
+        nus_rule_t *prp = pin_rulebook_rule(rb, pbrp->pbr_rule);
+        if (prp) {
+            prp->nr_flags |= PRF_LATE_READ;
+            rb->prb_late_read = true;
+        }
+    }
+}
+
+/*
+ * Mark the late globals: those whose ops read the input, and those
+ * that read a late global, directly or through the templates and
+ * functions they run (pgd_reads, once followed).  Then decide when
+ * they're built (prb_late_kind).  A late global whose reads can't be
+ * named, or that runs templates or functions whose reads of the input
+ * aren't followed, needs the whole input.
+ */
+static void
+pin_late_mark (pin_rulebook_t *rb)
+{
+    uint32_t count = rb->prb_gdecl_count;
+    pin_global_decl_t *gdecls = rb->prb_gdecls;
+
+    for (uint32_t i = 0; i < count; i++)
+        gdecls[i].pgd_late = gdecls[i].pgd_input;
+
+    for (bool changed = true; changed; ) {
+        changed = false;
+        for (uint32_t i = 0; i < count; i++) {
+            pin_global_decl_t *gdp = &gdecls[i];
+            if (gdp->pgd_late)
+                continue;
+
+            for (uint32_t j = 0; j < gdp->pgd_reads.prs_var_count; j++) {
+                uint32_t ridx = pin_gdecl_find(rb, gdp->pgd_reads.prs_vars[j]);
+                if (ridx && gdecls[ridx - 1].pgd_late) {
+                    gdp->pgd_late = 1;
+                    changed = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    bool any = false;
+    bool unplaced = false;
+    for (uint32_t i = 0; i < count; i++) {
+        pin_global_decl_t *gdp = &gdecls[i];
+        if (!gdp->pgd_late || nus_op_id_is_null(gdp->pgd_ops))
+            continue;
+
+        any = true;
+        if (gdp->pgd_unplaced || (gdp->pgd_input && gdp->pgd_calls))
+            unplaced = true;
+    }
+
+    if (!any)
+        rb->prb_late_kind = PIN_GLATE_NONE;
+    else if (unplaced || rb->prb_retain_all
+                 || pin_late_reads_any(rb, &rb->prb_pat_reads))
+        rb->prb_late_kind = PIN_GLATE_ALL;
+    else
+        rb->prb_late_kind = pin_late_place(rb, rb->prb_late_build);
+
+    rb->prb_globals_late = (rb->prb_late_kind == PIN_GLATE_ALL);
+    pin_late_build_free(rb);
+
+    if (rb->prb_late_kind == PIN_GLATE_OPEN
+            || rb->prb_late_kind == PIN_GLATE_CLOSE)
+        pin_late_readers(rb);
+}
+
+/*
+ * Build the late globals at the root's close after all: the whole
+ * input is kept for another reason, so there's nothing to gain.  Their
+ * ops follow the early ones, which never read them.
+ */
+static void
+pin_late_to_all (pin_rulebook_t *rb)
+{
+    if (rb->prb_late_kind != PIN_GLATE_OPEN
+            && rb->prb_late_kind != PIN_GLATE_CLOSE)
+        return;
+
+    nus_op_t *tail = NULL;
+    for (nus_op_id_t oid = rb->prb_global_ops; !nus_op_id_is_null(oid); ) {
+        tail = pin_op_addr(rb, oid);
+        if (tail == NULL)
+            break;
+        oid = tail->nop_next;
+    }
+
+    if (tail)
+        tail->nop_next = rb->prb_late_ops;
+    else
+        rb->prb_global_ops = rb->prb_late_ops;
+
+    rb->prb_late_ops = nus_op_id_null_atom();
+    rb->prb_late_kind = PIN_GLATE_ALL;
+    rb->prb_globals_late = true;
+}
+
+/*
  * Link the ops of each global into prb_global_ops, each after those
  * of the globals it reads, directly or through the templates and
  * functions it runs, and otherwise in the order compiled, with those
  * that call templates or functions after the rest.  A global that
- * reads itself, directly or through others, is an error.  Then free
- * the records, which are only needed while compiling.
+ * reads itself, directly or through others, is an error.  Late globals
+ * built apart from the rest go into prb_late_ops instead; an early
+ * global never reads one.  Then free the records, which are only
+ * needed while compiling.
  */
 static void
 pin_compile_globals_link (pin_rulebook_t *rb)
@@ -8043,16 +8346,28 @@ pin_compile_globals_link (pin_rulebook_t *rb)
         pin_reads_follow(rb, rp, rp, i + 1);
     }
 
+    pin_late_mark(rb);
+    bool split = (rb->prb_late_kind == PIN_GLATE_OPEN
+                  || rb->prb_late_kind == PIN_GLATE_CLOSE);
+
     if (count > 0) {
         uint32_t *stack = xo_realloc(NULL, count * sizeof(*stack));
-        nus_op_t *tail = NULL;
 
         /* Those that call templates or functions go last */
         int rc = 0;
-        for (int calls = 0; stack && rc == 0 && calls < 2; calls++) {
-            for (uint32_t i = 0; rc == 0 && i < count; i++) {
-                if (rb->prb_gdecls[i].pgd_calls == calls)
-                    rc = pin_gdecl_order(rb, i, stack, 0, &tail);
+        for (int late = 0; stack && rc == 0 && late < (split ? 2 : 1);
+                late++) {
+            nus_op_id_t *headp = late ? &rb->prb_late_ops
+                : &rb->prb_global_ops;
+            nus_op_t *tail = NULL;
+
+            for (int calls = 0; rc == 0 && calls < 2; calls++) {
+                for (uint32_t i = 0; rc == 0 && i < count; i++) {
+                    pin_global_decl_t *gdp = &rb->prb_gdecls[i];
+                    if (gdp->pgd_calls == calls
+                            && (!split || gdp->pgd_late == late))
+                        rc = pin_gdecl_order(rb, i, stack, 0, headp, &tail);
+                }
             }
         }
 
@@ -8066,6 +8381,7 @@ pin_compile_globals_link (pin_rulebook_t *rb)
     rb->prb_gdecl_count = 0;
     rb->prb_gdecl_max = 0;
 
+    pin_reads_clean(&rb->prb_pat_reads);
     for (uint32_t i = 0; i < rb->prb_brec_count; i++)
         pin_reads_clean(&rb->prb_brecs[i].pbr_reads);
     xo_free(rb->prb_brecs);
@@ -8239,6 +8555,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 	xmlFree(match);
 	return -1;
     }
+    pin_pat_reads_note(rb, xexp);
 
     if (pin_misc_pattern_reads(match_str))
 	rb->prb_misc_all = true;
@@ -8308,6 +8625,8 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
     bzero(prp, sizeof(*prp));
     prp->nr_mode = mode_id;
     prp->nr_src = pin_src_node(rb, child);
+    if (rb->prb_brec_cur != 0)
+	rb->prb_brecs[rb->prb_brec_cur - 1].pbr_rule = rid;
 
     /*
      * Stream where we can, buffer when we must.  Op dispatch runs the
@@ -8933,6 +9252,8 @@ pin_compile_key (xmlNodePtr knode, pin_rulebook_t *rb)
 					nus_namepool_atom(pwp, local, TRUE));
     pin_xexpr_t *mxexp = pin_xexpr_get(rb, (const char *) match);
     pin_xexpr_t *uxexp = pin_xexpr_get(rb, (const char *) use);
+    pin_pat_reads_note(rb, mxexp);
+    pin_pat_reads_note(rb, uxexp);
     if (key == UINT32_MAX || mxexp == NULL || uxexp == NULL) {
 	rc = -1;
 	goto out;
@@ -9788,6 +10109,8 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     pin_compile_apply_self(rb);
     rb->prb_builtin = true;
 
+    if (rb->prb_retain_all)
+	pin_late_to_all(rb);
     if (rb->prb_globals_late)
 	rb->prb_retain_all = true;
     if (rb->prb_retain_all && pin_compile_retain_all(rb) < 0) {

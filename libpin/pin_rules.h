@@ -66,6 +66,10 @@ typedef struct _xmlDoc *(*pin_module_loader_func_t)(const char *url,
 				    (BIA_COPY_OF, BIA_VALUE_SELF); used
 				    instead of nr_close_ops when
 				    prb_self_stream */
+#define PRF_LATE_READ	(1<<4)	/* Its body, or what it runs, reads a
+				    late global (prb_late_ops) */
+#define PRF_LATE_SELF	(1<<5)	/* So does its body, in its own context,
+				    leaving out the templates it applies */
 
 /* Flags for nrs_flags */
 #define PRBSF_INUSE	(1<<0)	/* State is used/defined */
@@ -93,6 +97,20 @@ typedef struct pin_keep_s {
     uint8_t pk_all;		/* Keep the whole subtree */
     uint8_t pk_misc;		/* Misc set: PIN_KMISC_* */
 } pin_keep_t;
+
+/*
+ * When the late globals (those that read the input) are built.  Their
+ * input set is complete at K, the deepest element that holds the
+ * parents of every path's last step.  The root element's name and
+ * attributes are complete at its open.  Anything deeper is complete
+ * at K's close only if each element above the last steps occurs once
+ * (prb_globals_once).  Otherwise the whole input is kept and the
+ * globals are built at the root element's close, as prb_globals_late.
+ */
+#define PIN_GLATE_NONE	0	/* No global reads the input */
+#define PIN_GLATE_OPEN	1	/* At the root element's open */
+#define PIN_GLATE_CLOSE	2	/* At K's close */
+#define PIN_GLATE_ALL	3	/* At the root's close (prb_globals_late) */
 
 /* Flags for pk_misc */
 #define PIN_KMISC_HERE	(1<<0)	/* Keep the element's misc children */
@@ -213,6 +231,10 @@ typedef struct pin_global_decl_s {
     int16_t pgd_prec;		/* Import precedence of the declaration */
     uint8_t pgd_mark;		/* Ordering state (PGDM_*) */
     uint8_t pgd_calls;		/* Its ops call templates or functions */
+    uint8_t pgd_input;		/* Its ops read the input */
+    uint8_t pgd_unplaced;	/* It reads input that the late input
+				   set can't name (prb_late_kind) */
+    uint8_t pgd_late;		/* It reads the input, or a late global */
     nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
     nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
     pin_reads_t pgd_reads;	/* What its ops read and run */
@@ -229,6 +251,7 @@ typedef struct pin_body_rec_s {
     uint32_t pbr_stamp;		/* The last global (index + 1) whose
 				   reads took its reads */
     pin_reads_t pbr_reads;	/* What its ops read and run */
+    nus_rule_id_t pbr_rule;	/* A match template's rule, or null */
 } pin_body_rec_t;
 
 #define PGDM_NEW	0	/* Not yet ordered */
@@ -475,6 +498,10 @@ typedef struct pin_rulebook_s {
 				     element drops namespace declarations
 				     nothing in its subtree uses
 				     ("--remove-unused") */
+    bool prb_globals_once;	  /* Each element above the last step of
+				     a global's path occurs once, so the
+				     global is built when that step's
+				     parent closes ("--globals-once") */
     pin_module_loader_func_t prb_module_loader; /* Compile-time only:
 				     reads an xsl:include or xsl:import
 				     module (NULL means xmlReadFile()) */
@@ -572,9 +599,30 @@ typedef struct pin_rulebook_s {
     nus_op_id_t           prb_global_ops; /* Builds body-valued globals; run
 					     once, before the input, or at
 					     its end (prb_globals_late) */
+    nus_op_id_t           prb_late_ops;   /* Builds the late globals, those
+					     that read the input, when
+					     their input set is complete
+					     (PIN_GLATE_OPEN or _CLOSE) */
     bool                  prb_globals_late; /* A global reads the input, so
 					     the globals are built when
-					     the root element closes */
+					     the root element closes
+					     (PIN_GLATE_ALL) */
+    struct pin_keep_build_s *prb_late_build; /* Compile-time only: what
+					     the globals read of the
+					     input, from the document */
+    uint8_t               prb_late_kind;  /* PIN_GLATE_* */
+    bool                  prb_late_read;  /* A rule has PRF_LATE_READ */
+    pin_reads_t           prb_pat_reads;  /* Compile-time only: variables
+					     that match patterns and keys
+					     name */
+    uint8_t               prb_late_k_level; /* K's level (the root
+					     element is 1) */
+    uint32_t              prb_late_keep;  /* The late globals' input set:
+					     the document's node in
+					     prb_keeps, or 0 */
+    uint32_t              prb_late_k;     /* The input set's node for K,
+					     the element whose close
+					     completes it */
     bool                  prb_retain_all; /* An XPath reaches outside its
 					     context node's subtree and
 					     ancestors, so the whole input
@@ -855,6 +903,20 @@ pin_rulebook_set_remove_unused (pin_rulebook_t *prbp, bool remove);
 
 bool
 pin_rulebook_get_remove_unused (pin_rulebook_t *prbp);
+
+/*
+ * Set or get the "globals-once" mode.  A global over /top/config/x is
+ * complete only when /top closes, since another config may follow,
+ * so by default it's built then, and the whole input is kept.  With
+ * "globals-once" set, each element above a path's last step is taken
+ * to occur once, so the global is built when config closes, and a
+ * second config is a run-time error.  Set it before pin_compile().
+ */
+void
+pin_rulebook_set_globals_once (pin_rulebook_t *prbp, bool once);
+
+bool
+pin_rulebook_get_globals_once (pin_rulebook_t *prbp);
 
 /*
  * The output method the stylesheet names: slax:make, else xsl:output's

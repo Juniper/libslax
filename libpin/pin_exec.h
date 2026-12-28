@@ -339,6 +339,9 @@ typedef struct pin_exec_state_s {
     uint32_t           pes_var_size;
     uint32_t           pes_global_var_count; /* The first ones are globals */
     uint32_t           pes_owned;   /* Some binding has had a pvb_own */
+    uint32_t           pes_unbuilt; /* Number of PVBF_UNBUILT bindings */
+    uint8_t            pes_late_build; /* pin_exec_run_late() is running */
+    nus_workspace_t   *pes_late_wsp; /* Names an unbuilt global read */
 
     /*
      * Fragments built for values.  A rebinding doesn't free the old
@@ -459,6 +462,25 @@ int
 pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 		      nus_op_id_t start, nus_node_id_t doc_node);
 
+/*
+ * Bind an unbuilt place for each global that the late ops "start"
+ * (prb_late_ops) bind, after the early globals, so they stay among
+ * the globals whatever is bound later.  Reading one before
+ * pin_exec_run_late() fills it is a fatal error.
+ */
+int
+pin_exec_bind_late (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+		    nus_op_id_t start);
+
+/*
+ * Run the late ops "start", with the document node as their context,
+ * filling the places pin_exec_bind_late() made.  No template may be
+ * running.
+ */
+int
+pin_exec_run_late (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+		   nus_op_id_t start, nus_node_id_t doc_node);
+
 /* Stage one {name, value} pending param for the next call.  Returns 0
  * on success, -1 on OOM. */
 int
@@ -523,6 +545,15 @@ const char *pin_exec_value_str (pin_exec_state_t *esp, nus_workspace_t *pwp,
 				pin_value_t v);
 
 struct xo_buffer_s;
+
+/*
+ * Return the string value of the variable "name_atom" as the running
+ * template sees it (between templates, a global), built in "bufp"
+ * when needed, or NULL when it has no binding.
+ */
+const char *
+pin_exec_var_string (pin_exec_state_t *esp, nus_workspace_t *pwp,
+		     uint32_t name_atom, struct xo_buffer_s *bufp);
 void pin_sort_nodes (struct pin_parse_s *parsep, pin_exec_state_t *esp,
                      const char *spec, nus_node_id_t *nodes, uint32_t count);
 void pin_exec_eval_expr_append (nus_workspace_t *pwp, nus_node_id_t ctx_node,

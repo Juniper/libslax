@@ -59,7 +59,28 @@ typedef struct pin_istack_s {
     nus_boolean_t ps_sib_defer;	/* Children are kept for our close */
     unsigned ps_sib_emit;	/* Our PSE_CONTENT, while deferring */
     nus_node_id_t ps_sib_first;	/* First kept child */
+
+    /*
+     * Until the late globals are built, the input they read stays in
+     * the store, whatever its rules do with it.  This is our place in
+     * that set (rulebook prb_late_keep).
+     */
+    uint32_t ps_late_keep;	/* PIN_LATE_*, or a node in prb_keeps */
+
+    /*
+     * On the set's path, while the late globals wait: from our first
+     * child that isn't on the path, the children are kept without
+     * dispatch and our text isn't sent.  Once the globals are built,
+     * templates are applied to them and freed (pin_parse_late_flush).
+     */
+    nus_boolean_t ps_late_defer; /* Children wait for the globals */
+    nus_boolean_t ps_late_hold;	/* Our ps_hold, while deferring */
+    nus_node_id_t ps_late_first; /* First kept child */
+    nus_node_id_t ps_late_prev;	/* The child before it, or null */
 } pin_istack_t;
+
+#define PIN_LATE_NONE	0	/* Not in the late globals' input set */
+#define PIN_LATE_ALL	UINT32_MAX /* In it, with all below us */
 
 /*
  * Values for ps_stream_read.  A child opens without dispatch: under
