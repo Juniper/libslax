@@ -675,6 +675,72 @@ EXTRA_DIST = \
     pin_08.274.xml \
     pin_08.275.in \
     pin_08.275.xml \
+    pin_08.276.in \
+    pin_08.276.xml \
+    pin_08.277.in \
+    pin_08.277.xml \
+    pin_08.278.in \
+    pin_08.278.xml \
+    pin_08.279.in \
+    pin_08.279.xml \
+    pin_08.280.in \
+    pin_08.280.xml \
+    pin_08.281.in \
+    pin_08.281.xml \
+    pin_08.282.in \
+    pin_08.282.xml \
+    pin_08.283.in \
+    pin_08.283.xml \
+    pin_08.284.in \
+    pin_08.284.xml \
+    pin_08.285.in \
+    pin_08.285.xml \
+    pin_08.286.in \
+    pin_08.286.xml \
+    pin_08.287.in \
+    pin_08.287.xml \
+    pin_08.288.in \
+    pin_08.288.xml \
+    pin_08.289.in \
+    pin_08.289.xml \
+    pin_08.290.in \
+    pin_08.290.xml \
+    pin_08.291.in \
+    pin_08.291.xml \
+    pin_08.292.in \
+    pin_08.292.xml \
+    pin_08.293.in \
+    pin_08.293.xml \
+    pin_08.294.in \
+    pin_08.294.xml \
+    pin_08.295.in \
+    pin_08.295.xml \
+    pin_08.296.in \
+    pin_08.296.xml \
+    pin_08.297.in \
+    pin_08.297.xml \
+    pin_08.298.in \
+    pin_08.298.xml \
+    pin_08.299.in \
+    pin_08.299.xml \
+    pin_08.300.in \
+    pin_08.300.xml \
+    pin_08.301.in \
+    pin_08.301.xml \
+    pin_08.302.in \
+    pin_08.302.xml \
+    pin_08.303.in \
+    pin_08.303.xml \
+    pin_08.304.in \
+    pin_08.304.xml \
+    pin_08.305.in \
+    pin_08.305.xml \
+    pin_08.306.in \
+    pin_08.306.xml \
+    pin_08.307.in \
+    pin_08.307.xml \
+    pin_08.308.in \
+    pin_08.308.xml \
     pin_08.docs/f.xml \
     pin_08.docs/g.xml \
     pin_08.docs/files.xml \
@@ -732,6 +798,11 @@ EXTRA_DIST = \
     pin_09.26.xml \
     pin_09.27.in \
     pin_09.27.xml \
+    pin_09.28.in \
+    pin_09.28.xml \
+    pin_09.29.in \
+    pin_09.30.in \
+    pin_09.31.in \
     ${SAVEDDATA}
 
 S2O = | ${SED} '1,/@@/d'

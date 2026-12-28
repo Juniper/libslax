@@ -203,6 +203,19 @@ pin_parse_build_push (pin_parse_t *parsep, nus_node_id_t root);
 nus_node_id_t
 pin_parse_build_pop (pin_parse_t *parsep);
 
+/*
+ * Send all output to "sinkp" (a redirect's file), as a build does,
+ * until the matching pin_parse_sink_pop().  The parse owns the sink
+ * from here on, even on failure.  Returns 0, or -1 on failure (and
+ * then there is nothing to pop).
+ */
+int
+pin_parse_sink_push (pin_parse_t *parsep, struct nus_output_s *sinkp);
+
+/* Finish and free the innermost build or sink */
+void
+pin_parse_sink_pop (pin_parse_t *parsep);
+
 void
 pin_parse_set_rulebook (pin_parse_t *parsep, pin_rulebook_t *rulebook);
 

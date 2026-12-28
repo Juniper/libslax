@@ -1,0 +1,13 @@
+compiled 1 pattern
+<wrap>
+   <item a="1" b="x &amp; y">
+      <n>one</n>
+      <m k="v">two<z/>&lt;three&gt;</m>
+   </item>
+   <after/>
+1</wrap>
+<wrap>
+   <item a="2"/>
+   <after/>
+2</wrap>
+left

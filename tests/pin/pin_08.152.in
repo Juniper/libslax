@@ -5,9 +5,8 @@
 <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
 
   <!--
-    The comment() node test compiles and passes the reach check, on
-    the self axis and the child axis.  The input's comments are not
-    kept, so the child count is 0 here (xsltproc gives 1).
+    The comment() node test on the self axis and the child axis.
+    count(comment()) keeps item's own comments, so b is 1.
     Expected (xsltproc, one line):
       <out><r a="0" b="1" c="0" d="1"/></out>
   -->

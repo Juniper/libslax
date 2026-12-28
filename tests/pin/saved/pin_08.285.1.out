@@ -1,0 +1,17 @@
+compiled 4 patterns
+<out>
+   <na>t1
+<!-- c1 --><item xmlns:p="urn:p" n="1">x<p:z/></item>t2
+<?pi d?><other xmlns:p="urn:p"/></na>
+   <nb>
+      <item xmlns:p="urn:p" n="2"/>
+      <other xmlns:p="urn:p">o</other>
+   </nb>
+   <nc>
+      <item xmlns:q="urn:q" xmlns:p="urn:p" q:n="3">y</item>
+      <item xmlns:q="urn:q" xmlns:p="urn:p">w</item>
+   </nc>
+   <na/>
+   <nb/>
+   <nc/>
+</out>

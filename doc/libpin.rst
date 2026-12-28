@@ -74,6 +74,10 @@ variable.  It never holds output written to the result.
   any more.  An element's subtree is kept only while something will
   still read it, such as a template body that runs when the element
   closes, a for-each, a sort or a live node-set.
+* **Comments and PIs are kept only where an expression reads them.**
+  ``count(comment())`` keeps the context element's own comments, not
+  those of its children; ``.//comment()`` and ``copy-of`` keep the
+  whole subtree's.  A streamed copy writes them without storing them.
 * **Index mode.**  With no rulebook, nothing is dropped and the store
   holds the whole document.  This is the "index" use: parse a fixed
   file once, then run scripts and search paths against the store.

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.294.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A pattern predicate that reads comments.
+  -->
+  <xsl:template match="item[comment()]"><y/></xsl:template>
+  <xsl:template match="item"><n/></xsl:template>
+</xsl:stylesheet>

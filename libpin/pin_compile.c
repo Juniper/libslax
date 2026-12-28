@@ -378,8 +378,17 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
 
         if (colon || !pin_xexpr_name_in(func, pin_xexpr_string_funcs))
             xexp->px_flags |= PXF_CALLS;
-        if (colon)
+        if (colon) {
             xexp->px_flags |= PXF_PCALL;
+
+            /* A "{uri}local" name may have colons in its URI */
+            const char *brace = (*func == '{') ? strchr(func, '}') : NULL;
+            if (brace)
+                local = brace + 1;
+            if (!pin_xexpr_list_add(&xexp->px_funcs, &xexp->px_func_count,
+                                    local))
+                return -1;
+        }
         break;
 
     case XO_EVAL_WALK_PATH:
@@ -540,62 +549,138 @@ pin_xexpr_analyze (struct xo_xparse_data_s *xdp, pin_xexpr_t *xexp)
 }
 
 /*
- * Add the variable "name" to the reads of global "gdp", once.
+ * Add the variable "nid" to the reads "rp", once
  */
 static void
-pin_gdecl_read_add (pin_rulebook_t *rb, pin_global_decl_t *gdp,
-                    const char *name)
+pin_reads_var_add_id (pin_reads_t *rp, nus_name_id_t nid)
+{
+    if (nus_name_id_is_null(nid))
+        return;
+
+    for (uint32_t i = 0; i < rp->prs_var_count; i++) {
+        if (nus_name_id_equal(rp->prs_vars[i], nid))
+            return;
+    }
+
+    if (rp->prs_var_count == rp->prs_var_max) {
+        uint32_t newmax = rp->prs_var_max ? rp->prs_var_max * 2 : 4;
+        nus_name_id_t *newp = xo_realloc(rp->prs_vars,
+                                         newmax * sizeof(*newp));
+        if (newp == NULL)
+            return;
+
+        rp->prs_vars = newp;
+        rp->prs_var_max = newmax;
+    }
+
+    rp->prs_vars[rp->prs_var_count] = nid;
+    rp->prs_var_count += 1;
+}
+
+/*
+ * Add the variable "name" to the reads "rp", once
+ */
+static void
+pin_reads_var_add (pin_rulebook_t *rb, pin_reads_t *rp, const char *name)
 {
     if (name == NULL || *name == '\0')
         return;
     if (*name == '$')
         name += 1;
 
-    nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace, name, TRUE);
-    if (nus_name_id_is_null(nid))
-        return;
-
-    for (uint32_t i = 0; i < gdp->pgd_read_count; i++) {
-        if (nus_name_id_equal(gdp->pgd_reads[i], nid))
-            return;
-    }
-
-    if (gdp->pgd_read_count == gdp->pgd_read_max) {
-        uint32_t newmax = gdp->pgd_read_max ? gdp->pgd_read_max * 2 : 4;
-        nus_name_id_t *newp = xo_realloc(gdp->pgd_reads,
-                                         newmax * sizeof(*newp));
-        if (newp == NULL)
-            return;
-
-        gdp->pgd_reads = newp;
-        gdp->pgd_read_max = newmax;
-    }
-
-    gdp->pgd_reads[gdp->pgd_read_count] = nid;
-    gdp->pgd_read_count += 1;
+    pin_reads_var_add_id(rp,
+                         nus_namepool_atom(rb->prb_workspace, name, TRUE));
 }
 
 /*
- * While a global's ops are compiled (prb_gdecl_cur), every expression
- * they use comes through pin_xexpr_get(), so the variables it reads
- * are the global's reads.
+ * Add the callee of type "type" (PCE_*) and name "nid" to the reads
+ * "rp", once
  */
 static void
-pin_gdecl_reads_note (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
+pin_reads_call_add (pin_reads_t *rp, uint8_t type, nus_name_id_t nid)
 {
-    if (rb->prb_gdecl_cur == 0 || xexp == NULL)
+    for (uint32_t i = 0; i < rp->prs_call_count; i++) {
+        if (rp->prs_calls[i].pce_type == type
+                && nus_name_id_equal(rp->prs_calls[i].pce_name, nid))
+            return;
+    }
+
+    if (rp->prs_call_count == rp->prs_call_max) {
+        uint32_t newmax = rp->prs_call_max ? rp->prs_call_max * 2 : 4;
+        pin_callee_t *newp = xo_realloc(rp->prs_calls,
+                                        newmax * sizeof(*newp));
+        if (newp == NULL)
+            return;
+
+        rp->prs_calls = newp;
+        rp->prs_call_max = newmax;
+    }
+
+    rp->prs_calls[rp->prs_call_count].pce_type = type;
+    rp->prs_calls[rp->prs_call_count].pce_name = nid;
+    rp->prs_call_count += 1;
+}
+
+/* Free the reads' arrays */
+static void
+pin_reads_clean (pin_reads_t *rp)
+{
+    xo_free(rp->prs_vars);
+    xo_free(rp->prs_calls);
+    bzero(rp, sizeof(*rp));
+}
+
+/*
+ * The reads of the global (prb_gdecl_cur) or the template or function
+ * (prb_brec_cur) whose ops are being compiled, or NULL
+ */
+static pin_reads_t *
+pin_reads_cur (pin_rulebook_t *rb)
+{
+    if (rb->prb_gdecl_cur != 0)
+        return &rb->prb_gdecls[rb->prb_gdecl_cur - 1].pgd_reads;
+    if (rb->prb_brec_cur != 0)
+        return &rb->prb_brecs[rb->prb_brec_cur - 1].pbr_reads;
+    return NULL;
+}
+
+/*
+ * Note that the ops being compiled run the callee of type "type"
+ * (PCE_*) and name "nid"
+ */
+static void
+pin_reads_call_note (pin_rulebook_t *rb, uint8_t type, nus_name_id_t nid)
+{
+    pin_reads_t *rp = pin_reads_cur(rb);
+
+    if (rp)
+        pin_reads_call_add(rp, type, nid);
+}
+
+/*
+ * While a global's, template's or function's ops are compiled, every
+ * expression they use comes through pin_xexpr_get(), so the variables
+ * it reads, and the functions it calls, are theirs.
+ */
+static void
+pin_reads_note (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
+{
+    pin_reads_t *rp = pin_reads_cur(rb);
+    if (rp == NULL || xexp == NULL)
         return;
 
-    pin_global_decl_t *gdp = &rb->prb_gdecls[rb->prb_gdecl_cur - 1];
-
-    if (xexp->px_flags & PXF_PCALL)
-        gdp->pgd_calls = 1;
+    if (rb->prb_gdecl_cur != 0 && (xexp->px_flags & PXF_PCALL))
+        rb->prb_gdecls[rb->prb_gdecl_cur - 1].pgd_calls = 1;
     for (int i = 0; i < xexp->px_var_count; i++)
-        pin_gdecl_read_add(rb, gdp, xexp->px_vars[i]);
+        pin_reads_var_add(rb, rp, xexp->px_vars[i]);
     for (int i = 0; i < xexp->px_path_var_count; i++)
-        pin_gdecl_read_add(rb, gdp, xexp->px_path_vars[i]);
+        pin_reads_var_add(rb, rp, xexp->px_path_vars[i]);
     if (xexp->px_kind == PXK_VAR || xexp->px_kind == PXK_NODE_SET)
-        pin_gdecl_read_add(rb, gdp, xexp->px_name);
+        pin_reads_var_add(rb, rp, xexp->px_name);
+    for (int i = 0; i < xexp->px_func_count; i++)
+        pin_reads_call_add(rp, PCE_FUNC,
+                           nus_namepool_atom(rb->prb_workspace,
+                                             xexp->px_funcs[i], TRUE));
 }
 
 /*
@@ -667,7 +752,7 @@ pin_xexpr_get (pin_rulebook_t *rb, const char *text)
 {
     pin_xexpr_t *xexp = pin_xexpr_lookup(rb, text);
 
-    pin_gdecl_reads_note(rb, xexp);
+    pin_reads_note(rb, xexp);
     return xexp;
 }
 
@@ -706,6 +791,9 @@ pin_xexpr_down_path (const pin_xexpr_t *xexp)
 
     return path;
 }
+
+static void
+pin_misc_rec_fe (pin_rulebook_t *rb, nus_body_instr_id_t bid);
 
 /*
  * Allocate one body instruction, chain it onto the linked list via *nextp,
@@ -1252,6 +1340,9 @@ pin_compile_cond_filter (pin_rulebook_t *rb, const char *test)
     return fidx;
 }
 
+static int pin_copy_child_step(pin_rulebook_t *rb, const pin_xexpr_t *xexp,
+			       char *buf, size_t size);
+
 /*
  * Compile the children of body_node into a linked list of body instructions.
  * *nextp is a pointer-to-pointer cursor that always points at the id field
@@ -1283,6 +1374,14 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	 * literal; pin_subtree_attrs_only() allows nothing else.
 	 */
 	if (pin_is_xsl(child, "value-of")) {
+	    if (child == rb->prb_stream_self) {
+		/* The template's streaming value-of "." */
+		nus_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
+		if (bip != NULL)
+		    bip->nbi_type = BIA_VALUE_SELF;
+		continue;
+	    }
+
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    pin_xexpr_t *xexp = pin_xexpr_get(rb, sel ? (const char *) sel : "");
 	    if (sel)
@@ -1497,11 +1596,16 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    if (fsel == NULL)
 		continue;
 
-	    nus_body_instr_t *bip_fe = pin_body_instr_new(rb, nextp, NULL);
+	    nus_body_instr_id_t bid;
+	    nus_body_instr_t *bip_fe = pin_body_instr_new(rb, nextp, &bid);
 	    if (bip_fe == NULL) {
 		xmlFree(fsel);
 		return;
 	    }
+
+	    /* pin_compile_misc sets nbi_misc */
+	    pin_misc_rec_fe(rb, bid);
+	    bip_fe->nbi_misc = PIN_MISC_ALL;
 	    bip_fe->nbi_type = BIA_FOR_EACH;
 	    bip_fe->nbi_select = nus_namepool_atom(rb->prb_workspace,
 						   (const char *) fsel, TRUE);
@@ -1525,6 +1629,40 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    if (bip_ap == NULL)
 		return;
 	    bip_ap->nbi_type = BIA_APPLY;
+	    continue;
+	}
+
+	/*
+	 * xsl:copy-of -> BIA_COPY_OF: the template's one reader, copying
+	 * as the content arrives (see pin_template_stream_self()).
+	 *
+	 * nbi_select     = null for ".", else the step ("*", "name",
+	 *                  "*:name")
+	 * nbi_filter_idx = PIN_COPY_NODES for "node()"
+	 */
+	if (pin_is_xsl(child, "copy-of")) {
+	    if (child != rb->prb_stream_self)
+		continue;
+
+	    xmlChar *csel = xmlGetProp(child, (const xmlChar *) "select");
+	    pin_xexpr_t *cxexp = csel
+		? pin_xexpr_get(rb, (const char *) csel) : NULL;
+	    if (csel)
+		xmlFree(csel);
+
+	    char step[256];
+	    int ntest = (cxexp && pin_xexpr_kind(cxexp) == PXK_SELF) ? 0
+		: pin_copy_child_step(rb, cxexp, step, sizeof(step));
+
+	    nus_body_instr_t *bip_co = pin_body_instr_new(rb, nextp, NULL);
+	    if (bip_co == NULL)
+		return;
+	    bip_co->nbi_type = BIA_COPY_OF;
+	    if (ntest == XO_NTEST_NODE)
+		bip_co->nbi_filter_idx = PIN_COPY_NODES;
+	    else if (ntest != 0)
+		bip_co->nbi_select = nus_namepool_atom(rb->prb_workspace,
+						       step, TRUE);
 	    continue;
 	}
 
@@ -2291,10 +2429,180 @@ pin_template_stream_apply (pin_rulebook_t *rb, xmlNodePtr tmpl,
 }
 
 /*
+ * If the select of an xsl:copy-of is one child step with no predicate
+ * ("node()", "*", "name" or "*:name"), return its node test
+ * (XO_NTEST_*) and, for a name, the step as pin_body_stream_step
+ * takes it ("name", "*:name") in "buf".  Return 0 otherwise.
+ */
+static int
+pin_copy_child_step (pin_rulebook_t *rb, const pin_xexpr_t *xexp,
+		     char *buf, size_t size)
+{
+    if (xexp == NULL || xexp->px_root < 0)
+	return 0;
+
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+    int abs = FALSE;
+    ssize_t count = xo_eval_path_steps(xdp, xexp->px_root, steps,
+				       PIN_XEXPR_STEPS_MAX, &abs);
+
+    if (count != 1 || abs)
+	return 0;
+
+    xo_eval_step_t *xesp = &steps[0];
+    if (xesp->xes_axis != XO_AXIS_CHILD || xesp->xes_prefix
+	    || xesp->xes_pred_count || (xesp->xes_flags & XESF_DESCENDANT))
+	return 0;
+
+    int len = 0;
+    switch (xesp->xes_ntest) {
+    case XO_NTEST_NODE:
+	return XO_NTEST_NODE;
+    case XO_NTEST_STAR:
+	len = snprintf(buf, size, "*");
+	break;
+    case XO_NTEST_NAME:
+	if (xesp->xes_name == NULL || strchr(xesp->xes_name, ':'))
+	    return 0;
+	len = snprintf(buf, size, "%s", xesp->xes_name);
+	break;
+    case XO_NTEST_NAME_ANY_NS:
+	if (xesp->xes_name == NULL)
+	    return 0;
+	len = snprintf(buf, size, "*:%s", xesp->xes_name);
+	break;
+    default:
+	return 0;
+    }
+
+    if (len <= 0 || len >= (int) size)
+	return 0;
+
+    return xesp->xes_ntest;
+}
+
+/*
+ * Return true if "node", an xsl:copy-of or xsl:value-of, reads its
+ * context element in a way that can stream: a value-of or copy-of
+ * of ".", or a copy-of of one child step (pin_copy_child_step).  A
+ * value-of with disable-output-escaping="yes" doesn't.
+ */
+static bool
+pin_self_reader_ok (pin_rulebook_t *rb, xmlNodePtr node)
+{
+    xmlChar *sel = xmlGetProp(node, (const xmlChar *) "select");
+    if (sel == NULL)
+	return false;
+
+    pin_xexpr_t *xexp = pin_xexpr_get(rb, (const char *) sel);
+    xmlFree(sel);
+    if (xexp == NULL)
+	return false;
+
+    if (pin_is_xsl(node, "value-of")) {
+	xmlChar *doe = xmlGetProp(node,
+				  (const xmlChar *) "disable-output-escaping");
+	bool yes = (doe && xmlStrcmp(doe, (const xmlChar *) "yes") == 0);
+	if (doe)
+	    xmlFree(doe);
+	return (!yes && pin_xexpr_kind(xexp) == PXK_SELF);
+    }
+
+    char buf[256];
+    return (pin_xexpr_kind(xexp) == PXK_SELF
+	    || pin_copy_child_step(rb, xexp, buf, sizeof(buf)) != 0);
+}
+
+/*
+ * Return the first xsl:copy-of or xsl:value-of in node's body that
+ * pin_self_reader_ok() takes, reached only through literal elements,
+ * xsl:element, xsl:if, xsl:choose, xsl:when and xsl:otherwise, or
+ * NULL.  pin_subtree_attrs_only() then rejects any other reader.
+ */
+static xmlNodePtr
+pin_find_self_reader (pin_rulebook_t *rb, xmlNodePtr node)
+{
+    for (xmlNodePtr child = node->children; child; child = child->next) {
+	if (child->type != XML_ELEMENT_NODE)
+	    continue;
+
+	if (pin_is_xsl(child, "copy-of") || pin_is_xsl(child, "value-of")) {
+	    if (pin_self_reader_ok(rb, child))
+		return child;
+	    continue;
+	}
+
+	if (pin_is_xsl(child, NULL)) {
+	    if (!pin_is_xsl(child, "element") && !pin_is_xsl(child, "if")
+		    && !pin_is_xsl(child, "choose")
+		    && !pin_is_xsl(child, "when")
+		    && !pin_is_xsl(child, "otherwise"))
+		continue;
+	} else if (pin_is_extension_element(child))
+	    continue;
+
+	xmlNodePtr found = pin_find_self_reader(rb, child);
+	if (found)
+	    return found;
+    }
+
+    return NULL;
+}
+
+/*
+ * P3 "stream where we can": if the match template tmpl's only reader
+ * of the context element's content is an xsl:copy-of or xsl:value-of
+ * of "." (or a copy-of of one child step), return it.  The content
+ * can then go to the output as it arrives (BIA_COPY_OF,
+ * BIA_VALUE_SELF), with the rest of the template run by BIA_ around
+ * it.  This needs:
+ *
+ *   - no for-each or apply-templates, and no top-level call-template;
+ *   - a body that doesn't read the element's siblings ("depth" 0);
+ *   - the rest of the template reads only the context element's
+ *     attributes (pin_subtree_attrs_only);
+ *   - a pattern that is "/", "/name", or not anchored.
+ *
+ * Nothing is dispatched below the reader, so a template mode is fine.
+ * pin_compile() makes the final call (prb_self_stream).  Return NULL
+ * if the template can't stream.
+ */
+static xmlNodePtr
+pin_template_stream_self (pin_rulebook_t *rb, xmlNodePtr tmpl,
+			  pin_xexpr_t *xexp, int root_depth, int depth)
+{
+    if (depth != 0)
+	return NULL;
+    if (root_depth < 0 && pin_xexpr_anchored(rb, xexp))
+	return NULL;
+    if (pin_has_toplevel_call(tmpl) || pin_count_readers(tmpl) != 0)
+	return NULL;
+
+    xmlNodePtr reader = pin_find_self_reader(rb, tmpl);
+    if (reader == NULL)
+	return NULL;
+
+    if (!pin_subtree_attrs_only(rb, tmpl, reader))
+	return NULL;
+
+    return reader;
+}
+
+/*
  * A keep-set as a trial compile builds it: the descendants of a
  * streamed item that its body reads (see pin_keep_t).  Node 0 is the
  * item.  Names are copies, so a cursor can point at them while the
  * node array grows.
+ *
+ * A builder also gathers a misc set: the comments and PIs read, in
+ * pkn_misc.  A template's op compile has a builder for that alone
+ * (pkb_misc_only), rooted at its context node.  What its
+ * apply-templates and call-template read is known only once every
+ * template has compiled, so those are noted as grafts, and
+ * pin_compile_misc adds them.  pkb_vars says where each variable's
+ * nodes are, so a read through one lands at their node.
  */
 typedef struct pin_keep_bnode_s {
     char *pkn_name;
@@ -2303,13 +2611,53 @@ typedef struct pin_keep_bnode_s {
     uint32_t pkn_next;		/* Next sibling, or 0 */
     uint8_t pkn_level;		/* Levels below the item */
     uint8_t pkn_all;		/* Whole subtree */
+    uint8_t pkn_misc;		/* PIN_KMISC_* */
 } pin_keep_bnode_t;
+
+/* Where a select's nodes lie, in a builder */
+typedef struct pin_mplace_s {
+    uint8_t pmp_how;		/* PIN_MPLACE_* */
+    uint32_t pmp_idx;		/* EXACT or BELOW: the builder node */
+} pin_mplace_t;
+
+#define PIN_MPLACE_NONE		0 /* Not input nodes, or none */
+#define PIN_MPLACE_EXACT	1 /* At node pmp_idx */
+#define PIN_MPLACE_BELOW	2 /* At or below node pmp_idx */
+#define PIN_MPLACE_FAR		3 /* Anywhere */
+
+/* A variable whose nodes lie at pmv_place */
+typedef struct pin_misc_var_s {
+    char *pmv_name;		/* Name, without the "$" */
+    pin_mplace_t pmv_place;
+} pin_misc_var_t;
+
+/*
+ * An apply-templates or call-template, whose templates' misc reads
+ * are taken at the place of its nodes or its context
+ */
+typedef struct pin_misc_graft_s {
+    uint8_t pmg_type;		/* PIN_GRAFT_* */
+    pin_mplace_t pmg_place;
+    nus_name_id_t pmg_name;	/* APPLY: the mode; CALL: the template */
+} pin_misc_graft_t;
+
+#define PIN_GRAFT_APPLY	1	/* apply-templates or apply-imports */
+#define PIN_GRAFT_CALL	2	/* call-template */
 
 typedef struct pin_keep_build_s {
     pin_keep_bnode_t *pkb_nodes;
     uint32_t pkb_count;
     uint32_t pkb_size;
     bool pkb_failed;		/* Out of memory: keep everything */
+    bool pkb_misc_only;		/* Only the misc set is used, so no
+				   node is kept whole */
+    bool pkb_far;		/* Reads misc that may lie anywhere */
+    pin_misc_var_t *pkb_vars;
+    uint32_t pkb_vars_count;
+    uint32_t pkb_vars_max;
+    pin_misc_graft_t *pkb_grafts;
+    uint32_t pkb_grafts_count;
+    uint32_t pkb_grafts_max;
 } pin_keep_build_t;
 
 static void
@@ -2331,6 +2679,10 @@ pin_keep_build_clean (pin_keep_build_t *kbp)
     for (uint32_t i = 0; i < kbp->pkb_count; i++)
 	xo_free(kbp->pkb_nodes[i].pkn_name);
     xo_free(kbp->pkb_nodes);
+    for (uint32_t i = 0; i < kbp->pkb_vars_count; i++)
+	xo_free(kbp->pkb_vars[i].pmv_name);
+    xo_free(kbp->pkb_vars);
+    xo_free(kbp->pkb_grafts);
     bzero(kbp, sizeof(*kbp));
 }
 
@@ -2405,7 +2757,7 @@ pin_keep_add (pin_keep_build_t *kbp, const char **names, int count, bool all)
 	idx = child;
     }
 
-    if (all)
+    if (all && !kbp->pkb_misc_only)
 	kbp->pkb_nodes[idx].pkn_all = true;
 
     return idx;
@@ -2423,13 +2775,6 @@ pin_keep_names (pin_keep_build_t *kbp, uint32_t idx, const char **names)
     }
 
     return level;
-}
-
-/* xo_eval_reach_depth's report of a read */
-static void
-pin_keep_reach_fn (void *opaque, const char **names, int count, int all)
-{
-    pin_keep_add(opaque, names, count, all);
 }
 
 /*
@@ -2499,6 +2844,432 @@ pin_keep_flatten (pin_rulebook_t *rb, pin_keep_build_t *kbp)
 }
 
 /*
+ * Note a read of misc at the element at names[0 .. count - 1], with
+ * PIN_KMISC_* 'bits', and return its node.  Misc sets don't use
+ * pkn_all, so the walk goes on below a node kept whole.  As in
+ * pin_keep_add, a prefixed name reads all at its parent.
+ */
+static uint32_t
+pin_misc_add (pin_keep_build_t *kbp, const char **names, int count,
+	      uint8_t bits)
+{
+    if (kbp->pkb_failed)
+	return 0;
+
+    uint32_t idx = 0;
+    for (int i = 0; i < count; i++) {
+	if (kbp->pkb_nodes[idx].pkn_misc & PIN_KMISC_ALL)
+	    return idx;
+
+	if (strchr(names[i], ':')) {
+	    bits = PIN_KMISC_ALL;
+	    break;
+	}
+
+	uint32_t child = pin_keep_child(kbp, idx, names[i]);
+	if (child == 0) {
+	    kbp->pkb_failed = true;
+	    return 0;
+	}
+	idx = child;
+    }
+
+    kbp->pkb_nodes[idx].pkn_misc |= bits;
+    return idx;
+}
+
+/* Note a read of all misc below node 'idx' */
+static void
+pin_misc_set_all (pin_keep_build_t *kbp, uint32_t idx)
+{
+    if (!kbp->pkb_failed)
+	kbp->pkb_nodes[idx].pkn_misc |= PIN_KMISC_ALL;
+}
+
+/* Note a read of all misc where 'place' lies */
+static void
+pin_misc_place_read (pin_keep_build_t *kbp, pin_mplace_t place)
+{
+    switch (place.pmp_how) {
+    case PIN_MPLACE_EXACT:
+    case PIN_MPLACE_BELOW:
+	pin_misc_set_all(kbp, place.pmp_idx);
+	break;
+
+    case PIN_MPLACE_FAR:
+	kbp->pkb_far = true;
+	break;
+    }
+}
+
+/* Return the nearest node at or above both 'a' and 'b' */
+static uint32_t
+pin_misc_common (pin_keep_build_t *kbp, uint32_t a, uint32_t b)
+{
+    if (kbp->pkb_failed)
+	return 0;
+
+    while (a != b) {
+	if (kbp->pkb_nodes[a].pkn_level >= kbp->pkb_nodes[b].pkn_level)
+	    a = kbp->pkb_nodes[a].pkn_parent;
+	else
+	    b = kbp->pkb_nodes[b].pkn_parent;
+    }
+
+    return a;
+}
+
+/* Return a place that covers both 'a' and 'b' */
+static pin_mplace_t
+pin_misc_place_merge (pin_keep_build_t *kbp, pin_mplace_t a, pin_mplace_t b)
+{
+    if (a.pmp_how == PIN_MPLACE_NONE)
+	return b;
+    if (b.pmp_how == PIN_MPLACE_NONE)
+	return a;
+    if (a.pmp_how == PIN_MPLACE_FAR || b.pmp_how == PIN_MPLACE_FAR)
+	return (pin_mplace_t) { .pmp_how = PIN_MPLACE_FAR };
+    if (a.pmp_how == b.pmp_how && a.pmp_idx == b.pmp_idx)
+	return a;
+
+    return (pin_mplace_t) {
+	.pmp_how = PIN_MPLACE_BELOW,
+	.pmp_idx = pin_misc_common(kbp, a.pmp_idx, b.pmp_idx),
+    };
+}
+
+/* Return where variable 'name''s nodes lie; NONE if it isn't known */
+static pin_mplace_t
+pin_misc_var_find (pin_keep_build_t *kbp, const char *name)
+{
+    if (name[0] == '$')
+	name += 1;
+
+    /* The latest binding wins */
+    for (uint32_t i = kbp->pkb_vars_count; i > 0; i--) {
+	if (strcmp(kbp->pkb_vars[i - 1].pmv_name, name) == 0)
+	    return kbp->pkb_vars[i - 1].pmv_place;
+    }
+
+    return (pin_mplace_t) { .pmp_how = PIN_MPLACE_NONE };
+}
+
+/* Note that variable 'name''s nodes lie at 'place' */
+static void
+pin_misc_var_add (pin_keep_build_t *kbp, const char *name,
+		  pin_mplace_t place)
+{
+    if (kbp->pkb_vars_count >= kbp->pkb_vars_max) {
+	uint32_t max = kbp->pkb_vars_max ? kbp->pkb_vars_max * 2 : 8;
+	pin_misc_var_t *vars = xo_realloc(kbp->pkb_vars,
+					  max * sizeof(*vars));
+	if (vars == NULL) {
+	    kbp->pkb_failed = true;
+	    return;
+	}
+	kbp->pkb_vars = vars;
+	kbp->pkb_vars_max = max;
+    }
+
+    char *copy = pin_strdup(name);
+    if (copy == NULL) {
+	kbp->pkb_failed = true;
+	return;
+    }
+
+    pin_misc_var_t *pmvp = &kbp->pkb_vars[kbp->pkb_vars_count];
+    kbp->pkb_vars_count += 1;
+    pmvp->pmv_name = copy;
+    pmvp->pmv_place = place;
+}
+
+/* Note a graft (see pin_misc_graft_t) */
+static void
+pin_misc_graft_add (pin_keep_build_t *kbp, uint8_t type, pin_mplace_t place,
+		    nus_name_id_t name)
+{
+    if (place.pmp_how == PIN_MPLACE_NONE)
+	return;
+
+    if (kbp->pkb_grafts_count >= kbp->pkb_grafts_max) {
+	uint32_t max = kbp->pkb_grafts_max ? kbp->pkb_grafts_max * 2 : 8;
+	pin_misc_graft_t *grafts = xo_realloc(kbp->pkb_grafts,
+					      max * sizeof(*grafts));
+	if (grafts == NULL) {
+	    kbp->pkb_failed = true;
+	    return;
+	}
+	kbp->pkb_grafts = grafts;
+	kbp->pkb_grafts_max = max;
+    }
+
+    pin_misc_graft_t *pmgp = &kbp->pkb_grafts[kbp->pkb_grafts_count];
+    kbp->pkb_grafts_count += 1;
+    pmgp->pmg_type = type;
+    pmgp->pmg_place = place;
+    pmgp->pmg_name = name;
+}
+
+/* Return true if node 'idx' or one below it reads misc */
+static bool
+pin_misc_has (pin_keep_build_t *kbp, uint32_t idx)
+{
+    if (kbp->pkb_nodes[idx].pkn_misc)
+	return true;
+
+    for (uint32_t child = kbp->pkb_nodes[idx].pkn_child; child;
+	    child = kbp->pkb_nodes[child].pkn_next) {
+	if (pin_misc_has(kbp, child))
+	    return true;
+    }
+
+    return false;
+}
+
+/*
+ * Add the misc that 'src''s node 'sidx' and below it read to 'dst',
+ * at its node 'didx'
+ */
+static void
+pin_misc_merge (pin_keep_build_t *dst, uint32_t didx, pin_keep_build_t *src,
+		uint32_t sidx)
+{
+    if (dst->pkb_failed)
+	return;
+
+    dst->pkb_nodes[didx].pkn_misc |= src->pkb_nodes[sidx].pkn_misc;
+    if (dst->pkb_nodes[didx].pkn_misc & PIN_KMISC_ALL)
+	return;
+
+    for (uint32_t child = src->pkb_nodes[sidx].pkn_child; child;
+	    child = src->pkb_nodes[child].pkn_next) {
+	if (!pin_misc_has(src, child))
+	    continue;
+
+	uint32_t didx_child = pin_keep_child(dst, didx,
+					     src->pkb_nodes[child].pkn_name);
+	if (didx_child == 0) {
+	    dst->pkb_failed = true;
+	    return;
+	}
+	pin_misc_merge(dst, didx_child, src, child);
+    }
+}
+
+/*
+ * Copy builder node 'idx' of a misc set, and the nodes below it that
+ * read misc, into prb_keeps[], returning its index there, or 0 on
+ * failure
+ */
+static uint32_t
+pin_misc_flatten_node (pin_rulebook_t *rb, pin_keep_build_t *kbp,
+		       uint32_t idx)
+{
+    if (rb->prb_keep_count >= rb->prb_keep_size) {
+	uint32_t size = rb->prb_keep_size ? rb->prb_keep_size * 2 : 16;
+	pin_keep_t *keeps = xo_realloc(rb->prb_keeps, size * sizeof(*keeps));
+	if (keeps == NULL)
+	    return 0;
+	rb->prb_keeps = keeps;
+	rb->prb_keep_size = size;
+    }
+
+    /* Index 0 isn't a node */
+    if (rb->prb_keep_count == 0)
+	rb->prb_keep_count = 1;
+
+    uint32_t out = rb->prb_keep_count;
+    rb->prb_keep_count += 1;
+
+    pin_keep_bnode_t *pknp = &kbp->pkb_nodes[idx];
+    pin_keep_t *pkp = &rb->prb_keeps[out];
+    bzero(pkp, sizeof(*pkp));
+    pkp->pk_misc = pknp->pkn_misc;
+    if (idx != 0)
+	pkp->pk_name = nus_namepool_atom(rb->prb_workspace, pknp->pkn_name,
+					 TRUE);
+    if (pknp->pkn_misc & PIN_KMISC_ALL)
+	return out;
+
+    uint32_t prev = 0;
+    for (uint32_t child = pknp->pkn_child; child;
+	    child = kbp->pkb_nodes[child].pkn_next) {
+	if (!pin_misc_has(kbp, child))
+	    continue;
+
+	uint32_t cidx = pin_misc_flatten_node(rb, kbp, child);
+	if (cidx == 0)
+	    return 0;
+
+	/* prb_keeps may have moved */
+	if (prev)
+	    rb->prb_keeps[prev].pk_next = cidx;
+	else
+	    rb->prb_keeps[out].pk_child = cidx;
+	prev = cidx;
+    }
+
+    return out;
+}
+
+/*
+ * Copy a builder's misc set into the rulebook, returning its root's
+ * node, PIN_MISC_NONE or PIN_MISC_ALL
+ */
+static uint32_t
+pin_misc_flatten (pin_rulebook_t *rb, pin_keep_build_t *kbp)
+{
+    if (kbp->pkb_failed || (kbp->pkb_nodes[0].pkn_misc & PIN_KMISC_ALL))
+	return PIN_MISC_ALL;
+    if (!pin_misc_has(kbp, 0))
+	return PIN_MISC_NONE;
+
+    uint32_t idx = pin_misc_flatten_node(rb, kbp, 0);
+    return idx ? idx : PIN_MISC_ALL;
+}
+
+/*
+ * The misc set of one compiled body, kept until pin_compile_misc adds
+ * its grafts.  Its builder is rooted at the body's context, or for a
+ * body measured from its parent (pmr_sib), at the parent.
+ */
+typedef struct pin_misc_rec_s {
+    pin_keep_build_t pmr_keep;
+    nus_rule_id_t pmr_rid;	/* Rule whose nr_close_ops this is */
+    nus_op_id_t pmr_ops;	/* The ops it was compiled for */
+    nus_name_id_t pmr_mode;	/* Mode of a template (pmr_member) */
+    nus_name_id_t pmr_name;	/* Name, for call-template (pmr_named) */
+    nus_body_instr_id_t pmr_bid; /* A streamed for-each (pmr_fe) */
+    bool pmr_rule;		/* pmr_rid is set */
+    bool pmr_member;		/* Runs for apply-templates in pmr_mode */
+    bool pmr_named;		/* Runs for call-template of pmr_name */
+    bool pmr_sib;		/* Measured from the context's parent */
+    bool pmr_fe;		/* pmr_bid is set */
+    bool pmr_reads;		/* Reads misc, with its grafts */
+    bool pmr_busy;		/* Its grafts are being added */
+    bool pmr_done;		/* Its grafts are added */
+} pin_misc_rec_t;
+
+/*
+ * Return a new misc record, with a misc-only builder, or NULL on
+ * failure, when every misc node is kept
+ */
+static pin_misc_rec_t *
+pin_misc_rec_new (pin_rulebook_t *rb)
+{
+    if (rb->prb_misc_rec_count >= rb->prb_misc_rec_max) {
+	uint32_t max = rb->prb_misc_rec_max ? rb->prb_misc_rec_max * 2 : 16;
+	void **recs = xo_realloc(rb->prb_misc_recs, max * sizeof(*recs));
+	if (recs == NULL) {
+	    rb->prb_misc_all = true;
+	    return NULL;
+	}
+	rb->prb_misc_recs = recs;
+	rb->prb_misc_rec_max = max;
+    }
+
+    pin_misc_rec_t *pmrp = pin_calloc(1, sizeof(*pmrp));
+    if (pmrp == NULL) {
+	rb->prb_misc_all = true;
+	return NULL;
+    }
+
+    pin_keep_build_init(&pmrp->pmr_keep);
+    pmrp->pmr_keep.pkb_misc_only = true;
+    rb->prb_misc_recs[rb->prb_misc_rec_count] = pmrp;
+    rb->prb_misc_rec_count += 1;
+    return pmrp;
+}
+
+/* Note that a template in mode 'mode' can match misc */
+static void
+pin_misc_mode_add (pin_rulebook_t *rb, nus_name_id_t mode)
+{
+    if (pin_rulebook_mode_misc_find(rb, mode))
+	return;
+
+    if (rb->prb_mode_misc_count >= rb->prb_mode_misc_max) {
+	uint32_t max = rb->prb_mode_misc_max ? rb->prb_mode_misc_max * 2 : 8;
+	nus_name_id_t *modes = xo_realloc(rb->prb_mode_misc,
+					  max * sizeof(*modes));
+	if (modes == NULL) {
+	    rb->prb_misc_all = true;
+	    return;
+	}
+	rb->prb_mode_misc = modes;
+	rb->prb_mode_misc_max = max;
+    }
+
+    rb->prb_mode_misc[rb->prb_mode_misc_count] = mode;
+    rb->prb_mode_misc_count += 1;
+}
+
+/*
+ * Note that a template in mode 'mode' can match text.  Without the
+ * set, the live dispatch can't run its rule, so keep the whole input,
+ * where apply-templates does.
+ */
+static void
+pin_text_mode_add (pin_rulebook_t *rb, nus_name_id_t mode)
+{
+    if (pin_rulebook_mode_text_find(rb, mode))
+	return;
+
+    if (rb->prb_mode_text_count >= rb->prb_mode_text_max) {
+	uint32_t max = rb->prb_mode_text_max ? rb->prb_mode_text_max * 2 : 8;
+	nus_name_id_t *modes = xo_realloc(rb->prb_mode_text,
+					  max * sizeof(*modes));
+	if (modes == NULL) {
+	    rb->prb_retain_all = true;
+	    return;
+	}
+	rb->prb_mode_text = modes;
+	rb->prb_mode_text_max = max;
+    }
+
+    rb->prb_mode_text[rb->prb_mode_text_count] = mode;
+    rb->prb_mode_text_count += 1;
+}
+
+/* Return true if XPath 'expr' names a misc node test */
+static bool
+pin_misc_expr_tests (const char *expr)
+{
+    return strstr(expr, "comment(") || strstr(expr, "node(")
+	|| strstr(expr, "processing-instruction(");
+}
+
+/*
+ * Return true if a pattern's predicate may read misc.  The predicate
+ * may run on the retained element at its close, so its misc can't be
+ * placed.
+ */
+static bool
+pin_misc_pattern_reads (const char *pattern)
+{
+    return strchr(pattern, '[') && pin_misc_expr_tests(pattern);
+}
+
+/* Note that the streamed for-each's record is for instruction 'bid' */
+static void
+pin_misc_rec_fe (pin_rulebook_t *rb, nus_body_instr_id_t bid)
+{
+    pin_misc_rec_t *pmrp = rb->prb_stream_mrec;
+
+    if (pmrp) {
+	pmrp->pmr_fe = true;
+	pmrp->pmr_bid = bid;
+    }
+}
+
+/* Return the misc record's builder, or NULL for no record */
+static pin_keep_build_t *
+pin_misc_rec_keep (pin_misc_rec_t *pmrp)
+{
+    return pmrp ? &pmrp->pmr_keep : NULL;
+}
+
+/*
  * Walking cursor for the op-sequence compiler.  poc_nextp always points to
  * the nus_op_id_t field where the next allocated op's id should be written;
  * recursive calls share the same cursor so ops are chained in source order.
@@ -2546,6 +3317,19 @@ typedef struct pin_op_cursor_s {
     pin_keep_build_t *poc_keep;
     uint32_t poc_kidx;
     uint32_t poc_klast;
+
+    /*
+     * For the misc set: poc_copy says the nodes of the XPath being
+     * compiled are copied.  In a for-each body, poc_misc_none says the
+     * items aren't input (misc reads are dropped), poc_misc_far that
+     * they may be anywhere, and poc_misc_lost that they lie somewhere
+     * below poc_kidx.  poc_mplace is where the last select's nodes lie.
+     */
+    bool poc_copy;
+    bool poc_misc_none;
+    bool poc_misc_far;
+    bool poc_misc_lost;
+    pin_mplace_t poc_mplace;
 
     /*
      * Compile-time namespace-binding stack, mirroring the real PIN_OP_NS_PUSH
@@ -2815,6 +3599,242 @@ pin_keep_note (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
     pin_keep_add(cur->poc_keep, names, known, true);
 }
 
+/* xo_eval_reach_depth's report of a read */
+static void
+pin_keep_reach_fn (void *opaque, const char **names, int count, int all)
+{
+    pin_op_cursor_t *cur = opaque;
+
+    pin_keep_add(cur->poc_keep, names, count, all);
+}
+
+/*
+ * Return the node for a read at names[0 .. count - 1] in a body whose
+ * items lie somewhere below poc_kidx (poc_misc_lost).  The names past
+ * the context's are a guess, so it's the deepest node on the
+ * context's path that the read's names agree with.
+ */
+static uint32_t
+pin_misc_lost_node (pin_op_cursor_t *cur, const char **names, int count)
+{
+    pin_keep_build_t *kbp = cur->poc_keep;
+    const char *knames[XO_REACH_NAMES_MAX];
+    int klevel = pin_keep_names(kbp, cur->poc_kidx, knames);
+    int same = 0;
+
+    while (same < count && same < klevel
+	       && strcmp(names[same], knames[same]) == 0)
+	same += 1;
+
+    uint32_t idx = cur->poc_kidx;
+    for (int level = klevel; level > same; level--)
+	idx = kbp->pkb_nodes[idx].pkn_parent;
+
+    return idx;
+}
+
+/*
+ * xo_eval_reach_depth's report of a misc read (xrn_misc_fn): the misc
+ * children of the element at names[0 .. count - 1], or with 'all',
+ * all misc in its subtree.  A count of -1 is a read through variable
+ * 'var', or with a NULL 'var', one that may be anywhere.
+ */
+static void
+pin_keep_misc_fn (void *opaque, const char **names, int count, int all,
+		  const char *var)
+{
+    pin_op_cursor_t *cur = opaque;
+    pin_keep_build_t *kbp = cur->poc_keep;
+
+    if (kbp == NULL || cur->poc_misc_none)
+	return;
+
+    if (cur->poc_misc_far) {
+	kbp->pkb_far = true;
+	return;
+    }
+
+    if (count < 0) {
+	if (var == NULL)
+	    kbp->pkb_far = true;
+	else
+	    pin_misc_place_read(kbp, pin_misc_var_find(kbp, var));
+	return;
+    }
+
+    if (cur->poc_misc_lost) {
+	pin_misc_set_all(kbp, pin_misc_lost_node(cur, names, count));
+	return;
+    }
+
+    pin_misc_add(kbp, names, count, all ? PIN_KMISC_ALL : PIN_KMISC_HERE);
+}
+
+/* Return where the context node lies */
+static pin_mplace_t
+pin_misc_place_self (pin_op_cursor_t *cur)
+{
+    pin_keep_build_t *kbp = cur->poc_keep;
+    pin_mplace_t place = { .pmp_how = PIN_MPLACE_NONE };
+
+    if (kbp == NULL || kbp->pkb_failed || cur->poc_misc_none)
+	return place;
+
+    if (cur->poc_misc_far) {
+	place.pmp_how = PIN_MPLACE_FAR;
+	return place;
+    }
+
+    place.pmp_idx = cur->poc_kidx;
+    place.pmp_how = (!cur->poc_misc_lost
+		     && kbp->pkb_nodes[cur->poc_kidx].pkn_level
+		     == cur->poc_depth)
+	? PIN_MPLACE_EXACT : PIN_MPLACE_BELOW;
+    return place;
+}
+
+/* Return where a downward path's ("a/b") nodes lie */
+static pin_mplace_t
+pin_misc_place_down (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
+{
+    pin_mplace_t place = pin_misc_place_self(cur);
+
+    if (place.pmp_how != PIN_MPLACE_EXACT)
+	return place;
+
+    const char *names[XO_REACH_NAMES_MAX];
+    int known = pin_keep_context(cur, names);
+    int want = known + xexp->px_step_count;
+
+    for (int i = 0; i < xexp->px_step_count; i++) {
+	if (known >= XO_REACH_NAMES_MAX)
+	    break;
+	names[known] = xexp->px_steps[i];
+	known += 1;
+    }
+
+    pin_keep_build_t *kbp = cur->poc_keep;
+    place.pmp_idx = pin_keep_add(kbp, names, known, false);
+    if (kbp->pkb_failed || kbp->pkb_nodes[place.pmp_idx].pkn_level != want)
+	place.pmp_how = PIN_MPLACE_BELOW;
+    return place;
+}
+
+/*
+ * Return where the nodes of a select that isn't compiled as XPath lie
+ * (pin_op_push_eval works out the rest)
+ */
+static pin_mplace_t
+pin_misc_place_select (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
+{
+    pin_mplace_t place = { .pmp_how = PIN_MPLACE_NONE };
+
+    if (cur->poc_keep == NULL)
+	return place;
+
+    switch (pin_xexpr_kind(xexp)) {
+    case PXK_SELF:
+	place = pin_misc_place_self(cur);
+	break;
+
+    case PXK_DOWN:
+	place = pin_misc_place_down(cur, xexp);
+	break;
+
+    case PXK_VAR:
+    case PXK_NODE_SET:
+	place = pin_misc_var_find(cur->poc_keep, xexp->px_name);
+	break;
+
+    default:
+	break;
+    }
+
+    return place;
+}
+
+/*
+ * Return where the nodes of an XPath expression lie, from its reach and
+ * the names and variable xo_eval_reach_depth gave for its result
+ */
+static pin_mplace_t
+pin_misc_place_eval (pin_op_cursor_t *cur, const pin_xexpr_t *xexp,
+		     xo_eval_reach_t reach, const char **names, int known,
+		     const char *var)
+{
+    pin_keep_build_t *kbp = cur->poc_keep;
+    pin_mplace_t place = { .pmp_how = PIN_MPLACE_NONE };
+
+    if (kbp == NULL || cur->poc_misc_none)
+	return place;
+
+    if (cur->poc_misc_far || (reach & XO_REACH_OTHER) || kbp->pkb_failed) {
+	place.pmp_how = PIN_MPLACE_FAR;
+	return place;
+    }
+
+    if (known >= 0 && cur->poc_level >= 0) {
+	if (cur->poc_misc_lost) {
+	    place.pmp_how = PIN_MPLACE_BELOW;
+	    place.pmp_idx = pin_misc_lost_node(cur, names, known);
+	} else {
+	    place.pmp_idx = cur->poc_klast;
+	    place.pmp_how = (known == cur->poc_level
+			     && kbp->pkb_nodes[place.pmp_idx].pkn_level
+			     == known)
+		? PIN_MPLACE_EXACT : PIN_MPLACE_BELOW;
+	}
+	return place;
+    }
+
+    if (var)
+	return pin_misc_var_find(kbp, var);
+
+    /* A union or a call: its nodes, if any, are in the subtree */
+    if (!(xexp->px_flags & PXF_SCALAR) && (reach & XO_REACH_SUBTREE)) {
+	place = pin_misc_place_self(cur);
+	if (place.pmp_how == PIN_MPLACE_EXACT)
+	    place.pmp_how = PIN_MPLACE_BELOW;
+    }
+
+    return place;
+}
+
+/*
+ * Note what copy-of reads of misc for a select that isn't compiled as
+ * XPath: all of it in the nodes copied
+ */
+static void
+pin_misc_note (pin_op_cursor_t *cur, const pin_xexpr_t *xexp)
+{
+    if (cur->poc_keep == NULL)
+	return;
+
+    pin_pxk_t kind = pin_xexpr_kind(xexp);
+    if (kind == PXK_SELF || kind == PXK_DOWN || kind == PXK_VAR)
+	pin_misc_place_read(cur->poc_keep, pin_misc_place_select(cur, xexp));
+}
+
+/* Note a graft (see pin_misc_graft_t) */
+static void
+pin_misc_graft (pin_op_cursor_t *cur, uint8_t type, pin_mplace_t place,
+		nus_name_id_t name)
+{
+    if (cur->poc_keep)
+	pin_misc_graft_add(cur->poc_keep, type, place, name);
+}
+
+static bool
+pin_select_misc_only (pin_rulebook_t *rb, const pin_xexpr_t *xexp);
+
+/* Note variable 'name''s place, from the select just compiled */
+static void
+pin_misc_bind (pin_op_cursor_t *cur, const char *name, pin_mplace_t place)
+{
+    if (cur->poc_keep)
+	pin_misc_var_add(cur->poc_keep, name, place);
+}
+
 /*
  * Report a failed xo_eval_compile() (from pin_op_push_eval, below) as a
  * clang-style diagnostic: the detailed message xo_eval_compile_fail()
@@ -3016,12 +4036,13 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 
     xo_eval_reach_names_t xrn = {
 	.xrn_fn = pin_keep_reach_fn,
-	.xrn_opaque = cur->poc_keep,
+	.xrn_opaque = cur,
 	.xrn_names = names,
 	.xrn_known = cur->poc_keep ? pin_keep_context(cur, names) : -1,
+	.xrn_misc_fn = pin_keep_misc_fn,
     };
-    xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root,
-						!cur->poc_nodes_only,
+    int value = cur->poc_copy ? XO_REACH_VALUE_COPY : !cur->poc_nodes_only;
+    xo_eval_reach_t reach = xo_eval_reach_depth(xdp, root, value,
 						cur->poc_depth,
 						cur->poc_doc_depth,
 						&cur->poc_level,
@@ -3034,6 +4055,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
      * buffer the whole input, so take it at its word: an empty set,
      * unless the input's top element is named "null".
      */
+    bool is_null = false;
     if ((reach & XO_REACH_OTHER) && !cur->poc_global
 	    && pin_expr_is_null(expr)) {
 	pin_xexpr_t *exexp = pin_xexpr_get(rb, "@*[false()]");
@@ -3043,13 +4065,18 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 	    reach = xo_eval_reach_depth(xdp, root, TRUE, cur->poc_depth,
 					cur->poc_doc_depth, &cur->poc_level,
 					NULL, &why, NULL, NULL);
+	    is_null = true;
 	}
     }
 
     /* A for-each's items are known by the names of the select's path */
-    if (cur->poc_keep)
+    if (cur->poc_keep) {
 	cur->poc_klast = (xrn.xrn_known > 0)
 	    ? pin_keep_add(cur->poc_keep, names, xrn.xrn_known, false) : 0;
+	cur->poc_mplace = is_null ? (pin_mplace_t) { 0 }
+	    : pin_misc_place_eval(cur, xexp, reach, names, xrn.xrn_known,
+				  xrn.xrn_var);
+    }
     if ((reach & XO_REACH_OTHER) && !cur->poc_global) {
 	/* A trial compile gives up quietly; the real one reports */
 	if (!cur->poc_report) {
@@ -3528,6 +4555,15 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
     if (sel)
 	pin_compile_src_attr(cur, child, "select");
 
+    /* A body builds a fragment, which isn't input */
+    pin_mplace_t old_place = { .pmp_how = PIN_MPLACE_NONE };
+    if (cur->poc_keep)
+	old_place = pin_misc_var_find(cur->poc_keep, (const char *) vname);
+    cur->poc_mplace = sel
+	? pin_misc_place_select(cur, pin_xexpr_get(cur->poc_rb,
+						   (const char *) sel))
+	: (pin_mplace_t) { .pmp_how = PIN_MPLACE_NONE };
+
     if (!append) {
 	if (sel)
 	    rc = pin_op_push_for_select(cur, (const char *) sel) ? 0 : -1;
@@ -3574,6 +4610,14 @@ pin_compile_mvar_update (xmlNodePtr child, pin_op_cursor_t *cur,
     rc = 0;
 
  out:
+    if (rc == 0 && cur->poc_keep) {
+	/* A set may be conditional, so the old nodes may still be read */
+	pin_mplace_t place = sel ? cur->poc_mplace
+	    : (pin_mplace_t) { .pmp_how = PIN_MPLACE_NONE };
+	place = pin_misc_place_merge(cur->poc_keep, old_place, place);
+	pin_misc_bind(cur, (const char *) vname, place);
+    }
+
     if (sel)
 	xmlFree(sel);
     xmlFree(vname);
@@ -3738,6 +4782,9 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
 	.poc_calls = cur->poc_calls,
 	.poc_keep = cur->poc_keep,
 	.poc_kidx = cur->poc_kidx,
+	.poc_misc_none = cur->poc_misc_none,
+	.poc_misc_far = cur->poc_misc_far,
+	.poc_misc_lost = cur->poc_misc_lost,
     };
 
     uint32_t seeded = pin_compile_ns_seed(tmpl, &sub);
@@ -4012,6 +5059,10 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
 			  pnames[i], (const char *) pats[i], why);
 		goto done;
 	    }
+
+	    /* The nodes counted may lie anywhere before this one */
+	    if (pats[i] && pin_misc_expr_tests((const char *) pats[i]))
+		rb->prb_misc_all = true;
 	}
 
 	/*
@@ -4141,6 +5192,236 @@ pin_compile_number (xmlNodePtr node, pin_op_cursor_t *cur)
     return rc;
 }
 
+/*
+ * Compile slax:while: a WHILE op whose pass (its nop_alt) is the test,
+ * a WHILE_TEST that ends the loop when the test is false, and the
+ * body.  The pass runs in a loop frame, as a for-each body does, so
+ * each pass has its own scope.
+ */
+static void
+pin_compile_while (xmlNodePtr child, pin_op_cursor_t *cur)
+{
+    xmlChar *test = xmlGetProp(child, (const xmlChar *) "test");
+    pin_compile_src_attr(cur, child, "test");
+    if (test == NULL || test[0] == '\0') {
+        pin_error(cur->poc_rb, child,
+                  "slax:while: missing or empty test attribute");
+        if (test)
+            xmlFree(test);
+        return;
+    }
+
+    nus_op_t *wp = pin_op_new(cur, NULL);
+    if (wp == NULL) {
+        xmlFree(test);
+        return;
+    }
+    wp->nop_type = PIN_OP_WHILE;
+
+    pin_op_cursor_t sub = {
+        .poc_nextp    = &wp->nop_alt,
+        .poc_rb       = cur->poc_rb,
+        .poc_src      = cur->poc_src,
+        .poc_node     = child,
+        .poc_report   = cur->poc_report,
+        .poc_global   = cur->poc_global,
+        .poc_loop     = 1,
+        .poc_depth    = cur->poc_depth,
+        .poc_level    = cur->poc_level,
+        .poc_doc_depth = cur->poc_doc_depth,
+        .poc_calls    = cur->poc_calls,
+        .poc_keep     = cur->poc_keep,
+        .poc_kidx     = cur->poc_kidx,
+        .poc_klast    = cur->poc_klast,
+        .poc_misc_none = cur->poc_misc_none,
+        .poc_misc_far = cur->poc_misc_far,
+        .poc_misc_lost = cur->poc_misc_lost,
+    };
+    pin_compile_ns_clone(&sub, cur);
+
+    nus_op_t *op = pin_op_push_for_test(&sub, (const char *) test);
+    xmlFree(test);
+    if (op == NULL) {
+        xo_free(sub.poc_ns_stack);
+        return;
+    }
+
+    op = pin_op_new(&sub, NULL);
+    if (op)
+        op->nop_type = PIN_OP_PUSH_BOOL;
+    op = op ? pin_op_new(&sub, NULL) : NULL;
+    if (op == NULL) {
+        xo_free(sub.poc_ns_stack);
+        return;
+    }
+    op->nop_type = PIN_OP_WHILE_TEST;
+
+    pin_compile_ops_r(child, &sub);
+    xo_free(sub.poc_ns_stack);
+
+    cur->poc_reach |= sub.poc_reach;
+    if (sub.poc_complexity) {
+        cur->poc_complexity |= sub.poc_complexity;
+        wp->nop_type = PIN_OP_NONE;
+    }
+}
+
+/*
+ * Return TRUE if "value" (an attribute's, which may be NULL) is one of
+ * the truth words "yes" or "true".
+ */
+static int
+pin_compile_is_yes (const xmlChar *value)
+{
+    return value && (xmlStrEqual(value, (const xmlChar *) "yes")
+                     || xmlStrEqual(value, (const xmlChar *) "true"));
+}
+
+/*
+ * Compile a redirect (redirect:write, exsl:document, saxon:output) as
+ * REDIRECT_OPEN, the body, and REDIRECT_CLOSE.  The file comes from
+ * redirect:write's select (an expression), else a file attribute (an
+ * AVT; not exsl:document's), else href (an AVT).  The element's own
+ * method, indent, omit-xml-declaration and append attributes set its
+ * output, as libxslt does; the stylesheet's xsl:output doesn't.
+ * Returns 1 if "child" is a redirect the provider runs (compiled), or
+ * 0 if it's something else.
+ */
+static int
+pin_compile_redirect (xmlNodePtr child, pin_op_cursor_t *cur)
+{
+    const char *uri = (const char *) child->ns->href;
+    const char *name = (const char *) child->name;
+    int kind = pin_filter_redirect_kind(name, uri);
+
+    if (kind == PIN_REDIRECT_KIND_NONE || !pin_filter_has_element(name, uri))
+        return 0;
+
+    int is_xalan = (kind == PIN_REDIRECT_KIND_XALAN);
+    int is_exsl = (kind == PIN_REDIRECT_KIND_EXSLT);
+
+    nus_workspace_t *pwp = cur->poc_rb->prb_workspace;
+    xmlChar *sel = is_xalan
+        ? xmlGetProp(child, (const xmlChar *) "select") : NULL;
+    xmlChar *avt = NULL;
+    nus_op_t *op;
+
+    if (sel) {
+        pin_compile_src_attr(cur, child, "select");
+        op = pin_op_push_for_select(cur, (const char *) sel);
+        xmlFree(sel);
+        if (op == NULL)
+            return 1;
+
+    } else {
+        const char *attr = "href";
+        if (!is_exsl) {
+            avt = xmlGetProp(child, (const xmlChar *) "file");
+            if (avt)
+                attr = "file";
+        }
+        if (avt == NULL)
+            avt = xmlGetProp(child, (const xmlChar *) "href");
+        if (avt == NULL) {
+            pin_error(cur->poc_rb, child, "%s:%s: no file name",
+                      child->ns->prefix ? (const char *) child->ns->prefix
+                      : "", name);
+            return 1;
+        }
+
+        pin_compile_src_attr(cur, child, attr);
+        op = pin_op_new(cur, NULL);
+        int rc = op ? pin_op_push_avt_value(cur, op, (const char *) avt) : -1;
+        xmlFree(avt);
+        if (rc < 0)
+            return 1;
+    }
+
+    xmlChar *method = xmlGetProp(child, (const xmlChar *) "method");
+    xmlChar *indent = xmlGetProp(child, (const xmlChar *) "indent");
+    xmlChar *omit = xmlGetProp(child, (const xmlChar *) "omit-xml-declaration");
+    xmlChar *append = xmlGetProp(child, (const xmlChar *) "append");
+    unsigned flags = 0;
+
+    if (pin_compile_is_yes(append))
+        flags |= PIN_REDIRECT_APPEND;
+    else if (!pin_compile_is_yes(omit))
+        flags |= PIN_REDIRECT_DECL;
+    if (pin_compile_is_yes(indent))
+        flags |= PIN_REDIRECT_INDENT;
+
+    op = pin_op_new(cur, NULL);
+    if (op) {
+        op->nop_type = PIN_OP_REDIRECT_OPEN;
+        op->nop_count = flags;
+        if (method && method[0])
+            op->nop_name = nus_namepool_atom(pwp, (const char *) method, TRUE);
+    }
+
+    if (method)
+        xmlFree(method);
+    if (indent)
+        xmlFree(indent);
+    if (omit)
+        xmlFree(omit);
+    if (append)
+        xmlFree(append);
+    if (op == NULL)
+        return 1;
+
+    pin_compile_ops_r(child, cur);
+
+    op = pin_op_new(cur, NULL);
+    if (op)
+        op->nop_type = PIN_OP_REDIRECT_CLOSE;
+    return 1;
+}
+
+/*
+ * Compile slax:trace: TRACE_TEST, which skips to the closing JUMP when
+ * tracing is off, then the value (the select, else the body as a
+ * fragment), and TRACE, which writes it.  An element with neither
+ * writes nothing, as in libslax.
+ */
+static void
+pin_compile_trace (xmlNodePtr child, pin_op_cursor_t *cur)
+{
+    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
+    if (sel == NULL && child->children == NULL)
+        return;
+
+    nus_op_t *test = pin_op_new(cur, NULL);
+    if (test == NULL)
+        goto done;
+    test->nop_type = PIN_OP_TRACE_TEST;
+
+    if (sel) {
+        pin_compile_src_attr(cur, child, "select");
+        nus_op_t *push = pin_op_new(cur, NULL);
+        if (push == NULL || pin_op_push_eval(cur, push, (const char *) sel) < 0)
+            goto done;
+        push->nop_type = PIN_OP_EVAL_VALUE;
+
+    } else if (pin_compile_build(child, cur) < 0)
+        goto done;
+
+    nus_op_t *op = pin_op_new(cur, NULL);
+    if (op == NULL)
+        goto done;
+    op->nop_type = PIN_OP_TRACE;
+
+    nus_op_id_t jump_id;
+    nus_op_t *jump = pin_op_new(cur, &jump_id);
+    if (jump == NULL)
+        goto done;
+    jump->nop_type = PIN_OP_JUMP;
+    test->nop_alt = jump_id;
+
+ done:
+    if (sel)
+        xmlFree(sel);
+}
+
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 {
@@ -4199,9 +5480,15 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	if (child->type != XML_ELEMENT_NODE)
 	    continue;
 
-	/* pin has no trace file, so slax:trace does nothing */
-	if (pin_is_slax(child, "trace"))
+	if (pin_is_slax(child, "trace")) {
+	    pin_compile_trace(child, cur);
 	    continue;
+	}
+
+	if (pin_is_slax(child, "while")) {
+	    pin_compile_while(child, cur);
+	    continue;
+	}
 
 	if (pin_is_func(child, "result")) {
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
@@ -4244,6 +5531,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    pin_xexpr_t *xexp = pin_xexpr_get(cur->poc_rb, s);
 	    pin_pxk_t kind = pin_xexpr_kind(xexp);
 	    pin_keep_note(cur, xexp);
+	    pin_misc_note(cur, xexp);
 
 	    if (kind == PXK_EMPTY) {
 		pin_error(cur->poc_rb, child,
@@ -4301,7 +5589,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	     */
 	    if (kind != PXK_SELF && kind != PXK_VAR && kind != PXK_DOWN) {
 		nus_op_t *push = pin_op_new(cur, NULL);
-		if (push == NULL || pin_op_push_eval(cur, push, s) < 0) {
+		cur->poc_copy = true;
+		int rc = push ? pin_op_push_eval(cur, push, s) : -1;
+		cur->poc_copy = false;
+		if (rc < 0) {
 		    xmlFree(sel);
 		    return;
 		}
@@ -4454,6 +5745,13 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    pin_compile_src_attr(cur, child, "select");
+
+	    /*
+	     * The templates applied may read misc at or below the
+	     * nodes (a graft), unless the nodes are themselves misc,
+	     * which have no children
+	     */
+	    pin_mplace_t place = pin_misc_place_self(cur);
 	    if (sel) {
 		const char *s = (const char *) sel;
 		nus_op_t *push = pin_op_new(cur, NULL);
@@ -4472,13 +5770,18 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    push->nop_type = PIN_OP_PUSH_NODES;
 		    push->nop_name = nus_namepool_atom(pwp, path, TRUE);
 		    xo_free(path);
+		    place = pin_misc_place_down(cur, xexp);
 		} else if (pin_op_push_eval(cur, push, s) < 0) {
 		    xo_buf_cleanup(&spec);
 		    xmlFree(sel);
 		    return;
 		} else {
 		    push->nop_type = PIN_OP_EVAL_VALUE;
+		    place = cur->poc_mplace;
 		}
+
+		if (pin_select_misc_only(cur->poc_rb, xexp))
+		    place.pmp_how = PIN_MPLACE_NONE;
 	    }
 
 	    nus_op_t *apply = pin_op_new(cur, NULL);
@@ -4499,6 +5802,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		apply->nop_name = nus_namepool_atom(pwp, (const char *) mode, TRUE);
 		xmlFree(mode);
 	    }
+	    pin_misc_graft(cur, PIN_GRAFT_APPLY, place, apply->nop_name);
+	    pin_reads_call_note(cur->poc_rb, PCE_MODE, apply->nop_name);
 	    if (!xo_buf_is_empty(&spec)) {
 		xo_buf_force_nul(&spec);
 		apply->nop_name2 = nus_namepool_atom(pwp, xo_buf_data(&spec, 0),
@@ -4548,6 +5853,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    ai->nop_name = rb->prb_ai_mode;
 	    ai->nop_count = (uint16_t) rb->prb_ai_prec;
 	    cur->poc_reach |= XO_REACH_SUBTREE;
+	    pin_misc_graft(cur, PIN_GRAFT_APPLY, pin_misc_place_self(cur),
+			   rb->prb_ai_mode);
+	    pin_reads_call_note(rb, PCE_MODE, rb->prb_ai_mode);
 
 	    pin_compile_apply_builtin(rb);
 	    continue;
@@ -4774,7 +6082,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	     */
 	    int item_depth = cur->poc_depth;
 	    uint32_t item_kidx = cur->poc_kidx;
+	    pin_mplace_t place = { .pmp_how = PIN_MPLACE_NONE };
 	    if (walk) {
+		place = pin_misc_place_down(cur, xexp);
 		item_depth += xexp->px_step_count;
 		if (cur->poc_keep) {
 		    /* Note the path, as pin_keep_note would, but not whole */
@@ -4801,11 +6111,35 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		push->nop_type = PIN_OP_EVAL_VALUE;
 		item_depth = (cur->poc_level > 0) ? cur->poc_level : 0;
 		item_kidx = cur->poc_klast;
+		place = cur->poc_mplace;
 	    }
 
 	    /* A sort key is measured from the template, so keep the items */
-	    if (cur->poc_keep && !xo_buf_is_empty(&spec))
+	    if (cur->poc_keep && !cur->poc_keep->pkb_misc_only
+		    && !xo_buf_is_empty(&spec))
 		cur->poc_keep->pkb_nodes[item_kidx].pkn_all = true;
+
+	    /*
+	     * Where the items lie decides where the body's misc reads
+	     * land.  A streamed for-each's keep-set needs item_kidx as
+	     * it is, so items it can't place are taken to be anywhere.
+	     */
+	    bool misc_none = cur->poc_misc_none;
+	    bool misc_far = cur->poc_misc_far;
+	    bool misc_lost = cur->poc_misc_lost;
+	    if (cur->poc_keep) {
+		if (place.pmp_how == PIN_MPLACE_NONE)
+		    misc_none = true;
+		else if (place.pmp_how == PIN_MPLACE_FAR)
+		    misc_far = true;
+		else if (place.pmp_how == PIN_MPLACE_BELOW) {
+		    if (cur->poc_keep->pkb_misc_only) {
+			misc_lost = true;
+			item_kidx = place.pmp_idx;
+		    } else
+			misc_far = true;
+		}
+	    }
 
 	    nus_op_t *fe = pin_op_new(cur, NULL);
 	    if (fe == NULL) {
@@ -4841,6 +6175,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		.poc_calls    = cur->poc_calls,
 		.poc_keep     = cur->poc_keep,
 		.poc_kidx     = item_kidx,
+		.poc_misc_none = misc_none,
+		.poc_misc_far = misc_far,
+		.poc_misc_lost = misc_lost,
 	    };
 	    pin_compile_ns_clone(&sub, cur);
 	    pin_compile_ops_r(child, &sub);
@@ -4876,6 +6213,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 
 	    pin_compile_src_attr(cur, child, sel ? "select" : "name");
 	    pin_xexpr_t *xexp = expr ? pin_xexpr_get(cur->poc_rb, expr) : NULL;
+	    cur->poc_mplace = pin_misc_place_select(cur, xexp);
 	    if (pin_xexpr_kind(xexp) == PXK_SELF) {
 		/* The context node itself, so "$x/@a" can step from it */
 		pin_keep_note(cur, xexp);
@@ -4896,6 +6234,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		 */
 		rc = pin_compile_push_text(child, cur);
 	    }
+
+	    /* A body builds a fragment, which isn't input */
+	    pin_misc_bind(cur, (const char *) vname, expr ? cur->poc_mplace
+			  : (pin_mplace_t) { .pmp_how = PIN_MPLACE_NONE });
 
 	    uint32_t flags = expr ? 0 : pin_compile_own_flag(child);
 	    if (rc == 0)
@@ -5080,6 +6422,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    store_def->nop_type = PIN_OP_STORE_VAR;
 	    store_def->nop_name = pnid;
 
+	    /* A value passed in may be any nodes */
+	    pin_misc_bind(cur, (const char *) pname,
+			  (pin_mplace_t) { .pmp_how = PIN_MPLACE_FAR });
+
 	    nus_op_id_t bid_join;
 	    nus_op_t *bip_join = pin_op_new(cur, &bid_join);
 	    if (bip_join == NULL) {
@@ -5136,8 +6482,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    call_op->nop_count = nparam;
 	    pin_rulebook_pending_call_add(cur->poc_rb, call_op->nop_name,
 					 &cur->poc_src);
+	    pin_reads_call_note(cur->poc_rb, PCE_NAMED, call_op->nop_name);
 	    if (cur->poc_calls)
 		pin_call_reach(cur, child, call_op->nop_name, tname);
+	    else
+		pin_misc_graft(cur, PIN_GRAFT_CALL, pin_misc_place_self(cur),
+			       call_op->nop_name);
 	    xmlFree(tname);
 	    continue;
 	}
@@ -5260,17 +6610,22 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
-	/* xsl:copy -> PIN_OP_COPY_OPEN + children + PIN_OP_ELEMENT_CLOSE */
+	/* xsl:copy -> PIN_OP_COPY_OPEN + children + PIN_OP_COPY_CLOSE */
 	if (pin_is_xsl(child, "copy")) {
-	    nus_op_t *op = pin_op_new(cur, NULL);
+	    nus_op_id_t bid_open;
+	    nus_op_t *op = pin_op_new(cur, &bid_open);
 	    if (op == NULL)
 		return;
 	    op->nop_type = PIN_OP_COPY_OPEN;
 	    pin_compile_ops_r(child, cur);
-	    nus_op_t *cop = pin_op_new(cur, NULL);
+	    nus_op_id_t bid_close;
+	    nus_op_t *cop = pin_op_new(cur, &bid_close);
 	    if (cop == NULL)
 		return;
-	    cop->nop_type = PIN_OP_ELEMENT_CLOSE;
+	    cop->nop_type = PIN_OP_COPY_CLOSE;
+	    op = pin_op_addr(cur->poc_rb, bid_open);
+	    if (op)
+		op->nop_alt = bid_close;
 	    continue;
 	}
 
@@ -5338,8 +6693,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
+	if (pin_is_extension_element(child)
+		&& pin_compile_redirect(child, cur))
+	    continue;
+
 	/*
-	 * An extension element pin doesn't run (redirect:write, say) is
+	 * An extension element pin doesn't run (a module's, say) is
 	 * an instruction, so copying it as a literal would be silently
 	 * wrong.  One nothing provides is copied, as libxslt does.  A
 	 * trial compile only notes it, and the real compile reports it.
@@ -5585,6 +6944,9 @@ pin_match_priority (struct xo_xparse_data_s *xdp, ssize_t alt)
     case XO_NTEST_NAME_ANY_NS:
         return -0.25f;
 
+    case XO_NTEST_PI:		/* processing-instruction('target') */
+	return step.xes_name ? 0.0f : -0.5f;
+
     default:
 	return -0.5f;
     }
@@ -5606,6 +6968,23 @@ pin_match_last_ntest (struct xo_xparse_data_s *xdp, ssize_t alt)
 	return 0;
 
     return steps[count - 1].xes_ntest;
+}
+
+/*
+ * Return true if select 'xexp' gives only misc nodes, whose templates
+ * have no children to read
+ */
+static bool
+pin_select_misc_only (pin_rulebook_t *rb, const pin_xexpr_t *xexp)
+{
+    if (xexp == NULL || xexp->px_root < 0)
+	return false;
+
+    struct xo_xparse_data_s *xdp
+	= xo_filter_xparse_data(NULL, pin_rulebook_get_eval_filter(rb));
+    xo_eval_ntest_t ntest = pin_match_last_ntest(xdp, xexp->px_root);
+
+    return ntest == XO_NTEST_COMMENT || ntest == XO_NTEST_PI;
 }
 
 /*
@@ -6100,10 +7479,20 @@ pin_compile_match_pat (pin_rulebook_t *rb, xmlNodePtr tmpl,
 
     switch (pin_match_last_ntest(xdp, alt)) {
     case XO_NTEST_TEXT:
+	rb->prb_node_pats = true;
+	pin_text_mode_add(rb, mode_id);
+	break;
+
     case XO_NTEST_NODE:
+	rb->prb_node_pats = true;
+	pin_text_mode_add(rb, mode_id);
+	pin_misc_mode_add(rb, mode_id);
+	break;
+
     case XO_NTEST_COMMENT:
     case XO_NTEST_PI:
 	rb->prb_node_pats = true;
+	pin_misc_mode_add(rb, mode_id);
 	break;
 
     default:
@@ -6167,6 +7556,11 @@ pin_ops_read_input (pin_rulebook_t *rb, nus_op_id_t head)
 	case PIN_OP_CALL:
 	case PIN_OP_NUMBER:
 	    return true;
+
+	case PIN_OP_WHILE:
+	    if (pin_ops_read_input(rb, opp->nop_alt))
+		return true;
+	    break;
 	}
 
 	oid = opp->nop_next;
@@ -6191,6 +7585,11 @@ pin_ops_call_out (pin_rulebook_t *rb, nus_op_id_t head)
         case PIN_OP_APPLY_IMPORTS:
         case PIN_OP_CALL:
             return TRUE;
+
+        case PIN_OP_WHILE:
+            if (pin_ops_call_out(rb, opp->nop_alt))
+                return TRUE;
+            break;
         }
 
         oid = opp->nop_next;
@@ -6251,20 +7650,20 @@ pin_gdecl_claim (pin_rulebook_t *rb, nus_name_id_t nid, int16_t prec,
     gdp->pgd_prec = prec;
     gdp->pgd_ops = nus_op_id_null_atom();
     gdp->pgd_calls = 0;
-    gdp->pgd_read_count = 0;
+    gdp->pgd_reads.prs_var_count = 0;
+    gdp->pgd_reads.prs_call_count = 0;
     gdp->pgd_src = pin_src_node(rb, child);
 
     return idx;
 }
 
 /*
- * Drop from the reads of "gdp" the names that "node"'s descendants
- * declare: a variable inside a global's body isn't the global of the
- * same name.
+ * Drop from the reads "rp" the names that "node"'s descendants
+ * declare: a variable or param inside a global's, template's or
+ * function's body isn't the global of the same name.
  */
 static void
-pin_gdecl_drop_locals (pin_rulebook_t *rb, pin_global_decl_t *gdp,
-                       xmlNodePtr node)
+pin_reads_drop_locals (pin_rulebook_t *rb, pin_reads_t *rp, xmlNodePtr node)
 {
     for (xmlNodePtr np = node->children; np; np = np->next) {
         if (np->type != XML_ELEMENT_NODE)
@@ -6280,17 +7679,94 @@ pin_gdecl_drop_locals (pin_rulebook_t *rb, pin_global_decl_t *gdp,
                 xmlFree(vname);
 
             for (uint32_t i = 0; !nus_name_id_is_null(nid)
-                     && i < gdp->pgd_read_count; i++) {
-                if (nus_name_id_equal(gdp->pgd_reads[i], nid)) {
-                    gdp->pgd_read_count -= 1;
-                    gdp->pgd_reads[i] = gdp->pgd_reads[gdp->pgd_read_count];
+                     && i < rp->prs_var_count; i++) {
+                if (nus_name_id_equal(rp->prs_vars[i], nid)) {
+                    rp->prs_var_count -= 1;
+                    rp->prs_vars[i] = rp->prs_vars[rp->prs_var_count];
                     break;
                 }
             }
         }
 
-        pin_gdecl_drop_locals(rb, gdp, np);
+        pin_reads_drop_locals(rb, rp, np);
     }
+}
+
+/*
+ * Start the record of template or func:function "node", which
+ * collects what its ops read and run (prb_brec_cur).  One with no way
+ * to be run gets none.
+ */
+static void
+pin_brec_begin (pin_rulebook_t *rb, xmlNodePtr node)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    pin_body_rec_t brec;
+
+    bzero(&brec, sizeof(brec));
+    rb->prb_brec_cur = 0;
+
+    xmlChar *name = xmlGetProp(node, (const xmlChar *) "name");
+    if (pin_is_func(node, "function")) {
+        const char *cp = name ? strchr((const char *) name, ':') : NULL;
+        if (cp && cp[1] != '\0') {
+            brec.pbr_keys[0].pce_type = PCE_FUNC;
+            brec.pbr_keys[0].pce_name = nus_namepool_atom(pwp, cp + 1, TRUE);
+            brec.pbr_key_count = 1;
+        }
+
+    } else {
+        if (name && name[0]) {
+            brec.pbr_keys[0].pce_type = PCE_NAMED;
+            brec.pbr_keys[0].pce_name
+                = nus_namepool_atom(pwp, (const char *) name, TRUE);
+            brec.pbr_key_count = 1;
+        }
+
+        if (xmlHasProp(node, (const xmlChar *) "match")) {
+            xmlChar *mode = xmlGetProp(node, (const xmlChar *) "mode");
+            pin_callee_t *pcep = &brec.pbr_keys[brec.pbr_key_count];
+
+            pcep->pce_type = PCE_MODE;
+            pcep->pce_name = (mode && mode[0])
+                ? nus_namepool_atom(pwp, (const char *) mode, TRUE)
+                : nus_name_id_null_atom();
+            brec.pbr_key_count += 1;
+            if (mode)
+                xmlFree(mode);
+        }
+    }
+    if (name)
+        xmlFree(name);
+
+    if (brec.pbr_key_count == 0)
+        return;
+
+    if (rb->prb_brec_count == rb->prb_brec_max) {
+        uint32_t newmax = rb->prb_brec_max ? rb->prb_brec_max * 2 : 16;
+        pin_body_rec_t *newp = xo_realloc(rb->prb_brecs,
+                                          newmax * sizeof(*newp));
+        if (newp == NULL)
+            return;
+
+        rb->prb_brecs = newp;
+        rb->prb_brec_max = newmax;
+    }
+
+    rb->prb_brecs[rb->prb_brec_count] = brec;
+    rb->prb_brec_count += 1;
+    rb->prb_brec_cur = rb->prb_brec_count;
+}
+
+/* End the record pin_brec_begin() started for "node" */
+static void
+pin_brec_end (pin_rulebook_t *rb, xmlNodePtr node)
+{
+    if (rb->prb_brec_cur != 0)
+        pin_reads_drop_locals(rb,
+                              &rb->prb_brecs[rb->prb_brec_cur - 1].pbr_reads,
+                              node);
+    rb->prb_brec_cur = 0;
 }
 
 /*
@@ -6342,7 +7818,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
     rb->prb_gdecl_cur = 0;
 
     pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
-    pin_gdecl_drop_locals(rb, gdp, child);
+    pin_reads_drop_locals(rb, &gdp->pgd_reads, child);
 
     if (nus_op_id_is_null(head))
 	return;
@@ -6482,8 +7958,8 @@ pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
     gdp->pgd_mark = PGDM_BUSY;
     stack[top] = idx;
 
-    for (uint32_t i = 0; i < gdp->pgd_read_count; i++) {
-        uint32_t ridx = pin_gdecl_find(rb, gdp->pgd_reads[i]);
+    for (uint32_t i = 0; i < gdp->pgd_reads.prs_var_count; i++) {
+        uint32_t ridx = pin_gdecl_find(rb, gdp->pgd_reads.prs_vars[i]);
         if (ridx == 0)
             continue;
 
@@ -6508,17 +7984,64 @@ pin_gdecl_order (pin_rulebook_t *rb, uint32_t idx, uint32_t *stack,
     return 0;
 }
 
+/* Does template or function "pbrp" answer to the callee "pcep"? */
+static bool
+pin_brec_runs (const pin_body_rec_t *pbrp, const pin_callee_t *pcep)
+{
+    for (uint32_t i = 0; i < pbrp->pbr_key_count; i++) {
+        if (pbrp->pbr_keys[i].pce_type == pcep->pce_type
+                && nus_name_id_equal(pbrp->pbr_keys[i].pce_name,
+                                     pcep->pce_name))
+            return true;
+    }
+
+    return false;
+}
+
+/*
+ * Add to the reads "rp" the variables read by every template and
+ * function that "from"'s callees run, and by those they run in turn.
+ * Those already taken for this global carry "stamp".  Every template
+ * in a mode counts, at any import precedence, and every function of
+ * the local name.
+ */
+static void
+pin_reads_follow (pin_rulebook_t *rb, pin_reads_t *rp,
+                  const pin_reads_t *from, uint32_t stamp)
+{
+    for (uint32_t i = 0; i < from->prs_call_count; i++) {
+        const pin_callee_t *pcep = &from->prs_calls[i];
+
+        for (uint32_t j = 0; j < rb->prb_brec_count; j++) {
+            pin_body_rec_t *pbrp = &rb->prb_brecs[j];
+            if (pbrp->pbr_stamp == stamp || !pin_brec_runs(pbrp, pcep))
+                continue;
+
+            pbrp->pbr_stamp = stamp;
+            for (uint32_t k = 0; k < pbrp->pbr_reads.prs_var_count; k++)
+                pin_reads_var_add_id(rp, pbrp->pbr_reads.prs_vars[k]);
+            pin_reads_follow(rb, rp, &pbrp->pbr_reads, stamp);
+        }
+    }
+}
+
 /*
  * Link the ops of each global into prb_global_ops, each after those
- * of the globals it reads, and otherwise in the order compiled, with
- * those that call templates or functions after the rest.  A global
- * that reads itself, directly or through others, is an error.  Then
- * free the records, which are only needed while compiling.
+ * of the globals it reads, directly or through the templates and
+ * functions it runs, and otherwise in the order compiled, with those
+ * that call templates or functions after the rest.  A global that
+ * reads itself, directly or through others, is an error.  Then free
+ * the records, which are only needed while compiling.
  */
 static void
 pin_compile_globals_link (pin_rulebook_t *rb)
 {
     uint32_t count = rb->prb_gdecl_count;
+
+    for (uint32_t i = 0; i < count; i++) {
+        pin_reads_t *rp = &rb->prb_gdecls[i].pgd_reads;
+        pin_reads_follow(rb, rp, rp, i + 1);
+    }
 
     if (count > 0) {
         uint32_t *stack = xo_realloc(NULL, count * sizeof(*stack));
@@ -6537,11 +8060,18 @@ pin_compile_globals_link (pin_rulebook_t *rb)
     }
 
     for (uint32_t i = 0; i < count; i++)
-        xo_free(rb->prb_gdecls[i].pgd_reads);
+        pin_reads_clean(&rb->prb_gdecls[i].pgd_reads);
     xo_free(rb->prb_gdecls);
     rb->prb_gdecls = NULL;
     rb->prb_gdecl_count = 0;
     rb->prb_gdecl_max = 0;
+
+    for (uint32_t i = 0; i < rb->prb_brec_count; i++)
+        pin_reads_clean(&rb->prb_brecs[i].pbr_reads);
+    xo_free(rb->prb_brecs);
+    rb->prb_brecs = NULL;
+    rb->prb_brec_count = 0;
+    rb->prb_brec_max = 0;
 }
 
 /*
@@ -6642,14 +8172,15 @@ pin_compile_root_rule (pin_rulebook_t *rb, nus_rule_id_t rid,
 /*
  * Register the xsl:template "child" under its name= for
  * xsl:call-template.  "ops" is its body compiled as a called template
- * would run it, when the caller has that already; otherwise
- * (have_ops false) it's compiled here.  An empty body has null ops,
- * and is still a template.  A missing or empty name is reported.
- * Returns 0 on success, -1 on a fatal error.
+ * would run it, when the caller has that already, with 'mrec' its misc
+ * record; otherwise (have_ops false) it's compiled here.  An empty
+ * body has null ops, and is still a template.  A missing or empty name
+ * is reported.  Returns 0 on success, -1 on a fatal error.
  */
 static int
 pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
-		   nus_srcfile_id_t src_file_id, nus_op_id_t ops, bool have_ops)
+		   nus_srcfile_id_t src_file_id, nus_op_id_t ops, bool have_ops,
+		   pin_misc_rec_t *mrec)
 {
     xmlChar *tname = xmlGetProp(child, (const xmlChar *) "name");
     if (tname == NULL || tname[0] == '\0') {
@@ -6659,12 +8190,19 @@ pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
 	return 0;
     }
 
-    if (!have_ops)
-	ops = pin_compile_ops(child, rb, src_file_id, NULL, NULL, 1, -1, NULL);
+    if (!have_ops) {
+	mrec = pin_misc_rec_new(rb);
+	ops = pin_compile_ops(child, rb, src_file_id, NULL, NULL, 1, -1,
+			      pin_misc_rec_keep(mrec));
+    }
 
     nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace,
 					  (const char *) tname, TRUE);
     xmlFree(tname);
+    if (mrec) {
+	mrec->pmr_name = nid;
+	mrec->pmr_named = true;
+    }
 
     if (pin_rulebook_named_add(rb, nid, ops) < 0) {
 	pin_error(rb, child, "out of memory");
@@ -6689,7 +8227,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
     if (match == NULL) {
 	/* Named template (name= but no match=): compile body as op sequence */
 	if (pin_compile_named(child, rb, src_file_id, nus_op_id_null_atom(),
-			      false) < 0)
+			      false, NULL) < 0)
 	    return -1;
 	return 1;
     }
@@ -6701,6 +8239,9 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 	xmlFree(match);
 	return -1;
     }
+
+    if (pin_misc_pattern_reads(match_str))
+	rb->prb_misc_all = true;
 
     /* The pattern filter decides as the input arrives */
     if (xexp->px_flags & PXF_KEY) {
@@ -6815,16 +8356,41 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 	    rb->prb_stream_ops = fe_ops;
 	    rb->prb_stream_keep = pin_keep_flatten(rb, &keep);
 	    stream = true;
+
+	    /* The item's misc set waits for its grafts */
+	    pin_misc_rec_t *fe_rec = pin_misc_rec_new(rb);
+	    if (fe_rec) {
+		pin_keep_build_clean(&fe_rec->pmr_keep);
+		fe_rec->pmr_keep = keep;
+		bzero(&keep, sizeof(keep));
+		rb->prb_stream_mrec = fe_rec;
+	    }
 	}
 	pin_keep_build_clean(&keep);
+    }
+
+    /*
+     * The op compile notes the misc the body reads, relative to its
+     * context, in a record (pin_misc_rec_t)
+     */
+    pin_misc_rec_t *mrec = pin_misc_rec_new(rb);
+    if (mrec) {
+	mrec->pmr_rid = rid;
+	mrec->pmr_rule = true;
+	mrec->pmr_mode = mode_id;
+	mrec->pmr_member = true;
     }
 
     if (stream) {
 	xo_eval_reach_t tree_reach;
 	prp->nr_tree_ops = pin_compile_ops(child, rb, src_file_id, NULL,
-					   &tree_reach, 1, -1, NULL);
+					   &tree_reach, 1, -1,
+					   pin_misc_rec_keep(mrec));
+	if (mrec)
+	    mrec->pmr_ops = prp->nr_tree_ops;
 	prp->nr_body = pin_compile_body(child, rb);
 	rb->prb_stream_fe = NULL;
+	rb->prb_stream_mrec = NULL;
 
     } else {
 	/* A body that reads its siblings is measured from its parent */
@@ -6834,10 +8400,20 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 		     && pin_template_siblings(rb, child, src_file_id, sib_name))
 	    ? 1 : 0;
 
+	uint32_t mkidx = 0;
+	if (mrec && depth) {
+	    mrec->pmr_sib = true;
+	    mkidx = pin_keep_add(&mrec->pmr_keep, &sib_name, 1, false);
+	}
+
 	prp->nr_close_ops = pin_compile_ops_depth(child, rb, src_file_id,
 						  NULL, &prp->nr_reach, 1,
-						  root_depth, NULL, depth, 0);
+						  root_depth,
+						  pin_misc_rec_keep(mrec),
+						  depth, mkidx);
 	prp->nr_tree_ops = prp->nr_close_ops;
+	if (mrec)
+	    mrec->pmr_ops = prp->nr_close_ops;
 	if (nus_op_id_is_null(prp->nr_close_ops))
 	    prp->nr_action = action;
 	if (root_depth >= 0 || depth != 0)
@@ -6858,6 +8434,21 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 	    if (!nus_body_instr_id_is_null(prp->nr_body))
 		prp->nr_flags |= PRF_STREAM_APPLY;
 	}
+
+	/*
+	 * Likewise for one whose one reader is a copy-of or value-of
+	 * of "." (prb_self_stream).
+	 */
+	xmlNodePtr stream_self = (nus_op_id_is_null(prp->nr_close_ops)
+				  || stream_apply != NULL) ? NULL
+	    : pin_template_stream_self(rb, child, xexp, root_depth, depth);
+	if (stream_self != NULL) {
+	    rb->prb_stream_self = stream_self;
+	    prp->nr_body = pin_compile_body(child, rb);
+	    rb->prb_stream_self = NULL;
+	    if (!nus_body_instr_id_is_null(prp->nr_body))
+		prp->nr_flags |= PRF_STREAM_SELF;
+	}
     }
 
     /*
@@ -6869,7 +8460,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
      */
     if (xmlHasProp(child, (const xmlChar *) "name")) {
 	if (pin_compile_named(child, rb, src_file_id, prp->nr_tree_ops,
-			      call_ops) < 0) {
+			      call_ops, call_ops ? mrec : NULL) < 0) {
 	    xmlFree(match);
 	    return -1;
 	}
@@ -7354,6 +8945,11 @@ pin_compile_key (xmlNodePtr knode, pin_rulebook_t *rb)
 	goto out;
     }
 
+    /* A key indexes the whole input, wherever its misc lies */
+    if (pin_misc_expr_tests((const char *) match)
+	    || pin_misc_expr_tests((const char *) use))
+	rb->prb_misc_all = true;
+
     rc = pin_compile_key_progs(rb, knode, (const char *) name, key,
 			       mxexp, uxexp);
 
@@ -7475,6 +9071,12 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp UNUSED,
 	.poc_doc_depth = -1,
     };
 
+    /* What the body reads of misc, from its context */
+    pin_keep_build_t keep;
+    pin_keep_build_init(&keep);
+    keep.pkb_misc_only = true;
+    cur.poc_keep = &keep;
+
     pfp->pf_state = PFS_BUSY;
 
     uint32_t seeded = pin_compile_ns_seed(fnode, &cur);
@@ -7498,6 +9100,22 @@ pin_compile_function (xmlNodePtr fnode, xmlDocPtr docp UNUSED,
     pfp = pin_compile_function_entry(fnode, rb, 0);
     pfp->pf_state = PFS_DONE;
     pfp->pf_reach = reach;
+
+    /*
+     * A call's reach then has XO_REACH_MISC, so its caller reads all
+     * misc below the call's context.  Templates the body applies
+     * might read misc, so they count too.  Misc it can't place, or a
+     * template applied to nodes it can't place, keeps it all.
+     */
+    pfp->pf_misc = keep.pkb_failed || keep.pkb_far
+	|| keep.pkb_grafts_count || pin_misc_has(&keep, 0);
+    if (keep.pkb_failed || keep.pkb_far)
+	rb->prb_misc_all = true;
+    for (uint32_t i = 0; i < keep.pkb_grafts_count; i++) {
+	if (keep.pkb_grafts[i].pmg_place.pmp_how == PIN_MPLACE_FAR)
+	    rb->prb_misc_all = true;
+    }
+    pin_keep_build_clean(&keep);
 
     if (rc < 0)
 	return 0;
@@ -7531,7 +9149,8 @@ pin_compile_function_reach (void *opaque, const char *name,
 	return XO_REACH_SELF;
 
     case PFS_DONE:
-	return pfp->pf_reach & (XO_REACH_SUBTREE | XO_REACH_SPINE);
+	return (pfp->pf_reach & (XO_REACH_SUBTREE | XO_REACH_SPINE))
+	    | (pfp->pf_misc ? XO_REACH_MISC : 0);
     }
 
     return XO_REACH_SUBTREE | XO_REACH_SPINE;
@@ -7580,8 +9199,11 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 
     /* A call's reach includes the body's, so bodies compile first */
     for (xmlNodePtr child = root->children; child; child = child->next) {
-	if (pin_is_func(child, "function"))
+	if (pin_is_func(child, "function")) {
+	    pin_brec_begin(rb, child);
 	    count += pin_compile_function(child, docp, rb);
+	    pin_brec_end(rb, child);
+	}
     }
 
     for (xmlNodePtr child = root->children; child; child = child->next) {
@@ -7589,7 +9211,9 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	if (pin_is_xsl(child, "variable") || pin_is_xsl(child, "param"))
 	    rc = pin_compile_global_var(child, rb, import_prec);
 	else if (pin_is_xsl(child, "template")) {
+	    pin_brec_begin(rb, child);
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
+	    pin_brec_end(rb, child);
 	    rb->prb_ai_ok = false;
 	} else if (pin_is_xsl(child, "include"))
 	    rc = pin_compile_include(child, docp, xfp, rb, action, import_prec);
@@ -7926,6 +9550,197 @@ pin_compile_apply_stream_ok (pin_rulebook_t *rb)
     return true;
 }
 
+/*
+ * Misc sets.  Each compiled body left a record of the misc it reads
+ * (pin_misc_rec_t), with grafts for its apply-templates and
+ * call-template, whose templates are all known now.  An
+ * apply-templates in a mode that can read misc reads all misc below
+ * its nodes; a call-template adds its callee's set at its context.
+ */
+
+/* Return true if a template applied in 'mode' may read misc */
+static bool
+pin_misc_mode_reads (pin_rulebook_t *rb, nus_name_id_t mode)
+{
+    if (pin_rulebook_mode_misc_find(rb, mode))
+	return true;
+
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+	if (pmrp->pmr_member && pmrp->pmr_reads
+		&& nus_name_id_equal(pmrp->pmr_mode, mode))
+	    return true;
+    }
+
+    return false;
+}
+
+/* Return true if a template called as 'name' may read misc */
+static bool
+pin_misc_name_reads (pin_rulebook_t *rb, nus_name_id_t name)
+{
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+	if (pmrp->pmr_named && pmrp->pmr_reads
+		&& nus_name_id_equal(pmrp->pmr_name, name))
+	    return true;
+    }
+
+    return false;
+}
+
+/* Return true if record 'pmrp' reads misc, with its grafts */
+static bool
+pin_misc_rec_reads (pin_rulebook_t *rb, pin_misc_rec_t *pmrp)
+{
+    pin_keep_build_t *kbp = &pmrp->pmr_keep;
+
+    if (kbp->pkb_failed || kbp->pkb_far || pin_misc_has(kbp, 0))
+	return true;
+
+    for (uint32_t i = 0; i < kbp->pkb_grafts_count; i++) {
+	pin_misc_graft_t *pmgp = &kbp->pkb_grafts[i];
+	if (pmgp->pmg_type == PIN_GRAFT_APPLY
+		? pin_misc_mode_reads(rb, pmgp->pmg_name)
+		: pin_misc_name_reads(rb, pmgp->pmg_name))
+	    return true;
+    }
+
+    return false;
+}
+
+static void
+pin_misc_rec_finish (pin_rulebook_t *rb, pin_misc_rec_t *pmrp);
+
+/*
+ * Add the set of every template called as 'name' to 'kbp' at 'place'.
+ * A callee whose set is still being made (a cycle) reads all misc
+ * there.
+ */
+static void
+pin_misc_call_graft (pin_rulebook_t *rb, pin_keep_build_t *kbp,
+		     pin_mplace_t place, nus_name_id_t name)
+{
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	pin_misc_rec_t *callee = rb->prb_misc_recs[i];
+	if (!callee->pmr_named || !callee->pmr_reads
+		|| !nus_name_id_equal(callee->pmr_name, name))
+	    continue;
+
+	if (place.pmp_how != PIN_MPLACE_EXACT || callee->pmr_busy) {
+	    pin_misc_place_read(kbp, place);
+	    continue;
+	}
+
+	pin_misc_rec_finish(rb, callee);
+	if (callee->pmr_keep.pkb_failed)
+	    pin_misc_set_all(kbp, place.pmp_idx);
+	else
+	    pin_misc_merge(kbp, place.pmp_idx, &callee->pmr_keep, 0);
+	if (callee->pmr_keep.pkb_far)
+	    kbp->pkb_far = true;
+    }
+}
+
+/* Add record 'pmrp''s grafts to its set */
+static void
+pin_misc_rec_finish (pin_rulebook_t *rb, pin_misc_rec_t *pmrp)
+{
+    if (pmrp->pmr_done)
+	return;
+
+    pin_keep_build_t *kbp = &pmrp->pmr_keep;
+    pmrp->pmr_busy = true;
+
+    for (uint32_t i = 0; i < kbp->pkb_grafts_count; i++) {
+	pin_misc_graft_t pmg = kbp->pkb_grafts[i];
+
+	if (pmg.pmg_type == PIN_GRAFT_APPLY) {
+	    if (pin_misc_mode_reads(rb, pmg.pmg_name))
+		pin_misc_place_read(kbp, pmg.pmg_place);
+	} else
+	    pin_misc_call_graft(rb, kbp, pmg.pmg_place, pmg.pmg_name);
+    }
+
+    pmrp->pmr_busy = false;
+    pmrp->pmr_done = true;
+
+    /* Misc that can't be placed, or is read beside the context */
+    if (kbp->pkb_failed || kbp->pkb_far || (pmrp->pmr_sib && pmrp->pmr_reads))
+	rb->prb_misc_all = true;
+}
+
+/* Free the misc records and modes */
+static void
+pin_compile_misc_free (pin_rulebook_t *rb)
+{
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+	pin_keep_build_clean(&pmrp->pmr_keep);
+	xo_free(pmrp);
+    }
+
+    xo_free(rb->prb_misc_recs);
+    rb->prb_misc_recs = NULL;
+    rb->prb_misc_rec_count = 0;
+    rb->prb_misc_rec_max = 0;
+    rb->prb_stream_mrec = NULL;
+}
+
+/*
+ * Give each op-path rule its misc set (nr_misc) and each streamed
+ * for-each its items' (nbi_misc), once every template has compiled
+ */
+static void
+pin_compile_misc (pin_rulebook_t *rb)
+{
+    /* Which records read misc, through any chain of grafts */
+    for (bool changed = true; changed; ) {
+	changed = false;
+	for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	    pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+	    if (!pmrp->pmr_reads && pin_misc_rec_reads(rb, pmrp)) {
+		pmrp->pmr_reads = true;
+		changed = true;
+	    }
+	}
+    }
+
+    bool any = rb->prb_mode_misc_count != 0;
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+	pin_misc_rec_finish(rb, pmrp);
+	if (pmrp->pmr_reads)
+	    any = true;
+    }
+
+    /* The whole input is kept, and templates run anywhere in it */
+    if (rb->prb_retain_all && any)
+	rb->prb_misc_all = true;
+
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count && !rb->prb_misc_all;
+	    i++) {
+	pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+
+	if (pmrp->pmr_fe) {
+	    nus_body_instr_t *bip = pin_body_instr_addr(rb, pmrp->pmr_bid);
+	    if (bip)
+		bip->nbi_misc = pin_misc_flatten(rb, &pmrp->pmr_keep);
+	}
+
+	if (pmrp->pmr_rule && !pmrp->pmr_sib) {
+	    nus_rule_t *prp = pin_rulebook_rule(rb, pmrp->pmr_rid);
+	    if (prp && !nus_op_id_is_null(prp->nr_close_ops)
+		    && pa_fixed_atom_of(nus_op_id_atom_of(prp->nr_close_ops))
+		    == pa_fixed_atom_of(nus_op_id_atom_of(pmrp->pmr_ops)))
+		prp->nr_misc = pin_misc_flatten(rb, &pmrp->pmr_keep);
+	}
+    }
+
+    rb->prb_misc_any = any || rb->prb_misc_all;
+    pin_compile_misc_free(rb);
+}
+
 int
 pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 		  nus_action_type_t action, int16_t import_prec)
@@ -7958,11 +9773,15 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     int count = pin_compile_walk(docp, xfp, rb, action, import_prec);
     xo_eval_reach_set_hook(eval_xdp, NULL);
     pin_compile_globals_link(rb);
-    if (count < 0)
+    if (count < 0) {
+	pin_compile_misc_free(rb);
 	return -1;
+    }
 
-    if (pin_compile_build_mode_filters(rb, rb->prb_workspace, xfp) < 0)
+    if (pin_compile_build_mode_filters(rb, rb->prb_workspace, xfp) < 0) {
+	pin_compile_misc_free(rb);
 	return -1;
+    }
 
     pin_compile_validate_calls(rb);
     pin_compile_validate_keys(rb);
@@ -7971,9 +9790,13 @@ pin_compile (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 
     if (rb->prb_globals_late)
 	rb->prb_retain_all = true;
-    if (rb->prb_retain_all && pin_compile_retain_all(rb) < 0)
+    if (rb->prb_retain_all && pin_compile_retain_all(rb) < 0) {
+	pin_compile_misc_free(rb);
 	return -1;
+    }
+    pin_compile_misc(rb);
     rb->prb_apply_stream = pin_compile_apply_stream_ok(rb);
+    rb->prb_self_stream = !rb->prb_retain_all;
 
     if (rb->prb_errors)
 	return -1;

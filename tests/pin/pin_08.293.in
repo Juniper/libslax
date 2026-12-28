@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.293.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    copy-of on the op path copies sub's comments.
+  -->
+  <xsl:template match="item">
+    <r><xsl:copy-of select="sub"/></r>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.288.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    match="/" with a copy-of of a child step that doesn't select the
+    root element: nothing in the input is copied, comments included.
+  -->
+  <xsl:template match="/">
+    <out k="1"><xsl:copy-of select="item"/></out>
+  </xsl:template>
+</xsl:stylesheet>

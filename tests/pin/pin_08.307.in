@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.307.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A cycle through two globals and the templates they run is an
+    error too: $a -> $b -> $a.
+  -->
+  <xsl:variable name="a"><xsl:call-template name="ta"/></xsl:variable>
+  <xsl:variable name="b">
+    <xsl:apply-templates select="/" mode="m"/>
+  </xsl:variable>
+  <xsl:template name="ta">A<xsl:value-of select="$b"/></xsl:template>
+  <xsl:template match="/" mode="m">B<xsl:value-of select="$a"/></xsl:template>
+  <xsl:template match="/"><r a="{$a}"/></xsl:template>
+</xsl:stylesheet>

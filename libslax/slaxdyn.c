@@ -47,6 +47,7 @@
 #include "slaxdata.h"
 
 #include "slaxdyn.h"
+#include "slaxext.h"
 
 #include <libxo/xo.h>
 #include <libpin/pin_dyn.h>
@@ -847,6 +848,8 @@ static const pin_dyn_ops_t slaxPinDynOps = {
     .pdo_find_function = slaxPinFindFunction,
     .pdo_find_function2 = slaxPinFindFunction2,
     .pdo_find_element = slaxPinFindElement,
+    .pdo_trace_enabled = slaxTraceIsEnabled,
+    .pdo_trace = slaxTraceNode,
 };
 
 /*

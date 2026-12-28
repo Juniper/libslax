@@ -53,6 +53,7 @@
 #include <libnus/nus_output_method.h>
 #include <libpin/pin_output_select.h>
 #include <libpin/pin_filter.h>
+#include <libnus/nus_nav.h>
 
 /* Forward declarations */
 static void pin_body_exec_advance(pin_parse_t *parsep);
@@ -365,7 +366,7 @@ pin_parse_destroy (pin_parse_t *parsep)
     pin_parse_output_finish(parsep);
     if (parsep->pp_builds) {
 	while (parsep->pp_builds->nos_depth > 0)
-	    pin_parse_build_pop(parsep);
+	    pin_parse_sink_pop(parsep);
 	nus_output_stack_cleanup(parsep->pp_builds);
 	xo_free(parsep->pp_builds);
 	parsep->pp_builds = NULL;
@@ -453,6 +454,7 @@ pin_insert_push (pin_insert_t *pip, nus_node_id_t atom, nus_node_t *nodep)
     int parent_retain = parent->ps_context_retain;
     nus_boolean_t parent_hold = parent->ps_hold;
     nus_boolean_t parent_scratch = parent->ps_scratch;
+    uint8_t parent_read = parent->ps_stream_read;
 
     pip->pin_depth += 1;
     pin_istack_t *frame = &pip->pin_stack[pip->pin_depth];
@@ -471,6 +473,72 @@ pin_insert_push (pin_insert_t *pip, nus_node_id_t atom, nus_node_t *nodep)
     frame->ps_sib_defer = FALSE;
     frame->ps_sib_emit = 0;
     frame->ps_sib_first = nus_node_id_null_atom();
+    frame->ps_stream_read = parent_read;
+    frame->ps_misc = PIN_MISC_NONE;
+    frame->ps_misc_here = FALSE;
+}
+
+/*
+ * Return the misc cursor for keep node 'idx' (see PIN_MISC_NONE), and
+ * in *herep whether its own misc children are kept
+ */
+static uint32_t
+pin_insert_misc_node (pin_rulebook_t *rb, uint32_t idx, nus_boolean_t *herep)
+{
+    *herep = FALSE;
+    if (idx == PIN_MISC_NONE)
+	return PIN_MISC_NONE;
+
+    if (idx == PIN_MISC_ALL || rb == NULL || idx >= rb->prb_keep_count
+	    || (rb->prb_keeps[idx].pk_misc & PIN_KMISC_ALL)) {
+	*herep = TRUE;
+	return PIN_MISC_ALL;
+    }
+
+    *herep = (rb->prb_keeps[idx].pk_misc & PIN_KMISC_HERE) ? TRUE : FALSE;
+    return idx;
+}
+
+/* Return the child named 'name_id' of misc cursor 'misc' */
+static uint32_t
+pin_insert_misc_child (pin_rulebook_t *rb, uint32_t misc,
+		       nus_name_id_t name_id)
+{
+    if (misc == PIN_MISC_ALL || misc == PIN_MISC_NONE)
+	return misc;
+    if (rb == NULL || misc >= rb->prb_keep_count)
+	return PIN_MISC_ALL;
+
+    for (uint32_t idx = rb->prb_keeps[misc].pk_child; idx;
+	    idx = rb->prb_keeps[idx].pk_next) {
+	if (nus_name_id_equal(rb->prb_keeps[idx].pk_name, name_id))
+	    return idx;
+    }
+
+    return PIN_MISC_NONE;
+}
+
+/*
+ * Add misc set 'misc', rooted at frame 'psp''s element, to what the
+ * frame keeps.  When both sets go on below the frame, it keeps all.
+ */
+static void
+pin_insert_misc_merge (pin_rulebook_t *rb, pin_istack_t *psp, uint32_t misc)
+{
+    nus_boolean_t here;
+    uint32_t add = pin_insert_misc_node(rb, misc, &here);
+
+    if (here)
+	psp->ps_misc_here = TRUE;
+
+    if (add == PIN_MISC_NONE || psp->ps_misc == PIN_MISC_ALL)
+	return;
+
+    if (psp->ps_misc == PIN_MISC_NONE || add == PIN_MISC_ALL
+	    || rb->prb_keeps[psp->ps_misc].pk_child == 0)
+	psp->ps_misc = add;
+    else if (rb->prb_keeps[add].pk_child != 0)
+	psp->ps_misc = PIN_MISC_ALL;
 }
 
 static void
@@ -920,6 +988,7 @@ pin_parse_open_dns (pin_parse_t *parsep, char *attribs)
  */
 #define PIN_IAX_NS	(1<<0)	/* Extract namespace declarations */
 #define PIN_IAX_ATTRIB	(1<<1)	/* Extract other attributes */
+#define PIN_IAX_APPEND	(1<<2)	/* Namespaces go after the element's own */
 
 static void
 pin_insert_attribs_extract (pin_parse_t *parsep, nus_output_writer_t *wrp,
@@ -938,6 +1007,14 @@ pin_insert_attribs_extract (pin_parse_t *parsep, nus_output_writer_t *wrp,
     int hit = FALSE;
     const char *msg;
     nus_node_t *prev_ns_nodep = NULL; /* Previous NS node for chaining */
+
+    if (which & PIN_IAX_APPEND) {
+	for (nus_node_t *cp = nus_node_addr(pwp, nus_node_child(nodep));
+	     cp && cp->nn_type == NUS_TYPE_NS
+		 && cp->nn_depth > nodep->nn_depth;
+	     cp = nus_node_addr(pwp, cp->nn_next))
+	    prev_ns_nodep = cp;
+    }
 
     for (;;) {
 	msg = pin_parse_next_attrib(&content, endp, &name, &namelen,
@@ -1155,6 +1232,12 @@ pin_parse_current_filter (pin_parse_t *parsep)
 /* Flags for pin_insert_open_flags() */
 #define PIN_IOF_RETAIN	(1<<0)	/* Retained input only; never output */
 #define PIN_IOF_INPUT	(1<<1)	/* Input copied to the output; keep it */
+#define PIN_IOF_COPY	(1<<2)	/* The top of a copy: it also declares
+				   the namespaces in scope from its
+				   ancestors */
+#define PIN_IOF_MISC	(1<<3)	/* Text: a comment or PI, sent only
+				   inside an element copied to the
+				   output */
 
 static void pin_insert_open_attribs(pin_parse_t *parsep,
 				    struct nus_output_writer_s *wrp,
@@ -1320,10 +1403,15 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
 	    && type != PIA_SAVE_ATSTR)
 	rest_attribs = pin_strdup(attribs);
 
-    /* Push our node on the stack */
+    /* Push our node on the stack, with our part of the misc set */
+    uint32_t parent_misc = sfp->ps_misc;
     pin_insert_push(pip, node_atom, nodep);
     if (flags & PIN_IOF_RETAIN)
 	pin_insert_input_frame(pip)->ps_hold = TRUE;
+    if (parent_misc != PIN_MISC_NONE)
+	pin_insert_misc_merge(parsep->pp_rulebook, pin_insert_input_frame(pip),
+			      pin_insert_misc_child(parsep->pp_rulebook,
+						    parent_misc, name_id));
 
     /* The filter tracks input nodes; an output one won't last */
     xo_filter_t *cur_filter = pin_parse_current_filter(parsep);
@@ -1332,6 +1420,15 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
 
     pin_insert_open_attribs(parsep, wrp, node_atom, nodep, prefix, name,
 			    attribs, type, !output);
+
+    if ((flags & PIN_IOF_COPY) && wrp) {
+	char nsbuf[4096];
+	size_t nslen = nus_nav_inherited_ns(pip->pin_tree->nt_workspace,
+					    nodep, nsbuf, sizeof(nsbuf), 0);
+	if (nslen > 0)
+	    pin_insert_attribs_extract(parsep, wrp, node_atom, nodep, nsbuf,
+				       PIN_IAX_NS | PIN_IAX_APPEND);
+    }
 
     if (wrp)
 	pin_insert_emit_open(parsep, wrp, nodep);
@@ -1671,6 +1768,10 @@ pin_parse_sib_defer (pin_parse_t *parsep, nus_name_id_t name_id,
 
     pin_istack_t *framep = pin_insert_input_frame(pip);
     framep->ps_context_retain = 1;
+
+    /* Any template may be applied to it */
+    if (rb->prb_misc_any)
+	pin_insert_misc_merge(rb, framep, PIN_MISC_ALL);
     if (nus_node_id_is_null(parent->ps_sib_first))
 	parent->ps_sib_first = framep->ps_atom;
 
@@ -1704,8 +1805,8 @@ pin_parse_sib_flush (pin_parse_t *parsep, pin_istack_t *psp)
 
 /*
  * Close an input element.  A body paused on it, at a streaming
- * for-each or apply-templates, closes the element it opened and
- * resumes after the loop.  A match="/" body paused at its
+ * for-each, apply-templates, copy-of or value-of, closes the element
+ * it opened and resumes after the reader.  A match="/" body paused at its
  * apply-templates resumes once the root element has closed.
  */
 static void
@@ -1723,9 +1824,11 @@ pin_parse_close_element (pin_parse_t *parsep, const char *prefix,
     pin_body_frame_t *bfp = (body->pbe_depth > 0)
 	? &body->pbe_stack[body->pbe_depth - 1] : NULL;
 
-    if (bfp && (bfp->pbf_mode == PBMODE_FOR_EACH_STREAM
-		|| bfp->pbf_mode == PBMODE_APPLY_STREAM)
-	    && !bfp->pbf_doc_context
+    if (bfp && (((bfp->pbf_mode == PBMODE_FOR_EACH_STREAM
+		  || bfp->pbf_mode == PBMODE_APPLY_STREAM)
+		 && !bfp->pbf_doc_context)
+		|| bfp->pbf_mode == PBMODE_COPY_STREAM
+		|| bfp->pbf_mode == PBMODE_VALUE_STREAM)
 	    && pip->pin_depth == bfp->pbf_copy_depth) {
 	pin_body_close_match(parsep, bfp, prefix, name);
 	bfp->pbf_position = 0;
@@ -1763,6 +1866,20 @@ pin_insert_kept (pin_parse_t *parsep, pin_istack_t *psp)
 {
     return (parsep->pp_dests == NULL && psp->ps_node != NULL
 	    && !psp->ps_hold && !psp->ps_scratch);
+}
+
+/*
+ * True if a comment or PI in this input frame's element is kept in the
+ * store: something reads it (see pin_keep_t's misc sets), or the store
+ * is the result
+ */
+static nus_boolean_t
+pin_insert_misc_kept (pin_parse_t *parsep, pin_istack_t *psp)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+
+    return (rb == NULL || rb->prb_misc_all || psp->ps_misc_here
+	    || pin_insert_kept(parsep, psp));
 }
 
 /*
@@ -2042,14 +2159,31 @@ pin_insert_text_flags (pin_parse_t *parsep, const char *data, size_t len,
     nus_boolean_t sent = (pin_parse_emit_writer(parsep,
 						pin_insert_top_frame(pip))
 			  != NULL);
-    pin_insert_emit_text(parsep, cp, len, type, data_type);
+
+    /*
+     * A comment or PI is part of a copy, but not of the text the
+     * built-in templates or value-of pass through.
+     */
+    if (sent && (flags & PIN_IOF_MISC)) {
+	pin_istack_t *inp = pin_insert_input_frame(pip);
+	unsigned both = PSE_CONTENT | PSE_OPEN;
+	if (pin_insert_top_is_output(pip)
+		|| ((inp->ps_emit & both) != both
+		    && inp->ps_stream_read != PSR_NODES))
+	    sent = FALSE;
+    }
+
+    if (sent)
+	pin_insert_emit_text(parsep, cp, len, type, data_type);
 
     /*
      * Output text, and content of an output element, isn't kept.
      * Neither is text in an element that will be freed at its close.
      */
     if ((sent && !(flags & PIN_IOF_INPUT)) || pin_insert_top_is_output(pip)
-	    || !pin_insert_retained(parsep, pin_insert_input_frame(pip))) {
+	    || !pin_insert_retained(parsep, pin_insert_input_frame(pip))
+	    || ((flags & PIN_IOF_MISC)
+		&& !pin_insert_misc_kept(parsep, pin_insert_input_frame(pip)))) {
 	pa_arb_free_atom(prp, data_atom);
 	return;
     }
@@ -2341,6 +2475,113 @@ pin_insert_ns_prefix (pin_parse_t *parsep, const char *uri,
 }
 
 /*
+ * The template's streaming copy-of or value-of (see
+ * pin_template_stream_self()): open the matched element so that its
+ * content goes to the output as it arrives, without dispatch (see
+ * ps_stream_read).  For copy-of ".", the element is copied; for
+ * value-of ".", it is a pass, and only its text goes out; for copy-of
+ * of a child step, it is a pass, and only the children the step
+ * selects are copied.  For match="/", the matched element is the root
+ * element.  Returns TRUE if the body must pause until the element's
+ * close, which then resumes with what follows the reader.
+ */
+static nus_boolean_t
+pin_body_stream_self (pin_parse_t *parsep, pin_body_frame_t *bfp,
+		      nus_body_instr_t *instr)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+
+    if (!bfp->pbf_at_open)
+	return FALSE;
+
+    const char *match_str = pin_parse_namepool_string(parsep,
+						      bfp->pbf_match_name);
+    if (match_str == NULL)
+	return FALSE;
+
+    /*
+     * What follows runs at the matched element's close, when the
+     * parser's attribute string is long gone.
+     */
+    if (bfp->pbf_match_attribs && bfp->pbf_attribs_owned == NULL) {
+	bfp->pbf_attribs_owned = pin_strdup(bfp->pbf_match_attribs);
+	bfp->pbf_match_attribs = bfp->pbf_attribs_owned;
+    }
+
+    nus_depth_t depth = pip->pin_depth;
+    uint8_t mark;
+    nus_boolean_t self = (nus_name_id_is_null(instr->nbi_select)
+			  && instr->nbi_filter_idx != PIN_COPY_NODES);
+    nus_boolean_t drop = FALSE;
+
+    if (instr->nbi_type == BIA_COPY_OF && !self && bfp->pbf_doc_context) {
+	/*
+	 * For match="/", the one child is the root element, opening
+	 * now: copy it as for "." if the step selects it, else drop it.
+	 * The step is matched as pin_parse_stream_read_open() matches
+	 * a child, from its parent's depth.
+	 */
+	self = (instr->nbi_filter_idx == PIN_COPY_NODES);
+	if (!self) {
+	    char *ap = bfp->pbf_match_attribs
+		? pin_strdup(bfp->pbf_match_attribs) : NULL;
+	    bool dns = pin_parse_open_dns(parsep, ap);
+	    xo_free(ap);
+
+	    char qbuf[256];
+	    const char *filtp = pin_parse_filter_name(qbuf, sizeof(qbuf),
+					bfp->pbf_match_prefix, match_str, dns);
+	    bfp->pbf_stream_select = instr->nbi_select;
+	    bfp->pbf_stream_steps = 1;
+	    bfp->pbf_copy_depth = depth;
+	    self = (pin_body_stream_step(parsep, bfp, filtp) == 1);
+	    drop = !self;
+	}
+    }
+
+    if (instr->nbi_type == BIA_VALUE_SELF) {
+	pin_body_open_match(parsep, bfp);
+	mark = PSR_TEXT;
+	bfp->pbf_mode = PBMODE_VALUE_STREAM;
+
+    } else if (drop) {
+	pin_insert_open_discard(parsep, bfp->pbf_match_name,
+				bfp->pbf_match_prefix, match_str,
+				bfp->pbf_match_attribs,
+				pin_insert_input_frame(pip)->ps_statep);
+	bfp->pbf_match_framed = (pip->pin_depth > depth);
+	mark = PSR_DROP;
+	bfp->pbf_mode = PBMODE_COPY_STREAM;
+
+    } else if (self) {
+	/* The open extracts the attributes in place, so use a copy */
+	char *copy = bfp->pbf_match_attribs
+	    ? pin_strdup(bfp->pbf_match_attribs) : NULL;
+	pin_insert_open_flags(parsep, bfp->pbf_match_name,
+			      bfp->pbf_match_prefix, match_str, copy,
+			      PIA_SAVE_ATTRIB, PIN_IOF_INPUT | PIN_IOF_COPY);
+	xo_free(copy);
+	bfp->pbf_match_framed = (pip->pin_depth > depth);
+	mark = PSR_COPY;
+	bfp->pbf_mode = PBMODE_COPY_STREAM;
+
+    } else {
+	pin_body_open_match(parsep, bfp);
+	mark = (instr->nbi_filter_idx == PIN_COPY_NODES)
+	    ? PSR_NODES : PSR_CHILD;
+	bfp->pbf_stream_select = instr->nbi_select;
+	bfp->pbf_stream_steps = 1;
+	bfp->pbf_mode = PBMODE_COPY_STREAM;
+    }
+
+    bfp->pbf_copy_depth = pip->pin_depth;
+    if (pip->pin_depth > depth)
+	pin_insert_input_frame(pip)->ps_stream_read = mark;
+
+    return TRUE;
+}
+
+/*
  * Execute body instructions while in PBMODE_EXEC mode.
  * Returns when the instruction list is exhausted (body frame popped) or
  * when a BIA_FOR_EACH is reached (mode switches to PBMODE_FOR_EACH_STREAM).
@@ -2509,6 +2750,7 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	    bfp->pbf_position = 0;
 	    bfp->pbf_stream_ops = instr->nbi_filter_idx;
 	    bfp->pbf_keep_root = instr->nbi_eval_idx;
+	    bfp->pbf_misc_root = instr->nbi_misc;
 	    bfp->pbf_stream_select = instr->nbi_select;
 	    bfp->pbf_stream_steps = 1;
 	    const char *ssel = pin_parse_namepool_string(parsep,
@@ -2551,6 +2793,12 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	    bfp->pbf_mode = PBMODE_APPLY_STREAM;
 	    return;		/* Pause; resume on matched element CLOSE */
 
+	case BIA_COPY_OF:
+	case BIA_VALUE_SELF:
+	    if (!pin_body_stream_self(parsep, bfp, instr))
+		break;		/* Resumed: the element has closed */
+	    return;		/* Pause; resume on matched element CLOSE */
+
 	case BIA_MESSAGE_OPEN:
 	    pin_capture_start(parsep, 1, 0);
 	    break;
@@ -2569,6 +2817,60 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	    break;
 	}
     }
+}
+
+/*
+ * Open an element below one a streaming copy-of or value-of reads
+ * (see ps_stream_read), without dispatch.  "filtp" is its name for
+ * the filter, which is walked as for any element.
+ */
+static void
+pin_parse_stream_read_open (pin_parse_t *parsep, nus_name_id_t name_id,
+			    const char *prefix, const char *name,
+			    char *attribs, const char *filtp)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+    pin_istack_t *inp = pin_insert_input_frame(pip);
+    uint8_t psr = inp->ps_stream_read;
+    nus_rstate_t *statep = inp->ps_statep;
+
+    xo_filter_t *filter = pin_parse_current_filter(parsep);
+    if (filter) {
+	pin_filter_set_attribs(filter, attribs);
+	xo_filter_walk_open(NULL, filter, filtp, -1);
+    }
+
+    if (psr == PSR_COPY) {
+	pin_insert_open_flags(parsep, name_id, prefix, name, attribs,
+			      PIA_SAVE_ATTRIB, PIN_IOF_INPUT);
+	return;
+    }
+
+    if (psr == PSR_TEXT) {
+	pin_insert_open_pass(parsep, name_id, prefix, name, attribs);
+	return;
+    }
+
+    nus_boolean_t copy = (psr == PSR_NODES);
+    if (psr == PSR_CHILD) {
+	pin_body_exec_t *body = &pip->pin_body;
+	pin_body_frame_t *bfp = (body->pbe_depth > 0)
+	    ? &body->pbe_stack[body->pbe_depth - 1] : NULL;
+	copy = (bfp && bfp->pbf_mode == PBMODE_COPY_STREAM
+		&& pin_body_stream_step(parsep, bfp, filtp) == 1);
+    }
+
+    nus_depth_t depth = pip->pin_depth;
+    if (copy)
+	pin_insert_open_flags(parsep, name_id, prefix, name, attribs,
+			      PIA_SAVE_ATTRIB, PIN_IOF_INPUT | PIN_IOF_COPY);
+    else
+	pin_insert_open_discard(parsep, name_id, prefix, name, attribs,
+				statep);
+
+    if (pip->pin_depth > depth)
+	pin_insert_input_frame(pip)->ps_stream_read
+	    = copy ? PSR_COPY : PSR_DROP;
 }
 
 /*
@@ -2627,12 +2929,16 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
 	    && prp == pin_rulebook_rule(rb, rb->prb_root_rule));
 
     /*
-     * A rule with both ops and a streaming apply-templates body runs
-     * the body only when the stylesheet allows it (prb_apply_stream).
+     * A rule with both ops and a streaming body (apply-templates,
+     * copy-of or value-of) runs the body only when the stylesheet
+     * allows it (prb_apply_stream, prb_self_stream).
      */
     nus_boolean_t use_body = !nus_body_instr_id_is_null(prp->nr_body);
     if (use_body && (prp->nr_flags & PRF_STREAM_APPLY)
 	    && (rb == NULL || !rb->prb_apply_stream))
+	use_body = FALSE;
+    if (use_body && (prp->nr_flags & PRF_STREAM_SELF)
+	    && (rb == NULL || !rb->prb_self_stream))
 	use_body = FALSE;
 
     /*
@@ -2648,6 +2954,11 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
 	new_frame->ps_close_ops = prp->nr_close_ops;
 	new_frame->ps_context_retain = 1;
 	new_frame->ps_doc_context = doc_context;
+
+	/* match="/"'s set is rooted at the document, above us */
+	pin_insert_misc_merge(rb, new_frame, doc_context
+			      ? pin_insert_misc_child(rb, prp->nr_misc, name_id)
+			      : prp->nr_misc);
 	return;
     }
 
@@ -2827,6 +3138,146 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
     }
 }
 
+/*
+ * A comment or processing instruction ("target" and "rest") in the
+ * input.  Inside the root element, it is kept where text is, and is
+ * sent when the element it's in is copied to the output (see
+ * PIN_IOF_MISC).  The prolog's and epilog's are left out.  For the
+ * whitespace stripping, it separates text as an element would.
+ */
+/*
+ * Apply templates to text, a comment or a PI whose element passes its
+ * content through (the built-in template, dispatching children as
+ * they open), when the parse's mode has a pattern that can match it.
+ * The node is stored only while its template runs.  Returns TRUE if
+ * it was dispatched.
+ */
+static nus_boolean_t
+pin_parse_node_dispatch (pin_parse_t *parsep, nus_node_type_t type,
+			 const char *data, size_t len)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    pin_insert_t *pip = parsep->pp_insert;
+    unsigned both = PSE_CONTENT | PSE_OPEN;
+    nus_boolean_t text = (type == NUS_TYPE_TEXT || type == NUS_TYPE_UNESC);
+
+    if (rb == NULL
+	    || (text ? rb->prb_mode_text_count : rb->prb_mode_misc_count) == 0
+	    || pin_insert_top_is_output(pip)
+	    || pin_parse_emit_writer(parsep, pin_insert_top_frame(pip)) == NULL)
+	return FALSE;
+
+    /* A copy writes it; a retained element's templates read it later */
+    pin_istack_t *inp = pin_insert_input_frame(pip);
+    if (inp->ps_node == NULL || inp->ps_stream_read != PSR_NONE
+	    || (inp->ps_emit & both) == both || inp->ps_action == PIA_DISCARD
+	    || pin_insert_retained(parsep, inp))
+	return FALSE;
+
+    nus_name_id_t mode = pin_parse_current_mode(parsep);
+    if (text ? !pin_rulebook_mode_text_find(rb, mode)
+	    : !pin_rulebook_mode_misc_find(rb, mode))
+	return FALSE;
+
+    pa_arb_t *prp = pip->pin_tree->nt_workspace->nw_textpool;
+    pa_arb_atom_t data_atom = pa_arb_alloc(prp, len + 1);
+    char *cp = pa_arb_atom_addr(prp, data_atom);
+    if (cp == NULL)
+	return FALSE;
+
+    memcpy(cp, data, len);
+    cp[len] = '\0';
+
+    nus_node_id_t node_atom = pin_insert_node(pip, "pin_parse_node_dispatch",
+					      data, len, type,
+					      nus_name_id_null_atom(),
+					      pa_arb_atom_of(data_atom));
+    if (nus_node_id_is_null(node_atom)) {
+	pa_arb_free_atom(prp, data_atom);
+	return FALSE;
+    }
+
+    nus_node_id_t prev_atom = pip->pin_prev_atom;
+    nus_node_t *prev_node = pip->pin_prev_node;
+
+    (void) pin_exec_apply_nodes(&parsep->pp_exec, parsep, inp->ps_atom,
+				node_atom, mode);
+
+    /* Unlink it again; it is still the last child */
+    if (nus_node_id_equal(inp->ps_last_atom, node_atom)) {
+	if (nus_node_id_is_null(prev_atom))
+	    nus_node_set_child(inp->ps_node, nus_node_id_null_atom());
+	else
+	    prev_node->nn_next = inp->ps_atom;
+
+	inp->ps_last_atom = prev_atom;
+	inp->ps_last_node = prev_node;
+	pin_insert_free_subtree(pip, node_atom);
+    }
+
+    return TRUE;
+}
+
+/* Input text: its template runs, or it goes where content goes */
+static void
+pin_parse_text_input (pin_parse_t *parsep, const char *data, size_t len,
+		      nus_node_type_t type)
+{
+    if (!pin_parse_node_dispatch(parsep, type, data, len))
+	pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT,
+			      BACK_DATA_TYPE_NONE);
+}
+
+static void
+pin_parse_misc (pin_parse_t *parsep, nus_node_type_t type,
+		const char *data, const char *rest)
+{
+    pin_insert_t *pip = parsep->pp_insert;
+
+    if (pip->pin_depth == 0 || data == NULL)
+	return;
+
+    pin_body_exec_t *body = &pip->pin_body;
+    if (body->pbe_depth > 0
+	    && body->pbe_stack[body->pbe_depth - 1].pbf_mode
+	       == PBMODE_FOR_EACH_STREAM)
+	return;			/* Not inside an item; see NUS_TYPE_TEXT */
+
+    if (parsep->pp_ws_pending) {
+	xo_free(parsep->pp_ws_pending);
+	parsep->pp_ws_pending = NULL;
+	parsep->pp_ws_pending_len = 0;
+    }
+    parsep->pp_last_structural = NUS_TYPE_CLOSE;
+
+    if (type == NUS_TYPE_COMMENT) {
+	if (!pin_parse_node_dispatch(parsep, type, data, strlen(data)))
+	    pin_insert_text_flags(parsep, data, strlen(data), type,
+				  PIN_IOF_INPUT | PIN_IOF_MISC,
+				  BACK_DATA_TYPE_NONE);
+	return;
+    }
+
+    /* The store holds a PI as "target\ncontent" */
+    size_t tlen = strlen(data);
+    size_t rlen = rest ? strlen(rest) : 0;
+    size_t total = rest ? tlen + 1 + rlen : tlen;
+    char *buf = xo_realloc(NULL, total + 1);
+    if (buf == NULL)
+	return;
+
+    memcpy(buf, data, tlen);
+    if (rest) {
+	buf[tlen] = '\n';
+	memcpy(buf + tlen + 1, rest, rlen);
+    }
+    buf[total] = '\0';
+    if (!pin_parse_node_dispatch(parsep, type, buf, total))
+	pin_insert_text_flags(parsep, buf, total, type,
+			      PIN_IOF_INPUT | PIN_IOF_MISC, BACK_DATA_TYPE_NONE);
+    xo_free(buf);
+}
+
 int
 pin_parse (pin_parse_t *parsep)
 {
@@ -2906,6 +3357,17 @@ pin_parse (pin_parse_t *parsep)
 			    && sbody->pbe_stack[sbody->pbe_depth - 1].pbf_mode
 			       == PBMODE_FOR_EACH_STREAM)
 			break;
+
+		    /*
+		     * A copy-of of a child step copies no text of the
+		     * matched element.  A value-of keeps whitespace-only
+		     * text, which the writer drops when it's UNESC.
+		     */
+		    uint8_t psr = pin_insert_input_frame(pip)->ps_stream_read;
+		    if (psr == PSR_CHILD)
+			break;
+		    if (psr == PSR_TEXT)
+			type = NUS_TYPE_TEXT;
 		}
 		{
 		    uint8_t smode = parsep->pp_strip_len > 0
@@ -2930,17 +3392,15 @@ pin_parse (pin_parse_t *parsep)
 			}
 		    }
 		    if (parsep->pp_ws_pending) {
-			pin_insert_text_flags(parsep, parsep->pp_ws_pending,
-					      (size_t) parsep->pp_ws_pending_len,
-					      NUS_TYPE_TEXT, PIN_IOF_INPUT,
-					      BACK_DATA_TYPE_NONE);
+			pin_parse_text_input(parsep, parsep->pp_ws_pending,
+					     (size_t) parsep->pp_ws_pending_len,
+					     NUS_TYPE_TEXT);
 			xo_free(parsep->pp_ws_pending);
 			parsep->pp_ws_pending = NULL;
 			parsep->pp_ws_pending_len = 0;
 		    }
 		}
-		pin_insert_text_flags(parsep, data, len, type, PIN_IOF_INPUT,
-				      BACK_DATA_TYPE_NONE);
+		pin_parse_text_input(parsep, data, len, type);
 	    }
 	    break;
 
@@ -3035,6 +3495,9 @@ pin_parse (pin_parse_t *parsep)
 					      PIN_IOF_RETAIN);
 			sbfp->pbf_mode = PBMODE_FOR_EACH_ITEM;
 			sbfp->pbf_keep[0] = sbfp->pbf_keep_root;
+			pin_insert_misc_merge(parsep->pp_rulebook,
+					      pin_insert_input_frame(pip),
+					      sbfp->pbf_misc_root);
 		    } else if (step != 0) {
 			pin_insert_open_pass(parsep, name_id, data, localp,
 					     rest);
@@ -3056,6 +3519,23 @@ pin_parse (pin_parse_t *parsep)
 		    }
 		    break;
 		}
+	    }
+
+	    /*
+	     * A streaming copy-of or value-of is reading this element's
+	     * parent (ps_stream_read): it opens without dispatch, as a
+	     * copy, a pass for its text, or discarded.
+	     */
+	    if (pin_insert_input_frame(pip)->ps_stream_read != PSR_NONE) {
+		pin_parse_stream_read_open(parsep, name_id, data, localp,
+					   rest, filtp);
+		if (type == NUS_TYPE_EMPTY) {
+		    pin_insert_close(parsep, data, localp);
+		    xo_filter_t *sr_filter = pin_parse_current_filter(parsep);
+		    if (sr_filter)
+			xo_filter_walk_close(NULL, sr_filter, filtp, -1);
+		}
+		break;
 	    }
 
 	    /*
@@ -3214,6 +3694,8 @@ pin_parse (pin_parse_t *parsep)
 		     */
 		    bzero(&pred_rule, sizeof(pred_rule));
 		    pred_rule.nr_close_ops = parsep->pp_rulebook->prb_apply_self;
+		    pred_rule.nr_misc = parsep->pp_rulebook->prb_misc_any
+			? PIN_MISC_ALL : PIN_MISC_NONE;
 		    rulep = &pred_rule;
 		}
 		if (rulep == NULL && filter && fstatus == XO_STATUS_TRACK
@@ -3291,6 +3773,7 @@ pin_parse (pin_parse_t *parsep)
 	case NUS_TYPE_PI:	/* Processing instruction */
 	    if (!opt_quiet)
 		psu_log("pi [%s] [%s]", data ?: "", rest ?: "");
+	    pin_parse_misc(parsep, type, data, rest);
 	    break;
 
 	case NUS_TYPE_DTD:	/* DTD nonsense */
@@ -3301,6 +3784,7 @@ pin_parse (pin_parse_t *parsep)
 	case NUS_TYPE_COMMENT:	/* Comment */
 	    if (!opt_quiet)
 		psu_log("comment [%s] [%s]", data ?: "", rest ?: "");
+	    pin_parse_misc(parsep, type, data, NULL);
 	    break;
 
 	}
@@ -3772,6 +4256,42 @@ pin_parse_build_pop (pin_parse_t *parsep)
     nus_output_free(&sink);
 
     return root;
+}
+
+int
+pin_parse_sink_push (pin_parse_t *parsep, struct nus_output_s *sinkp)
+{
+    if (parsep->pp_builds == NULL) {
+        parsep->pp_builds = pin_calloc(1, sizeof(*parsep->pp_builds));
+        if (parsep->pp_builds == NULL) {
+            nus_output_free(sinkp);
+            return -1;
+        }
+        nus_output_stack_init(parsep->pp_builds);
+    }
+
+    nus_output_writer_t *wrp = nus_output_stack_push(parsep->pp_builds, sinkp);
+    if (wrp == NULL) {
+        nus_output_free(sinkp);
+        return -1;
+    }
+
+    nus_output_start(wrp);
+    return 0;
+}
+
+void
+pin_parse_sink_pop (pin_parse_t *parsep)
+{
+    if (!pin_parse_building(parsep))
+        return;
+
+    nus_output_writer_t *wrp = nus_output_stack_top(parsep->pp_builds);
+    nus_output_t sink = wrp->nwr_sink;
+
+    nus_output_finish(wrp);
+    nus_output_stack_pop(parsep->pp_builds);
+    nus_output_free(&sink);
 }
 
 /*

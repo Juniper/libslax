@@ -56,6 +56,15 @@
 #define BIA_COMMENT_CLOSE 21  /* xsl:comment: flush capture as XML comment */
 #define BIA_APPLY         22  /* Streaming apply-templates of the children
 				 (see PBMODE_APPLY_STREAM) */
+#define BIA_COPY_OF       23  /* Streaming copy-of: nbi_select=null for
+				 ".", else one child step ("*" or a name);
+				 nbi_filter_idx=PIN_COPY_NODES for node()
+				 (see PBMODE_COPY_STREAM) */
+#define BIA_VALUE_SELF    24  /* Streaming value-of "." (see
+				 PBMODE_VALUE_STREAM) */
+
+/* nbi_filter_idx of a BIA_COPY_OF of "node()" */
+#define PIN_COPY_NODES    1
 
 /*
  * A streamed for-each item's descendants are kept by its keep-set (see
@@ -67,6 +76,15 @@
 
 /* Levels below an item that a keep-set names (see XO_REACH_NAMES_MAX) */
 #define PIN_KEEP_LEVELS 33
+
+/*
+ * Which comments and PIs ("misc") an element keeps in the store: none,
+ * all in its subtree, or as an index into prb_keeps, the node whose
+ * pk_misc and children say.  Zero is none, so a cleared frame or rule
+ * keeps none.
+ */
+#define PIN_MISC_NONE 0
+#define PIN_MISC_ALL UINT32_MAX
 
 /*
  * Body execution modes (for pin_body_frame_t.pbf_mode).
@@ -87,6 +105,15 @@ typedef uint8_t pin_body_mode_t;
 				    dispatched as it opens; the body resumes
 				    at the element's close (for match="/",
 				    the root element's) */
+#define PBMODE_COPY_STREAM 10   /* Streaming BIA_COPY_OF: the matched
+				    element (or its selected children) is
+				    copied to the output as it arrives,
+				    without dispatch; the body resumes at
+				    the element's close */
+#define PBMODE_VALUE_STREAM 11  /* Streaming BIA_VALUE_SELF: the matched
+				    element is open as a pass, and only
+				    its text goes to the output; the body
+				    resumes at the element's close */
 
 /*
  * One frame on the body execution stack.
@@ -111,6 +138,8 @@ typedef struct pin_body_frame_s {
     nus_depth_t pbf_stream_steps;       /* PBMODE_FOR_EACH_STREAM: steps in the select */
     uint32_t pbf_keep_root;             /* PBMODE_FOR_EACH_STREAM: the items'
 					    keep-set (see pin_keep_t) */
+    uint32_t pbf_misc_root;             /* PBMODE_FOR_EACH_STREAM: the items'
+					    misc set (see PIN_MISC_NONE) */
     uint32_t pbf_keep[PIN_KEEP_LEVELS]; /* PBMODE_FOR_EACH_ITEM: the keep-set
 					    node of the open element at each
 					    level below the item, or

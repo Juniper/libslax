@@ -91,7 +91,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_LOAD_PARAM  (PIN_OP_MAX_COMPLEX + 21) /* Push [value, bool]: param value (or null) then provided-flag */
 #define PIN_OP_ELEMENT_OPEN  (PIN_OP_MAX_COMPLEX + 22) /* Open computed-name element; nop_name=static or pop string from stack */
 #define PIN_OP_ELEMENT_CLOSE (PIN_OP_MAX_COMPLEX + 23) /* Close last computed-name element */
-#define PIN_OP_COPY_OPEN     (PIN_OP_MAX_COMPLEX + 24) /* xsl:copy: emit open tag of context node */
+#define PIN_OP_COPY_OPEN     (PIN_OP_MAX_COMPLEX + 24) /* xsl:copy: emit open tag of context node (nop_alt = its COPY_CLOSE) */
 #define PIN_OP_MESSAGE_OPEN  (PIN_OP_MAX_COMPLEX + 25) /* xsl:message: start text capture */
 #define PIN_OP_MESSAGE_CLOSE (PIN_OP_MAX_COMPLEX + 26) /* xsl:message: flush to stderr; nop_name != null -> terminate */
 #define PIN_OP_COMMENT_OPEN  (PIN_OP_MAX_COMPLEX + 27) /* xsl:comment: start text capture */
@@ -114,13 +114,25 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_RESULT        (PIN_OP_MAX_COMPLEX + 44) /* Pop top; it's the running function's result */
 #define PIN_OP_NOP           (PIN_OP_MAX_COMPLEX + 45) /* Nothing: the body of a streaming loop that does nothing */
 #define PIN_OP_APPLY_IMPORTS (PIN_OP_MAX_COMPLEX + 46) /* xsl:apply-imports (nop_name = mode, nop_count = import precedence) */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 47) /* Sentinel: number of defined op codes */
+#define PIN_OP_WHILE         (PIN_OP_MAX_COMPLEX + 47) /* slax:while: run the pass at nop_alt in a loop frame */
+#define PIN_OP_WHILE_TEST    (PIN_OP_MAX_COMPLEX + 48) /* Pop; if false, end the pass and the while loop */
+#define PIN_OP_TRACE_TEST    (PIN_OP_MAX_COMPLEX + 49) /* slax:trace: jump to nop_alt when tracing is off */
+#define PIN_OP_TRACE         (PIN_OP_MAX_COMPLEX + 50) /* Pop a value and write it to the trace */
+#define PIN_OP_REDIRECT_OPEN (PIN_OP_MAX_COMPLEX + 51) /* Pop a URL; send output to that file (nop_count = PIN_REDIRECT_*, nop_name = method) */
+#define PIN_OP_REDIRECT_CLOSE (PIN_OP_MAX_COMPLEX + 52) /* End the redirect; close the file */
+#define PIN_OP_COPY_CLOSE    (PIN_OP_MAX_COMPLEX + 53) /* End an xsl:copy: close the context node's copy if it's an element */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 54) /* Sentinel: number of defined op codes */
 
 /*
  * ELEMENT_OPEN's and EMIT_ATTRIB's nop_count: a namespace= value was
  * pushed, over the computed name if there is one
  */
 #define PIN_NS_PUSHED	1
+
+/* REDIRECT_OPEN's nop_count: the element's output settings */
+#define PIN_REDIRECT_APPEND (1<<0) /* append="true": add to the file */
+#define PIN_REDIRECT_INDENT (1<<1) /* indent="yes" */
+#define PIN_REDIRECT_DECL   (1<<2) /* Write the XML declaration */
 
 /*
  * STORE_VAR's and SET_VAR's nop_count.  A global param takes a value
@@ -232,6 +244,8 @@ typedef struct pin_exec_iter_s {
 #define PEIK_CHILD	1	/* Children of the context with a given name */
 #define PEIK_NODESET	2	/* Nodes from a node-set: a path, a select, a sort */
 #define PEIK_APPLY	4	/* A node-set, each node run by its rule in the mode */
+#define PEIK_WHILE	8	/* slax:while: the same context, until the test
+				   fails (pei_pos is then 1) */
 
 /*
  * One frame on the op-sequence stack.
@@ -358,6 +372,14 @@ typedef struct pin_exec_state_s {
     pin_exec_doc_t *pes_docs;
     uint32_t        pes_doc_count;
     uint32_t        pes_doc_max;
+
+    /*
+     * The files open redirects write, innermost last; NULL for one
+     * that failed to open, whose output is built and dropped.
+     */
+    FILE          **pes_redirects;
+    uint32_t        pes_redirect_count;
+    uint32_t        pes_redirect_max;
 } pin_exec_state_t;
 
 /*

@@ -484,6 +484,26 @@ pin_rulebook_sib_find (pin_rulebook_t *prbp, nus_name_id_t name_id)
     return FALSE;
 }
 
+nus_boolean_t
+pin_rulebook_mode_misc_find (pin_rulebook_t *prbp, nus_name_id_t mode_id)
+{
+    for (uint32_t i = 0; i < prbp->prb_mode_misc_count; i++)
+        if (nus_name_id_equal(prbp->prb_mode_misc[i], mode_id))
+            return TRUE;
+
+    return FALSE;
+}
+
+nus_boolean_t
+pin_rulebook_mode_text_find (pin_rulebook_t *prbp, nus_name_id_t mode_id)
+{
+    for (uint32_t i = 0; i < prbp->prb_mode_text_count; i++)
+        if (nus_name_id_equal(prbp->prb_mode_text[i], mode_id))
+            return TRUE;
+
+    return FALSE;
+}
+
 nus_rule_t *
 pin_rulebook_apply_find (pin_rulebook_t *prbp, nus_name_id_t mode_id,
 			 nus_name_id_t name_id)
@@ -709,6 +729,14 @@ pin_rulebook_close (pin_rulebook_t *rules)
     rules->prb_sib_names = NULL;
     rules->prb_sib_name_count = 0;
     rules->prb_sib_name_max = 0;
+    xo_free(rules->prb_mode_misc);
+    rules->prb_mode_misc = NULL;
+    rules->prb_mode_misc_count = 0;
+    rules->prb_mode_misc_max = 0;
+    xo_free(rules->prb_mode_text);
+    rules->prb_mode_text = NULL;
+    rules->prb_mode_text_count = 0;
+    rules->prb_mode_text_max = 0;
     xo_free(rules->prb_keeps);
     rules->prb_keeps = NULL;
     rules->prb_keep_count = 0;
@@ -1136,10 +1164,13 @@ pin_xexpr_free (pin_xexpr_t *pxp)
         xo_free(pxp->px_path_vars[i]);
     for (int i = 0; i < pxp->px_var_count; i++)
         xo_free(pxp->px_vars[i]);
+    for (int i = 0; i < pxp->px_func_count; i++)
+        xo_free(pxp->px_funcs[i]);
 
     xo_free(pxp->px_steps);
     xo_free(pxp->px_path_vars);
     xo_free(pxp->px_vars);
+    xo_free(pxp->px_funcs);
     xo_free(pxp->px_name);
     xo_free(pxp->px_func);
     xo_free(pxp->px_text);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.278.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    value-of "." of an element with nested markup and indented
+    whitespace: the string value keeps the whitespace between the
+    children.
+  -->
+  <xsl:template match="item">
+    <v><xsl:value-of select="."/></v>
+  </xsl:template>
+</xsl:stylesheet>

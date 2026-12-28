@@ -62,6 +62,10 @@ typedef struct _xmlDoc *(*pin_module_loader_func_t)(const char *url,
 #define PRF_STREAM_APPLY (1<<2)	/* nr_body streams its apply-templates
 				    (BIA_APPLY); used instead of
 				    nr_close_ops when prb_apply_stream */
+#define PRF_STREAM_SELF (1<<3)	/* nr_body streams its copy-of or value-of
+				    (BIA_COPY_OF, BIA_VALUE_SELF); used
+				    instead of nr_close_ops when
+				    prb_self_stream */
 
 /* Flags for nrs_flags */
 #define PRBSF_INUSE	(1<<0)	/* State is used/defined */
@@ -77,13 +81,22 @@ typedef struct pin_rulebook_info_s {
  * A node is an element, whose children are kept only if listed, or,
  * with pk_all set, an element kept with its whole subtree.  Index 0
  * is never a node; as a child or sibling link it means none.
+ *
+ * A misc set (see PIN_MISC_NONE) uses the same nodes for the comments
+ * and PIs an element keeps: pk_misc says which of the node's own,
+ * and its listed children say which below it.  Its pk_all is unused.
  */
 typedef struct pin_keep_s {
     nus_name_id_t pk_name;	/* Element name */
     uint32_t pk_child;		/* First listed child */
     uint32_t pk_next;		/* Next sibling */
     uint8_t pk_all;		/* Keep the whole subtree */
+    uint8_t pk_misc;		/* Misc set: PIN_KMISC_* */
 } pin_keep_t;
+
+/* Flags for pk_misc */
+#define PIN_KMISC_HERE	(1<<0)	/* Keep the element's misc children */
+#define PIN_KMISC_ALL	(1<<1)	/* Keep all misc in its subtree */
 
 /*
  * One entry in the named-template registry.
@@ -107,6 +120,7 @@ typedef struct pin_function_s {
     uint32_t pf_param_count;	/* Entries in pf_params */
     uint8_t pf_reach;		/* XO_REACH_* of the body, once PFS_DONE */
     uint8_t pf_state;		/* PFS_*: how far the body has compiled */
+    bool pf_misc;		/* The body reads misc at its context */
 } pin_function_t;
 
 /*
@@ -157,27 +171,65 @@ typedef struct pin_pending_call_s {
 } pin_pending_call_t;
 
 /*
+ * A template or func:function that compiled ops run: by name
+ * (call-template), by mode (apply-templates or apply-imports), or by
+ * a function's local name.
+ */
+typedef struct pin_callee_s {
+    uint8_t pce_type;		/* PCE_* */
+    nus_name_id_t pce_name;	/* The template name, mode or local name */
+} pin_callee_t;
+
+#define PCE_NAMED	1	/* call-template */
+#define PCE_MODE	2	/* apply-templates or apply-imports */
+#define PCE_FUNC	3	/* A prefixed function call */
+
+/*
+ * Compile-time record of what some ops read and run: the variables
+ * their expressions name, and their callees
+ */
+typedef struct pin_reads_s {
+    nus_name_id_t *prs_vars;	/* Names of the variables read */
+    uint32_t prs_var_count;	/* Number of prs_vars */
+    uint32_t prs_var_max;	/* Allocated size of prs_vars */
+    pin_callee_t *prs_calls;	/* What they run */
+    uint32_t prs_call_count;	/* Number of prs_calls */
+    uint32_t prs_call_max;	/* Allocated size of prs_calls */
+} pin_reads_t;
+
+/*
  * Compile-time record of one global variable or parameter: the
  * declaration that wins by import precedence, the ops that build it
- * (null when its value is known at compile time), and the globals
- * those ops read.  pin_compile() orders the ops by those reads, so a
+ * (null when its value is known at compile time), and what those ops
+ * read.  pin_compile() adds what the templates and functions they
+ * run read (pin_body_rec_t), then orders the ops by those reads, so a
  * global is built before any global that reads it, and links them
- * into prb_global_ops.  What a called template or function reads
- * isn't tracked, so a global that calls one is built after the
- * others, unless a global reads it.
+ * into prb_global_ops.  A global that calls out is built after the
+ * others, unless a global reads it, since some callees (an extension
+ * function, an expression made at run time) can't be followed.
  */
 typedef struct pin_global_decl_s {
     nus_name_id_t pgd_name;	/* Variable name atom */
     int16_t pgd_prec;		/* Import precedence of the declaration */
     uint8_t pgd_mark;		/* Ordering state (PGDM_*) */
-    uint8_t pgd_calls;		/* Its ops call templates or functions,
-				   whose reads aren't known here */
+    uint8_t pgd_calls;		/* Its ops call templates or functions */
     nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
     nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
-    nus_name_id_t *pgd_reads;	/* Names of the variables its ops read */
-    uint32_t pgd_read_count;	/* Number of pgd_reads */
-    uint32_t pgd_read_max;	/* Allocated size of pgd_reads */
+    pin_reads_t pgd_reads;	/* What its ops read and run */
 } pin_global_decl_t;
+
+/*
+ * Compile-time record of one template or func:function: how it's run
+ * (a template with both name= and match= has two keys), and what its
+ * ops read and run
+ */
+typedef struct pin_body_rec_s {
+    pin_callee_t pbr_keys[2];	/* The callees it answers to */
+    uint32_t pbr_key_count;	/* Number of pbr_keys */
+    uint32_t pbr_stamp;		/* The last global (index + 1) whose
+				   reads took its reads */
+    pin_reads_t pbr_reads;	/* What its ops read and run */
+} pin_body_rec_t;
 
 #define PGDM_NEW	0	/* Not yet ordered */
 #define PGDM_BUSY	1	/* Ordering its reads; seeing it again is a cycle */
@@ -306,6 +358,9 @@ typedef struct pin_xexpr_s {
     int px_path_var_count;	/* Number of px_path_vars */
     char **px_vars;		/* Every variable it reads */
     int px_var_count;		/* Number of px_vars */
+    char **px_funcs;		/* Local names of the prefixed functions
+				   it calls */
+    int px_func_count;		/* Number of px_funcs */
     struct pin_xexpr_s *px_next; /* Next in the cache's hash chain */
 } pin_xexpr_t;
 
@@ -454,6 +509,10 @@ typedef struct pin_rulebook_s {
 				     xsl:apply-templates (an xmlNodePtr)
 				     chosen to stream in the match
 				     template being compiled, or NULL */
+    void *prb_stream_self;	  /* Compile-time only: the xsl:copy-of
+				     or xsl:value-of (an xmlNodePtr)
+				     chosen to stream in the match
+				     template being compiled, or NULL */
     nus_op_id_t prb_apply_builtin; /* The built-in template for an element:
 				     apply templates to its children, in
 				     the mode of the loop that reached it */
@@ -501,6 +560,15 @@ typedef struct pin_rulebook_s {
 					     whose ops are being compiled
 					     (index + 1), which collects the
 					     variables they read; 0 if none */
+    pin_body_rec_t       *prb_brecs;      /* Compile-time only: templates
+					     and functions, with their
+					     reads (pin_body_rec_t) */
+    uint32_t              prb_brec_count;
+    uint32_t              prb_brec_max;
+    uint32_t              prb_brec_cur;   /* Compile-time only: the
+					     template or function being
+					     compiled (index + 1); 0 if
+					     none */
     nus_op_id_t           prb_global_ops; /* Builds body-valued globals; run
 					     once, before the input, or at
 					     its end (prb_globals_late) */
@@ -517,6 +585,29 @@ typedef struct pin_rulebook_s {
 					     dispatch of the children
 					     gives what apply-templates
 					     would */
+    bool                  prb_self_stream; /* PRF_STREAM_SELF rules
+					     run their bodies: the input
+					     isn't all kept */
+    bool                  prb_misc_all; /* Every comment and PI in
+					     retained input is kept */
+    bool                  prb_misc_any; /* Some template reads comments
+					     or PIs, so children kept for
+					     a sibling read keep them */
+    nus_name_id_t        *prb_mode_misc; /* Modes with a pattern that can
+					     match a comment or PI */
+    uint32_t              prb_mode_misc_count;
+    uint32_t              prb_mode_misc_max;
+    nus_name_id_t        *prb_mode_text; /* Modes with a pattern that can
+					     match text (text(), node()) */
+    uint32_t              prb_mode_text_count;
+    uint32_t              prb_mode_text_max;
+    void                **prb_misc_recs; /* Compile-time only: what each
+					     template reads of misc
+					     (pin_misc_rec_t) */
+    uint32_t              prb_misc_rec_count;
+    uint32_t              prb_misc_rec_max;
+    void                 *prb_stream_mrec; /* Compile-time only: the
+					     misc record of prb_stream_fe */
     bool                  prb_node_pats; /* A match pattern's last step is
 					     a node test (text(), node()),
 					     so apply-templates checks the
@@ -632,6 +723,18 @@ pin_rulebook_sib_add (pin_rulebook_t *prbp, nus_name_id_t name_id);
  */
 nus_boolean_t
 pin_rulebook_sib_find (pin_rulebook_t *prbp, nus_name_id_t name_id);
+
+/*
+ * True if a pattern in mode "mode_id" can match a comment or PI
+ */
+nus_boolean_t
+pin_rulebook_mode_misc_find (pin_rulebook_t *prbp, nus_name_id_t mode_id);
+
+/*
+ * True if a pattern in mode "mode_id" can match text
+ */
+nus_boolean_t
+pin_rulebook_mode_text_find (pin_rulebook_t *prbp, nus_name_id_t mode_id);
 
 /*
  * Add a match pattern (see pin_match_pat_t).  Returns 0, or -1 if

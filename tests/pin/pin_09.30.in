@@ -1,0 +1,23 @@
+version 1.3;
+
+/*
+# quiet dump clean slax xml pin_09.28.xml
+ */
+
+/*
+ * With no trace file, slax:trace writes nothing and its select and
+ * body aren't run; the output is the same as with one.
+ * Expected (as slaxproc without -t): <out><a/><b/></out>, empty
+ * stderr.
+ */
+
+match / {
+    <out> {
+        <a>;
+        trace "not written";
+        trace {
+            <body>;
+        }
+        <b>;
+    }
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.281.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!-- The reader inside xsl:if and xsl:choose on an attribute -->
+  <xsl:template match="item">
+    <r n="{@n}"><xsl:if test="@c = 'y'"><xsl:copy-of select="."/></xsl:if></r>
+  </xsl:template>
+
+  <xsl:template match="v">
+    <xsl:choose>
+      <xsl:when test="@c = 'y'">[<xsl:value-of select="."/>]</xsl:when>
+      <xsl:otherwise>[no]</xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+</xsl:stylesheet>

@@ -76,6 +76,9 @@ typedef struct nus_body_instr_s {
     uint32_t nbi_eval_idx;           /* BIA_FOR_EACH: its keep-set, an
 				       index into prb_keeps[], or
 				       PIN_KEEP_ALL */
+    uint32_t nbi_misc;               /* BIA_FOR_EACH: the comments and
+				       PIs kept in each item (see
+				       PIN_MISC_NONE) */
 } nus_body_instr_t;
 
 typedef uint8_t nus_action_type_t; /* PIA_*, in pin_rules.h */
@@ -106,6 +109,9 @@ typedef struct nus_rule_s {
     nus_name_id_t nr_pre_tag;	/* For PIA_WRAP: pre-emit element name (before the wrap) */
     nus_body_instr_id_t nr_body; /* First body instruction; null = use nr_action */
     uint8_t nr_reach;		/* XO_REACH_* mask of the op sequence's XPath */
+    uint32_t nr_misc;		/* The comments and PIs kept in the
+				   element when nr_close_ops runs (see
+				   PIN_MISC_NONE) */
 } nus_rule_t;
 
 /*

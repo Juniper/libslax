@@ -80,8 +80,12 @@ pin_output_select_args (const pin_rulebook_t *rb,
             indent = op->pos_indent;
     }
 
+    if (flags & PIN_OUTPUT_SELECT_F_FLAT)
+        indent = 0;
     if (flags & PIN_OUTPUT_SELECT_F_INDENT)
         indent = 1;
+    if (flags & PIN_OUTPUT_SELECT_F_DECL)
+        argsp->noma_decl = 1;
 
     argsp->noma_indent = indent ? 3 : 0;
 }

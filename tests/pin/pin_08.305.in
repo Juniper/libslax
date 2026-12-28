@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.305.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+    xmlns:func="http://exslt.org/functions" xmlns:my="urn:my"
+    extension-element-prefixes="func">
+
+  <!--
+    And through a func:function.  Expected: a="FB"
+  -->
+  <func:function name="my:f">
+    <func:result select="concat('F', $b)"/>
+  </func:function>
+  <xsl:variable name="a" select="my:f()"/>
+  <xsl:variable name="b"><xsl:call-template name="tb"/></xsl:variable>
+  <xsl:template name="tb">B</xsl:template>
+  <xsl:template match="/"><r a="{$a}"/></xsl:template>
+</xsl:stylesheet>

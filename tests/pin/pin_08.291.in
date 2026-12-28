@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.291.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    .//comment() keeps every comment below; node() keeps the
+    children's comments and PIs.
+  -->
+  <xsl:template match="item">
+    <r d="{count(.//comment())}" n="{count(node())}"/>
+  </xsl:template>
+</xsl:stylesheet>
