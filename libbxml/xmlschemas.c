@@ -7529,14 +7529,12 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
                               int isField)
 {
     xmlNodePtr node;
+    xmlParserErrors errCode;
 
     /*
-     * c-selector-xpath:
-     * Schema Component Constraint: Selector Value OK
-    *
-    * TODO: 1 The {selector} must be a valid XPath expression, as defined
-    * in [XPath].
-    */
+     * c-selector-xpath / c-field-xpath:
+     * Schema Component Constraint: Selector Value OK / Field Value OK
+     */
     if (selector == NULL) {
         xmlSchemaPErr(ctxt, idc->node, XML_SCHEMAP_INTERNAL,
                       "Internal error: xmlSchemaCheckCSelectorXPath, "
@@ -7548,12 +7546,15 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
         node = idc->node;
     else
         node = xmlAttrAsNode(attr);
+    errCode = isField ? XML_SCHEMAP_C_FIELD_XPATH : XML_SCHEMAP_C_SELECTOR_XPATH;
     if (selector->xpath == NULL) {
         xmlSchemaPCustomErr(ctxt,
-                            XML_SCHEMAP_C_SELECTOR_XPATH, NULL, node,
+                            errCode, NULL, node,
+                            isField ?
+                            "The XPath expression of the field is not valid" :
                             "The XPath expression of the selector is not valid",
                             NULL);
-        return XML_SCHEMAP_C_SELECTOR_XPATH;
+        return errCode;
     } else {
         const xmlChar **nsArray = NULL;
         xmlNsPtr *nsList = NULL;
@@ -7605,11 +7606,11 @@ xmlSchemaCheckCSelectorXPath (xmlSchemaParserCtxtPtr ctxt, xmlSchemaIDCPtr idc,
 
         if (selector->xpathComp == NULL) {
             xmlSchemaPCustomErr(ctxt,
-                                XML_SCHEMAP_C_SELECTOR_XPATH, NULL, node,
+                                errCode, NULL, node,
                                 "The XPath expression '%s' could not be "
                                 "compiled",
                                 selector->xpath);
-            return XML_SCHEMAP_C_SELECTOR_XPATH;
+            return errCode;
         }
     }
     return 0;

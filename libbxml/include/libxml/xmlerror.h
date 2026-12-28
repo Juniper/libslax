@@ -887,6 +887,7 @@ typedef enum {
     XML_SCHEMAP_SRC_CT_2_1_3,                         /* 3092 */
     XML_SCHEMAP_SRC_CT_2_2,                           /* 3093 */
     XML_SCHEMAP_WARN_XSI_TYPE_OVERRIDE,               /* 3094 non-W3C */
+    XML_SCHEMAP_C_FIELD_XPATH,                        /* 3095 non-W3C */
     XML_SCHEMATRONV_ASSERT = 4000,                    /* 4000 */
     XML_SCHEMATRONV_REPORT,
     XML_MODULE_OPEN = 4900, /* 4900 */
