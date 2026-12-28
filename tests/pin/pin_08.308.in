@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.308.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A param of the called template isn't the global of its name, and
+    a recursive template is followed once.  Expected: a="AP" c="21C"
+  -->
+  <xsl:variable name="a">
+    <xsl:call-template name="ta">
+      <xsl:with-param name="a" select="'P'"/>
+    </xsl:call-template>
+  </xsl:variable>
+  <xsl:variable name="b">
+    <xsl:call-template name="tn">
+      <xsl:with-param name="n" select="2"/>
+    </xsl:call-template>
+  </xsl:variable>
+  <xsl:variable name="c"><xsl:call-template name="tc"/></xsl:variable>
+  <xsl:template name="ta"><xsl:param name="a"/>A<xsl:value-of select="$a"/></xsl:template>
+  <xsl:template name="tn">
+    <xsl:param name="n"/>
+    <xsl:choose>
+      <xsl:when test="$n &gt; 0">
+        <xsl:value-of select="$n"/>
+        <xsl:call-template name="tn">
+          <xsl:with-param name="n" select="$n - 1"/>
+        </xsl:call-template>
+      </xsl:when>
+      <xsl:otherwise><xsl:value-of select="$c"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+  <xsl:template name="tc">C</xsl:template>
+  <xsl:template match="/"><r a="{$a}" c="{$b}"/></xsl:template>
+</xsl:stylesheet>

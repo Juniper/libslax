@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.304.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    The reads are followed through apply-templates in a mode and on
+    through a call-template.  Expected: a="ACB"
+  -->
+  <xsl:variable name="a">
+    <xsl:apply-templates select="/doc" mode="m"/>
+  </xsl:variable>
+  <xsl:variable name="b"><xsl:call-template name="tb"/></xsl:variable>
+  <xsl:template match="doc" mode="m">A<xsl:call-template name="tc"/></xsl:template>
+  <xsl:template name="tc">C<xsl:value-of select="$b"/></xsl:template>
+  <xsl:template name="tb">B</xsl:template>
+  <xsl:template match="/"><r a="{$a}"/></xsl:template>
+</xsl:stylesheet>

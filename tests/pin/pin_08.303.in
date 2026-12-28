@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.303.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Globals are built after the globals their called templates read.
+    $a calls ta, which reads $b, declared later.  Expected: a="AB"
+  -->
+  <xsl:variable name="a"><xsl:call-template name="ta"/></xsl:variable>
+  <xsl:variable name="b"><xsl:call-template name="tb"/></xsl:variable>
+  <xsl:template name="ta">A<xsl:value-of select="$b"/></xsl:template>
+  <xsl:template name="tb">B</xsl:template>
+  <xsl:template match="/"><r a="{$a}"/></xsl:template>
+</xsl:stylesheet>
