@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:include schemaLocation="redefine-diamond-recursive-b.xsd"/>
+  <xs:include schemaLocation="redefine-diamond-recursive-c.xsd"/>
+  <xs:element name="root" type="Node"/>
+</xs:schema>

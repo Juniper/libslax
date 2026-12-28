@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:redefine schemaLocation="redefine-diamond-single-base.xsd">
+    <xs:complexType name="T">
+      <xs:complexContent>
+        <xs:extension base="T">
+          <xs:sequence>
+            <xs:element name="b" type="xs:string"/>
+          </xs:sequence>
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:redefine>
+  <xs:element name="root" type="T"/>
+</xs:schema>

@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:include schemaLocation="redefine-diamond-type-b.xsd"/>
+  <xs:include schemaLocation="redefine-diamond-type-c-diff.xsd"/>
+  <xs:element name="root" type="T"/>
+</xs:schema>

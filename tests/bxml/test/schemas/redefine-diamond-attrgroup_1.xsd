@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:include schemaLocation="redefine-diamond-attrgroup-b.xsd"/>
+  <xs:include schemaLocation="redefine-diamond-attrgroup-c-diff.xsd"/>
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:attributeGroup ref="AG"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

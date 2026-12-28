@@ -1,0 +1,1 @@
+test/schemas/redefine-diamond-type-c-diff.xsd:4: element complexType: Schemas parser error : Element '{http://www.w3.org/2001/XMLSchema}complexType': The referenced complex type definition 'T' was already redefined. Multiple redefinition of the same component is not supported.

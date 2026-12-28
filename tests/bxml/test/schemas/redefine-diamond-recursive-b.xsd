@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:redefine schemaLocation="redefine-diamond-recursive-base.xsd">
+    <xs:complexType name="Node">
+      <xs:complexContent>
+        <xs:extension base="Node">
+          <xs:attribute name="extra" type="xs:string"/>
+        </xs:extension>
+      </xs:complexContent>
+    </xs:complexType>
+  </xs:redefine>
+</xs:schema>

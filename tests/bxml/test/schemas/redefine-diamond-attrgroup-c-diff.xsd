@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:redefine schemaLocation="redefine-diamond-attrgroup-base.xsd">
+    <xs:attributeGroup name="AG">
+      <xs:attributeGroup ref="AG"/>
+      <xs:attribute name="c" type="xs:string"/>
+    </xs:attributeGroup>
+  </xs:redefine>
+</xs:schema>

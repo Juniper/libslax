@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:include schemaLocation="redefine-diamond-group-b.xsd"/>
+  <xs:include schemaLocation="redefine-diamond-group-c.xsd"/>
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:group ref="G"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

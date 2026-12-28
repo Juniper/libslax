@@ -1,0 +1,1 @@
+test/schemas/redefine-diamond-attrgroup-c-diff.xsd:5: element attributeGroup: Schemas parser error : Element '{http://www.w3.org/2001/XMLSchema}attributeGroup': The referenced attribute group definition 'AG' was already redefined. Multiple redefinition of the same component is not supported.
