@@ -1164,10 +1164,13 @@ pin_xexpr_free (pin_xexpr_t *pxp)
         xo_free(pxp->px_path_vars[i]);
     for (int i = 0; i < pxp->px_var_count; i++)
         xo_free(pxp->px_vars[i]);
+    for (int i = 0; i < pxp->px_func_count; i++)
+        xo_free(pxp->px_funcs[i]);
 
     xo_free(pxp->px_steps);
     xo_free(pxp->px_path_vars);
     xo_free(pxp->px_vars);
+    xo_free(pxp->px_funcs);
     xo_free(pxp->px_name);
     xo_free(pxp->px_func);
     xo_free(pxp->px_text);

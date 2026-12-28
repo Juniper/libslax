@@ -171,27 +171,65 @@ typedef struct pin_pending_call_s {
 } pin_pending_call_t;
 
 /*
+ * A template or func:function that compiled ops run: by name
+ * (call-template), by mode (apply-templates or apply-imports), or by
+ * a function's local name.
+ */
+typedef struct pin_callee_s {
+    uint8_t pce_type;		/* PCE_* */
+    nus_name_id_t pce_name;	/* The template name, mode or local name */
+} pin_callee_t;
+
+#define PCE_NAMED	1	/* call-template */
+#define PCE_MODE	2	/* apply-templates or apply-imports */
+#define PCE_FUNC	3	/* A prefixed function call */
+
+/*
+ * Compile-time record of what some ops read and run: the variables
+ * their expressions name, and their callees
+ */
+typedef struct pin_reads_s {
+    nus_name_id_t *prs_vars;	/* Names of the variables read */
+    uint32_t prs_var_count;	/* Number of prs_vars */
+    uint32_t prs_var_max;	/* Allocated size of prs_vars */
+    pin_callee_t *prs_calls;	/* What they run */
+    uint32_t prs_call_count;	/* Number of prs_calls */
+    uint32_t prs_call_max;	/* Allocated size of prs_calls */
+} pin_reads_t;
+
+/*
  * Compile-time record of one global variable or parameter: the
  * declaration that wins by import precedence, the ops that build it
- * (null when its value is known at compile time), and the globals
- * those ops read.  pin_compile() orders the ops by those reads, so a
+ * (null when its value is known at compile time), and what those ops
+ * read.  pin_compile() adds what the templates and functions they
+ * run read (pin_body_rec_t), then orders the ops by those reads, so a
  * global is built before any global that reads it, and links them
- * into prb_global_ops.  What a called template or function reads
- * isn't tracked, so a global that calls one is built after the
- * others, unless a global reads it.
+ * into prb_global_ops.  A global that calls out is built after the
+ * others, unless a global reads it, since some callees (an extension
+ * function, an expression made at run time) can't be followed.
  */
 typedef struct pin_global_decl_s {
     nus_name_id_t pgd_name;	/* Variable name atom */
     int16_t pgd_prec;		/* Import precedence of the declaration */
     uint8_t pgd_mark;		/* Ordering state (PGDM_*) */
-    uint8_t pgd_calls;		/* Its ops call templates or functions,
-				   whose reads aren't known here */
+    uint8_t pgd_calls;		/* Its ops call templates or functions */
     nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
     nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
-    nus_name_id_t *pgd_reads;	/* Names of the variables its ops read */
-    uint32_t pgd_read_count;	/* Number of pgd_reads */
-    uint32_t pgd_read_max;	/* Allocated size of pgd_reads */
+    pin_reads_t pgd_reads;	/* What its ops read and run */
 } pin_global_decl_t;
+
+/*
+ * Compile-time record of one template or func:function: how it's run
+ * (a template with both name= and match= has two keys), and what its
+ * ops read and run
+ */
+typedef struct pin_body_rec_s {
+    pin_callee_t pbr_keys[2];	/* The callees it answers to */
+    uint32_t pbr_key_count;	/* Number of pbr_keys */
+    uint32_t pbr_stamp;		/* The last global (index + 1) whose
+				   reads took its reads */
+    pin_reads_t pbr_reads;	/* What its ops read and run */
+} pin_body_rec_t;
 
 #define PGDM_NEW	0	/* Not yet ordered */
 #define PGDM_BUSY	1	/* Ordering its reads; seeing it again is a cycle */
@@ -320,6 +358,9 @@ typedef struct pin_xexpr_s {
     int px_path_var_count;	/* Number of px_path_vars */
     char **px_vars;		/* Every variable it reads */
     int px_var_count;		/* Number of px_vars */
+    char **px_funcs;		/* Local names of the prefixed functions
+				   it calls */
+    int px_func_count;		/* Number of px_funcs */
     struct pin_xexpr_s *px_next; /* Next in the cache's hash chain */
 } pin_xexpr_t;
 
@@ -519,6 +560,15 @@ typedef struct pin_rulebook_s {
 					     whose ops are being compiled
 					     (index + 1), which collects the
 					     variables they read; 0 if none */
+    pin_body_rec_t       *prb_brecs;      /* Compile-time only: templates
+					     and functions, with their
+					     reads (pin_body_rec_t) */
+    uint32_t              prb_brec_count;
+    uint32_t              prb_brec_max;
+    uint32_t              prb_brec_cur;   /* Compile-time only: the
+					     template or function being
+					     compiled (index + 1); 0 if
+					     none */
     nus_op_id_t           prb_global_ops; /* Builds body-valued globals; run
 					     once, before the input, or at
 					     its end (prb_globals_late) */
