@@ -2278,6 +2278,7 @@ xmlSchemaValAtomicListNode (xmlSchemaTypePtr type, const xmlChar *value,
     xmlChar *val, *cur, *endval;
     int nb_values = 0;
     int tmp = 0;
+    xmlSchemaValPtr prevVal = NULL, curVal = NULL;
 
     if (value == NULL) {
         return -1;
@@ -2317,21 +2318,35 @@ xmlSchemaValAtomicListNode (xmlSchemaTypePtr type, const xmlChar *value,
     while (*cur == 0 && cur != endval)
         cur++;
     while (cur != endval) {
-        tmp = xmlSchemaValPredefTypeNode(type, cur, NULL, node);
+        if (ret != NULL)
+            tmp = xmlSchemaValPredefTypeNode(type, cur, &curVal, node);
+        else
+            tmp = xmlSchemaValPredefTypeNode(type, cur, NULL, node);
         if (tmp != 0)
             break;
+        if (curVal != NULL) {
+            /*
+             * Chain the item's computed value onto the list being built.
+             */
+            if (*ret == NULL)
+                *ret = curVal;
+            else
+                xmlSchemaValueAppend(prevVal, curVal);
+            prevVal = curVal;
+            curVal = NULL;
+        }
         while (*cur != 0)
             cur++;
         while (*cur == 0 && cur != endval)
             cur++;
     }
-    /* TODO what return value ? c.f. bug #158628
-    if (ret != NULL) {
-	TODO
-    } */
     xmlFree(val);
     if (tmp == 0)
         return nb_values;
+    if (ret != NULL) {
+        xmlSchemaFreeValue(*ret);
+        *ret = NULL;
+    }
     return -1;
 }
 
@@ -3122,7 +3137,11 @@ xmlSchemaValAtomicType (xmlSchemaTypePtr type, const xmlChar *value,
                 ret = 4;
         }
         if (ret == 0 && val != NULL) {
-            /* TODO */
+            v = xmlSchemaNewValue(XML_SCHEMAS_ENTITY);
+            if (v == NULL)
+                goto error;
+            v->value.str = xmlStrdup(value);
+            *val = v;
         }
         if (ret == 0 && node != NULL
             && node->type == XML_ATTRIBUTE_NODE) {
@@ -3837,12 +3856,13 @@ xmlSchemaCopyValue (xmlSchemaVal *val)
         switch (val->type) {
         /*
          * ANYTYPE can't copy the abstract ur-type. The three list
-         * types below are unreachable rather than a real gap: no
-         * constructor in this tree ever builds an xmlSchemaVal of
-         * these types (xmlSchemaVal has no list member; a list
-         * value's members are strung together via "next" instead,
-         * and xmlSchemaValAtomicListNode's populating code is dead,
-         * same as upstream libxml2 bug #158628).
+         * types below are unreachable rather than a real gap: a list
+         * value has no member of its own "list" type; it is a chain
+         * of item-typed values linked via "next" (see
+         * xmlSchemaValAtomicListNode), so val->type is always the
+         * item type, never IDREFS/ENTITIES/NMTOKENS itself. The
+         * outer while loop below walks that chain and copies each
+         * item through its own case.
          */
         case XML_SCHEMAS_ANYTYPE:
         case XML_SCHEMAS_IDREFS:
@@ -5085,9 +5105,30 @@ xmlSchemaCompareValuesInternal (xmlSchemaValType xtype, xmlSchemaValPtr x,
         return -2;
     case XML_SCHEMAS_IDREFS:
     case XML_SCHEMAS_ENTITIES:
-    case XML_SCHEMAS_NMTOKENS:
-        /* TODO */
-        break;
+    case XML_SCHEMAS_NMTOKENS: {
+        xmlSchemaValPtr cx, cy;
+
+        /*
+	 * A list value is a sequence of items, chained via "next";
+	 * two lists are equal iff they have the same length and
+	 * their items are pairwise equal, in order.
+	 */
+        if (x == NULL || y == NULL || xtype != ytype)
+            return -2;
+        for (cx = x, cy = y; cx != NULL && cy != NULL;
+             cx = cx->next, cy = cy->next) {
+            int item = xmlSchemaCompareValuesInternal(
+                cx->type, cx, NULL, XML_SCHEMA_WHITESPACE_COLLAPSE,
+                cy->type, cy, NULL, XML_SCHEMA_WHITESPACE_COLLAPSE);
+            if (item == -2)
+                return -2;
+            if (item != 0)
+                return 2;
+        }
+        if (cx != NULL || cy != NULL)
+            return 2;
+        return 0;
+    }
     }
     return -2;
 }
@@ -6023,23 +6064,36 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
     case XML_SCHEMAS_FLOAT: {
         char buf[30];
         /*
-		* |m| < 16777216, -149 <= e <= 104.
-		* TODO: Handle, NaN, INF, -INF. The format is not
-		* yet conformant. The c type float does not cover
-		* the whole range.
+		* |m| < 16777216, -149 <= e <= 104.  The c type float
+		* does not cover the whole range, so the format below is
+		* not fully conformant; NaN/INF/-INF are handled here
+		* since snprintf's "%e" does not spell them per spec.
 		*/
-        snprintf(buf, 30, "%01.14e", val->value.f);
+        if (isnan(val->value.f))
+            snprintf(buf, 30, "NaN");
+        else if (isinf(val->value.f) > 0)
+            snprintf(buf, 30, "INF");
+        else if (isinf(val->value.f) < 0)
+            snprintf(buf, 30, "-INF");
+        else
+            snprintf(buf, 30, "%01.14e", val->value.f);
         *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_DOUBLE: {
         char buf[40];
-        /* |m| < 9007199254740992, -1075 <= e <= 970 */
         /*
-		* TODO: Handle, NaN, INF, -INF. The format is not
-		* yet conformant. The c type float does not cover
-		* the whole range.
+		* |m| < 9007199254740992, -1075 <= e <= 970.  NaN/INF/-INF
+		* are handled here since snprintf's "%e" does not spell
+		* them per spec.
 		*/
-        snprintf(buf, 40, "%01.14e", val->value.d);
+        if (isnan(val->value.d))
+            snprintf(buf, 40, "NaN");
+        else if (isinf(val->value.d) > 0)
+            snprintf(buf, 40, "INF");
+        else if (isinf(val->value.d) < 0)
+            snprintf(buf, 40, "-INF");
+        else
+            snprintf(buf, 40, "%01.14e", val->value.d);
         *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     default:

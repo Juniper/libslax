@@ -1231,15 +1231,40 @@ xmlSaveUri (xmlURI *uri)
             }
             if (uri->server != NULL) {
                 p = uri->server;
-                while (*p != 0) {
-                    if (len >= max) {
-                        temp = xmlSaveUriRealloc(ret, &max);
-                        if (temp == NULL)
-                            goto mem_error;
-                        ret = temp;
+                if (*p == '[') {
+                    /*
+                     * An IP-literal's brackets and interior colons
+                     * are syntax, not data; copy them verbatim.
+                     */
+                    while (*p != 0) {
+                        if (len >= max) {
+                            temp = xmlSaveUriRealloc(ret, &max);
+                            if (temp == NULL)
+                                goto mem_error;
+                            ret = temp;
+                        }
+                        ret[len++] = (xmlChar) *p++;
                     }
-                    /* TODO: escaping? */
-                    ret[len++] = (xmlChar) *p++;
+                } else {
+                    while (*p != 0) {
+                        if (len + 3 >= max) {
+                            temp = xmlSaveUriRealloc(ret, &max);
+                            if (temp == NULL)
+                                goto mem_error;
+                            ret = temp;
+                        }
+                        if (IS_UNRESERVED(*(p)) || *(p) == '$' || *(p) == ','
+                            || *(p) == ';' || *(p) == ':' || *(p) == '@'
+                            || *(p) == '&' || *(p) == '=' || *(p) == '+')
+                            ret[len++] = *p++;
+                        else {
+                            int val = *(const unsigned char *) p++;
+                            int hi = val / 0x10, lo = val % 0x10;
+                            ret[len++] = '%';
+                            ret[len++] = hi + (hi > 9 ? 'A' - 10 : '0');
+                            ret[len++] = lo + (lo > 9 ? 'A' - 10 : '0');
+                        }
+                    }
                 }
             }
             if (uri->port > 0) {

@@ -12670,6 +12670,20 @@ xmlSchemaIsDerivedFromBuiltInType (xmlSchemaTypePtr type, int valType)
             return 0;
         return xmlSchemaIsDerivedFromBuiltInType(type->subtypes, valType);
     }
+    if (type->memberTypes != NULL) {
+        /*
+         * A union type "is or is derived from" valType if any of its
+         * member types is.
+         */
+        xmlSchemaTypeLinkPtr member;
+
+        for (member = type->memberTypes; member != NULL;
+             member = member->next) {
+            if (xmlSchemaIsDerivedFromBuiltInType(member->type, valType))
+                return 1;
+        }
+        return 0;
+    }
     return xmlSchemaIsDerivedFromBuiltInType(type->subtypes, valType);
 }
 
@@ -15767,12 +15781,26 @@ xmlSchemaCheckRCaseNameAndTypeOK (xmlSchemaParserCtxtPtr ctxt,
             (!xmlStrEqual(elemR->value, elemB->value))))
         return 1;
     /*
-     * TODO: SPEC (3.2.3) "R's declaration's {identity-constraint
+     * SPEC (3.2.3) "R's declaration's {identity-constraint
      * definitions} is a subset of B's declaration's {identity-constraint
      * definitions}, if any."
      */
-    if (elemB->idcs != NULL) {
-        /* TODO */
+    if (elemR->idcs != NULL) {
+        xmlSchemaIDCPtr ridc, bidc;
+
+        for (ridc = (xmlSchemaIDCPtr) elemR->idcs; ridc != NULL;
+             ridc = ridc->next) {
+            for (bidc = (xmlSchemaIDCPtr) elemB->idcs; bidc != NULL;
+                 bidc = bidc->next) {
+                if ((ridc == bidc)
+                    || (xmlStrEqual(ridc->name, bidc->name)
+                        && xmlStrEqual(ridc->targetNamespace,
+                                       bidc->targetNamespace)))
+                    break;
+            }
+            if (bidc == NULL)
+                return 1;
+        }
     }
     /*
      * SPEC (3.2.4) "R's declaration's {disallowed substitutions} is a
@@ -18575,7 +18603,8 @@ xmlSchemaCheckAGPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
 	     * (3) "Two distinct members of the {attribute uses} must not have
 	     * {attribute declaration}s both of whose {type definition}s are or
 	     * are derived from ID."
-	     * TODO: Does 'derived' include member-types of unions?
+	     * "Derived" here includes being, or being derived from, an
+	     * ID-derived member type of a union.
 	     */
             if (WXS_ATTRUSE_TYPEDEF(use) != NULL) {
                 if (xmlSchemaIsDerivedFromBuiltInType(WXS_ATTRUSE_TYPEDEF(use),
@@ -19777,7 +19806,14 @@ xmlSchemaCheckSRCRedefineSecond (xmlSchemaParserCtxtPtr pctxt)
             break;
         case XML_SCHEMA_TYPE_GROUP:
             /*
-	     * URGENT TODO:
+	     * SPEC src-redefine (6.1) already required, and checked
+	     * elsewhere at parse time, that a self-reference to the
+	     * group being redefined occurs at most once, with
+	     * minOccurs/maxOccurs of 1; that is the common idiom for
+	     * extending a redefined group and is not itself a
+	     * `valid restriction`, so (6.2.2) below applies only when
+	     * no such self-reference was found.
+	     *
 	     * SPEC src-redefine:
 	     * (6.2.2) "The {model group} of the model group definition
 	     * which corresponds to it per XML Representation of Model
@@ -19785,7 +19821,34 @@ xmlSchemaCheckSRCRedefineSecond (xmlSchemaParserCtxtPtr pctxt)
 	     * `valid restriction` of the {model group} of that model
 	     * group definition in I, as defined in Particle Valid
 	     * (Restriction) ($3.9.6)."
+	     * Wrap both {model group}s as 1..1 particles, since Particle
+	     * Valid (Restriction) is defined over particles.
 	     */
+            if (redef->reference == NULL) {
+                xmlSchemaParticlePtr rp, bp;
+
+                rp = xmlSchemaAddParticle(pctxt, WXS_ITEM_NODE(item), 1, 1);
+                if (rp == NULL)
+                    return -1;
+                rp->children = WXS_MODELGROUPDEF_MODEL(item);
+
+                bp = xmlSchemaAddParticle(pctxt, WXS_ITEM_NODE(redef->target),
+                                           1, 1);
+                if (bp == NULL)
+                    return -1;
+                bp->children = WXS_MODELGROUPDEF_MODEL(redef->target);
+
+                err = xmlSchemaCheckCOSParticleRestrict(pctxt, rp, bp);
+                if (err == -1)
+                    return -1;
+                if (err != 0) {
+                    xmlSchemaPCustomErr(
+                        pctxt, XML_SCHEMAP_SRC_REDEFINE, item, NULL,
+                        "The model group is not a valid restriction of the "
+                        "model group definition it redefines", NULL);
+                    err = pctxt->err;
+                }
+            }
             break;
         case XML_SCHEMA_TYPE_ATTRIBUTEGROUP:
             /*
@@ -21305,38 +21368,27 @@ xmlSchemaGetMetaAttrInfo (xmlSchemaValidCtxtPtr vctxt, int metaType)
 }
 
 /**
- * Expands an existing schema by an additional schema using
- * the xsi:schemaLocation or xsi:noNamespaceSchemaLocation attribute
- * of an instance. If xsi:noNamespaceSchemaLocation is used, `noNamespace`
- * must be set to 1.
+ * Expands an existing schema by the additional schema(s) named in one
+ * xsi:schemaLocation or xsi:noNamespaceSchemaLocation attribute.
  *
  * @param vctxt  a schema validation context
+ * @param iattr  the xsi:schemaLocation or xsi:noNamespaceSchemaLocation
+ * attribute to process
  * @returns 0 if the new schema is correct, a positive error code
  * number otherwise and -1 in case of an internal or API error.
  */
 static int
-xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
+xmlSchemaAssembleByXSIAttr (xmlSchemaValidCtxtPtr vctxt,
+                            xmlSchemaAttrInfoPtr iattr)
 {
     const xmlChar *cur, *end;
     const xmlChar *nsname = NULL, *location;
     int ret = 0;
-    xmlSchemaAttrInfoPtr iattr;
 
     /*
      * Parse the value; we will assume an even number of values
      * to be given (this is how Xerces and XSV work).
-    *
-    * URGENT TODO: !! This needs to work for both
-    * @noNamespaceSchemaLocation AND @schemaLocation on the same
-    * element !!
-    */
-    iattr = xmlSchemaGetMetaAttrInfo(vctxt,
-                                     XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC);
-    if (iattr == NULL)
-        iattr = xmlSchemaGetMetaAttrInfo(
-            vctxt, XML_SCHEMA_ATTR_INFO_META_XSI_NO_NS_SCHEMA_LOC);
-    if (iattr == NULL)
-        return 0;
+     */
     cur = iattr->value;
     do {
         /*
@@ -21389,6 +21441,41 @@ xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
             return -1;
         }
     } while (*cur != 0);
+    return ret;
+}
+
+/**
+ * Expands an existing schema by an additional schema using
+ * the xsi:schemaLocation or xsi:noNamespaceSchemaLocation attribute
+ * of an instance, or both if both are present on the same element.
+ *
+ * @param vctxt  a schema validation context
+ * @returns 0 if the new schema is correct, a positive error code
+ * number otherwise and -1 in case of an internal or API error.
+ */
+static int
+xmlSchemaAssembleByXSI (xmlSchemaValidCtxtPtr vctxt)
+{
+    xmlSchemaAttrInfoPtr iattr;
+    int ret = 0, err;
+
+    iattr = xmlSchemaGetMetaAttrInfo(vctxt,
+                                     XML_SCHEMA_ATTR_INFO_META_XSI_SCHEMA_LOC);
+    if (iattr != NULL) {
+        err = xmlSchemaAssembleByXSIAttr(vctxt, iattr);
+        if (err == -1)
+            return -1;
+        ret = err;
+    }
+    iattr = xmlSchemaGetMetaAttrInfo(
+        vctxt, XML_SCHEMA_ATTR_INFO_META_XSI_NO_NS_SCHEMA_LOC);
+    if (iattr != NULL) {
+        err = xmlSchemaAssembleByXSIAttr(vctxt, iattr);
+        if (err == -1)
+            return -1;
+        if (err != 0)
+            ret = err;
+    }
     return ret;
 }
 
