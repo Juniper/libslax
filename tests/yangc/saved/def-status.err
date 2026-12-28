@@ -1,0 +1,6 @@
+../../../tests/yangc/def-status.yang:13:13: error: current 'type' refers to deprecated typedef 'dep'
+../../../tests/yangc/def-status.yang:14:13: error: current 'type' refers to obsolete typedef 'obs'
+../../../tests/yangc/def-status.yang:15:13: error: deprecated 'type' refers to obsolete typedef 'obs'
+../../../tests/yangc/def-status.yang:21:16: error: deprecated 'type' refers to obsolete typedef 'obs'
+../../../tests/yangc/def-status.yang:23:13: error: current 'if-feature' refers to deprecated feature 'fd'
+../../../tests/yangc/def-status.yang:24:16: error: current 'base' refers to obsolete identity 'ido'

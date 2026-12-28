@@ -1,0 +1,4 @@
+yangc: warning: -F: module 'nomod' is not loaded
+yangc: warning: -F: feature 'zzz' is not defined in 'def-feat-sel'
+../../../tests/yangc/def-feat-sel.yang:13:16: error: feature 'nofeat' not found
+../../../tests/yangc/def-feat-sel.yang:15:12: error: feature 'zz' not found

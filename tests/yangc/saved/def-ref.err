@@ -1,0 +1,6 @@
+../../../tests/yangc/def-ref.yang:7:16: error: typedef 'nope' not found
+../../../tests/yangc/def-ref.yang:8:16: error: unknown prefix 'bad' in typedef 'bad:thing'
+../../../tests/yangc/def-ref.yang:9:16: error: typedef 'yt:no-such' not found in module ietf-yang-types
+../../../tests/yangc/def-ref.yang:16:5: error: grouping 'nogrp' not found
+../../../tests/yangc/def-ref.yang:17:5: error: grouping 'yt:nogrp' not found in module ietf-yang-types
+../../../tests/yangc/def-ref.yang:19:39: error: typedef 'missing' not found

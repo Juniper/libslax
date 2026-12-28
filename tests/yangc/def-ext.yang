@@ -1,0 +1,22 @@
+module def-ext {
+  yang-version 1.1;
+  namespace "urn:test:def-ext";
+  prefix de;
+  import ietf-yang-types { prefix yt; }
+
+  extension plain;
+  extension withArg { argument name; }
+  extension elem { argument text { yin-element true; } }
+
+  de:plain;
+  de:plain "oops";
+  de:withArg "ok";
+  de:withArg;
+  de:elem "ok";
+  de:missing "x";
+  nopfx:thing "x";
+  yt:nothing;
+  container c {
+    de:plain { de:withArg "nested"; }
+  }
+}

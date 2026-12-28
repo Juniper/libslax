@@ -1,0 +1,1 @@
+../../../tests/yangc/gram-ok.yang:12:34: error: identity 'yt:foo' not found in module ietf-yang-types

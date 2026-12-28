@@ -1,0 +1,16 @@
+module def-feat-none {
+  yang-version 1.1;
+  namespace "urn:test:def-feat-none";
+  prefix df;
+
+  feature a;
+  feature b;
+  feature c;
+  feature p1 { if-feature "a or b and not c"; }
+  feature p2 { if-feature "(a or b) and not c"; }
+  feature p3 { if-feature "not not a"; }
+  feature p4 { if-feature a; if-feature b; }
+  feature e4 { if-feature "nofeat"; }
+  leaf l { if-feature "a and b"; type string; }
+  leaf m { if-feature "a and zz"; type string; }
+}

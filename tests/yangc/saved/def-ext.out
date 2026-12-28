@@ -1,0 +1,4 @@
+module def-ext
+    extension plain
+    extension withArg: argument name
+    extension elem: argument text (yin-element)

@@ -1,0 +1,27 @@
+module def-cycle
+    typedef a: def-cycle:b
+    typedef b: def-cycle:c
+    typedef c: def-cycle:a
+    typedef self: def-cycle:self
+    typedef u: union
+    typedef fine: string
+    grouping g1
+    grouping g2
+    grouping g3
+    grouping g4
+    grouping g5
+    identity i1
+        base: def-cycle:i2
+        derived: def-cycle:i2, def-cycle:i3
+    identity i2
+        base: def-cycle:i3
+        derived: def-cycle:i1, def-cycle:i3
+    identity i3
+        base: def-cycle:i1
+        derived: def-cycle:i1, def-cycle:i2
+    identity i4
+        base: def-cycle:i4
+    feature f1: disabled
+        if-feature: def-cycle:f2
+    feature f2: disabled
+        if-feature: def-cycle:f1

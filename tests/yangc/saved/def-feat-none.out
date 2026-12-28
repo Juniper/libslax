@@ -1,0 +1,14 @@
+module def-feat-none
+    feature a: disabled
+    feature b: disabled
+    feature c: disabled
+    feature p1: disabled
+        if-feature: (def-feat-none:a or (def-feat-none:b and (not def-feat-none:c)))
+    feature p2: disabled
+        if-feature: ((def-feat-none:a or def-feat-none:b) and (not def-feat-none:c))
+    feature p3: disabled
+        if-feature: (not (not def-feat-none:a))
+    feature p4: disabled
+        if-feature: def-feat-none:a
+        if-feature: def-feat-none:b
+    feature e4: disabled

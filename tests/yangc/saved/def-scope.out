@@ -1,0 +1,13 @@
+module def-scope
+    typedef top: string
+    typedef top: int8
+    typedef string: int8
+    grouping g1
+    grouping g1
+    typedef top (container c): uint8
+    typedef inner (container c): uint8
+    typedef inner (container c): uint16
+    grouping g1 (container c)
+    typedef inner (list l in container c): uint32
+    typedef ok (list l in container c): def-scope:inner
+    typedef inner (container d): uint8

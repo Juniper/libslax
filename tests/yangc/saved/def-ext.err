@@ -1,0 +1,5 @@
+../../../tests/yangc/def-ext.yang:12:3: error: extension 'de:plain' takes no argument
+../../../tests/yangc/def-ext.yang:14:3: error: extension 'de:withArg' needs an argument
+../../../tests/yangc/def-ext.yang:16:3: error: extension 'de:missing' not found
+../../../tests/yangc/def-ext.yang:17:3: error: unknown prefix 'nopfx' in extension 'nopfx:thing'
+../../../tests/yangc/def-ext.yang:18:3: error: extension 'yt:nothing' not found in module ietf-yang-types

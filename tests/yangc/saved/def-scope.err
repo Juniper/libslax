@@ -1,0 +1,7 @@
+../../../tests/yangc/def-scope.yang:7:3: error: duplicate typedef 'top' (already defined at line 6)
+../../../tests/yangc/def-scope.yang:8:3: error: typedef 'string' has the name of a built-in type
+../../../tests/yangc/def-scope.yang:10:3: error: duplicate grouping 'g1' (already defined at line 9)
+../../../tests/yangc/def-scope.yang:13:5: error: typedef 'top' hides the one defined at line 6
+../../../tests/yangc/def-scope.yang:15:5: error: duplicate typedef 'inner' (already defined at line 14)
+../../../tests/yangc/def-scope.yang:16:5: error: grouping 'g1' hides the one defined at line 9
+../../../tests/yangc/def-scope.yang:18:7: error: typedef 'inner' hides the one defined at line 14

@@ -1,0 +1,21 @@
+module def-ref {
+  yang-version 1.1;
+  namespace "urn:test:def-ref";
+  prefix dr;
+  import ietf-yang-types { prefix yt; }
+
+  typedef t1 { type nope; }
+  typedef t2 { type bad:thing; }
+  typedef t3 { type yt:no-such; }
+  typedef t4 { type yt:counter32; }
+  typedef t5 { type dr:t4; }
+  grouping g { leaf x { type t5; } }
+  container c {
+    typedef local { type t5; }
+    uses g;
+    uses nogrp;
+    uses yt:nogrp;
+    leaf y { type local; }
+    leaf z { type union { type local; type missing; type string; } }
+  }
+}

@@ -1,0 +1,14 @@
+module def-feat
+    feature a: enabled
+    feature b: enabled
+    feature c: enabled
+    feature p1: enabled
+        if-feature: (def-feat:a or (def-feat:b and (not def-feat:c)))
+    feature p2: disabled
+        if-feature: ((def-feat:a or def-feat:b) and (not def-feat:c))
+    feature p3: enabled
+        if-feature: (not (not def-feat:a))
+    feature p4: enabled
+        if-feature: def-feat:a
+        if-feature: def-feat:b
+    feature e4: enabled

@@ -1,0 +1,26 @@
+module def-scope {
+  yang-version 1.1;
+  namespace "urn:test:def-scope";
+  prefix ds;
+
+  typedef top { type string; }
+  typedef top { type int8; }
+  typedef string { type int8; }
+  grouping g1 { leaf a { type string; } }
+  grouping g1 { leaf b { type string; } }
+
+  container c {
+    typedef top { type uint8; }
+    typedef inner { type uint8; }
+    typedef inner { type uint16; }
+    grouping g1 { leaf c { type string; } }
+    list l {
+      typedef inner { type uint32; }
+      typedef ok { type inner; }
+    }
+  }
+
+  container d {
+    typedef inner { type uint8; }
+  }
+}

@@ -1,0 +1,8 @@
+module def-ref
+    typedef t1
+    typedef t2
+    typedef t3
+    typedef t4: ietf-yang-types:counter32
+    typedef t5: def-ref:t4
+    grouping g
+    typedef local (container c): def-ref:t5

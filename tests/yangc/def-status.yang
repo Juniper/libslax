@@ -1,0 +1,25 @@
+module def-status {
+  yang-version 1.1;
+  namespace "urn:test:def-status";
+  prefix ds;
+  import ietf-yang-types { prefix yt; }
+
+  typedef cur { type string; }
+  typedef dep { type string; status deprecated; }
+  typedef obs { type string; status obsolete; }
+  feature fd { status deprecated; }
+  identity ido { status obsolete; }
+
+  leaf l1 { type dep; }
+  leaf l2 { type obs; }
+  leaf l3 { type obs; status deprecated; }
+  leaf l4 { type obs; status obsolete; }
+  leaf l5 { type dep; status deprecated; }
+  container c {
+    status deprecated;
+    leaf inherits { type dep; }
+    leaf bad { type obs; }
+  }
+  leaf l6 { if-feature fd; type string; }
+  identity i { base ido; }
+}

@@ -1,0 +1,2 @@
+../../../tests/yangc/def-ident.yang:16:18: error: identity 'missing' not found
+../../../tests/yangc/def-ident.yang:19:32: error: identity 'nope' not found

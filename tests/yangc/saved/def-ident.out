@@ -1,0 +1,26 @@
+module def-ident
+    feature on: enabled
+    feature off: disabled
+        if-feature: (def-ident:on and (not def-ident:on))
+    identity root
+        derived: def-ident:a, def-ident:b, def-ident:c, def-ident:d, def-ident:under-gone
+    identity a
+        base: def-ident:root
+        derived: def-ident:b, def-ident:c, def-ident:d
+    identity b
+        base: def-ident:a
+        derived: def-ident:d
+    identity c
+        base: def-ident:a
+        base: def-ident:root
+        derived: def-ident:d
+    identity d
+        base: def-ident:b
+        base: def-ident:c
+    identity gone: disabled
+        if-feature: def-ident:off
+        base: def-ident:root
+        derived: def-ident:under-gone
+    identity under-gone
+        base: def-ident:gone
+    identity bad

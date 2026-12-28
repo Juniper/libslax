@@ -1,0 +1,2 @@
+../../../tests/yangc/def-feat-none.yang:13:16: error: feature 'nofeat' not found
+../../../tests/yangc/def-feat-none.yang:15:12: error: feature 'zz' not found

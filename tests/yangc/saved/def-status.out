@@ -1,0 +1,9 @@
+module def-status
+    typedef cur: string
+    typedef dep [deprecated]: string
+    typedef obs [obsolete]: string
+    feature fd [deprecated]: enabled
+    identity ido [obsolete]
+        derived: def-status:i
+    identity i
+        base: def-status:ido

@@ -1,0 +1,8 @@
+../../../tests/yangc/def-cycle.yang:6:3: error: typedef 'a' refers to itself: a -> b -> c -> a
+../../../tests/yangc/def-cycle.yang:9:3: error: typedef 'self' refers to itself: self -> self
+../../../tests/yangc/def-cycle.yang:10:3: error: typedef 'u' refers to itself: u -> u
+../../../tests/yangc/def-cycle.yang:13:3: error: grouping 'g1' refers to itself: g1 -> g2 -> g1
+../../../tests/yangc/def-cycle.yang:15:3: error: grouping 'g3' refers to itself: g3 -> g3
+../../../tests/yangc/def-cycle.yang:19:3: error: identity 'i1' refers to itself: i1 -> i2 -> i3 -> i1
+../../../tests/yangc/def-cycle.yang:22:3: error: identity 'i4' refers to itself: i4 -> i4
+../../../tests/yangc/def-cycle.yang:24:3: error: feature 'f1' refers to itself: f1 -> f2 -> f1
