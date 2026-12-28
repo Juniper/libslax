@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater xml pin_08.330.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Two first-only globals on different paths aren't built at a
+    first match: the whole input is kept.
+  -->
+  <xsl:variable name="g" select="string(/top/config/x)"/>
+  <xsl:variable name="h" select="string(/top/config/y)"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i g="{$g}" h="{$h}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

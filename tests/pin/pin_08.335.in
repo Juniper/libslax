@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.335.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A "*" step beside a named one: the named element keeps what
+    both read.
+  -->
+  <xsl:variable name="g" select="/top/c/*/x"/>
+  <xsl:variable name="h" select="/top/c/a/y"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="c"/>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i g="{$g}" h="{$h}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

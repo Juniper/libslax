@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.332.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With once, a "*" step is placed on the path: built at
+    </config>.
+  -->
+  <xsl:variable name="g" select="/*/a/config/x"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="a"><xsl:apply-templates/></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i n="{count($g)}" f="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

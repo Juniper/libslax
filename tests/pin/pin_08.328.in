@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater xml pin_08.328.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    (P)[1] is the first match as a node, copied in each item.
+  -->
+  <xsl:variable name="g" select="(/top/config/x)[1]"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i><xsl:copy-of select="$g"/><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

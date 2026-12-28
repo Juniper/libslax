@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater xml pin_08.336.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A config template reads a first-only global, and the first
+    config has no x: it waits with the root's other children.
+  -->
+  <xsl:variable name="g" select="string(/top/config/x)"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"><c g="{$g}"/></xsl:template>
+  <xsl:template match="item"><i g="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

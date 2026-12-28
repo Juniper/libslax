@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater xml pin_08.334.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    string() of a path with a "*" root step, with no once.
+  -->
+  <xsl:variable name="g" select="string(/*/config/x)"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i g="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>
