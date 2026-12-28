@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater dump clean xml pin_08.302.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Text patterns with a parent step and a predicate, reached by the
+    built-in template.  Expected: [x]Y<C>z</C>w
+  -->
+  <xsl:template match="a/text()">[<xsl:value-of select="."/>]</xsl:template>
+  <xsl:template match="text()[. = 'y']">Y</xsl:template>
+  <xsl:template match="c"><C><xsl:apply-templates/></C></xsl:template>
+</xsl:stylesheet>
