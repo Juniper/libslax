@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater xml pin_08.340.xml
+# quiet clean highwater once xml pin_08.340.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Comments and PIs in a global's input nodes are kept when a
+    template copies the global, a local bound to it, or its items'
+    children, or when a global selects them itself.  value-of $g
+    reads none.  With once, the store stays flat.
+  -->
+  <xsl:variable name="g" select="/top/config/x"/>
+  <xsl:variable name="c" select="/top/config/x/comment()"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item">
+    <xsl:variable name="v" select="$g"/>
+    <i n="{.}" c="{$c}" s="{$g}">
+      <a><xsl:copy-of select="$g"/></a>
+      <b><xsl:copy-of select="$v"/></b>
+      <d><xsl:for-each select="$g"><xsl:copy-of select="node()"/></xsl:for-each></d>
+    </i>
+  </xsl:template>
+</xsl:stylesheet>

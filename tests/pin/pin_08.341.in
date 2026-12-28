@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater store xml pin_08.341.xml
+# quiet clean highwater once store xml pin_08.341.xml
+# quiet clean highwater xml pin_08.341.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    With no output destination (the store is the result), the built-in
+    templates' text for h and config isn't put in the store, so
+    without once the whole input kept for the global is freed at
+    top's close, and nothing is stored, as with once.
+  -->
+  <xsl:variable name="g" select="/top/config/x"/>
+  <xsl:template match="item"><i f="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

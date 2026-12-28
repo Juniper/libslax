@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater store xml pin_08.342.xml
+# quiet clean highwater xml pin_08.342.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A template reads its element's siblings, so the items are kept
+    until data closes, with or without an output destination: the
+    high-water marks track each other.  Nothing is stored.
+  -->
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="item"><i n="{following-sibling::item[1]}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>
