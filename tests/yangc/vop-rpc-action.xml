@@ -1,0 +1,1 @@
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="4"><action xmlns="urn:ietf:params:xml:ns:yang:1"><dev xmlns="urn:test:vop"><n>d1</n><reset><delay>999</delay></reset></dev></action></rpc>

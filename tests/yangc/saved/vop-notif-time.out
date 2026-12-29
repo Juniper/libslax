@@ -1,0 +1,2 @@
+../../../tests/yangc/vop-notif-time.xml:1: error: eventTime is not a valid date-and-time [invalid-value]
+../../../tests/yangc/vop-notif-time.xml:1: error: /vop:alarm/sev: mandatory leaf is missing [missing-element]

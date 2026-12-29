@@ -1,0 +1,1 @@
+<config xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0"><cfg xmlns="urn:test:vop"><lo nc:operation="nuke">1</lo><item nc:operation="delete"><v>x</v></item></cfg></config>

@@ -1,0 +1,21 @@
+{
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "invalid-value",
+        "error-path": "/vop:ping/count",
+        "error-message": "value 300 is out of range for uint8"
+      },
+      {
+        "error-type": "application",
+        "error-tag": "missing-element",
+        "error-path": "/vop:ping/host",
+        "error-message": "mandatory leaf is missing",
+        "error-info": {
+          "bad-element": "host"
+        }
+      }
+    ]
+  }
+}

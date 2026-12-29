@@ -1,0 +1,2 @@
+../../../tests/yangc/vop-rpc-input.xml:1: error: /vop:ping/count: value 300 is out of range for uint8 [invalid-value]
+../../../tests/yangc/vop-rpc-input.xml:1: error: /vop:ping/host: mandatory leaf is missing [missing-element]

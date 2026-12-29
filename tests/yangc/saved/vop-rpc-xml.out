@@ -1,0 +1,17 @@
+<rpc-error xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <error-type>application</error-type>
+  <error-tag>invalid-value</error-tag>
+  <error-severity>error</error-severity>
+  <error-path xmlns:o="urn:test:vop">/o:ping/o:count</error-path>
+  <error-message>value 300 is out of range for uint8</error-message>
+</rpc-error>
+<rpc-error xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <error-type>application</error-type>
+  <error-tag>missing-element</error-tag>
+  <error-severity>error</error-severity>
+  <error-path xmlns:o="urn:test:vop">/o:ping/o:host</error-path>
+  <error-message>mandatory leaf is missing</error-message>
+  <error-info>
+    <bad-element>host</bad-element>
+  </error-info>
+</rpc-error>

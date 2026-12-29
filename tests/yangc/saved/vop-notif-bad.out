@@ -1,0 +1,1 @@
+../../../tests/yangc/vop-notif-bad.xml:1: error: /vop:alarm/sev: 'x' is not a valid uint8 [invalid-value]

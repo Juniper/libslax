@@ -1,0 +1,5 @@
+../../../tests/yangc/vop-cfg-bad.xml:1: error: /vop:cfg/tag: too few elements [data-missing, too-few-elements]
+../../../tests/yangc/vop-cfg-bad.xml:2: error: /vop:cfg/cond: node is not allowed: its when condition is false [unknown-element]
+../../../tests/yangc/vop-cfg-bad.xml:2: error: /vop:cfg/code: must condition 're-match(., '[A-Z]{2}[0-9]+')' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/vop-cfg-bad.xml:3: error: /vop:cfg/bset: must condition 'bit-is-set(../bits, 'b')' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/vop-cfg-bad.xml:3: error: /vop:cfg/tmp: must condition 'current() = ../code' not satisfied [operation-failed, must-violation]

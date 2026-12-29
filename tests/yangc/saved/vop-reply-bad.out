@@ -1,0 +1,1 @@
+../../../tests/yangc/vop-reply-bad.xml:1: error: /vop:ping/ms: 'abc' is not a valid uint32 [invalid-value]

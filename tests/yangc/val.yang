@@ -1,0 +1,41 @@
+module val {
+    yang-version 1.1;
+    namespace "urn:test:val";
+    prefix v;
+
+    identity color;
+    identity red { base color; }
+
+    typedef pct { type uint8 { range "0..100"; } }
+
+    container sys {
+        leaf name { type string { length "1..10"; } mandatory true; }
+        leaf level { type pct; default 5; }
+        leaf kind { type identityref { base color; } }
+        leaf mode { type enumeration { enum fast; enum slow; } }
+        container opts { leaf verbose { type boolean; default false; } }
+        container pres { presence "x"; leaf p { type string; } }
+        list user {
+            key id;
+            unique "email";
+            max-elements 3;
+            leaf id { type string; }
+            leaf email { type string; }
+            leaf grp { type leafref { path "/v:sys/v:group/v:gname"; } }
+        }
+        list group {
+            key gname;
+            leaf gname { type string; }
+        }
+        choice ch {
+            case a { leaf ca { type string; } }
+            case b { leaf cb { type string; } }
+        }
+        leaf lo { type int8; }
+        leaf hi {
+            type int8;
+            must ". > ../lo" { error-message "hi must exceed lo"; }
+        }
+        leaf cond { type string; when "../lo > 3"; }
+    }
+}

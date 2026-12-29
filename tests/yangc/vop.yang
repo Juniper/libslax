@@ -1,0 +1,56 @@
+module vop {
+    yang-version 1.1;
+    namespace "urn:test:vop";
+    prefix o;
+
+    identity color;
+    identity red { base color; }
+    identity dark-red { base red; }
+
+    container cfg {
+        leaf lo { type int8; }
+        leaf cond { type string; when "../lo > 3"; }
+        leaf c { type identityref { base color; } }
+        leaf isred {
+            type string;
+            when "derived-from-or-self(../c, 'o:red')";
+        }
+        leaf code {
+            type string;
+            must "re-match(., '[A-Z]{2}[0-9]+')";
+        }
+        leaf bits { type bits { bit a; bit b; } }
+        leaf bset { type string; must "bit-is-set(../bits, 'b')"; }
+        leaf tmp { type string; must "current() = ../code"; }
+        leaf lev { type uint8; default 7; }
+        container np { leaf d { type string; default "dd"; } }
+        list item {
+            key k;
+            ordered-by user;
+            leaf k { type string; }
+            leaf v { type string; }
+        }
+        leaf-list tag { type string; min-elements 1; }
+    }
+
+    rpc ping {
+        input {
+            leaf host { type string; mandatory true; }
+            leaf count { type uint8; default 3; }
+        }
+        output { leaf ms { type uint32; } }
+    }
+
+    notification alarm {
+        leaf sev { type uint8; mandatory true; }
+    }
+
+    list dev {
+        key n;
+        leaf n { type string; }
+        action reset {
+            input { leaf delay { type uint8; } }
+            output { leaf done { type boolean; } }
+        }
+    }
+}

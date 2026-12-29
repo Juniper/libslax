@@ -1,0 +1,8 @@
+<config>
+  <sys xmlns="urn:test:val">
+    <name>box</name>
+    <group><gname>g1</gname></group>
+    <user><id>u1</id><email>a@x</email><grp>g1</grp></user>
+    <lo>1</lo><hi>2</hi>
+  </sys>
+</config>

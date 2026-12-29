@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<config><cfg xmlns="urn:test:vop" xmlns:o="urn:test:vop">
+  <lo>5</lo><cond>x</cond><c>o:dark-red</c><isred>y</isred><code>AB12</code>
+  <bits>a b</bits><bset>q</bset><tag>t</tag>
+<lev>7</lev><np><d>dd</d></np></cfg></config>

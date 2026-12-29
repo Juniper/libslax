@@ -1,0 +1,15 @@
+<config>
+  <sys xmlns="urn:test:val">
+    <level>200</level>
+    <mode>medium</mode>
+    <kind>bogus</kind>
+    <group><gname>g1</gname></group>
+    <user><id>u1</id><email>a@x</email><grp>nope</grp></user>
+    <user><id>u2</id><email>a@x</email></user>
+    <user><id>u1</id></user>
+    <ca>1</ca><cb>2</cb>
+    <lo>5</lo><hi>2</hi>
+    <cond>z</cond>
+    <extra/>
+  </sys>
+</config>

@@ -1,0 +1,5 @@
+<config><cfg xmlns="urn:test:vop" xmlns:o="urn:test:vop">
+  <lo>1</lo><cond>x</cond><c>o:red</c><isred>y</isred><code>ab1</code>
+  <bits>a</bits><bset>q</bset><tmp>z</tmp>
+  <item><k>1</k></item>
+</cfg></config>

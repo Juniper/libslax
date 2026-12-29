@@ -1,0 +1,1 @@
+<notification xmlns="urn:ietf:params:xml:ns:netconf:notification:1.0"><eventTime>2026-12-29T10:00:00Z</eventTime><alarm xmlns="urn:test:vop"><sev>x</sev></alarm></notification>

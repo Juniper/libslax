@@ -1,0 +1,2 @@
+../../../tests/yangc/vop-edit-bad.xml:1: error: /vop:cfg/lo: invalid value for operation attribute [bad-attribute]
+../../../tests/yangc/vop-edit-bad.xml:1: error: /vop:cfg/item/k: list key is missing [missing-element]

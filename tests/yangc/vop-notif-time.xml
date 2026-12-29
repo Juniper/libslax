@@ -1,0 +1,1 @@
+<notification xmlns="urn:ietf:params:xml:ns:netconf:notification:1.0"><eventTime>yesterday</eventTime><alarm xmlns="urn:test:vop"/></notification>
