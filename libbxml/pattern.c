@@ -53,19 +53,19 @@
 #define XML_STREAM_STEP_IN_SET 32
 
 /*
-* NOTE: Those private flags (XML_STREAM_xxx) are used
-*   in _xmlStreamCtxt->flag. They extend the public
-*   xmlPatternFlags, so be careful not to interfere with the
-*   reserved values for xmlPatternFlags.
-*/
+ * NOTE: Those private flags (XML_STREAM_xxx) are used
+ *   in _xmlStreamCtxt->flag. They extend the public
+ *   xmlPatternFlags, so be careful not to interfere with the
+ *   reserved values for xmlPatternFlags.
+ */
 #define XML_STREAM_FINAL_IS_ANY_NODE 1 << 14
 #define XML_STREAM_FROM_ROOT         1 << 15
 #define XML_STREAM_DESC              1 << 16
 
 /*
-* XML_STREAM_ANY_NODE is used for comparison against
-* xmlElementType enums, to indicate a node of any type.
-*/
+ * XML_STREAM_ANY_NODE is used for comparison against
+ * xmlElementType enums, to indicate a node of any type.
+ */
 #define XML_STREAM_ANY_NODE 100
 
 #define XML_PATTERN_NOTPATTERN \
@@ -472,7 +472,7 @@ xmlPatMatch (xmlPatternPtr comp, xmlNodePtr node)
 {
     int i;
     xmlStepOpPtr step;
-    xmlStepStates states = {0, 0, NULL}; /* // may require backtrack */
+    xmlStepStates states = {0, 0, NULL}; /* "//" may require backtrack */
 
     if (comp == NULL || node == NULL)
         return -1;
@@ -620,9 +620,9 @@ restart:
             if (node == NULL)
                 goto rollback;
             /*
-		 * prepare a potential rollback from here
-		 * for ancestors of that node.
-		 */
+             * Prepare a potential rollback from here for ancestors of
+             * that node.
+             */
             if (step->op == XML_OP_ANCESTOR)
                 xmlPatPushState(&states, i, node);
             else
@@ -790,8 +790,8 @@ xmlCompileAttributeTest (xmlPatParserContextPtr ctxt)
             goto error;
         }
         /*
-	* This is a namespace match
-	*/
+         * This is a namespace match
+         */
         token = xmlPatScanName(ctxt);
         if (prefix[0] == 'x' && prefix[1] == 'm' && prefix[2] == 'l'
             && prefix[3] == 0) {
@@ -861,16 +861,16 @@ xmlCompileStepPattern (xmlPatParserContextPtr ctxt)
     SKIP_BLANKS;
     if (CUR == '.') {
         /*
-	* Context node.
-	*/
+         * Context node.
+         */
         NEXT;
         PUSH(XML_OP_ELEM, NULL, NULL);
         return;
     }
     if (CUR == '@') {
         /*
-	* Attribute test.
-	*/
+         * Attribute test.
+         */
         if (XML_STREAM_XS_IDC_SEL(ctxt->comp)) {
             ERROR5(NULL, NULL, NULL, "Unexpected attribute axis in '%s'.\n",
                    ctxt->base);
@@ -978,8 +978,8 @@ xmlCompileStepPattern (xmlPatParserContextPtr ctxt)
                         goto error;
                     }
                     /*
-		    * This is a namespace match
-		    */
+                     * This is a namespace match
+                     */
                     token = xmlPatScanName(ctxt);
                     if (prefix[0] == 'x' && prefix[1] == 'm'
                         && prefix[2] == 'l' && prefix[3] == 0) {
@@ -1193,8 +1193,8 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
         SKIP_BLANKS;
         if (CUR == 0) {
             /*
-	    * Selection of the context node.
-	    */
+             * Selection of the context node.
+             */
             PUSH(XML_OP_ELEM, NULL, NULL);
             return;
         }
@@ -1209,8 +1209,8 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
         if (CUR == '/') {
             if (IS_BLANK_CH(PEEKPREV(1))) {
                 /*
-		* Disallow "./ /"
-		*/
+                 * Disallow "./ /"
+                 */
                 ERROR5(NULL, NULL, NULL, "Unexpected '/' token in '%s'.\n",
                        ctxt->base);
                 goto error;
@@ -1224,8 +1224,8 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
             goto error_unfinished;
     }
     /*
-    * Process steps.
-    */
+     * Process steps.
+     */
     do {
         xmlCompileStepPattern(ctxt);
         if (ctxt->error != 0)
@@ -1238,8 +1238,8 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
         SKIP_BLANKS;
         if (CUR == '/') {
             /*
-	    * Disallow subsequent '//'.
-	    */
+             * Disallow subsequent '//'.
+             */
             ERROR5(NULL, NULL, NULL, "Unexpected subsequent '//' in '%s'.\n",
                    ctxt->base);
             goto error;
@@ -1431,18 +1431,18 @@ xmlStreamCompile (xmlPatternPtr comp)
         case XML_OP_ELEM:
             if (step.value == NULL && step.value2 == NULL) {
                 /*
-		    * We have a "." or "self::node()" here.
-		    * Eliminate redundant self::node() tests like in "/./."
-		    * or "//./"
-		    * The only case we won't eliminate is "//.", i.e. if
-		    * self::node() is the last node test and we had
-		    * continuation somewhere beforehand.
-		    */
+                 * We have a "." or "self::node()" here.
+                 * Eliminate redundant self::node() tests like in "/./."
+                 * or "//./"
+                 * The only case we won't eliminate is "//.", i.e. if
+                 * self::node() is the last node test and we had
+                 * continuation somewhere beforehand.
+                 */
                 if (comp->nbStep == i + 1 && (flags & XML_STREAM_STEP_DESC)) {
                     /*
-			* Mark the special case where the expression resolves
-			* to any type of node.
-			*/
+                     * Mark the special case where the expression resolves
+                     * to any type of node.
+                     */
                     if (comp->nbStep == i + 1) {
                         stream->flags |= XML_STREAM_FINAL_IS_ANY_NODE;
                     }
@@ -1453,11 +1453,11 @@ xmlStreamCompile (xmlPatternPtr comp)
                         goto error;
                     flags = 0;
                     /*
-			* If there was a previous step, mark it to be added to
-			* the result node-set; this is needed since only
-			* the last step will be marked as "final" and only
-			* "final" nodes are added to the resulting set.
-			*/
+                     * If there was a previous step, mark it to be added to
+                     * the result node-set; this is needed since only
+                     * the last step will be marked as "final" and only
+                     * "final" nodes are added to the resulting set.
+                     */
                     if (prevs != -1) {
                         stream->steps[prevs].flags |= XML_STREAM_STEP_IN_SET;
                         prevs = -1;
@@ -1502,8 +1502,8 @@ xmlStreamCompile (xmlPatternPtr comp)
                 break;
             flags |= XML_STREAM_STEP_DESC;
             /*
-		* Mark the expression as having "//".
-		*/
+             * Mark the expression as having "//".
+             */
             if ((stream->flags & XML_STREAM_DESC) == 0)
                 stream->flags |= XML_STREAM_DESC;
             break;
@@ -1511,10 +1511,10 @@ xmlStreamCompile (xmlPatternPtr comp)
     }
     if (!root && (comp->flags & XML_PATTERN_NOTPATTERN) == 0) {
         /*
-	* If this should behave like a real pattern, we will mark
-	* the first step as having "//", to be reentrant on every
-	* tree level.
-	*/
+         * If this should behave like a real pattern, we will mark
+         * the first step as having "//", to be reentrant on every
+         * tree level.
+         */
         if ((stream->flags & XML_STREAM_DESC) == 0)
             stream->flags |= XML_STREAM_DESC;
 
@@ -1664,9 +1664,9 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
                         && comp->steps[0].nodeType == XML_STREAM_ANY_NODE
                         && (comp->steps[0].flags & XML_STREAM_STEP_DESC)) {
                         /*
-			* In the case of "//." the document node will match
-			* as well.
-			*/
+                         * In the case of "//." the document node will match
+                         * as well.
+                         */
                         ret = 1;
                     } else if (comp->steps[0].flags & XML_STREAM_STEP_ROOT) {
                         if (xmlStreamCtxtAddState(stream, 0, 0) < 0)
@@ -1679,8 +1679,8 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
         }
 
         /*
-	* Fast check for ".".
-	*/
+         * Fast check for ".".
+         */
         if (comp->nbStep == 0) {
             /*
 	     * / and . are handled at the XPath node set creation
@@ -1691,10 +1691,10 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
                 continue; /* while */
             }
             /*
-	    * For non-pattern like evaluation like XML Schema IDCs
-	    * or traditional XPath expressions, this will match if
-	    * we are at the first level only, otherwise on every level.
-	    */
+             * For non-pattern like evaluation like XML Schema IDCs
+             * or traditional XPath expressions, this will match if
+             * we are at the first level only, otherwise on every level.
+             */
             if (nodeType != XML_ATTRIBUTE_NODE
                 && (((stream->flags & XML_PATTERN_NOTPATTERN) == 0)
                     || (stream->level == 0))) {
@@ -1705,8 +1705,8 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
         }
         if (stream->blockLevel != -1) {
             /*
-	    * Skip blocked expressions.
-	    */
+             * Skip blocked expressions.
+             */
             stream->level++;
             goto stream_next;
         }
@@ -1714,10 +1714,10 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
         if (nodeType != XML_ELEMENT_NODE && nodeType != XML_ATTRIBUTE_NODE
             && (comp->flags & XML_STREAM_FINAL_IS_ANY_NODE) == 0) {
             /*
-	    * No need to process nodes of other types if we don't
-	    * resolve to those types.
-	    * TODO: Do we need to block the context here?
-	    */
+             * No need to process nodes of other types if we don't
+             * resolve to those types.
+             * TODO: Do we need to block the context here?
+             */
             stream->level++;
             goto stream_next;
         }
@@ -1730,15 +1730,15 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
         while (i < m) {
             if ((comp->flags & XML_STREAM_DESC) == 0) {
                 /*
-		* If there is no "//", then only the last
-		* added state is of interest.
-		*/
+                 * If there is no "//", then only the last
+                 * added state is of interest.
+                 */
                 stepNr = stream->states[2 * (stream->nbState - 1)];
                 /*
-		* Defensive bounds check; kept even though it should
-		* not trigger in practice, since it's cheap insurance
-		* against an out-of-bounds state read.
-		*/
+                 * Defensive bounds check; kept even though it should
+                 * not trigger in practice, since it's cheap insurance
+                 * against an out-of-bounds state read.
+                 */
                 if (stream->states[(2 * (stream->nbState - 1)) + 1]
                     < stream->level) {
                     return -1;
@@ -1748,10 +1748,10 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
                 i = m;
             } else {
                 /*
-		* If there are "//", then we need to process every "//"
-		* occurring in the states, plus any other state for this
-		* level.
-		*/
+                 * If there are "//", then we need to process every "//"
+                 * occurring in the states, plus any other state for this
+                 * level.
+                 */
                 stepNr = stream->states[2 * i];
 
                 /* TODO: should not happen anymore: dead states */
@@ -1770,14 +1770,14 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
                     goto next_state;
             }
             /*
-	    * Check for correct node-type.
-	    */
+             * Check for correct node-type.
+             */
             step = comp->steps[stepNr];
             if (step.nodeType != nodeType) {
                 if (step.nodeType == XML_ATTRIBUTE_NODE) {
                     /*
-		    * Block this expression for deeper evaluation.
-		    */
+                     * Block this expression for deeper evaluation.
+                     */
                     if ((comp->flags & XML_STREAM_DESC) == 0)
                         stream->blockLevel = stream->level + 1;
                     goto next_state;
@@ -1785,16 +1785,16 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
                     goto next_state;
             }
             /*
-	    * Compare local/namespace-name.
-	    */
+             * Compare local/namespace-name.
+             */
             match = 0;
             if (step.nodeType == XML_STREAM_ANY_NODE) {
                 match = 1;
             } else if (step.name == NULL) {
                 if (step.ns == NULL) {
                     /*
-		    * This lets through all elements/attributes.
-		    */
+                     * This lets through all elements/attributes.
+                     */
                     match = 1;
                 } else if (ns != NULL)
                     match = xmlStrEqual(step.ns, ns);
@@ -1815,18 +1815,18 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
                 }
                 if (ret != 1 && (step.flags & XML_STREAM_STEP_IN_SET)) {
                     /*
-		    * Check if we have a special case like "foo/bar//.", where
-		    * "foo" is selected as well.
-		    */
+                     * Check if we have a special case like "foo/bar//.", where
+                     * "foo" is selected as well.
+                     */
                     ret = 1;
                 }
             }
             if ((comp->flags & XML_STREAM_DESC) == 0 && ((!match) || final)) {
                 /*
-		* Mark this expression as blocked for any evaluation at
-		* deeper levels. Note that this includes "/foo"
-		* expressions if the *pattern* behaviour is used.
-		*/
+                 * Mark this expression as blocked for any evaluation at
+                 * deeper levels. Note that this includes "/foo"
+                 * expressions if the *pattern* behaviour is used.
+                 */
                 stream->blockLevel = stream->level + 1;
             }
         next_state:
@@ -1836,10 +1836,10 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
         stream->level++;
 
         /*
-	* Re/enter the expression.
-	* Don't reenter if it's an absolute expression like "/foo",
-	*   except "//foo".
-	*/
+         * Re/enter the expression.
+         * Don't reenter if it's an absolute expression like "/foo",
+         *   except "//foo".
+         */
         step = comp->steps[0];
         if (step.flags & XML_STREAM_STEP_ROOT)
             goto stream_next;
@@ -1847,16 +1847,16 @@ xmlStreamPushInternal (xmlStreamCtxtPtr stream, const xmlChar *name,
         desc = step.flags & XML_STREAM_STEP_DESC;
         if (stream->flags & XML_PATTERN_NOTPATTERN) {
             /*
-	    * Re/enter the expression if it is a "descendant" one,
-	    * or if we are at the 1st level of evaluation.
-	    */
+             * Re/enter the expression if it is a "descendant" one,
+             * or if we are at the 1st level of evaluation.
+             */
 
             if (stream->level == 1) {
                 if (XML_STREAM_XS_IDC(stream)) {
                     /*
-		    * XS-IDC: The missing "self::node()" will always
-		    * match the first given node.
-		    */
+                     * XS-IDC: The missing "self::node()" will always
+                     * match the first given node.
+                     */
                     goto stream_next;
                 } else
                     goto compare;

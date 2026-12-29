@@ -846,7 +846,7 @@ xsltTestPredicateMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
         if (previous != NULL
             && xmlNodeGetParent(previous) == xmlNodeGetParent(node)) {
             /*
-             * just walk back to adjust the index
+             * Just walk back to adjust the index
              */
             int indx = 0;
             xmlNodePtr sibling = node;
@@ -859,7 +859,7 @@ xsltTestPredicateMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
                 sibling = xmlNodeGetPrev(sibling);
             }
             if (sibling == NULL) {
-                /* hum going backward in document order ... */
+                /* Hum going backward in document order ... */
                 indx = 0;
                 sibling = node;
                 while (sibling != NULL) {
@@ -889,7 +889,7 @@ xsltTestPredicateMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
                 pos = 0;
         } else {
             /*
-             * recompute the index
+             * Recompute the index
              */
             xmlNodePtr parent = xmlNodeGetParent(node);
             xmlNodePtr siblings = NULL;
@@ -968,7 +968,7 @@ xsltTestCompMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
     xmlNodePtr node = matchNode;
     xmlNodePtr oldInst;
     xsltStepOpPtr step, sel = NULL;
-    xsltStepStates states = {0, 0, NULL}; /* // may require backtrack */
+    xsltStepStates states = {0, 0, NULL}; /* "//" may require backtrack */
 
     if (comp == NULL || node == NULL || ctxt == NULL) {
         xsltTransformError(ctxt, NULL, node, "xsltTestCompMatch: null arg\n");
@@ -978,7 +978,7 @@ xsltTestCompMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
         if (comp->mode == NULL)
             return 0;
         /*
-	 * both mode strings must be interned on the stylesheet dictionary
+	 * Both mode strings must be interned on the stylesheet dictionary
 	 */
         if (comp->mode != mode)
             return 0;
@@ -990,7 +990,7 @@ xsltTestCompMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
         if (comp->modeURI == NULL)
             return 0;
         /*
-	 * both modeURI strings must be interned on the stylesheet dictionary
+	 * Both modeURI strings must be interned on the stylesheet dictionary
 	 */
         if (comp->modeURI != modeURI)
             return 0;
@@ -999,7 +999,7 @@ xsltTestCompMatch (xsltTransformContextPtr ctxt, xsltCompMatchPtr comp,
             return 0;
     }
 
-    /* Some XPath functions rely on inst being set correctly. */
+    /* Some XPath functions rely on inst being set correctly */
     oldInst = ctxt->inst;
     ctxt->inst = comp->node;
 
@@ -1097,12 +1097,12 @@ restart:
             continue;
         case XSLT_OP_PREDICATE: {
             /*
-		 * When there is cascading XSLT_OP_PREDICATE or a predicate
-		 * after an op which hasn't been optimized yet, then use a
-		 * direct computation approach. It's not done directly
-		 * at the beginning of the routine to filter out as much
-		 * as possible this costly computation.
-		 */
+             * When there is cascading XSLT_OP_PREDICATE or a predicate
+             * after an op which hasn't been optimized yet, then use a
+             * direct computation approach. It's not done directly
+             * at the beginning of the routine to filter out as much
+             * as possible this costly computation.
+             */
             if (comp->direct) {
                 found = xsltTestCompMatchDirect(ctxt, comp, matchNode,
                                                 comp->nsList, comp->nsNr);
@@ -1130,7 +1130,7 @@ exit:
     }
     return found;
 rollback:
-    /* got an error try to rollback */
+    /* Got an error try to rollback */
     if (states.states == NULL || states.nbstates <= 0) {
         found = 0;
         goto exit;
@@ -1351,6 +1351,7 @@ xsltCompileIdKeyPattern (xsltParserContextPtr ctxt, xmlChar *name, int aid,
 {
     xmlChar *lit = NULL;
     xmlChar *lit2 = NULL;
+    const xmlChar *URI = NULL;
 
     if (CUR != '(') {
         xsltTransformError(NULL, NULL, NULL,
@@ -1428,8 +1429,21 @@ xsltCompileIdKeyPattern (xsltParserContextPtr ctxt, xmlChar *name, int aid,
             return;
         }
         NEXT;
-        /* URGENT TODO: support namespace in keys */
+        /*
+         * The key name may carry a prefix; resolve it against the
+         * namespaces in scope on the stylesheet element, the same way
+         * xsltCompileStepPattern() resolves a NodeTest's prefix, so
+         * xsltGetKey() is called with a real URI instead of NULL.
+         */
+        URI = xsltGetQNameURI(ctxt->elem, &lit);
+        if (lit == NULL) {
+            xmlFree(lit2);
+            ctxt->error = 1;
+            return;
+        }
         PUSH(XSLT_OP_KEY, lit, lit2, novar);
+        ctxt->comp->steps[ctxt->comp->nbStep - 1].value3
+            = (URI != NULL) ? xmlStrdup(URI) : NULL;
         lit = NULL;
         lit2 = NULL;
     } else if (xmlStrEqual(name, (const xmlChar *) "processing-instruction")) {
@@ -1729,7 +1743,7 @@ parse_predicate:
         ret = xmlStrndup(q, CUR_PTR - q);
         PUSH(XSLT_OP_PREDICATE, ret, NULL, novar);
         ret = NULL;
-        /* push the predicate lower than local test */
+        /* Push the predicate lower than local test */
         SWAP();
         NEXT;
         SKIP_BLANKS;
@@ -1808,8 +1822,8 @@ xsltCompileLocationPathPattern (xsltParserContextPtr ctxt, int novar)
     SKIP_BLANKS;
     if (CUR == '/' && NXT(1) == '/') {
         /*
-	 * since we reverse the query
-	 * a leading // can be safely ignored
+	 * Since we reverse the query a leading // can be safely
+	 * ignored
 	 */
         NEXT;
         NEXT;
@@ -1964,8 +1978,8 @@ xsltCompilePatternInternal (const xmlChar *pattern, xmlDocPtr doc,
                     "xsltCompilePattern : parsing '%s'\n",
                     element->pattern);
         /*
-	 Preset default priority to be zero.
-	 This may be changed by xsltCompileLocationPathPattern.
+         * Preset default priority to be zero.  This may be changed by
+         * xsltCompileLocationPathPattern.
 	 */
         element->priority = 0;
         xsltCompileLocationPathPattern(ctxt, novar);
@@ -2101,7 +2115,7 @@ xsltAddTemplate (xsltStylesheetPtr style, xsltTemplatePtr cur,
      */
     xsltCompMatchPtr *top = NULL;
     const xmlChar *name = NULL;
-    float priority; /* the priority */
+    float priority; /* The priority */
 
     if (style == NULL || cur == NULL)
         return -1;
@@ -2162,7 +2176,7 @@ xsltAddTemplate (xsltStylesheetPtr style, xsltTemplatePtr cur,
             pat->priority = priority;
 
         /*
-	 * insert it in the hash table list corresponding to its lookup name
+	 * Insert it in the hash table list corresponding to its lookup name
 	 */
         switch (pat->steps[0].op) {
         case XSLT_OP_ATTR:
@@ -2313,13 +2327,13 @@ xsltComputeAllKeys (xsltTransformContextPtr ctxt, xmlNodePtr contextNode)
 
     if (ctxt->document == NULL) {
         /*
-	* The document info will only be NULL if we have a RTF.
-	*/
+         * The document info will only be NULL if we have a RTF.
+         */
         if (xmlDocGetPrivate(xmlNodeGetDoc(contextNode)) != NULL)
             goto doc_info_mismatch;
         /*
-	* On-demand creation of the document info (needed for keys).
-	*/
+         * On-demand creation of the document info (needed for keys).
+         */
         ctxt->document = xsltNewDocument(ctxt, xmlNodeGetDoc(contextNode));
         if (ctxt->document == NULL)
             return -1;
@@ -2377,6 +2391,7 @@ xsltGetTemplate (xsltTransformContextPtr ctxt, xmlNodePtr node,
                 if (xmlNodeGetName(node)[0] == ' ')
                     break;
                 /* Intentional fall-through */
+                /* FALLTHRU */
             case XML_ATTRIBUTE_NODE:
             case XML_PI_NODE:
                 name = xmlNodeGetName(node);
@@ -2405,7 +2420,7 @@ xsltGetTemplate (xsltTransformContextPtr ctxt, xmlNodePtr node,
         }
         if (name != NULL) {
             /*
-	     * find the list of applicable expressions based on the name
+	     * Find the list of applicable expressions based on the name
 	     */
             list = (xsltCompMatchPtr) xmlHashLookup3(
                 curstyle->templatesHash, name, ctxt->mode, ctxt->modeURI);
@@ -2423,7 +2438,7 @@ xsltGetTemplate (xsltTransformContextPtr ctxt, xmlNodePtr node,
         list = NULL;
 
         /*
-	 * find alternate generic matches
+	 * Find alternate generic matches
 	 */
         switch (xmlNodeGetType(node)) {
         case XML_ELEMENT_NODE:
@@ -2537,10 +2552,10 @@ xsltGetTemplate (xsltTransformContextPtr ctxt, xmlNodePtr node,
                    && ((ctxt->document == NULL)
                        || (ctxt->document->nbKeysComputed < ctxt->nbKeys))) {
             /*
-	    * Compute all remaining keys for this document.
-	    *
-	    * REVISIT TODO: I think this could be further optimized.
-	    */
+             * Compute all remaining keys for this document.
+             *
+             * REVISIT TODO: I think this could be further optimized.
+             */
             if (xsltComputeAllKeys(ctxt, node) == -1)
                 goto error;
 
@@ -2551,7 +2566,7 @@ xsltGetTemplate (xsltTransformContextPtr ctxt, xmlNodePtr node,
             return ret;
 
         /*
-	 * Cycle on next curstylesheet import.
+	 * Cycle on next curstylesheet import
 	 */
         curstyle = xsltNextImport(curstyle);
     }
