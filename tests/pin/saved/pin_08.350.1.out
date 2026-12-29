@@ -1,0 +1,7 @@
+compiled 1 pattern
+<out xmlns:slax="http://xml.libslax.org/slax">
+   <slax:trace>hi</slax:trace>
+   <slax:while test="1">
+      <w/>
+   </slax:while>
+</out>

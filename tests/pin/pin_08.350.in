@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.350.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:slax="http://xml.libslax.org/slax">
+
+  <!--
+    With no extension-element-prefixes naming slax, slax:trace and
+    slax:while are literal result elements, copied as written.
+
+    xsltproc:
+    <out xmlns:slax="http://xml.libslax.org/slax"><slax:trace>hi</slax:trace><slax:while test="1"><w/></slax:while></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <slax:trace>hi</slax:trace>
+      <slax:while test="1"><w/></slax:while>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

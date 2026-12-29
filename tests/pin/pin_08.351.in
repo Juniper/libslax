@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.351.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:zz="urn:zz" extension-element-prefixes="zz">
+
+  <!--
+    An extension element nothing provides runs its xsl:fallback
+    children, in order, and nothing else; it isn't copied.  Elsewhere
+    xsl:fallback does nothing.  One with no fallback in a branch
+    that isn't taken is no error.
+
+    xsltproc (less its "fallback was not compiled" noise):
+    <out><fb1 n="doc"/>two<lre/>if<fc n="1"/><fc n="2"/>ok</out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <zz:thing a="{name(*)}">
+        <skip/>
+        <xsl:fallback><fb1 n="{name(*)}"/></xsl:fallback>
+        <xsl:fallback>two</xsl:fallback>
+      </zz:thing>
+      <lre><xsl:fallback><no/></xsl:fallback></lre>
+      <xsl:if test="1"><xsl:fallback><no2/></xsl:fallback>if</xsl:if>
+      <xsl:for-each select="doc/c">
+        <zz:t><xsl:fallback><fc n="{@n}"/></xsl:fallback></zz:t>
+      </xsl:for-each>
+      <xsl:choose>
+        <xsl:when test="0"><zz:none/></xsl:when>
+        <xsl:otherwise>ok</xsl:otherwise>
+      </xsl:choose>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

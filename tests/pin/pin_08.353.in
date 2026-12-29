@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.353.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:axsl="urn:alias" xmlns:n="urn:none"
+    exclude-result-prefixes="n">
+
+  <!--
+    xsl:namespace-alias: a literal element or attribute in urn:alias
+    is written in the XSLT namespace, keeping its prefix, here and in
+    the imported module (whose own alias has lower precedence).  The
+    alias to "#default", with no default namespace, puts n:* in no
+    namespace.  xsltproc drops n:a there; pin writes it as "a".
+
+    xsltproc:
+    <axsl:stylesheet xmlns:axsl="http://www.w3.org/1999/XSL/Transform" version="1.0"><axsl:template match="top" axsl:mode="m"><axsl:value-of select="."/></axsl:template><axsl:imp xmlns:o="urn:other" n="b"/><plain/></axsl:stylesheet>
+  -->
+
+  <xsl:import href="pin_08.353_imp.xsl"/>
+  <xsl:namespace-alias stylesheet-prefix="axsl" result-prefix="xsl"/>
+  <xsl:namespace-alias stylesheet-prefix="n" result-prefix="#default"/>
+
+  <xsl:template match="/">
+    <axsl:stylesheet version="1.0">
+      <axsl:template match="{name(*)}" axsl:mode="{'m'}">
+        <axsl:value-of select="."/>
+      </axsl:template>
+      <xsl:apply-templates select="top/b"/>
+      <n:plain n:a="1"/>
+    </axsl:stylesheet>
+  </xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.352.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:zz="urn:zz" extension-element-prefixes="zz">
+
+  <!--
+    An extension element nothing provides, with no xsl:fallback,
+    stops the run when it is reached.  pin has already written what
+    came before it.
+
+    xsltproc:
+    runtime error: file pin_08.352.in line 22 element none
+    xsltApplySequenceConstructor: failed to find extension none
+    no result for pin_08.352.xml
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <before/>
+      <zz:none/>
+      <after/>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>
