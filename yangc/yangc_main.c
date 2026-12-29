@@ -30,7 +30,7 @@ yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
+            "[--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--dump-finish] [--dump-xpath] [--strict-xpath] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -75,6 +75,7 @@ yangc_check_file (const char *name)
 static int
 yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
                int dump_defs, int dump_types, int tree,
+               int dump_finish, int dump_xpath,
                const char *values_file,
                yc_strings_t *featp,
                int out_form, unsigned gflags, int parse_only, yc_strings_t *pathsp,
@@ -150,6 +151,10 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
         yc_types_dump(msp, stdout);
     if (tree)
         yc_build_tree(msp, stdout, tree == 2);
+    if (dump_finish)
+        yc_finish_dump(msp, stdout);
+    if (dump_xpath)
+        yc_finish_dump_xpath(msp, stdout);
     if (values_file) {
         FILE *vfp = fopen(values_file, "r");
 
@@ -180,6 +185,9 @@ main (int argc, char **argv)
         { "dump-types", no_argument, NULL, 'T' },
         { "tree", no_argument, NULL, 'R' },
         { "tree-detail", no_argument, NULL, 'S' },
+        { "dump-finish", no_argument, NULL, 'N' },
+        { "dump-xpath", no_argument, NULL, 'A' },
+        { "strict-xpath", no_argument, NULL, 'K' },
         { "check-values", required_argument, NULL, 'C' },
         { "yang", no_argument, NULL, 'Y' },
         { "yin", no_argument, NULL, 'X' },
@@ -191,6 +199,8 @@ main (int argc, char **argv)
     int dump_defs = 0;
     int dump_types = 0;
     int tree = 0;
+    int dump_finish = 0;
+    int dump_xpath = 0;
     const char *values_file = NULL;
     yc_strings_t features = { NULL, 0, 0 };
     int out_form = 0;
@@ -241,6 +251,18 @@ main (int argc, char **argv)
 
         case 'S':               /* --tree-detail */
             tree = 2;
+            break;
+
+        case 'N':               /* --dump-finish */
+            dump_finish = 1;
+            break;
+
+        case 'A':               /* --dump-xpath */
+            dump_xpath = 1;
+            break;
+
+        case 'K':               /* --strict-xpath */
+            gflags |= YC_GF_STRICT_XPATH;
             break;
 
         case 'C':               /* --check-values */
@@ -297,7 +319,8 @@ main (int argc, char **argv)
     }
 
     return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,
-                         dump_types, tree, values_file, &features,
+                         dump_types, tree, dump_finish, dump_xpath,
+                         values_file, &features,
                          out_form, gflags, parse_only, &paths, &implemented,
                          argc - optind, argv + optind) ? 1 : 0;
 }

@@ -37,6 +37,8 @@ typedef enum yc_sn_e {
     YC_SN_ROOT_DATA,		/* Parent of top-level data nodes */
     YC_SN_ROOT_RPC,		/* Parent of rpc nodes */
     YC_SN_ROOT_NOTIF,		/* Parent of top-level notifications */
+    YC_SN_ROOT_YANGDATA,	/* Parent of rc:yang-data structures */
+    YC_SN_ROOT_STRUCT,		/* Parent of sx:structure structures */
     YC_SN_MAX			/* Count of kinds; keep last */
 } yc_sn_t;
 
@@ -53,6 +55,29 @@ typedef uint32_t yc_snode_flags_t;
 #define YSNF_AUGMENTED	(1<<9)	/* Added by an augment */
 #define YSNF_IMPLICIT	(1<<10)	/* Case of a shorthand, or input/output
                                    with no statement */
+#define YSNF_KEY	(1<<11)	/* Leaf is a key of its list */
+#define YSNF_TYPE_DEFAULT (1<<12) /* ysn_defaults came from the type */
+#define YSNF_HAS_LEAFREF (1<<13) /* The type holds a leafref */
+
+/* Masks of node kinds, for checking where a property is allowed */
+#define YC_SNM(_kind)	(1u << (_kind))
+
+#define YC_SNM_CONFIG	(YC_SNM(YC_SN_CONTAINER) | YC_SNM(YC_SN_LEAF) \
+        | YC_SNM(YC_SN_LEAF_LIST) | YC_SNM(YC_SN_LIST) \
+        | YC_SNM(YC_SN_CHOICE) | YC_SNM(YC_SN_ANYDATA) \
+        | YC_SNM(YC_SN_ANYXML))
+#define YC_SNM_MUST	(YC_SNM(YC_SN_CONTAINER) | YC_SNM(YC_SN_LEAF) \
+        | YC_SNM(YC_SN_LEAF_LIST) | YC_SNM(YC_SN_LIST) \
+        | YC_SNM(YC_SN_ANYDATA) | YC_SNM(YC_SN_ANYXML))
+#define YC_SNM_MANDATORY (YC_SNM(YC_SN_LEAF) | YC_SNM(YC_SN_CHOICE) \
+        | YC_SNM(YC_SN_ANYDATA) | YC_SNM(YC_SN_ANYXML))
+#define YC_SNM_MINMAX	(YC_SNM(YC_SN_LIST) | YC_SNM(YC_SN_LEAF_LIST))
+#define YC_SNM_DEFAULT	(YC_SNM(YC_SN_LEAF) | YC_SNM(YC_SN_LEAF_LIST) \
+        | YC_SNM(YC_SN_CHOICE))
+#define YC_SNM_AUGMENT	(YC_SNM(YC_SN_CONTAINER) | YC_SNM(YC_SN_LIST) \
+        | YC_SNM(YC_SN_CHOICE) | YC_SNM(YC_SN_CASE) \
+        | YC_SNM(YC_SN_INPUT) | YC_SNM(YC_SN_OUTPUT) \
+        | YC_SNM(YC_SN_NOTIFICATION))
 
 /* The explicit setting of a config statement */
 #define YC_CFG_UNSET	0
@@ -74,13 +99,34 @@ typedef uint32_t yc_snode_flags_t;
  * A must, a when or an if-feature owner, with the file that holds it
  * (prefixes in the expression resolve through that file).
  */
+typedef struct yc_snode_s yc_snode_t;
+
+/*
+ * The compile step (Phase 9.4) sets the last fields: the node the
+ * expression is evaluated from, the canonical text (names qualified
+ * with module names), and what part of the tree it reads (XO_REACH_*).
+ */
 typedef struct yc_sexpr_s {
     yc_stmt_id_t yse_stmt;	/* The must or when; the owner of if-features */
     yc_modinfo_t *yse_file;
     uint8_t yse_ctx;		/* YC_WC_* for a when */
+    uint8_t yse_reach;		/* XO_REACH_* bits */
+    uint8_t yse_bad;		/* Did not compile */
+    yc_snode_t *yse_ctx_node;	/* Context node (NULL: the data root) */
+    char *yse_canon;		/* Canonical text */
 } yc_sexpr_t;
 
-typedef struct yc_snode_s yc_snode_t;
+/* A list of nodes: the leaves named by one unique statement */
+typedef struct yc_snode_set_s {
+    yc_snode_t **yss_nodes;
+    unsigned yss_count;
+} yc_snode_set_t;
+
+/* The target of one leafref type of a leaf (it may be inside a union) */
+typedef struct yc_lref_s {
+    yc_type_t *ylr_type;	/* The leafref type */
+    yc_snode_t *ylr_target;	/* The leaf or leaf-list it names */
+} yc_lref_t;
 
 struct yc_snode_s {
     uint8_t ysn_kind;		/* YC_SN_* */
@@ -123,6 +169,13 @@ struct yc_snode_s {
     yc_sexpr_t *ysn_iffs;	/* Statements holding if-features */
     unsigned ysn_iff_count;
     unsigned ysn_iff_max;
+    yc_snode_t **ysn_keys;	/* list: key leaves, in key order */
+    unsigned ysn_key_count;
+    yc_snode_set_t *ysn_unique_sets; /* list: leaves of each unique */
+    yc_lref_t *ysn_lrefs;	/* leaf, leaf-list: leafref targets */
+    unsigned ysn_lref_count;
+    yc_type_t *ysn_eff_type;	/* Type for value checks (leafref: target's) */
+    uint8_t ysn_lref_color;	/* Chain search: 0 new, 1 on path, 2 done */
 };
 
 typedef struct yc_build_s yc_build_t;
@@ -137,6 +190,18 @@ yc_build_free (yc_modset_t *msp);
 /* Return the root of the data, rpc or notification nodes, or NULL */
 yc_snode_t *
 yc_build_root (yc_modset_t *msp, yc_sn_t kind);
+
+/* An md:annotation (7952): its name, owning module and type */
+typedef struct yc_annot_s {
+    const char *yan_name;
+    yc_modinfo_t *yan_module;
+    yc_type_t *yan_type;
+    yc_stmt_id_t yan_stmt;
+    yc_modinfo_t *yan_file;
+} yc_annot_t;
+
+extern const yc_annot_t *
+yc_build_annots (yc_modset_t *msp, unsigned *countp);
 
 /*
  * Find the data child of "parent" with the given module and name,
@@ -177,9 +242,61 @@ void
 yc_build_report (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t id,
                  const char *msg);
 
+void
+yc_build_warn (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t id,
+               const char *msg);
+
+/*
+ * Support for yc_deviate.c.  Find the node named by the argument of
+ * an augment or deviation ("what" names it in errors), remove a
+ * node from the tree, and change the lists a node holds.
+ */
+yc_snode_t *
+yc_build_path_find (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t aid,
+                    int quiet, const char *what);
+
+void
+yc_build_unlink (yc_snode_t *snp);
+
+void
+yc_build_must_add (yc_snode_t *snp, yc_stmt_id_t id, yc_modinfo_t *file);
+
+void
+yc_build_unique_add (yc_snode_t *snp, yc_stmt_id_t cid);
+
+void
+yc_build_default_add (yc_snode_t *snp, const char *arg);
+
+void
+yc_build_default_clear (yc_snode_t *snp);
+
+/* Apply the deviations of the implemented modules */
+void
+yc_deviate_run (yc_modset_t *msp);
+
 /* Apply the top-level augments of the implemented modules */
 void
 yc_augment_run (yc_modset_t *msp);
+
+/*
+ * Finish the schema tree (yc_finish.c): keys, unique, leafrefs,
+ * defaults, mandatory, XPath expressions and extension instances.
+ * Run after the deviations.
+ */
+void
+yc_finish_run (yc_modset_t *msp);
+
+/* Free what yc_finish_run hung on a node */
+void
+yc_finish_snode_free (yc_snode_t *snp);
+
+/* Print the keys, unique sets, leafrefs and defaults, for --dump-finish */
+void
+yc_finish_dump (yc_modset_t *msp, FILE *fp);
+
+/* Print the XPath expressions, for --dump-xpath */
+void
+yc_finish_dump_xpath (yc_modset_t *msp, FILE *fp);
 
 /* Print the tree of each implemented module, for --tree */
 void

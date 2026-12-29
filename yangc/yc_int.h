@@ -413,6 +413,7 @@ yc_arg_check (yc_arg_kind_t kind, const char *arg, int version);
  * ydgp.  Return the number of errors found.
  */
 #define YC_GF_IETF_ORDER (1<<0)	/* Out-of-order statements are errors */
+#define YC_GF_STRICT_XPATH (1<<1) /* Reject SLAX syntax in XPath */
 
 unsigned
 yc_grammar_check (yc_db_t *dbp, yc_stmt_id_t root, unsigned flags,

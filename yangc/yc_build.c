@@ -27,13 +27,17 @@
 #include "yc_build.h"
 
 /* The roots, indexed by the kind minus YC_SN_ROOT_DATA */
-#define YC_ROOT_COUNT	3
+#define YC_ROOT_COUNT	3	/* Roots of data, rpcs and notifications */
+#define YC_ROOT_ALL	5	/* ... and yang-data and structure */
 
 struct yc_build_s {
     yc_modset_t *ybd_msp;
     yc_db_t *ybd_db;
     yc_defset_t *ybd_defs;
-    yc_snode_t *ybd_roots[YC_ROOT_COUNT];
+    yc_snode_t *ybd_roots[YC_ROOT_ALL];
+    yc_annot_t *ybd_annots;
+    unsigned ybd_annot_count;
+    unsigned ybd_annot_max;
     yc_snode_t **ybd_all;	/* Every node, in creation order */
     unsigned ybd_count;
     unsigned ybd_max;
@@ -60,29 +64,11 @@ typedef struct yc_bctx_s {
     int ybc_quiet;		/* Do not report path problems */
 } yc_bctx_t;
 
-#define YC_SNM(_kind)	(1u << (_kind))
-
-#define YC_SNM_CONFIG	(YC_SNM(YC_SN_CONTAINER) | YC_SNM(YC_SN_LEAF) \
-        | YC_SNM(YC_SN_LEAF_LIST) | YC_SNM(YC_SN_LIST) \
-        | YC_SNM(YC_SN_CHOICE) | YC_SNM(YC_SN_ANYDATA) \
-        | YC_SNM(YC_SN_ANYXML))
-#define YC_SNM_MUST	(YC_SNM(YC_SN_CONTAINER) | YC_SNM(YC_SN_LEAF) \
-        | YC_SNM(YC_SN_LEAF_LIST) | YC_SNM(YC_SN_LIST) \
-        | YC_SNM(YC_SN_ANYDATA) | YC_SNM(YC_SN_ANYXML))
-#define YC_SNM_MANDATORY (YC_SNM(YC_SN_LEAF) | YC_SNM(YC_SN_CHOICE) \
-        | YC_SNM(YC_SN_ANYDATA) | YC_SNM(YC_SN_ANYXML))
-#define YC_SNM_MINMAX	(YC_SNM(YC_SN_LIST) | YC_SNM(YC_SN_LEAF_LIST))
-#define YC_SNM_DEFAULT	(YC_SNM(YC_SN_LEAF) | YC_SNM(YC_SN_LEAF_LIST) \
-        | YC_SNM(YC_SN_CHOICE))
-#define YC_SNM_AUGMENT	(YC_SNM(YC_SN_CONTAINER) | YC_SNM(YC_SN_LIST) \
-        | YC_SNM(YC_SN_CHOICE) | YC_SNM(YC_SN_CASE) \
-        | YC_SNM(YC_SN_INPUT) | YC_SNM(YC_SN_OUTPUT) \
-        | YC_SNM(YC_SN_NOTIFICATION))
-
 static const char *yc_sn_names[YC_SN_MAX] = {
     "none", "container", "leaf", "leaf-list", "list", "choice", "case",
     "anydata", "anyxml", "rpc", "action", "input", "output",
     "notification", "data root", "rpc root", "notification root",
+    "yang-data root", "structure root",
 };
 
 const char *
@@ -199,6 +185,7 @@ yc_snode_free (yc_snode_t *snp)
     free(snp->ysn_musts);
     free(snp->ysn_whens);
     free(snp->ysn_iffs);
+    yc_finish_snode_free(snp);
     free(snp->ysn_name);
     free(snp);
 }
@@ -268,7 +255,7 @@ yc_build_when_add (yc_snode_t *snp, yc_stmt_id_t id, yc_modinfo_t *file,
         snp->ysn_flags |= YSNF_HAS_WHEN;
 }
 
-static void
+void
 yc_build_must_add (yc_snode_t *snp, yc_stmt_id_t id, yc_modinfo_t *file)
 {
     if (yc_build_expr_add(&snp->ysn_musts, &snp->ysn_must_count,
@@ -337,14 +324,14 @@ yc_build_set_limit (yc_build_t *bp, yc_snode_t *snp, yc_stmt_id_t cid,
         snp->ysn_min = value;
 }
 
-static void
+void
 yc_build_default_add (yc_snode_t *snp, const char *arg)
 {
     if (arg)
         yc_strlist_add(&snp->ysn_defaults, arg);
 }
 
-static void
+void
 yc_build_default_clear (yc_snode_t *snp)
 {
     unsigned i;
@@ -354,7 +341,7 @@ yc_build_default_clear (yc_snode_t *snp)
     snp->ysn_defaults.ysl_count = 0;
 }
 
-static void
+void
 yc_build_unique_add (yc_snode_t *snp, yc_stmt_id_t cid)
 {
     if (yc_array_grow((void **) &snp->ysn_uniques, &snp->ysn_unique_max,
@@ -816,12 +803,14 @@ yc_build_uses_augment (yc_bctx_t *cp, yc_snode_t *first, yc_stmt_id_t aid)
 }
 
 /*
- * Find the target of a top-level augment: an absolute schema node id,
- * which starts in the data, rpc or notification roots.
+ * Find the node named by an absolute schema node id in the argument
+ * of statement "aid" (an augment or deviation), which starts in the
+ * data, rpc or notification roots.  "what" names the statement for
+ * the error message.
  */
 yc_snode_t *
-yc_build_augment_find (yc_modset_t *msp, yc_modinfo_t *file,
-                       yc_stmt_id_t aid, int quiet)
+yc_build_path_find (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t aid,
+                    int quiet, const char *what)
 {
     yc_build_t *bp = yc_build_of(msp);
     const char *path;
@@ -842,7 +831,7 @@ yc_build_augment_find (yc_modset_t *msp, yc_modinfo_t *file,
 
     for (i = 0; i < YC_ROOT_COUNT; i++) {
         yc_snode_t *snp = yc_build_path(&ctx, bp->ybd_roots[i]->ysn_child,
-                                        path, file, aid, "augment target");
+                                        path, file, aid, what);
         if (snp)
             return snp;
     }
@@ -850,10 +839,18 @@ yc_build_augment_find (yc_modset_t *msp, yc_modinfo_t *file,
     if (!quiet) {
         ctx.ybc_quiet = 0;
         (void) yc_build_path(&ctx, bp->ybd_roots[0]->ysn_child, path, file,
-                             aid, "augment target");
+                             aid, what);
     }
 
     return NULL;
+}
+
+/* Find the target of a top-level augment */
+yc_snode_t *
+yc_build_augment_find (yc_modset_t *msp, yc_modinfo_t *file,
+                       yc_stmt_id_t aid, int quiet)
+{
+    return yc_build_path_find(msp, file, aid, quiet, "augment target");
 }
 
 /*
@@ -878,6 +875,44 @@ yc_build_augment_add (yc_modset_t *msp, yc_snode_t *target,
     ctx.ybc_file = file;
 
     return yc_build_augment_body(&ctx, target, aid, firstp);
+}
+
+/* Report a warning at a statement (for yc_deviate.c) */
+void
+yc_build_warn (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t id,
+               const char *msg)
+{
+    yc_build_t *bp = yc_build_of(msp);
+
+    if (bp)
+        yc_build_diag(file, YC_DIAG_WARNING, bp->ybd_db, id, "%s", msg);
+}
+
+/*
+ * Remove a node and its subtree from the tree.  The nodes stay
+ * allocated, owned by the build, until it is freed.
+ */
+void
+yc_build_unlink (yc_snode_t *snp)
+{
+    yc_snode_t *parent = snp->ysn_parent;
+    yc_snode_t *prev = NULL, *cur;
+
+    for (cur = parent->ysn_child; cur; prev = cur, cur = cur->ysn_next) {
+        if (cur != snp)
+            continue;
+
+        if (prev)
+            prev->ysn_next = snp->ysn_next;
+        else
+            parent->ysn_child = snp->ysn_next;
+        if (parent->ysn_last == snp)
+            parent->ysn_last = prev;
+        break;
+    }
+
+    snp->ysn_next = NULL;
+    snp->ysn_parent = NULL;
 }
 
 /* Report a problem at a statement (for yc_augment.c) */
@@ -1023,11 +1058,92 @@ yc_build_stmts (yc_bctx_t *cp, yc_snode_t *parent, yc_stmt_id_t id)
     }
 }
 
+
+/*
+ * Extension instances that hold schema (7952, 8040 B, 8791): the
+ * structures of rc:yang-data and sx:structure are built under roots of
+ * their own, each inside a container named by the argument, and
+ * md:annotation is recorded.
+ */
+static void
+yc_build_annot (yc_bctx_t *cp, yc_stmt_id_t id, const char *name)
+{
+    yc_build_t *bp = cp->ybc_bp;
+    yc_stmt_id_t tid = yc_load_child(bp->ybd_db, id, YC_KW_TYPE);
+    yc_annot_t *ap;
+
+    if (name == NULL || yc_stmt_id_is_null(tid))
+        return;
+    if (yc_array_grow((void **) &bp->ybd_annots, &bp->ybd_annot_max,
+                      bp->ybd_annot_count, sizeof(*bp->ybd_annots)) < 0)
+        return;
+
+    ap = &bp->ybd_annots[bp->ybd_annot_count++];
+    ap->yan_name = name;
+    ap->yan_module = cp->ybc_module;
+    ap->yan_type = yc_types_find(bp->ybd_msp, tid);
+    ap->yan_stmt = id;
+    ap->yan_file = cp->ybc_file;
+}
+
+static void
+yc_build_ext (yc_bctx_t *cp, yc_stmt_id_t id)
+{
+    yc_build_t *bp = cp->ybc_bp;
+    yc_db_t *dbp = bp->ybd_db;
+    yc_stmt_t *ysp = yc_stmt_addr(dbp, id);
+    const char *keyword = yc_stmt_keyword(dbp, ysp);
+    const char *arg = yc_stmt_arg(dbp, ysp);
+    const char *colon = strchr(keyword, ':');
+    char pfx[64];
+    const char *mname, *local;
+    yc_modinfo_t *mod;
+    yc_snode_t *root, *wrap;
+    yc_stmt_id_t none;
+
+    memset(&none, 0, sizeof(none));
+    if (colon == NULL || (size_t) (colon - keyword) >= sizeof(pfx))
+        return;
+    memcpy(pfx, keyword, colon - keyword);
+    pfx[colon - keyword] = '\0';
+    local = colon + 1;
+
+    mod = yc_load_prefix_mod(cp->ybc_file, pfx);
+    if (mod == NULL)
+        return;
+    mname = yc_defs_family(mod)->ymi_name;
+
+    if (strcmp(mname, "ietf-yang-metadata") == 0
+            && strcmp(local, "annotation") == 0) {
+        yc_build_annot(cp, id, arg);
+        return;
+    }
+
+    if (arg == NULL)
+        return;
+    if (strcmp(mname, "ietf-restconf") == 0
+            && strcmp(local, "yang-data") == 0)
+        root = bp->ybd_roots[YC_SN_ROOT_YANGDATA - YC_SN_ROOT_DATA];
+    else if (strcmp(mname, "ietf-yang-structure-ext") == 0
+             && strcmp(local, "structure") == 0)
+        root = bp->ybd_roots[YC_SN_ROOT_STRUCT - YC_SN_ROOT_DATA];
+    else
+        return;
+
+    wrap = yc_build_new(cp, root, YC_SN_CONTAINER, none, arg);
+    if (wrap == NULL)
+        return;
+    wrap->ysn_loc_file = cp->ybc_file;
+    wrap->ysn_loc = id;
+    yc_build_stmts(cp, wrap, ysp->ys_child);
+}
+
 /* Build the body of a module or submodule file into the tree */
 static void
 yc_build_file (yc_build_t *bp, yc_modinfo_t *module, yc_modinfo_t *file)
 {
     yc_bctx_t ctx;
+    yc_stmt_id_t id;
 
     memset(&ctx, 0, sizeof(ctx));
     ctx.ybc_bp = bp;
@@ -1036,6 +1152,11 @@ yc_build_file (yc_build_t *bp, yc_modinfo_t *module, yc_modinfo_t *file)
 
     yc_build_stmts(&ctx, bp->ybd_roots[0],
                    yc_build_stmt(bp, file->ymi_root)->ys_child);
+
+    for (id = yc_build_stmt(bp, file->ymi_root)->ys_child;
+            !yc_stmt_id_is_null(id); id = yc_stmt_addr(bp->ybd_db, id)->ys_next)
+        if (yc_stmt_addr(bp->ybd_db, id)->ys_kw == YC_KW_EXT)
+            yc_build_ext(&ctx, id);
 }
 
 /*
@@ -1176,7 +1297,7 @@ yc_build_names_parent (yc_build_t *bp, yc_snode_t *dp)
     if (dp)
         yc_build_gather(dp, &arr, &count, &max);
     else
-        for (i = 0; i < YC_ROOT_COUNT; i++)
+        for (i = 0; i < YC_ROOT_ALL; i++)
             yc_build_gather(bp->ybd_roots[i], &arr, &count, &max);
 
     yc_build_dups(bp, arr, count, "name");
@@ -1236,7 +1357,7 @@ yc_build_finish (yc_modset_t *msp, yc_snode_t *node)
         return;
 
     if (node == NULL) {
-        for (i = 0; i < YC_ROOT_COUNT; i++) {
+        for (i = 0; i < YC_ROOT_ALL; i++) {
             yc_snode_t *snp;
 
             for (snp = bp->ybd_roots[i]->ysn_child; snp;
@@ -1245,7 +1366,7 @@ yc_build_finish (yc_modset_t *msp, yc_snode_t *node)
         }
 
         yc_build_names_parent(bp, NULL);
-        for (i = 0; i < YC_ROOT_COUNT; i++) {
+        for (i = 0; i < YC_ROOT_ALL; i++) {
             yc_snode_t *snp;
 
             for (snp = bp->ybd_roots[i]->ysn_child; snp;
@@ -1267,9 +1388,18 @@ yc_build_root (yc_modset_t *msp, yc_sn_t kind)
 {
     yc_build_t *bp = yc_build_of(msp);
 
-    if (bp == NULL || kind < YC_SN_ROOT_DATA || kind > YC_SN_ROOT_NOTIF)
+    if (bp == NULL || kind < YC_SN_ROOT_DATA || kind > YC_SN_ROOT_STRUCT)
         return NULL;
     return bp->ybd_roots[kind - YC_SN_ROOT_DATA];
+}
+
+const yc_annot_t *
+yc_build_annots (yc_modset_t *msp, unsigned *countp)
+{
+    yc_build_t *bp = yc_build_of(msp);
+
+    *countp = bp ? bp->ybd_annot_count : 0;
+    return bp ? bp->ybd_annots : NULL;
 }
 
 yc_snode_t *
@@ -1298,8 +1428,8 @@ yc_snode_data_child (yc_snode_t *parent, const yc_modinfo_t *module,
 void
 yc_build_run (yc_modset_t *msp)
 {
-    static const char *root_names[YC_ROOT_COUNT] = {
-        "data", "rpcs", "notifications",
+    static const char *root_names[YC_ROOT_ALL] = {
+        "data", "rpcs", "notifications", "yang-data", "structures",
     };
     yc_build_t *bp = calloc(1, sizeof(*bp));
     unsigned i, j;
@@ -1312,7 +1442,7 @@ yc_build_run (yc_modset_t *msp)
     bp->ybd_db = msp->yms_db;
     bp->ybd_defs = msp->yms_defs;
 
-    for (i = 0; i < YC_ROOT_COUNT; i++) {
+    for (i = 0; i < YC_ROOT_ALL; i++) {
         bp->ybd_roots[i] = yc_snode_alloc(bp, YC_SN_ROOT_DATA + i,
                                           root_names[i]);
         if (bp->ybd_roots[i] == NULL)
@@ -1340,6 +1470,8 @@ yc_build_run (yc_modset_t *msp)
 
     yc_build_finish(msp, NULL);
     yc_augment_run(msp);
+    yc_deviate_run(msp);
+    yc_finish_run(msp);
 }
 
 void
@@ -1355,6 +1487,7 @@ yc_build_free (yc_modset_t *msp)
         yc_snode_free(bp->ybd_all[i]);
 
     free(bp->ybd_all);
+    free(bp->ybd_annots);
     free(bp->ybd_stack);
     free(bp);
     msp->yms_build = NULL;

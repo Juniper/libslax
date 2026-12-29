@@ -39,6 +39,7 @@ libyangcinc_HEADERS = \
 noinst_HEADERS = \
     yc_build.h \
     yc_defs.h \
+    yc_finish.h \
     yc_int.h \
     yc_type.h
 
@@ -46,15 +47,19 @@ libyangc_la_SOURCES = \
     yc_augment.c \
     yc_build.c \
     yc_db.c \
+    yc_deviate.c \
     yc_defs.c \
     yc_diag.c \
+    yc_finish.c \
     yc_grammar.c \
     yc_kw.c \
+    yc_leafref.c \
     yc_lex.c \
     yc_load.c \
     yc_parse.c \
     yc_type.c \
     yc_version.c \
+    yc_xpath.c \
     yc_yin.c
 
 libyangc_la_LIBADD = \
