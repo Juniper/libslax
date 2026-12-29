@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.355.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A predicate false at an element's open doesn't hide a plain
+    pattern for the same step: "*" still matches when "*[...]"
+    fails, and "*/c" when "*[false()]/c" fails.  name() and
+    local-name() of the element streams; the local name ignores
+    the namespace.
+
+    xsltproc (one line):
+    <out><e><k><ac/></k>t<n><ac/></n><k/></e></out>
+  -->
+
+<xsl:template match="/"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="*"><e><xsl:apply-templates/></e></xsl:template>
+<xsl:template match="*[local-name()='a']"><k><xsl:apply-templates/></k></xsl:template>
+<xsl:template match="*[name()='p:b']"><n><xsl:apply-templates/></n></xsl:template>
+<xsl:template match="*/c"><ac/></xsl:template>
+<xsl:template match="*[false()]/c"><x/></xsl:template>
+</xsl:stylesheet>

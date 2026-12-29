@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.356.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A match predicate that calls a function needing the node
+    (count() here) can't run in the streaming filter, so the input
+    is buffered, with a warning, and the patterns run over it.
+
+    xsltproc (one line):
+    <out><k><e><k/></e><k/><k/></k></out>
+  -->
+
+<xsl:template match="/"><out><xsl:apply-templates/></out></xsl:template>
+<xsl:template match="*"><e><xsl:apply-templates/></e></xsl:template>
+<xsl:template match="*[count(c)=0]"><k><xsl:apply-templates/></k></xsl:template>
+</xsl:stylesheet>

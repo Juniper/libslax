@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.356.in:18: warning: xsl:template match "*[count(c)=0]": the streaming filter can't take it (count() needs the node); the whole input will be buffered

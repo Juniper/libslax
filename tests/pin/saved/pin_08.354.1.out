@@ -1,0 +1,17 @@
+compiled 3 patterns
+<out xmlns:o="urn:o">
+   <top xmlns="urn:d" xmlns:p="urn:p" o:x="1">
+      <p:bar o:x="1" a="1"/>
+      <baz xmlns:q="urn:q" o:x="1">
+         <q:z o:x="1"/>
+      </baz>
+      <p:r xmlns:p="urn:p2" o:x="1">
+         <p:s o:x="1"/>
+      </p:r>
+      <k xmlns="urn:k" xmlns:r="urn:r" t="4" r:u="5">
+         <w xmlns="urn:d">
+            <k xmlns="urn:k"/>
+         </w>
+      </k>
+   </top>
+</out>
