@@ -681,6 +681,22 @@ pin_op_message_close (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * Stop the run with the error in nop_name, for an instruction that
+ * can only fail when it runs, like an extension element nothing
+ * provides
+ */
+static pin_value_t
+pin_op_fail (PIN_OP_FUNC_ARGS)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+
+    fflush(stdout);
+    pin_report_src(pwp, &opp->nop_src, PSU_COMPLAIN_FATAL, "%s",
+                   nus_namepool_string(pwp, opp->nop_name));
+    exit(1);
+}
+
 static pin_value_t
 pin_op_comment_open (PIN_OP_FUNC_ARGS)
 {
@@ -3657,6 +3673,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_EVAL_TEST]     = { "eval-test",     pin_op_eval_test,     0 },
     [PIN_OP_PUSH_NUMBER]   = { "push-number",   pin_op_push_number,   0 },
     [PIN_OP_RESULT]        = { "result",        pin_op_result,        0 },
+    [PIN_OP_FAIL]          = { "fail",          pin_op_fail,          0 },
 };
 
 /*

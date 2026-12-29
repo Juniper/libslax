@@ -82,10 +82,14 @@ pin_is_xsl (xmlNodePtr nodep, const char *name)
 	&& strcmp((const char *) nodep->ns->href, PIN_XSL_URI) == 0;
 }
 
+static bool
+pin_is_extension_element (xmlNodePtr node);
+
 /*
- * Return non-zero if nodep is the element "name" in the SLAX
- * namespace, which is how SLAX statements with no XSLT equivalent
- * (mvar append and set) reach us.
+ * Return non-zero if nodep is the extension element "name" in the
+ * SLAX namespace, which is how SLAX statements with no XSLT
+ * equivalent (mvar append and set) reach us.  Without the prefix in
+ * extension-element-prefixes, it is a literal result element.
  */
 static int
 pin_is_slax (xmlNodePtr nodep, const char *name)
@@ -95,7 +99,8 @@ pin_is_slax (xmlNodePtr nodep, const char *name)
 
     return nodep->ns && nodep->ns->href
 	&& strcmp((const char *) nodep->name, name) == 0
-	&& strcmp((const char *) nodep->ns->href, PIN_SLAX_URI) == 0;
+	&& strcmp((const char *) nodep->ns->href, PIN_SLAX_URI) == 0
+	&& pin_is_extension_element(nodep);
 }
 
 /*
@@ -1114,12 +1119,126 @@ pin_is_xsl_attrib (xmlAttrPtr ap)
 #define PIN_LRE_NS_MAX 64	/* Declarations tracked per element */
 
 /*
+ * Return true if an xsl:namespace-alias names the URI of "ns", with
+ * the URI a literal result element writes for it (NULL for no
+ * namespace) in "hrefp".
+ */
+static bool
+pin_ns_alias (pin_rulebook_t *rb, xmlNsPtr ns, const char **hrefp)
+{
+    if (ns == NULL || ns->href == NULL)
+	return false;
+
+    for (uint32_t i = 0; i < rb->prb_ns_alias_count; i++) {
+	pin_ns_alias_t *nap = &rb->prb_ns_aliases[i];
+	if (strcmp(nap->pna_from, (const char *) ns->href) == 0) {
+	    *hrefp = nap->pna_to;
+	    return true;
+	}
+    }
+
+    return false;
+}
+
+/*
+ * Return the prefix a literal result element writes for "ns": its
+ * own, or none if an alias makes it no namespace.
+ */
+static const char *
+pin_ns_alias_prefix (pin_rulebook_t *rb, xmlNsPtr ns)
+{
+    const char *href;
+
+    if (ns == NULL || ns->prefix == NULL)
+	return NULL;
+    if (pin_ns_alias(rb, ns, &href) && href == NULL)
+	return NULL;
+
+    return (const char *) ns->prefix;
+}
+
+/*
+ * Record the xsl:namespace-alias "node", at import precedence
+ * "prec".  One of higher precedence for the same URI wins; at equal
+ * precedence, the later one, as XSLT's recovery for that error.
+ */
+static int
+pin_compile_ns_alias (xmlNodePtr node, pin_rulebook_t *rb, int16_t prec)
+{
+    xmlChar *sp = xmlGetProp(node, (const xmlChar *) "stylesheet-prefix");
+    xmlChar *rp = xmlGetProp(node, (const xmlChar *) "result-prefix");
+    xmlNsPtr sns = NULL, rns = NULL;
+
+    if (sp == NULL || rp == NULL) {
+	pin_error(rb, node, "xsl:namespace-alias: missing "
+		  "stylesheet-prefix or result-prefix attribute");
+	goto done;
+    }
+
+    bool sdef = xmlStrEqual(sp, (const xmlChar *) "#default");
+    bool rdef = xmlStrEqual(rp, (const xmlChar *) "#default");
+    sns = xmlSearchNs(node->doc, node, sdef ? NULL : sp);
+    rns = xmlSearchNs(node->doc, node, rdef ? NULL : rp);
+
+    if ((sns == NULL && !sdef) || (rns == NULL && !rdef)) {
+	pin_error(rb, node, "xsl:namespace-alias: undeclared prefix '%s'",
+		  (const char *) ((sns == NULL && !sdef) ? sp : rp));
+	goto done;
+    }
+
+    if (sns == NULL || sns->href == NULL) {
+	pin_warn(rb, node, "xsl:namespace-alias: the default namespace "
+		 "is undeclared; alias ignored");
+	goto done;
+    }
+
+    const char *from = (const char *) sns->href;
+    const char *to = (rns && rns->href && rns->href[0])
+	? (const char *) rns->href : NULL;
+    pin_ns_alias_t *nap = NULL;
+
+    for (uint32_t i = 0; i < rb->prb_ns_alias_count; i++) {
+	if (strcmp(rb->prb_ns_aliases[i].pna_from, from) == 0) {
+	    nap = &rb->prb_ns_aliases[i];
+	    break;
+	}
+    }
+
+    if (nap == NULL) {
+	pin_ns_alias_t *list = xo_realloc(rb->prb_ns_aliases,
+		(rb->prb_ns_alias_count + 1) * sizeof(*list));
+	if (list == NULL)
+	    goto done;
+	rb->prb_ns_aliases = list;
+	nap = &list[rb->prb_ns_alias_count];
+	rb->prb_ns_alias_count += 1;
+	nap->pna_from = pin_strdup(from);
+	nap->pna_to = NULL;
+    } else if (nap->pna_prec > prec) {
+	goto done;
+    }
+
+    xo_free(nap->pna_to);
+    nap->pna_to = to ? pin_strdup(to) : NULL;
+    nap->pna_prec = prec;
+
+ done:
+    if (sp)
+	xmlFree(sp);
+    if (rp)
+	xmlFree(rp);
+    return 0;
+}
+
+/*
  * Add "ns" to the declarations in "xbp" unless its prefix is already
- * among the "count" in "seen".  Returns the new count.
+ * among the "count" in "seen".  An alias changes the URI written, or
+ * drops the declaration if it makes it no namespace.  Returns the
+ * new count.
  */
 static unsigned
-pin_compile_lre_ns_add (xo_buffer_t *xbp, xmlNsPtr *seen, unsigned count,
-			xmlNsPtr ns)
+pin_compile_lre_ns_add (pin_rulebook_t *rb, xo_buffer_t *xbp,
+			xmlNsPtr *seen, unsigned count, xmlNsPtr ns)
 {
     if (ns == NULL || ns->href == NULL)
 	return count;
@@ -1128,6 +1247,10 @@ pin_compile_lre_ns_add (xo_buffer_t *xbp, xmlNsPtr *seen, unsigned count,
 	if (xmlStrEqual(seen[i]->prefix, ns->prefix))
 	    return count;
 
+    const char *href = (const char *) ns->href;
+    if (pin_ns_alias(rb, ns, &href) && href == NULL)
+	return count;
+
     char name[256];
     if (ns->prefix == NULL)
 	snprintf(name, sizeof(name), "xmlns");
@@ -1135,7 +1258,7 @@ pin_compile_lre_ns_add (xo_buffer_t *xbp, xmlNsPtr *seen, unsigned count,
 	     >= (int) sizeof(name))
 	return count;
 
-    nus_output_append_attrib(xbp, name, (const char *) ns->href);
+    nus_output_append_attrib(xbp, name, href);
 
     if (count < PIN_LRE_NS_MAX)
 	seen[count++] = ns;
@@ -1312,29 +1435,30 @@ pin_lre_ns_used (xmlNodePtr node, xmlNsPtr ns)
  * drops one already in scope there.
  */
 static void
-pin_compile_lre_ns (xmlNodePtr node, xo_buffer_t *xbp, bool remove_unused)
+pin_compile_lre_ns (pin_rulebook_t *rb, xmlNodePtr node, xo_buffer_t *xbp)
 {
+    bool remove_unused = pin_rulebook_get_remove_unused(rb);
     xmlNsPtr seen[PIN_LRE_NS_MAX];
     unsigned count = 0;
 
     for (xmlNsPtr ns = node->nsDef; ns; ns = ns->next)
 	if (!pin_ns_excluded(node, ns, false)
 		&& (!remove_unused || pin_lre_ns_used(node, ns)))
-	    count = pin_compile_lre_ns_add(xbp, seen, count, ns);
+	    count = pin_compile_lre_ns_add(rb, xbp, seen, count, ns);
 
     if (pin_is_xsl(node->parent, "template")) {
 	xmlNsPtr *list = xmlGetNsList(node->doc, node->parent);
 	for (unsigned i = 0; list && list[i]; i++)
 	    if (!pin_ns_excluded(node, list[i], true)
 		    && (!remove_unused || pin_lre_ns_used(node, list[i])))
-		count = pin_compile_lre_ns_add(xbp, seen, count, list[i]);
+		count = pin_compile_lre_ns_add(rb, xbp, seen, count, list[i]);
 	xmlFree(list);
     }
 
-    count = pin_compile_lre_ns_add(xbp, seen, count, node->ns);
+    count = pin_compile_lre_ns_add(rb, xbp, seen, count, node->ns);
     for (xmlAttrPtr ap = node->properties; ap; ap = ap->next)
 	if (ap->ns && ap->ns->prefix && !pin_is_xsl_attrib(ap))
-	    count = pin_compile_lre_ns_add(xbp, seen, count, ap->ns);
+	    count = pin_compile_lre_ns_add(rb, xbp, seen, count, ap->ns);
 }
 
 /*
@@ -1342,17 +1466,18 @@ pin_compile_lre_ns (xmlNodePtr node, xo_buffer_t *xbp, bool remove_unused)
  * written: "prefix:local" for one in a namespace.  Returns an atom.
  */
 static nus_name_id_t
-pin_compile_attrib_name (nus_workspace_t *pwp, xmlAttrPtr ap)
+pin_compile_attrib_name (pin_rulebook_t *rb, xmlAttrPtr ap)
 {
     const char *name = (const char *) ap->name;
+    const char *prefix = pin_ns_alias_prefix(rb, ap->ns);
     char qname[512];
 
-    if (ap->ns && ap->ns->prefix
-	    && snprintf(qname, sizeof(qname), "%s:%s", ap->ns->prefix, name)
+    if (prefix
+	    && snprintf(qname, sizeof(qname), "%s:%s", prefix, name)
 	    < (int) sizeof(qname))
 	name = qname;
 
-    return nus_namepool_atom(pwp, name, TRUE);
+    return nus_namepool_atom(rb->prb_workspace, name, TRUE);
 }
 
 /*
@@ -1360,12 +1485,14 @@ pin_compile_attrib_name (nus_workspace_t *pwp, xmlAttrPtr ap)
  * or the null atom for none.
  */
 static nus_name_id_t
-pin_compile_lre_prefix (nus_workspace_t *pwp, xmlNodePtr node)
+pin_compile_lre_prefix (pin_rulebook_t *rb, xmlNodePtr node)
 {
-    if (node->ns == NULL || node->ns->prefix == NULL)
+    const char *prefix = pin_ns_alias_prefix(rb, node->ns);
+
+    if (prefix == NULL)
 	return nus_name_id_null_atom();
 
-    return nus_namepool_atom(pwp, (const char *) node->ns->prefix, TRUE);
+    return nus_namepool_atom(rb->prb_workspace, prefix, TRUE);
 }
 
 /*
@@ -1888,6 +2015,10 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    continue;
 	}
 
+	/* xsl:fallback does nothing outside an extension element */
+	if (pin_is_xsl(child, "fallback"))
+	    continue;
+
 	/* Other xsl:* instructions not yet handled */
 	if (pin_is_xsl(child, NULL)) {
 	    pin_warn(rb, child, "xsl:%s: element not supported", child->name);
@@ -1903,7 +2034,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		return;
 	    bip->nbi_type = BIA_EMIT_OPEN;
 	    bip->nbi_tag = tag_id;
-	    bip->nbi_prefix = pin_compile_lre_prefix(rb->prb_workspace, child);
+	    bip->nbi_prefix = pin_compile_lre_prefix(rb, child);
 
 	    /*
 	     * Capture attributes from the literal element, after its
@@ -1919,8 +2050,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 		xo_buf_init(&avtbuf);
 		bool has_avt = false;
 
-		pin_compile_lre_ns(child, &abuf,
-				   pin_rulebook_get_remove_unused(rb));
+		pin_compile_lre_ns(rb, child, &abuf);
 		if (!xo_buf_is_empty(&abuf))
 		    xo_buf_append_buf(&avtbuf, &abuf);
 
@@ -1929,7 +2059,7 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 			continue;
 
 		    const char *aname = nus_namepool_string(rb->prb_workspace,
-				pin_compile_attrib_name(rb->prb_workspace, ap));
+				pin_compile_attrib_name(rb, ap));
 		    const char *aval = (ap->children && ap->children->content)
 				       ? (const char *) ap->children->content : "";
 
@@ -5932,6 +6062,61 @@ pin_compile_trace (xmlNodePtr child, pin_op_cursor_t *cur)
         xmlFree(sel);
 }
 
+/*
+ * Compile "node", an extension element pin doesn't run.  It's an
+ * instruction, not a literal result element, so it runs its
+ * xsl:fallback children in order, as XSLT says.  With none, one a
+ * module provides is a compile error, since pin can't run it (a
+ * trial compile only notes it, and the real compile reports it).
+ * One nothing provides fails if it runs, as libxslt does.
+ */
+static void
+pin_compile_ext_unknown (xmlNodePtr node, pin_op_cursor_t *cur)
+{
+    nus_workspace_t *pwp = cur->poc_rb->prb_workspace;
+    const char *prefix = node->ns->prefix
+	? (const char *) node->ns->prefix : "";
+    const char *colon = node->ns->prefix ? ":" : "";
+    bool found = false;
+
+    for (xmlNodePtr fb = node->children; fb; fb = fb->next) {
+	if (!pin_is_xsl(fb, "fallback"))
+	    continue;
+
+	found = true;
+	cur->poc_node = fb;
+	uint32_t pop = pin_compile_ns_decls(cur, fb);
+	pin_compile_ops_r(fb, cur);
+	if (pop)
+	    pin_compile_ns_pop(cur, pop);
+    }
+
+    if (found)
+	return;
+
+    if (pin_filter_has_element((const char *) node->name,
+			       (const char *) node->ns->href)) {
+	if (cur->poc_report)
+	    pin_error(cur->poc_rb, node,
+		      "%s%s%s: extension element not supported",
+		      prefix, colon, (const char *) node->name);
+	else
+	    cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
+	return;
+    }
+
+    char msg[512];
+    snprintf(msg, sizeof(msg), "%s%s%s: extension element not found",
+	     prefix, colon, (const char *) node->name);
+
+    cur->poc_src = pin_src_node(cur->poc_rb, node);
+    nus_op_t *fail = pin_op_new(cur, NULL);
+    if (fail != NULL) {
+	fail->nop_type = PIN_OP_FAIL;
+	fail->nop_name = nus_namepool_atom(pwp, msg, TRUE);
+    }
+}
+
 static void
 pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 {
@@ -7213,6 +7398,13 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
+	/*
+	 * xsl:fallback runs only for an extension element pin doesn't
+	 * run (below); anywhere else it does nothing.
+	 */
+	if (pin_is_xsl(child, "fallback"))
+	    continue;
+
 	/* Other xsl:* instructions not yet handled */
 	if (pin_is_xsl(child, NULL)) {
 	    pin_warn(cur->poc_rb, child, "xsl:%s: element not supported",
@@ -7220,27 +7412,10 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    continue;
 	}
 
-	if (pin_is_extension_element(child)
-		&& pin_compile_redirect(child, cur))
-	    continue;
-
-	/*
-	 * An extension element pin doesn't run (a module's, say) is
-	 * an instruction, so copying it as a literal would be silently
-	 * wrong.  One nothing provides is copied, as libxslt does.  A
-	 * trial compile only notes it, and the real compile reports it.
-	 */
-	if (pin_is_extension_element(child)
-		&& pin_filter_has_element((const char *) child->name,
-					  (const char *) child->ns->href)) {
-	    if (cur->poc_report)
-		pin_error(cur->poc_rb, child,
-			  "%s%s%s: extension element not supported",
-			  child->ns->prefix ? (const char *) child->ns->prefix
-			  : "", child->ns->prefix ? ":" : "",
-			  (const char *) child->name);
-	    else
-		cur->poc_complexity |= (1ULL << PIN_OP_COMPLEX_EXPR);
+	if (pin_is_extension_element(child)) {
+	    if (pin_compile_redirect(child, cur))
+		continue;
+	    pin_compile_ext_unknown(child, cur);
 	    continue;
 	}
 
@@ -7254,7 +7429,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		return;
 	    open_op->nop_type = PIN_OP_EMIT_OPEN;
 	    open_op->nop_name = tag_id;
-	    open_op->nop_prefix = pin_compile_lre_prefix(pwp, child);
+	    open_op->nop_prefix = pin_compile_lre_prefix(cur->poc_rb, child);
 
 	    /*
 	     * Capture namespace declarations and attributes, keeping
@@ -7271,8 +7446,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		bool has_avt = false;
 		xmlAttrPtr first_avt = NULL;
 
-		pin_compile_lre_ns(child, &abuf,
-		    pin_rulebook_get_remove_unused(cur->poc_rb));
+		pin_compile_lre_ns(cur->poc_rb, child, &abuf);
 
 		for (xmlAttrPtr ap = child->properties; ap; ap = ap->next) {
 		    if (pin_is_xsl_attrib(ap))
@@ -7286,7 +7460,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			break;
 		    }
 		    nus_output_append_attrib(&abuf, nus_namepool_string(pwp,
-					pin_compile_attrib_name(pwp, ap)), aval);
+					pin_compile_attrib_name(cur->poc_rb, ap)),
+					aval);
 		}
 		if (!xo_buf_is_empty(&abuf)) {
 		    xo_buf_force_nul(&abuf);
@@ -7321,11 +7496,15 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 			    return;
 			attr_op->nop_type = PIN_OP_EMIT_ATTRIB;
 			attr_op->nop_name = aname_id;
-			if (ap->ns && ap->ns->prefix) {
+			const char *aprefix
+			    = pin_ns_alias_prefix(cur->poc_rb, ap->ns);
+			if (aprefix) {
+			    const char *ahref = (const char *) ap->ns->href;
+			    (void) pin_ns_alias(cur->poc_rb, ap->ns, &ahref);
 			    attr_op->nop_prefix = nus_namepool_atom(pwp,
-					(const char *) ap->ns->prefix, TRUE);
+					aprefix, TRUE);
 			    attr_op->nop_name2 = nus_namepool_atom(pwp,
-					(const char *) ap->ns->href, TRUE);
+					ahref, TRUE);
 			}
 		    }
 		}
@@ -10275,6 +10454,15 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
     }
 
     int count = 0;
+
+    /*
+     * A module's aliases apply to its imports' literal elements too,
+     * so they're recorded before anything compiles
+     */
+    for (xmlNodePtr child = root->children; child; child = child->next) {
+	if (pin_is_xsl(child, "namespace-alias"))
+	    pin_compile_ns_alias(child, rb, import_prec);
+    }
 
     /*
      * Imports come first, last to first, so they number as

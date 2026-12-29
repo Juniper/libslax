@@ -122,7 +122,8 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_REDIRECT_CLOSE (PIN_OP_MAX_COMPLEX + 52) /* End the redirect; close the file */
 #define PIN_OP_COPY_CLOSE    (PIN_OP_MAX_COMPLEX + 53) /* End an xsl:copy: close the context node's copy if it's an element */
 #define PIN_OP_EVAL_TEST     (PIN_OP_MAX_COMPLEX + 54) /* PIN_OP_EVAL for a test: push the result's XPath boolean */
-#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 55) /* Sentinel: number of defined op codes */
+#define PIN_OP_FAIL          (PIN_OP_MAX_COMPLEX + 55) /* Stop the run with the error in nop_name */
+#define PIN_OP_MAX           (PIN_OP_MAX_COMPLEX + 56) /* Sentinel: number of defined op codes */
 
 /* PUSH_ATTR's nop_count: push whether the attribute is there, not its value */
 #define PIN_ATTR_TEST	1

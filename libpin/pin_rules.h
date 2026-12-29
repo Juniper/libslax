@@ -279,6 +279,16 @@ typedef struct pin_global_var_s {
 } pin_global_var_t;
 
 /*
+ * An xsl:namespace-alias: a literal result element writes the
+ * namespace URI pna_from as pna_to (NULL for no namespace).
+ */
+typedef struct pin_ns_alias_s {
+    char *pna_from;		/* The stylesheet's URI */
+    char *pna_to;		/* The result's URI, or NULL */
+    int16_t pna_prec;		/* Import precedence of the alias */
+} pin_ns_alias_t;
+
+/*
  * A stylesheet module's tree, as parsed, for document("") calls made
  * in that module.  The rulebook owns psd_doc.
  */
@@ -523,6 +533,9 @@ typedef struct pin_rulebook_s {
     bool prb_rtfs;		  /* Compile-time only: a variable with a
 				     body is a result tree fragment, so a
 				     path can't step into it ("--rtfs") */
+    pin_ns_alias_t *prb_ns_aliases; /* Compile-time only: each
+				     xsl:namespace-alias */
+    uint32_t prb_ns_alias_count;
     bool prb_remove_unused;	  /* Compile-time only: a literal result
 				     element drops namespace declarations
 				     nothing in its subtree uses

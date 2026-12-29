@@ -692,6 +692,13 @@ pin_rulebook_close (pin_rulebook_t *rules)
     rules->prb_style_docs_max = 0;
     xo_free(rules->prb_style_url);
     rules->prb_style_url = NULL;
+    for (uint32_t i = 0; i < rules->prb_ns_alias_count; i++) {
+	xo_free(rules->prb_ns_aliases[i].pna_from);
+	xo_free(rules->prb_ns_aliases[i].pna_to);
+    }
+    xo_free(rules->prb_ns_aliases);
+    rules->prb_ns_aliases = NULL;
+    rules->prb_ns_alias_count = 0;
     if (rules->prb_eval_xfp) {
 	xo_filter_destroy_standalone(rules->prb_eval_xfp);
 	rules->prb_eval_xfp = NULL;
