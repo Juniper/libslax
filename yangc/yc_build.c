@@ -57,6 +57,7 @@ typedef struct yc_bctx_s {
     yc_modinfo_t *ybc_loc_file;
     yc_stmt_id_t ybc_loc;
     yc_stmt_id_t ybc_use;
+    int ybc_quiet;		/* Do not report path problems */
 } yc_bctx_t;
 
 #define YC_SNM(_kind)	(1u << (_kind))
@@ -595,7 +596,8 @@ yc_build_path (yc_bctx_t *cp, yc_snode_t *first, const char *path,
             *colon = '\0';
             mip = yc_load_prefix_mod(file, name);
             if (mip == NULL) {
-                yc_build_diag(file, YC_DIAG_ERROR, dbp, from,
+                if (!cp->ybc_quiet)
+                    yc_build_diag(file, YC_DIAG_ERROR, dbp, from,
                               "unknown prefix '%s' in %s '%s'", name, what,
                               path);
                 snp = NULL;
@@ -609,15 +611,18 @@ yc_build_path (yc_bctx_t *cp, yc_snode_t *first, const char *path,
 
         snp = yc_build_step(first, target, strict, name);
         if (snp == NULL) {
-            yc_build_diag(file, YC_DIAG_ERROR, dbp, from,
-                          "%s '%s' not found (no '%s')", what, path, name);
+            if (!cp->ybc_quiet)
+                yc_build_diag(file, YC_DIAG_ERROR, dbp, from,
+                              "%s '%s' not found (no '%s')", what, path,
+                              name);
             goto done;
         }
 
         first = snp->ysn_child;
         cur = next;
         if (cur && first == NULL) {
-            yc_build_diag(file, YC_DIAG_ERROR, dbp, from,
+            if (!cp->ybc_quiet)
+                yc_build_diag(file, YC_DIAG_ERROR, dbp, from,
                           "%s '%s' not found ('%s' has no children)",
                           what, path, snp->ysn_name);
             snp = NULL;
@@ -757,28 +762,27 @@ yc_build_apply_range (yc_bctx_t *cp, yc_snode_t *first, yc_stmt_id_t id,
     }
 }
 
-/* Add the children of an augment inside a uses to its target */
-static void
-yc_build_uses_augment (yc_bctx_t *cp, yc_snode_t *first, yc_stmt_id_t aid)
+/*
+ * Add the children of an augment to its target.  The first node added
+ * is returned in "firstp" (NULL if none).  Return -1 if the target
+ * kind cannot be augmented.
+ */
+static int
+yc_build_augment_body (yc_bctx_t *cp, yc_snode_t *target, yc_stmt_id_t aid,
+                       yc_snode_t **firstp)
 {
     yc_build_t *bp = cp->ybc_bp;
-    const char *path = yc_build_arg(bp, aid);
-    yc_snode_t *target, *last, *added;
+    yc_snode_t *last, *added;
     yc_stmt_id_t saved_use = cp->ybc_use;
 
-    if (path == NULL)
-        return;
-
-    target = yc_build_path(cp, first, path, cp->ybc_file, aid,
-                           "augment target");
-    if (target == NULL)
-        return;
+    *firstp = NULL;
 
     if (!(YC_SNM(target->ysn_kind) & YC_SNM_AUGMENT)) {
         yc_build_diag(cp->ybc_file, YC_DIAG_ERROR, bp->ybd_db, aid,
                       "augment target '%s' is a %s, which cannot be "
-                      "augmented", path, yc_sn_name(target->ysn_kind));
-        return;
+                      "augmented", yc_build_arg(bp, aid),
+                      yc_sn_name(target->ysn_kind));
+        return -1;
     }
 
     last = target->ysn_last;
@@ -788,6 +792,103 @@ yc_build_uses_augment (yc_bctx_t *cp, yc_snode_t *first, yc_stmt_id_t aid)
 
     added = last ? last->ysn_next : target->ysn_child;
     yc_build_apply_range(cp, added, aid, YC_WC_AUGMENT_TARGET, 1);
+    *firstp = added;
+    return 0;
+}
+
+/* Add the children of an augment inside a uses to its target */
+static void
+yc_build_uses_augment (yc_bctx_t *cp, yc_snode_t *first, yc_stmt_id_t aid)
+{
+    yc_build_t *bp = cp->ybc_bp;
+    const char *path = yc_build_arg(bp, aid);
+    yc_snode_t *target, *added;
+
+    if (path == NULL)
+        return;
+
+    target = yc_build_path(cp, first, path, cp->ybc_file, aid,
+                           "augment target");
+    if (target == NULL)
+        return;
+
+    (void) yc_build_augment_body(cp, target, aid, &added);
+}
+
+/*
+ * Find the target of a top-level augment: an absolute schema node id,
+ * which starts in the data, rpc or notification roots.
+ */
+yc_snode_t *
+yc_build_augment_find (yc_modset_t *msp, yc_modinfo_t *file,
+                       yc_stmt_id_t aid, int quiet)
+{
+    yc_build_t *bp = yc_build_of(msp);
+    const char *path;
+    yc_bctx_t ctx;
+    unsigned i;
+
+    if (bp == NULL || (path = yc_build_arg(bp, aid)) == NULL)
+        return NULL;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.ybc_bp = bp;
+    ctx.ybc_file = file;
+    ctx.ybc_module = file;
+    ctx.ybc_quiet = 1;
+
+    if (*path == '/')
+        path += 1;
+
+    for (i = 0; i < YC_ROOT_COUNT; i++) {
+        yc_snode_t *snp = yc_build_path(&ctx, bp->ybd_roots[i]->ysn_child,
+                                        path, file, aid, "augment target");
+        if (snp)
+            return snp;
+    }
+
+    if (!quiet) {
+        ctx.ybc_quiet = 0;
+        (void) yc_build_path(&ctx, bp->ybd_roots[0]->ysn_child, path, file,
+                             aid, "augment target");
+    }
+
+    return NULL;
+}
+
+/*
+ * Apply a top-level augment of "module", written in "file", to its
+ * target.  Return the first node added through "firstp".
+ */
+int
+yc_build_augment_add (yc_modset_t *msp, yc_snode_t *target,
+                      yc_modinfo_t *module, yc_modinfo_t *file,
+                      yc_stmt_id_t aid, yc_snode_t **firstp)
+{
+    yc_build_t *bp = yc_build_of(msp);
+    yc_bctx_t ctx;
+
+    *firstp = NULL;
+    if (bp == NULL)
+        return -1;
+
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.ybc_bp = bp;
+    ctx.ybc_module = module;
+    ctx.ybc_file = file;
+
+    return yc_build_augment_body(&ctx, target, aid, firstp);
+}
+
+/* Report a problem at a statement (for yc_augment.c) */
+void
+yc_build_report (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t id,
+                 const char *msg)
+{
+    yc_build_t *bp = yc_build_of(msp);
+
+    if (bp)
+        yc_build_diag(file, YC_DIAG_ERROR, bp->ybd_db, id, "%s", msg);
 }
 
 /* Return true if a grouping is already being expanded */
@@ -1238,6 +1339,7 @@ yc_build_run (yc_modset_t *msp)
     }
 
     yc_build_finish(msp, NULL);
+    yc_augment_run(msp);
 }
 
 void

@@ -43,6 +43,7 @@ noinst_HEADERS = \
     yc_type.h
 
 libyangc_la_SOURCES = \
+    yc_augment.c \
     yc_build.c \
     yc_db.c \
     yc_defs.c \

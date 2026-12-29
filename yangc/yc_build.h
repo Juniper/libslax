@@ -159,6 +159,28 @@ yc_sn_name (yc_sn_t kind);
 void
 yc_build_finish (yc_modset_t *msp, yc_snode_t *node);
 
+/*
+ * Support for yc_augment.c.  Find the target of a top-level augment
+ * (reporting problems unless "quiet"), apply an augment to its
+ * target, and report an error at a statement.
+ */
+yc_snode_t *
+yc_build_augment_find (yc_modset_t *msp, yc_modinfo_t *file,
+                       yc_stmt_id_t aid, int quiet);
+
+int
+yc_build_augment_add (yc_modset_t *msp, yc_snode_t *target,
+                      yc_modinfo_t *module, yc_modinfo_t *file,
+                      yc_stmt_id_t aid, yc_snode_t **firstp);
+
+void
+yc_build_report (yc_modset_t *msp, yc_modinfo_t *file, yc_stmt_id_t id,
+                 const char *msg);
+
+/* Apply the top-level augments of the implemented modules */
+void
+yc_augment_run (yc_modset_t *msp);
+
 /* Print the tree of each implemented module, for --tree */
 void
 yc_build_tree (yc_modset_t *msp, FILE *fp, int detail);
