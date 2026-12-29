@@ -264,6 +264,32 @@ pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, const nus_srcloc_t *locp,
 }
 
 /*
+ * Under "rtfs", record the variables a path in program "idx" steps
+ * from.  Those whose binding is a fragment were refused above; the
+ * rest (a param, or a variable set from one) are checked at run time
+ * (pin_exec_eval_setup), since the value comes from elsewhere.
+ */
+static void
+pin_eval_rtf_vars (pin_rulebook_t *rb, uint32_t idx, const pin_xexpr_t *xexp)
+{
+    if (!pin_rulebook_get_rtfs(rb) || xexp->px_path_var_count == 0
+	    || idx >= rb->prb_eval_prog_count)
+	return;
+
+    uint32_t count = (uint32_t) xexp->px_path_var_count;
+    nus_name_id_t *vars = xo_realloc(NULL, count * sizeof(*vars));
+    if (vars == NULL)
+	return;
+
+    for (uint32_t i = 0; i < count; i++)
+	vars[i] = nus_namepool_atom(rb->prb_workspace,
+				    xexp->px_path_vars[i], TRUE);
+
+    rb->prb_eval_ns[idx].pen_rtf_vars = vars;
+    rb->prb_eval_ns[idx].pen_rtf_count = count;
+}
+
+/*
  * Parsed expressions.  pin_xexpr_get() is the one place an XPath
  * expression is parsed: it parses each distinct text once, into the
  * eval filter's parse data, and fills in a pin_xexpr_t from libxo's
@@ -1251,14 +1277,15 @@ pin_compile_lre_ns_add (pin_rulebook_t *rb, xo_buffer_t *xbp,
     if (pin_ns_alias(rb, ns, &href) && href == NULL)
 	return count;
 
-    char name[256];
     if (ns->prefix == NULL)
-	snprintf(name, sizeof(name), "xmlns");
-    else if (snprintf(name, sizeof(name), "xmlns:%s", ns->prefix)
-	     >= (int) sizeof(name))
-	return count;
-
-    nus_output_append_attrib(xbp, name, href);
+	nus_output_append_attrib(xbp, "xmlns", href);
+    else {
+	char *name = NULL;
+	if (asprintf(&name, "xmlns:%s", ns->prefix) < 0 || name == NULL)
+	    return count;
+	nus_output_append_attrib(xbp, name, href);
+	free(name);
+    }
 
     if (count < PIN_LRE_NS_MAX)
 	seen[count++] = ns;
@@ -1470,14 +1497,16 @@ pin_compile_attrib_name (pin_rulebook_t *rb, xmlAttrPtr ap)
 {
     const char *name = (const char *) ap->name;
     const char *prefix = pin_ns_alias_prefix(rb, ap->ns);
-    char qname[512];
+    if (prefix == NULL)
+	return nus_namepool_atom(rb->prb_workspace, name, TRUE);
 
-    if (prefix
-	    && snprintf(qname, sizeof(qname), "%s:%s", prefix, name)
-	    < (int) sizeof(qname))
-	name = qname;
+    char *qname = NULL;
+    if (asprintf(&qname, "%s:%s", prefix, name) < 0 || qname == NULL)
+	return nus_name_id_null_atom();
 
-    return nus_namepool_atom(rb->prb_workspace, name, TRUE);
+    nus_name_id_t id = nus_namepool_atom(rb->prb_workspace, qname, TRUE);
+    free(qname);
+    return id;
 }
 
 /*
@@ -3080,6 +3109,7 @@ typedef struct pin_misc_graft_s {
 
 #define PIN_GRAFT_APPLY	1	/* apply-templates or apply-imports */
 #define PIN_GRAFT_CALL	2	/* call-template */
+#define PIN_GRAFT_ANY	3	/* apply-imports in a named template: any mode */
 
 typedef struct pin_keep_build_s {
     pin_keep_bnode_t *pkb_nodes;
@@ -3809,8 +3839,8 @@ typedef struct pin_op_cursor_s {
     xmlNodePtr      poc_node;     /* current source node (for error messages) */
     int             poc_report;   /* report a sort key that won't compile */
     int             poc_global;   /* compiling a global's value */
-    int             poc_loop;     /* in a for-each body or a callee, where
-				     there's no current template rule */
+    int             poc_loop;     /* in a for-each body, where there's no
+				     current template rule */
     const char     *poc_what;     /* names generated XPath in warnings */
     int             poc_nodes_only; /* pushed nodes are compared, not
 				     read, so their string values aren't kept */
@@ -4743,6 +4773,7 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 	return -1;
     }
     pin_eval_set_src(rb, idx, &cur->poc_src, expr);
+    pin_eval_rtf_vars(rb, idx, xexp);
 
     push->nop_type = PIN_OP_EVAL;
     push->nop_name = nus_name_id(idx);
@@ -5039,10 +5070,12 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur);
 /*
  * Compile body_node's children as content built for a value: the ops
  * that make it run between BUILD_OPEN and BUILD_CLOSE, which leaves
- * the fragment on the value stack.  Returns 0 or -1.
+ * the fragment on the value stack.  If "rtf", under "rtfs" the value
+ * is marked as a result tree fragment (PVF_RTF), for the run-time
+ * check of a path that steps from it.  Returns 0 or -1.
  */
 static int
-pin_compile_build (xmlNodePtr body_node, pin_op_cursor_t *cur)
+pin_compile_build_as (xmlNodePtr body_node, pin_op_cursor_t *cur, bool rtf)
 {
     nus_op_t *open = pin_op_new(cur, NULL);
     if (open == NULL)
@@ -5055,8 +5088,16 @@ pin_compile_build (xmlNodePtr body_node, pin_op_cursor_t *cur)
     if (close == NULL)
 	return -1;
     close->nop_type = PIN_OP_BUILD_CLOSE;
+    close->nop_count = (rtf && pin_rulebook_get_rtfs(cur->poc_rb)) ? 1 : 0;
 
     return 0;
+}
+
+/* As pin_compile_build_as, for a value that's never a fragment */
+static int
+pin_compile_build (xmlNodePtr body_node, pin_op_cursor_t *cur)
+{
+    return pin_compile_build_as(body_node, cur, false);
 }
 
 /*
@@ -5299,7 +5340,7 @@ pin_compile_with_params (xmlNodePtr node, pin_op_cursor_t *cur,
 	if (wpsel)
 	    rc = pin_op_push_for_select(cur, (const char *) wpsel) ? 0 : -1;
 	else if (pin_has_element_child(wpc))
-	    rc = pin_compile_build(wpc, cur);
+	    rc = pin_compile_build_as(wpc, cur, true);
 	else
 	    rc = pin_compile_push_text(wpc, cur);
 	pin_compile_ns_pop(cur, wp_ns);
@@ -5407,6 +5448,11 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
 	return;
     }
 
+    /* Its xsl:apply-imports takes the call's current rule */
+    pin_rulebook_t *rb = cur->poc_rb;
+    bool ai_caller = rb->prb_ai_caller;
+    rb->prb_ai_caller = true;
+
     nus_op_id_t head = nus_op_id_null_atom();
     pin_op_cursor_t sub = {
 	.poc_nextp = &head,
@@ -5414,7 +5460,6 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
 	.poc_src = { .nsl_file = cur->poc_src.nsl_file },
 	.poc_node = tmpl,
 	.poc_report = 0,
-	.poc_loop = 1,
 	.poc_depth = cur->poc_depth,
 	.poc_doc_depth = cur->poc_doc_depth,
 	.poc_calls = cur->poc_calls,
@@ -5431,6 +5476,7 @@ pin_call_reach (pin_op_cursor_t *cur, xmlNodePtr call, nus_name_id_t name,
     if (seeded)
 	pin_compile_ns_pop(&sub, seeded);
     xo_free(sub.poc_ns_stack);
+    rb->prb_ai_caller = ai_caller;
 
     cur->poc_reach |= sub.poc_reach;
     cur->poc_complexity |= sub.poc_complexity;
@@ -6503,13 +6549,18 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	 * nop_count holds the precedence).  As in libxslt, that's any
 	 * lower precedence, not just the template's own imports.  The
 	 * rule may read the node's subtree, so the template keeps it.
-	 * With no current template rule, xsltproc fails at run time;
-	 * here it's a compile error.
+	 * In a template that has a name, the current template rule is
+	 * the call's, found at run time (PIN_AI_CALLER), so its mode
+	 * could be any.  Where there's never a current template rule
+	 * (a for-each, a global, a function), xsltproc fails at run
+	 * time; here it's a compile error.
 	 */
 	if (pin_is_xsl(child, "apply-imports")) {
 	    pin_rulebook_t *rb = cur->poc_rb;
+	    bool caller = rb->prb_ai_caller;
 
-	    if (!rb->prb_ai_ok || cur->poc_loop || cur->poc_global) {
+	    if ((!rb->prb_ai_ok && !caller) || cur->poc_loop
+		    || cur->poc_global) {
 		if (cur->poc_report)
 		    pin_error(rb, child, "xsl:apply-imports: there's no "
 			      "current template rule here");
@@ -6532,12 +6583,19 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    if (ai == NULL)
 		return;
 	    ai->nop_type = PIN_OP_APPLY_IMPORTS;
-	    ai->nop_name = rb->prb_ai_mode;
-	    ai->nop_count = (uint16_t) rb->prb_ai_prec;
 	    cur->poc_reach |= XO_REACH_SUBTREE;
-	    pin_misc_graft(cur, PIN_GRAFT_APPLY, pin_misc_place_self(cur),
-			   rb->prb_ai_mode);
-	    pin_reads_call_note(rb, PCE_MODE, rb->prb_ai_mode);
+	    if (caller) {
+		ai->nop_count = PIN_AI_CALLER;
+		pin_misc_graft(cur, PIN_GRAFT_ANY, pin_misc_place_self(cur),
+			       nus_name_id_null_atom());
+		pin_reads_call_note(rb, PCE_ANY_MODE, nus_name_id_null_atom());
+	    } else {
+		ai->nop_name = rb->prb_ai_mode;
+		ai->nop_count = (uint16_t) rb->prb_ai_prec;
+		pin_misc_graft(cur, PIN_GRAFT_APPLY, pin_misc_place_self(cur),
+			       rb->prb_ai_mode);
+		pin_reads_call_note(rb, PCE_MODE, rb->prb_ai_mode);
+	    }
 
 	    pin_compile_apply_builtin(rb);
 	    continue;
@@ -6938,7 +6996,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		if (pin_op_push_for_select(cur, expr) == NULL)
 		    rc = -1;
 	    } else if (pin_has_element_child(child)) {
-		rc = pin_compile_build(child, cur);
+		rc = pin_compile_build_as(child, cur,
+				!xmlHasProp(child, (const xmlChar *) "mutable"));
 	    } else {
 		/*
 		 * An mvar with no initial value is an empty string, as
@@ -7052,7 +7111,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    /* The default is the select, else the body (maybe empty) */
 	    if (psel == NULL || psel[0] == '\0') {
 		int rc = pin_has_element_child(child)
-		    ? pin_compile_build(child, cur)
+		    ? pin_compile_build_as(child, cur, true)
 		    : pin_compile_push_text(child, cur);
 		if (rc < 0) {
 		    xmlFree(pname);
@@ -8924,9 +8983,12 @@ static bool
 pin_brec_runs (const pin_body_rec_t *pbrp, const pin_callee_t *pcep)
 {
     for (uint32_t i = 0; i < pbrp->pbr_key_count; i++) {
-        if (pbrp->pbr_keys[i].pce_type == pcep->pce_type
-                && nus_name_id_equal(pbrp->pbr_keys[i].pce_name,
-                                     pcep->pce_name))
+        const pin_callee_t *keyp = &pbrp->pbr_keys[i];
+
+        if (pcep->pce_type == PCE_ANY_MODE && keyp->pce_type == PCE_MODE)
+            return true;
+        if (keyp->pce_type == pcep->pce_type
+                && nus_name_id_equal(keyp->pce_name, pcep->pce_name))
             return true;
     }
 
@@ -8938,24 +9000,38 @@ pin_brec_runs (const pin_body_rec_t *pbrp, const pin_callee_t *pcep)
  * function that "from"'s callees run, and by those they run in turn.
  * Those already taken for this global carry "stamp".  Every template
  * in a mode counts, at any import precedence, and every function of
- * the local name.
+ * the local name.  "rule" says whether "from" runs with a current
+ * template rule: without one, a named template's xsl:apply-imports
+ * (PCE_ANY_MODE) runs nothing, since it fails.  A record taken with
+ * a rule took all a record taken without one would.
  */
 static void
 pin_reads_follow (pin_rulebook_t *rb, pin_reads_t *rp,
-                  const pin_reads_t *from, uint32_t stamp)
+                  const pin_reads_t *from, uint32_t stamp, bool rule)
 {
     for (uint32_t i = 0; i < from->prs_call_count; i++) {
         const pin_callee_t *pcep = &from->prs_calls[i];
+
+        if (pcep->pce_type == PCE_ANY_MODE && !rule)
+            continue;
+
+        /* A template applied has a current rule; a call keeps the caller's */
+        bool sub = rule || pcep->pce_type != PCE_NAMED;
 
         for (uint32_t j = 0; j < rb->prb_brec_count; j++) {
             pin_body_rec_t *pbrp = &rb->prb_brecs[j];
             if (pbrp->pbr_stamp == stamp || !pin_brec_runs(pbrp, pcep))
                 continue;
+            if (!sub && pbrp->pbr_stamp_nr == stamp)
+                continue;
 
-            pbrp->pbr_stamp = stamp;
+            if (sub)
+                pbrp->pbr_stamp = stamp;
+            else
+                pbrp->pbr_stamp_nr = stamp;
             for (uint32_t k = 0; k < pbrp->pbr_reads.prs_var_count; k++)
                 pin_reads_var_add_id(rp, pbrp->pbr_reads.prs_vars[k]);
-            pin_reads_follow(rb, rp, &pbrp->pbr_reads, stamp);
+            pin_reads_follow(rb, rp, &pbrp->pbr_reads, stamp, sub);
         }
     }
 }
@@ -9097,12 +9173,12 @@ pin_late_reads_self (pin_rulebook_t *rb, pin_body_rec_t *pbrp,
 
     for (uint32_t i = 0; i < pbrp->pbr_reads.prs_call_count; i++) {
         pin_callee_t *pcep = &pbrp->pbr_reads.prs_calls[i];
-        if (pcep->pce_type != PCE_MODE)
+        if (pcep->pce_type != PCE_MODE && pcep->pce_type != PCE_ANY_MODE)
             pin_reads_call_add(&calls, pcep->pce_type, pcep->pce_name);
     }
 
     pbrp->pbr_stamp = stamp;
-    pin_reads_follow(rb, &reads, &calls, stamp);
+    pin_reads_follow(rb, &reads, &calls, stamp, true);
     bool self = pin_late_reads_any(rb, &reads);
 
     pin_reads_clean(&calls);
@@ -9141,7 +9217,8 @@ pin_late_readers (pin_rulebook_t *rb)
             continue;
 
         pbrp->pbr_stamp = base + i;  /* Itself, when it recurses */
-        pin_reads_follow(rb, &pbrp->pbr_reads, &pbrp->pbr_reads, base + i);
+        pin_reads_follow(rb, &pbrp->pbr_reads, &pbrp->pbr_reads, base + i,
+                         true);
         if (!pin_late_reads_any(rb, &pbrp->pbr_reads))
             continue;
 
@@ -9269,7 +9346,7 @@ pin_compile_globals_link (pin_rulebook_t *rb)
 
     for (uint32_t i = 0; i < count; i++) {
         pin_reads_t *rp = &rb->prb_gdecls[i].pgd_reads;
-        pin_reads_follow(rb, rp, rp, i + 1);
+        pin_reads_follow(rb, rp, rp, i + 1, false);
     }
 
     pin_late_mark(rb);
@@ -9467,6 +9544,9 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 {
     nus_srcfile_id_t src_file_id = pin_src_file(rb, child);
     xmlChar *match = xmlGetProp(child, (const xmlChar *) "match");
+
+    /* A template with a name may run from xsl:call-template */
+    rb->prb_ai_caller = xmlHasProp(child, (const xmlChar *) "name") != NULL;
     if (match == NULL) {
 	/* Named template (name= but no match=): compile body as op sequence */
 	if (pin_compile_named(child, rb, src_file_id, nus_op_id_null_atom(),
@@ -9551,6 +9631,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
 
     bzero(prp, sizeof(*prp));
     prp->nr_mode = mode_id;
+    prp->nr_import_prec = import_prec;
     prp->nr_src = pin_src_node(rb, child);
     if (rb->prb_brec_cur != 0)
 	rb->prb_brecs[rb->prb_brec_cur - 1].pbr_rule = rid;
@@ -9881,7 +9962,10 @@ pin_compile_include (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
     }
     xmlFree(url);
     int count = pin_compile_walk(inc, xfp, rb, action, import_prec);
-    xmlFreeDoc(inc);
+
+    /* As for xsl:import, keep the tree for document("") */
+    if (pin_rulebook_style_doc_add(rb, inc) < 0)
+	xmlFreeDoc(inc);
     return (count > 0) ? count : 0;
 }
 
@@ -10012,13 +10096,12 @@ pin_compile_strip_space (xmlNodePtr child, pin_rulebook_t *rb)
 	    const char *start = p;
 	    while (*p && !isspace((unsigned char) *p))
 		p += 1;
-	    size_t namelen = (size_t) (p - start);
-	    char buf[256];
-	    if (namelen < sizeof(buf)) {
-		memcpy(buf, start, namelen);
-		buf[namelen] = '\0';
-		nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace, buf, TRUE);
+	    char *name = strndup(start, (size_t) (p - start));
+	    if (name != NULL) {
+		nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace, name,
+						      TRUE);
 		pin_rulebook_strip_name_add(rb, nid, shallow);
+		free(name);
 	    }
 	}
     }
@@ -10510,6 +10593,7 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	    rc = pin_compile_template(child, docp, xfp, rb, action, import_prec);
 	    pin_brec_end(rb, child);
 	    rb->prb_ai_ok = false;
+	    rb->prb_ai_caller = false;
 	} else if (pin_is_xsl(child, "include"))
 	    rc = pin_compile_include(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "output"))
@@ -10935,6 +11019,22 @@ pin_misc_mode_reads (pin_rulebook_t *rb, nus_name_id_t mode)
     return false;
 }
 
+/* Return true if a match template in any mode may read misc */
+static bool
+pin_misc_any_mode_reads (pin_rulebook_t *rb)
+{
+    if (rb->prb_mode_misc_count > 0)
+	return true;
+
+    for (uint32_t i = 0; i < rb->prb_misc_rec_count; i++) {
+	pin_misc_rec_t *pmrp = rb->prb_misc_recs[i];
+	if (pmrp->pmr_member && pmrp->pmr_reads)
+	    return true;
+    }
+
+    return false;
+}
+
 /* Return true if a template called as 'name' may read misc */
 static bool
 pin_misc_name_reads (pin_rulebook_t *rb, nus_name_id_t name)
@@ -10949,6 +11049,20 @@ pin_misc_name_reads (pin_rulebook_t *rb, nus_name_id_t name)
     return false;
 }
 
+/* Return true if the templates graft 'pmgp' runs may read misc */
+static bool
+pin_misc_graft_reads (pin_rulebook_t *rb, const pin_misc_graft_t *pmgp)
+{
+    switch (pmgp->pmg_type) {
+    case PIN_GRAFT_APPLY:
+	return pin_misc_mode_reads(rb, pmgp->pmg_name);
+    case PIN_GRAFT_ANY:
+	return pin_misc_any_mode_reads(rb);
+    default:
+	return pin_misc_name_reads(rb, pmgp->pmg_name);
+    }
+}
+
 /* Return true if record 'pmrp' reads misc, with its grafts */
 static bool
 pin_misc_rec_reads (pin_rulebook_t *rb, pin_misc_rec_t *pmrp)
@@ -10960,9 +11074,7 @@ pin_misc_rec_reads (pin_rulebook_t *rb, pin_misc_rec_t *pmrp)
 
     for (uint32_t i = 0; i < kbp->pkb_grafts_count; i++) {
 	pin_misc_graft_t *pmgp = &kbp->pkb_grafts[i];
-	if (pmgp->pmg_type == PIN_GRAFT_APPLY
-		? pin_misc_mode_reads(rb, pmgp->pmg_name)
-		: pin_misc_name_reads(rb, pmgp->pmg_name))
+	if (pin_misc_graft_reads(rb, pmgp))
 	    return true;
     }
 
@@ -11015,8 +11127,8 @@ pin_misc_rec_finish (pin_rulebook_t *rb, pin_misc_rec_t *pmrp)
     for (uint32_t i = 0; i < kbp->pkb_grafts_count; i++) {
 	pin_misc_graft_t pmg = kbp->pkb_grafts[i];
 
-	if (pmg.pmg_type == PIN_GRAFT_APPLY) {
-	    if (pin_misc_mode_reads(rb, pmg.pmg_name))
+	if (pmg.pmg_type != PIN_GRAFT_CALL) {
+	    if (pin_misc_graft_reads(rb, &pmg))
 		pin_misc_place_read(kbp, pmg.pmg_place);
 	} else
 	    pin_misc_call_graft(rb, kbp, pmg.pmg_place, pmg.pmg_name);

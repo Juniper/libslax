@@ -93,6 +93,7 @@ typedef struct nus_rule_s {
     pa_bitmap_id_t nr_bitmap;	/* Elements affected by this rule */
     nus_action_type_t nr_action;	/* What to do when the rule matches */
     nus_name_id_t nr_mode;	/* Mode (namepool atom; null = default mode) */
+    int16_t nr_import_prec;	/* The template's import precedence */
 
     nus_rstate_id_t nr_child_state; /* Rulebook state for children */
     nus_op_id_t nr_close_ops;	/* Op sequence to run on CLOSE; null = use nr_action */

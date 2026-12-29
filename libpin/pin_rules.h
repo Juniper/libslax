@@ -207,6 +207,8 @@ typedef struct pin_callee_s {
 #define PCE_NAMED	1	/* call-template */
 #define PCE_MODE	2	/* apply-templates or apply-imports */
 #define PCE_FUNC	3	/* A prefixed function call */
+#define PCE_ANY_MODE	4	/* apply-imports in a named template: the
+				   call's mode, so any (pce_name is null) */
 
 /*
  * Compile-time record of what some ops read and run: the variables
@@ -258,6 +260,8 @@ typedef struct pin_body_rec_s {
     uint32_t pbr_key_count;	/* Number of pbr_keys */
     uint32_t pbr_stamp;		/* The last global (index + 1) whose
 				   reads took its reads */
+    uint32_t pbr_stamp_nr;	/* Likewise, where it ran with no current
+				   template rule (pin_reads_follow) */
     pin_reads_t pbr_reads;	/* What its ops read and run */
     nus_rule_id_t pbr_rule;	/* A match template's rule, or null */
 } pin_body_rec_t;
@@ -487,6 +491,10 @@ typedef struct pin_eval_ns_s {
     uint32_t      pen_count;
     nus_srcloc_t  pen_src;      /* The expression, for run-time errors */
     nus_name_id_t pen_src_text; /* Expression's text, to place a caret */
+    nus_name_id_t *pen_rtf_vars; /* Under "rtfs": the variables a path in
+				    it steps from, which mustn't hold a
+				    fragment at run time (owned) */
+    uint32_t      pen_rtf_count;
 } pin_eval_ns_t;
 
 /*
@@ -569,6 +577,10 @@ typedef struct pin_rulebook_s {
     int16_t prb_ai_prec;	  /* Compile-time only: that template's
 				     import precedence */
     nus_name_id_t prb_ai_mode;	  /* Compile-time only: and its mode */
+    bool prb_ai_caller;		  /* Compile-time only: the body may run
+				     from xsl:call-template, so
+				     xsl:apply-imports takes the call's
+				     current rule (PIN_AI_CALLER) */
     void *prb_stream_fe;	  /* Compile-time only: the xsl:for-each (an
 				     xmlNodePtr) chosen to stream in the match
 				     template being compiled, or NULL */

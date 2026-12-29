@@ -902,6 +902,10 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
 
     pin_parse(parsep);
 
+    /* The output can't be taken back, but the exit code says it failed */
+    if (pin_parse_error_count(parsep) > 0 && slaxGetExitCode() == 0)
+        slaxSetExitCode(1);
+
     if (outfile != stdout)
         fclose(outfile);
 

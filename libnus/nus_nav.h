@@ -210,34 +210,31 @@ nus_nav_step (nus_workspace_t *pwp, nus_node_id_t id, nus_nav_axis_t axis,
               void *opaque);
 
 /*
- * Append name="value" to the attribute string in "buf" (of "size"
- * bytes) at "pos", with a separating space after the first.  The
- * value is escaped (see nus_output_escape_char), at most 6 bytes per
- * character ("&quot;").  Returns the new end, with buf
- * NUL-terminated there; an attribute that doesn't fit is left out.
+ * Append name="value" to the attribute string in "xbp", with a
+ * separating space when it isn't empty.  The value is escaped (see
+ * nus_output_escape_char).  The string's length doesn't count the
+ * NUL kept after it, so xo_buf_data(xbp, 0) is the string.
  */
-size_t
-nus_nav_format_attrib (char *buf, size_t size, size_t pos,
-                       const char *name, const char *value);
+void
+nus_nav_format_attrib (xo_buffer_t *xbp, const char *name, const char *value);
 
 /*
- * Add to the attribute text in "buf" (as nus_nav_format_attrib does)
- * an "xmlns" pair for each namespace in scope on the element "nodep"
- * from its ancestors, less any it or a nearer ancestor declares: what
- * a copy of the element declares beyond its own.  Returns the new end.
+ * Add to the attribute string in "xbp" (as nus_nav_format_attrib
+ * does) an "xmlns" pair for each namespace in scope on the element
+ * "nodep" from its ancestors, less any it or a nearer ancestor
+ * declares: what a copy of the element declares beyond its own.
  */
-size_t
+void
 nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
-                      char *buf, size_t size, size_t pos);
+                      xo_buffer_t *xbp);
 
 /*
- * Add to the attribute text in "buf" an "xmlns" pair for each
+ * Add to the attribute string in "xbp" an "xmlns" pair for each
  * namespace in scope on the element "nodep": its own declarations,
- * then the inherited ones.  Returns the new end.
+ * then the inherited ones.
  */
-size_t
-nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep,
-                  char *buf, size_t size, size_t pos);
+void
+nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep, xo_buffer_t *xbp);
 
 /*
  * A sink for nus_nav_emit_node: what to do with each piece of the

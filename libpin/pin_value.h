@@ -51,6 +51,8 @@ typedef uint16_t pin_value_flags_t;
 #define PVF_TRUE     (1 << 0)   /* PVT_BOOLEAN is true */
 #define PVF_FALSE    (1 << 1)   /* PVT_BOOLEAN is false (explicit) */
 #define PVF_RSTR     (1 << 2)   /* pv_atom - 1 indexes pes_strs[] */
+#define PVF_RTF      (1 << 3)   /* PVT_NODESET: a result tree fragment, under
+				   "rtfs" (pin_rulebook_set_rtfs) */
 
 /*
  * The value type.  Fits in one 64-bit register.

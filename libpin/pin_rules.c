@@ -668,8 +668,10 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	rules->prb_mode_filters_cap = 0;
     }
     if (rules->prb_eval_ns) {
-	for (uint32_t i = 0; i < rules->prb_eval_prog_count; i++)
+	for (uint32_t i = 0; i < rules->prb_eval_prog_count; i++) {
 	    xo_free(rules->prb_eval_ns[i].pen_bindings);
+	    xo_free(rules->prb_eval_ns[i].pen_rtf_vars);
+	}
 	xo_free(rules->prb_eval_ns);
 	rules->prb_eval_ns = NULL;
     }
@@ -1324,6 +1326,8 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     prbp->prb_eval_ns[idx].pen_count = ns_count;
     prbp->prb_eval_ns[idx].pen_src = (nus_srcloc_t) { 0 };
     prbp->prb_eval_ns[idx].pen_src_text = nus_name_id_null_atom();
+    prbp->prb_eval_ns[idx].pen_rtf_vars = NULL;
+    prbp->prb_eval_ns[idx].pen_rtf_count = 0;
     return idx;
 }
 

@@ -670,70 +670,69 @@ nus_nav_step (nus_workspace_t *pwp, nus_node_id_t id, nus_nav_axis_t axis,
     return -1;
 }
 
-size_t
-nus_nav_format_attrib (char *buf, size_t size, size_t pos,
-                       const char *name, const char *value)
+/* Keep a NUL after the attribute text in "xbp", not counted in its length */
+static void
+nus_nav_attrib_term (xo_buffer_t *xbp)
 {
-    size_t start = pos;
+    if (xo_buf_has_room(xbp, 1))
+        *xbp->xb_curp = '\0';
+}
 
-    if (pos > 0 && pos < size)
-        buf[pos++] = ' ';
+/* As nus_nav_format_attrib, for the name "prefix:name" (or "name") */
+static void
+nus_nav_format_qattrib (xo_buffer_t *xbp, const char *prefix,
+                        const char *name, const char *value)
+{
+    if (xo_buf_len(xbp) > 0)
+        xo_buf_append(xbp, " ", 1);
 
-    for (const char *cp = name; *cp && pos < size; cp++)
-        buf[pos++] = *cp;
-    if (pos < size)
-        buf[pos++] = '=';
-    if (pos < size)
-        buf[pos++] = '"';
+    if (prefix) {
+        xo_buf_append(xbp, prefix, (ssize_t) strlen(prefix));
+        xo_buf_append(xbp, ":", 1);
+    }
+    xo_buf_append(xbp, name, (ssize_t) strlen(name));
+    xo_buf_append(xbp, "=\"", 2);
 
-    for (const char *cp = value; *cp && pos < size; cp++) {
+    const char *run = value;
+    for (const char *cp = value; *cp; cp++) {
         const char *esc = nus_output_escape_char((unsigned char) *cp, 1);
         if (esc == NULL)
-            buf[pos++] = *cp;
-        else {
-            size_t elen = strlen(esc);
-            if (pos + elen <= size) {
-                memcpy(buf + pos, esc, elen);
-                pos += elen;
-            } else
-                pos = size;
-        }
+            continue;
+
+        xo_buf_append(xbp, run, (ssize_t) (cp - run));
+        xo_buf_append(xbp, esc, (ssize_t) strlen(esc));
+        run = cp + 1;
     }
 
-    if (pos + 2 > size) {		/* No room for the quote and NUL */
-        if (start < size)
-            buf[start] = '\0';
-        return start;
-    }
+    xo_buf_append(xbp, run, (ssize_t) strlen(run));
+    xo_buf_append(xbp, "\"", 1);
+    nus_nav_attrib_term(xbp);
+}
 
-    buf[pos++] = '"';
-    buf[pos] = '\0';
-    return pos;
+void
+nus_nav_format_attrib (xo_buffer_t *xbp, const char *name, const char *value)
+{
+    nus_nav_format_qattrib(xbp, NULL, name, value);
 }
 
 /*
  * Add an element's namespace declaration (a NUS_TYPE_NS node) to
- * the attribute text in "buf", as an "xmlns" pair.
+ * the attribute text in "xbp", as an "xmlns" pair.
  */
-static size_t
-nus_nav_format_ns (nus_workspace_t *pwp, nus_node_t *nsp,
-                   char *buf, size_t size, size_t pos)
+static void
+nus_nav_format_ns (nus_workspace_t *pwp, nus_node_t *nsp, xo_buffer_t *xbp)
 {
     nus_ns_map_t *mp = nus_ns_map_addr(pwp, nus_node_ns_contents(nsp));
     if (mp == NULL)
-        return pos;
+        return;
 
     const char *prefix = nus_namepool_string(pwp, mp->nnm_prefix);
     const char *uri = nus_namepool_string(pwp, mp->nnm_uri);
-    char name[256];
 
     if (prefix == NULL || *prefix == '\0')
-        snprintf(name, sizeof(name), "xmlns");
-    else if (snprintf(name, sizeof(name), "xmlns:%s", prefix)
-            >= (int) sizeof(name))
-        return pos;
-
-    return nus_nav_format_attrib(buf, size, pos, name, uri ? uri : "");
+        nus_nav_format_qattrib(xbp, NULL, "xmlns", uri ? uri : "");
+    else
+        nus_nav_format_qattrib(xbp, "xmlns", prefix, uri ? uri : "");
 }
 
 /*
@@ -767,9 +766,9 @@ nus_nav_ns_hidden (nus_workspace_t *pwp, nus_node_t *nodep,
  * any it or a nearer ancestor declares, to the attribute text in
  * "buf".  The output drops any already in scope there.
  */
-size_t
+void
 nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
-                      char *buf, size_t size, size_t pos)
+                      xo_buffer_t *xbp)
 {
     for (nus_node_t *ancp = nus_node_addr(pwp, nodep->nn_parent); ancp;
             ancp = nus_node_addr(pwp, ancp->nn_parent)) {
@@ -778,28 +777,25 @@ nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
                 cp = nus_node_addr(pwp, cp->nn_next)) {
             nus_ns_map_t *mp = nus_ns_map_addr(pwp, nus_node_ns_contents(cp));
             if (mp && !nus_nav_ns_hidden(pwp, nodep, ancp, mp->nnm_prefix))
-                pos = nus_nav_format_ns(pwp, cp, buf, size, pos);
+                nus_nav_format_ns(pwp, cp, xbp);
         }
 
         if (nus_node_id_is_null(ancp->nn_parent))
             break;
     }
-
-    return pos;
 }
 
 /*
  * Add every namespace in scope on an element, its own and then the
  * inherited ones, to the attribute text in "buf"
  */
-size_t
-nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep,
-                  char *buf, size_t size, size_t pos)
+void
+nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep, xo_buffer_t *xbp)
 {
     for (nus_node_t *cp = nus_node_addr(pwp, nus_node_child(nodep));
             cp && cp->nn_depth > nodep->nn_depth; ) {
         if (cp->nn_type == NUS_TYPE_NS)
-            pos = nus_nav_format_ns(pwp, cp, buf, size, pos);
+            nus_nav_format_ns(pwp, cp, xbp);
         else if (cp->nn_type != NUS_TYPE_ATTRIB
                  && cp->nn_type != NUS_TYPE_ATSTR
                  && cp->nn_type != NUS_TYPE_NSPREF)
@@ -810,7 +806,7 @@ nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep,
         cp = nus_node_addr(pwp, cp->nn_next);
     }
 
-    return nus_nav_inherited_ns(pwp, nodep, buf, size, pos);
+    nus_nav_inherited_ns(pwp, nodep, xbp);
 }
 
 /*
@@ -827,8 +823,8 @@ nus_nav_emit_node_r (nus_workspace_t *pwp, nus_node_id_t nid,
         return;
 
     if (nodep->nn_type == NUS_TYPE_ELT) {
-        char abuf[4096];
-        size_t apos = 0;
+        xo_buffer_t abuf;
+        xo_buf_zero(&abuf);
         nus_depth_t elt_depth = nodep->nn_depth;
         const char *tag = nus_namepool_string(pwp, nodep->nn_name);
         const char *prefix, *uri;
@@ -841,35 +837,28 @@ nus_nav_emit_node_r (nus_workspace_t *pwp, nus_node_id_t nid,
                 break;
 
             if (ap->nn_type == NUS_TYPE_NS)
-                apos = nus_nav_format_ns(pwp, ap, abuf, sizeof(abuf), apos);
+                nus_nav_format_ns(pwp, ap, &abuf);
             else if (ap->nn_type == NUS_TYPE_ATTRIB) {
                 const char *aname = nus_namepool_string(pwp, ap->nn_name);
                 const char *aval = nus_nav_own_text(pwp, ap);
                 const char *apfx, *auri;
-                char qname[512];
 
                 nus_nav_node_ns(pwp, ap, &apfx, &auri);
-                if (aname && apfx && auri
-                        && snprintf(qname, sizeof(qname), "%s:%s", apfx, aname)
-                        < (int) sizeof(qname))
-                    aname = qname;
-
                 if (aname && aval)
-                    apos = nus_nav_format_attrib(abuf, sizeof(abuf), apos,
-                                                 aname, aval);
+                    nus_nav_format_qattrib(&abuf, auri ? apfx : NULL, aname,
+                                           aval);
             }
 
             aid = ap->nn_next;
         }
 
         if (top)
-            apos = nus_nav_inherited_ns(pwp, nodep, abuf, sizeof(abuf),
-                                        apos);
+            nus_nav_inherited_ns(pwp, nodep, &abuf);
 
-        char *attribs = apos > 0 ? strndup(abuf, apos) : NULL;
+        char *attribs = xo_buf_len(&abuf) > 0 ? xo_buf_data(&abuf, 0) : NULL;
         sinkp->nnvs_open(opaque, nodep->nn_name, uri ? prefix : NULL, tag,
                          attribs);
-        free(attribs);
+        xo_buf_cleanup(&abuf);
 
         for (nus_node_id_t cid = nus_node_child(nodep);
                 !nus_node_id_is_null(cid); ) {

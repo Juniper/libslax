@@ -271,6 +271,14 @@ pin_parse_namepool_atom (pin_parse_t *parsep, const char *name);
 nus_name_id_t
 pin_parse_current_mode (pin_parse_t *parsep);
 
+/*
+ * The number of run-time errors the parse's transform reported.  Each
+ * is reported as it happens and the run goes on, since the output may
+ * be written already, but a non-zero count means the transform failed.
+ */
+unsigned
+pin_parse_error_count (pin_parse_t *parsep);
+
 const char *
 pin_parse_namepool_string (pin_parse_t *parsep, nus_name_id_t name_id);
 

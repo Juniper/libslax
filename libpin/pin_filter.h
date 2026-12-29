@@ -227,6 +227,11 @@ void
 pin_report_src (nus_workspace_t *pwp, const nus_srcloc_t *locp,
 		int severity, const char *fmt, ...);
 
+/* pin_report_src, with the arguments in 'vap' */
+void
+pin_report_srcv (nus_workspace_t *pwp, const nus_srcloc_t *locp,
+		 int severity, const char *fmt, va_list vap);
+
 void
 pin_filter_clear_compile_error (void);
 

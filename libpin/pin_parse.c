@@ -1384,6 +1384,12 @@ pin_parse_current_mode (pin_parse_t *parsep)
     return nus_name_id_null_atom();
 }
 
+unsigned
+pin_parse_error_count (pin_parse_t *parsep)
+{
+    return parsep->pp_exec.pes_errors;
+}
+
 /*
  * Returns the xo_filter_t for the current mode: if a parse-wide mode
  * was set via pin_parse_set_mode(), that mode's filter; otherwise
@@ -1627,12 +1633,14 @@ pin_insert_open_ns (pin_parse_t *parsep, nus_name_id_t name_id,
         pin_insert_late_attribs(parsep);
 
     if ((flags & PIN_IOF_COPY) && wrp) {
-	char nsbuf[4096];
-	size_t nslen = nus_nav_inherited_ns(pip->pin_tree->nt_workspace,
-					    nodep, nsbuf, sizeof(nsbuf), 0);
-	if (nslen > 0)
-	    pin_insert_attribs_extract(parsep, wrp, node_atom, nodep, nsbuf,
+	xo_buffer_t nsbuf;
+	xo_buf_zero(&nsbuf);
+	nus_nav_inherited_ns(pip->pin_tree->nt_workspace, nodep, &nsbuf);
+	if (xo_buf_len(&nsbuf) > 0)
+	    pin_insert_attribs_extract(parsep, wrp, node_atom, nodep,
+				       xo_buf_data(&nsbuf, 0),
 				       PIN_IAX_NS | PIN_IAX_APPEND);
+	xo_buf_cleanup(&nsbuf);
     }
 
     if (wrp)
@@ -2468,6 +2476,7 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
     }
 
     nus_op_id_t close_ops = psp->ps_close_ops;
+    pin_cur_rule_t close_rule = psp->ps_rule;
     nus_node_id_t context_node = psp->ps_atom;
     if (psp->ps_doc_context && psp->ps_node != NULL)
 	context_node = psp->ps_node->nn_parent;
@@ -2516,7 +2525,8 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
 				 closed.ps_node->nn_parent);
 	}
 
-	pin_exec_run(&parsep->pp_exec, parsep, close_ops, context_node);
+	pin_exec_run(&parsep->pp_exec, parsep, close_ops, context_node,
+		     &close_rule);
 	pin_insert_release(parsep, &closed);
 	return;
     }
@@ -2543,7 +2553,7 @@ pin_insert_close (pin_parse_t *parsep, const char *prefix UNUSED, const char *na
 		pin_parse_dump(parsep);
 	    }
 	    pin_exec_run(&parsep->pp_exec, parsep,
-			 nus_op_id(bfp->pbf_stream_ops), context_node);
+			 nus_op_id(bfp->pbf_stream_ops), context_node, NULL);
 	}
     }
 
@@ -3569,6 +3579,9 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
 			      PIA_SAVE_ATTRIB, PIN_IOF_RETAIN);
 	pin_istack_t *new_frame = &pip->pin_stack[pip->pin_depth];
 	new_frame->ps_close_ops = prp->nr_close_ops;
+	new_frame->ps_rule.pcr_mode = prp->nr_mode;
+	new_frame->ps_rule.pcr_prec = prp->nr_import_prec;
+	new_frame->ps_rule.pcr_set = 1;
 	new_frame->ps_context_retain = 1;
 	new_frame->ps_doc_context = doc_context;
 

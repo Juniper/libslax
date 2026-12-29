@@ -113,7 +113,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
 #define PIN_OP_PUSH_NUMBER   (PIN_OP_MAX_COMPLEX + 43) /* Push number literal (nop_name = its string) -> PVT_NUMBER */
 #define PIN_OP_RESULT        (PIN_OP_MAX_COMPLEX + 44) /* Pop top; it's the running function's result */
 #define PIN_OP_NOP           (PIN_OP_MAX_COMPLEX + 45) /* Nothing: the body of a streaming loop that does nothing */
-#define PIN_OP_APPLY_IMPORTS (PIN_OP_MAX_COMPLEX + 46) /* xsl:apply-imports (nop_name = mode, nop_count = import precedence) */
+#define PIN_OP_APPLY_IMPORTS (PIN_OP_MAX_COMPLEX + 46) /* xsl:apply-imports (nop_name = mode, nop_count = import precedence, or PIN_AI_CALLER) */
 #define PIN_OP_WHILE         (PIN_OP_MAX_COMPLEX + 47) /* slax:while: run the pass at nop_alt in a loop frame */
 #define PIN_OP_WHILE_TEST    (PIN_OP_MAX_COMPLEX + 48) /* Pop; if false, end the pass and the while loop */
 #define PIN_OP_TRACE_TEST    (PIN_OP_MAX_COMPLEX + 49) /* slax:trace: jump to nop_alt when tracing is off */
@@ -226,6 +226,23 @@ typedef struct pin_exec_rb_frame_s {
 } pin_exec_rb_frame_t;
 
 /*
+ * An xsl:apply-imports op's nop_count when it's in a named template:
+ * it uses the current template rule of the call, found at run time
+ */
+#define PIN_AI_CALLER	UINT16_MAX
+
+/*
+ * The current template rule, as xsl:apply-imports needs it: its import
+ * precedence and mode.  A for-each makes it null; call-template keeps
+ * the caller's.
+ */
+typedef struct pin_cur_rule_s {
+    nus_name_id_t pcr_mode;	/* The rule's mode */
+    int16_t pcr_prec;		/* The rule's import precedence */
+    uint8_t pcr_set;		/* There is a current rule */
+} pin_cur_rule_t;
+
+/*
  * The state of one for-each or apply-templates loop.  A single frame
  * runs the whole loop: when its body finishes, the frame takes the
  * next item from here, so the number of items doesn't matter.
@@ -243,6 +260,7 @@ typedef struct pin_exec_iter_s {
     uint8_t pei_imports;	/* PEIK_APPLY: xsl:apply-imports, so only
 				   rules below pei_prec run */
     int16_t pei_prec;		/* The apply-imports template's precedence */
+    pin_cur_rule_t pei_rule;	/* PEIK_APPLY: the current item's rule */
 } pin_exec_iter_t;
 
 /* Values for pei_kind */
@@ -268,6 +286,7 @@ typedef struct pin_exec_seq_frame_s {
     uint32_t      psf_param_count;         /* CALL frame: number of pending params */
     uint8_t       psf_is_call;             /* PSF_CALL_* */
     pin_exec_iter_t *psf_iter;	/* Loop frame: where the next item comes from */
+    pin_cur_rule_t psf_rule;	/* Base frame: the rule whose ops it runs */
 } pin_exec_seq_frame_t;
 
 /*
@@ -388,6 +407,13 @@ typedef struct pin_exec_state_s {
     FILE          **pes_redirects;
     uint32_t        pes_redirect_count;
     uint32_t        pes_redirect_max;
+
+    /*
+     * Run-time errors reported (pin_exec_error).  The run goes on,
+     * since the output may be streamed already, but the transform
+     * has failed.
+     */
+    uint32_t        pes_errors;
 } pin_exec_state_t;
 
 /*
@@ -404,11 +430,13 @@ typedef struct pin_exec_marks_s {
 
 /*
  * Execute the op sequence starting at 'start' against 'context_node'.
- * Returns 0 on success, -1 on error.
+ * 'rulep' is the template rule whose ops they are, or NULL (a
+ * for-each body).  Returns 0 on success, -1 on error.
  */
 int
 pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-	      nus_op_id_t start, nus_node_id_t context_node);
+	      nus_op_id_t start, nus_node_id_t context_node,
+	      const pin_cur_rule_t *rulep);
 
 /*
  * Apply templates, in 'mode', to the children of 'parent_id' from

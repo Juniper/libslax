@@ -286,6 +286,28 @@ pin_filter_is_any_ns (const char *name, ssize_t len)
 }
 
 /*
+ * Find the name atom of the 'len' bytes at 'name', which needn't be
+ * NUL-terminated, without creating one.  Null if it was never interned.
+ */
+static nus_name_id_t
+pin_filter_name_find (nus_workspace_t *pwp, const char *name, size_t len)
+{
+    char buf[128];
+    char *cp = (len < sizeof(buf)) ? buf : xo_realloc(NULL, len + 1);
+    if (cp == NULL)
+	return nus_name_id_null_atom();
+
+    memcpy(cp, name, len);
+    cp[len] = '\0';
+
+    nus_name_id_t id = nus_namepool_atom(pwp, cp, FALSE);
+    if (cp != buf)
+	xo_free(cp);
+
+    return id;
+}
+
+/*
  * Return TRUE if the raw attribute key ('klen' bytes) has the local
  * name 'local' ('llen' bytes), with any prefix or none.  A namespace
  * declaration is not an attribute, so "xmlns" and "xmlns:local" never
@@ -343,23 +365,22 @@ pin_filter_data_value_of_tree (xo_filter_data_t *dp,
 	if (nus_node_id_is_null(target))
 	    return NULL;
 
+	const char *aloc = at + 1;
 	size_t alen = (size_t) nlen - (size_t) (at - name) - 1;
-	char abuf[128];
-	if (alen >= sizeof(abuf))
-	    return NULL;
-	memcpy(abuf, at + 1, alen);
-	abuf[alen] = '\0';
 
         /*
          * Attributes are found by local name alone, so "@*:x" is
          * just "@x" here.
          */
-        const char *aloc = pin_filter_is_any_ns(abuf, alen) ? abuf + 2 : abuf;
+        if (pin_filter_is_any_ns(aloc, (ssize_t) alen)) {
+	    aloc += 2;
+	    alen -= 2;
+	}
 
 	nus_node_t *tnodep = nus_node_addr(pwp, target);
 	if (tnodep == NULL)
 	    return NULL;
-        nus_name_id_t aname = nus_namepool_atom(pwp, aloc, FALSE);
+        nus_name_id_t aname = pin_filter_name_find(pwp, aloc, alen);
 	if (nus_name_id_is_null(aname))
 	    return NULL;
 	result = nus_get_attrib_string(pwp, tnodep, aname);
@@ -484,9 +505,8 @@ pin_filter_data_value_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
  * pin_filter_set_esp before each eval) are consulted; globals are
  * pin_filter_global_of's job.
  *
- * 'name' is not guaranteed to be NUL-terminated, so it is copied into a
- * bounded stack buffer before interning.  Returns NULL if the name is too
- * long, unbound, or has never been interned (and so cannot match any
+ * 'name' is not guaranteed to be NUL-terminated.  Returns NULL if the
+ * name is unbound, or has never been interned (and so cannot match any
  * binding), or if no exec state has been set.
  */
 static pin_var_binding_t *
@@ -499,13 +519,8 @@ pin_filter_data_variable_find (xo_filter_data_t *dp, const char *name,
     if (nlen < 0)
 	nlen = (ssize_t) strlen(name);
 
-    char buf[128];
-    if (nlen < 0 || (size_t) nlen >= sizeof(buf))
-	return NULL;
-    memcpy(buf, name, (size_t) nlen);
-    buf[nlen] = '\0';
-
-    nus_name_id_t var_name = nus_namepool_atom(dp->xfd_workspace, buf, FALSE);
+    nus_name_id_t var_name = pin_filter_name_find(dp->xfd_workspace, name,
+						  (size_t) nlen);
     if (nus_name_id_is_null(var_name))
 	return NULL;
 
@@ -992,13 +1007,7 @@ pin_filter_global_of (xo_filter_data_t *dp, const char *name, ssize_t nlen)
     if (nlen < 0)
 	nlen = (ssize_t) strlen(name);
 
-    char buf[128];
-    if ((size_t) nlen >= sizeof(buf))
-	return NULL;
-    memcpy(buf, name, (size_t) nlen);
-    buf[nlen] = '\0';
-
-    nus_name_id_t nid = nus_namepool_atom(pwp, buf, FALSE);
+    nus_name_id_t nid = pin_filter_name_find(pwp, name, (size_t) nlen);
     if (nus_name_id_is_null(nid))
 	return NULL;
 
@@ -3206,6 +3215,17 @@ void
 pin_report_src (nus_workspace_t *pwp, const nus_srcloc_t *locp,
 		int severity, const char *fmt, ...)
 {
+    va_list vap;
+
+    va_start(vap, fmt);
+    pin_report_srcv(pwp, locp, severity, fmt, vap);
+    va_end(vap);
+}
+
+void
+pin_report_srcv (nus_workspace_t *pwp, const nus_srcloc_t *locp,
+		 int severity, const char *fmt, va_list vap)
+{
     const char *fn = nus_srcloc_path(pwp, locp);
     char *real_line = NULL;
     int col = 0;
@@ -3220,11 +3240,8 @@ pin_report_src (nus_workspace_t *pwp, const nus_srcloc_t *locp,
 	    col = locp->nsl_col;
     }
 
-    va_list vap;
-    va_start(vap, fmt);
     psu_complainv(base, (int) locp->nsl_line, col, severity,
 		  col ? real_line : NULL, fmt, vap);
-    va_end(vap);
 
     if (real_line != NULL)
 	free(real_line);

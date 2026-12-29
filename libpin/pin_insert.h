@@ -35,6 +35,7 @@ typedef struct pin_istack_s {
     nus_rstate_t *ps_statep;	/* Current parser state */
     nus_name_id_t ps_old_name;	/* Old (original) name atom; for use-tag="x" */
     nus_op_id_t ps_close_ops;	/* Op sequence to run when this element closes */
+    pin_cur_rule_t ps_rule;	/* The template rule ps_close_ops belong to */
     int ps_context_retain;	/* Non-zero: children are kept as op context */
     nus_boolean_t ps_doc_context; /* Close ops see the document node (match="/") */
     unsigned ps_emit;		/* Output state of this frame (PSE_*) */

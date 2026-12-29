@@ -642,16 +642,17 @@ pin_op_copy_open (PIN_OP_FUNC_ARGS)
     const char *prefix, *uri;
     nus_nav_node_ns(pwp, ctx_node, &prefix, &uri);
 
-    char abuf[4096];
-    size_t apos = nus_nav_scope_ns(pwp, ctx_node, abuf, sizeof(abuf), 0);
-    char *attribs = apos > 0 ? strndup(abuf, apos) : NULL;
+    xo_buffer_t abuf;
+    xo_buf_zero(&abuf);
+    nus_nav_scope_ns(pwp, ctx_node, &abuf);
+    char *attribs = xo_buf_len(&abuf) > 0 ? xo_buf_data(&abuf, 0) : NULL;
 
     pin_insert_t *pip = parsep->pp_insert;
     nus_action_type_t act = attribs ? PIA_SAVE_ATTRIB
         : pin_insert_top_frame(pip)->ps_action;
     pin_insert_open(parsep, ctx_node->nn_name, uri ? prefix : NULL, tag,
                     attribs, act);
-    free(attribs);
+    xo_buf_cleanup(&abuf);
     return pin_value_null();
 }
 
@@ -690,6 +691,26 @@ pin_op_message_close (PIN_OP_FUNC_ARGS)
     if (!nus_name_id_is_null(opp->nop_name))
         exit(1);
     return pin_value_null();
+}
+
+/*
+ * Report a run-time error at op 'opp''s source, and count it in
+ * pes_errors.  The run goes on.
+ */
+PSU_PRINTFLIKE(4, 5)
+static void
+pin_exec_error (pin_exec_state_t *esp, struct pin_parse_s *parsep,
+                const nus_op_t *opp, const char *fmt, ...)
+{
+    nus_workspace_t *pwp = pin_parse_workspace(parsep);
+    va_list vap;
+
+    fflush(stdout);
+    va_start(vap, fmt);
+    pin_report_srcv(pwp, &opp->nop_src, PSU_COMPLAIN_ERROR, fmt, vap);
+    va_end(vap);
+
+    esp->pes_errors += 1;
 }
 
 /*
@@ -1616,6 +1637,7 @@ pin_exec_push_seq_frame (pin_exec_state_t *esp, nus_op_id_t pc,
     esp->pes_seq[top].psf_param_base = 0;
     esp->pes_seq[top].psf_param_count = 0;
     esp->pes_seq[top].psf_iter = NULL;
+    bzero(&esp->pes_seq[top].psf_rule, sizeof(esp->pes_seq[top].psf_rule));
     esp->pes_seq_top += 1;
     return 0;
 }
@@ -1925,6 +1947,32 @@ pin_exec_rule_beats (int16_t prec, float pri, nus_rule_id_t rid,
 }
 
 /*
+ * The current template rule, or NULL if there's none.  It is that of
+ * the newest apply-templates loop's item, or of the template whose
+ * ops the base frame runs.  A for-each makes it null; a call and a
+ * slax:while keep the one below them.
+ */
+static const pin_cur_rule_t *
+pin_exec_cur_rule (pin_exec_state_t *esp)
+{
+    for (int top = esp->pes_seq_top; top > 0; top--) {
+        pin_exec_seq_frame_t *sfp = &esp->pes_seq[top - 1];
+        pin_exec_iter_t *iterp = sfp->psf_iter;
+
+        if (iterp != NULL) {
+            if (iterp->pei_kind == PEIK_APPLY)
+                return iterp->pei_rule.pcr_set ? &iterp->pei_rule : NULL;
+            if (iterp->pei_kind != PEIK_WHILE)
+                return NULL;	/* A for-each */
+
+        } else if (sfp->psf_is_call == PSF_CALL_NONE)
+            return sfp->psf_rule.pcr_set ? &sfp->psf_rule : NULL;
+    }
+
+    return NULL;
+}
+
+/*
  * The rule apply-templates runs for "child" in the loop's mode, or
  * NULL if none matches.  The name table gives the starting best; a
  * pattern is run only when it could beat that.
@@ -1937,7 +1985,8 @@ pin_exec_rule_beats (int16_t prec, float pri, nus_rule_id_t rid,
  *
  * *pcp gets the rule's nr_tree_ops.  Every template's body is compiled
  * to them (pin_compile_template), so they are null only for an empty
- * body: the child is skipped, since the template writes nothing.
+ * body: the child is skipped, since the template writes nothing.  The
+ * rule becomes the loop's current template rule (pei_rule).
  */
 static nus_rule_t *
 pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
@@ -1949,6 +1998,7 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
     int16_t ceiling = iterp->pei_prec;
 
     *pcp = nus_op_id_null_atom();
+    bzero(&iterp->pei_rule, sizeof(iterp->pei_rule));
 
     nus_rule_id_t best = nus_rule_id_null_atom();
     float best_pri = 0;
@@ -2021,6 +2071,10 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
     nus_rule_t *rule = pin_rulebook_rule(rb, best);
     if (rule == NULL)
         return NULL;
+
+    iterp->pei_rule.pcr_mode = mode;
+    iterp->pei_rule.pcr_prec = best_prec;
+    iterp->pei_rule.pcr_set = 1;
 
     *pcp = rule->nr_tree_ops;
     if (nus_op_id_is_null(*pcp)) {
@@ -2641,12 +2695,12 @@ pin_op_redirect_open (PIN_OP_FUNC_ARGS)
     FILE *fp = NULL;
 
     if (url == NULL || *url == '\0')
-        psu_error(NULL, 0, "redirect: empty file name");
+        pin_exec_error(esp, parsep, opp, "redirect: empty file name");
     else {
         fp = fopen(url, (flags & PIN_REDIRECT_APPEND) ? "a" : "w");
         if (fp == NULL)
-            psu_error(NULL, 0, "redirect: cannot open '%s': %s",
-                      url, strerror(errno));
+            pin_exec_error(esp, parsep, opp, "redirect: cannot open '%s': %s",
+                           url, strerror(errno));
     }
     xo_buf_cleanup(&xb);
 
@@ -2770,7 +2824,8 @@ pin_exec_nodeset_sort (pin_exec_state_t *esp, struct pin_parse_s *parsep,
  *
  * xsl:apply-imports comes here too: a one-node loop over the context
  * node in the template's mode, with only rules below the template's
- * import precedence (nop_count) in the running.
+ * import precedence (nop_count) in the running.  In a named template
+ * (PIN_AI_CALLER), the template is the current template rule.
  */
 static pin_value_t
 pin_op_apply (PIN_OP_FUNC_ARGS)
@@ -2786,6 +2841,19 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     uint32_t param_base = (esp->pes_pending_count >= nparams)
         ? esp->pes_pending_count - nparams : 0;
     uint32_t ns = UINT32_MAX;
+    int16_t prec = (int16_t) opp->nop_count;
+
+    if (imports && opp->nop_count == PIN_AI_CALLER) {
+        const pin_cur_rule_t *rulep = pin_exec_cur_rule(esp);
+        if (rulep == NULL) {
+            pin_exec_error(esp, parsep, opp, "xsl:apply-imports: there's "
+                           "no current template rule here");
+            return pin_value_null();
+        }
+
+        mode = rulep->pcr_mode;
+        prec = rulep->pcr_prec;
+    }
 
     if (kind == PIN_APPLY_POP) {
         pin_value_t v = pin_exec_pop(esp);
@@ -2852,7 +2920,7 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
     iterp->pei_kind = PEIK_APPLY;
     iterp->pei_name = mode;
     iterp->pei_imports = imports;
-    iterp->pei_prec = imports ? (int16_t) opp->nop_count : 0;
+    iterp->pei_prec = imports ? prec : 0;
     iterp->pei_ns = ns;
     iterp->pei_size = esp->pes_nodesets[ns].pne_count;
 
@@ -3145,8 +3213,45 @@ pin_op_call (PIN_OP_FUNC_ARGS)
     esp->pes_seq[top].psf_param_base = param_base;
     esp->pes_seq[top].psf_param_count = nparams;
     esp->pes_seq[top].psf_iter = NULL;
+    bzero(&esp->pes_seq[top].psf_rule, sizeof(esp->pes_seq[top].psf_rule));
     esp->pes_seq_top += 1;
     return pin_value_null();
+}
+
+/*
+ * Under "rtfs", a path in program "idx" mustn't step from a variable
+ * that holds a result tree fragment.  One that isn't known to at
+ * compile time (a param) is checked here.  As in libxslt, that's
+ * fatal.
+ */
+static void
+pin_exec_eval_rtf_check (pin_exec_state_t *esp, pin_rulebook_t *rb,
+			 uint32_t idx)
+{
+    const pin_eval_ns_t *penp = &rb->prb_eval_ns[idx];
+
+    for (uint32_t i = 0; i < penp->pen_rtf_count; i++) {
+	pin_var_binding_t *pvbp
+	    = pin_exec_var_find(esp, nus_name_id_atom_of(penp->pen_rtf_vars[i]));
+	if (pvbp == NULL || !(pvbp->pvb_value.pv_flags & PVF_RTF))
+	    continue;
+
+	nus_name_id_t text = nus_name_id_null_atom();
+	nus_srcloc_t loc = pin_rulebook_eval_prog_src(rb, idx, &text);
+	const char *fn = nus_srcloc_path(rb->prb_workspace, &loc);
+	const char *expr = nus_name_id_is_null(text) ? NULL
+	    : nus_namepool_string(rb->prb_workspace, text);
+	char msg[256];
+
+	const char *name = nus_namepool_string(rb->prb_workspace,
+					       penp->pen_rtf_vars[i]);
+	snprintf(msg, sizeof(msg), "variable '$%.100s' holds a result tree "
+		 "fragment, which a path can't step into; use "
+		 "ext:node-set($%.100s) or an mvar", name, name);
+	fflush(stdout);
+	pin_report_run_fail(fn, (int) loc.nsl_line, expr, msg);
+	exit(1);
+    }
 }
 
 /*
@@ -3165,6 +3270,8 @@ pin_exec_eval_setup (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
     if (prog == NULL || rb->prb_eval_xfp == NULL)
 	return NULL;
+
+    pin_exec_eval_rtf_check(esp, rb, idx);
 
     xo_filter_t *xfp = rb->prb_eval_xfp;
     pin_filter_set_esp(xfp, esp);
@@ -3501,6 +3608,10 @@ pin_op_build_open (PIN_OP_FUNC_ARGS)
     return pin_value_null();
 }
 
+/*
+ * End a BUILD_OPEN and push the fragment.  nop_count marks it as a
+ * result tree fragment (PVF_RTF), under "rtfs".
+ */
 static pin_value_t
 pin_op_build_close (PIN_OP_FUNC_ARGS)
 {
@@ -3508,8 +3619,12 @@ pin_op_build_close (PIN_OP_FUNC_ARGS)
 
     if (nus_node_id_is_null(root))
         pin_exec_push(esp, pin_value_string(0));
-    else
-        pin_exec_push(esp, pin_exec_frag_value(esp, root));
+    else {
+        pin_value_t val = pin_exec_frag_value(esp, root);
+        if (opp->nop_count && val.pv_type == PVT_NODESET)
+            val.pv_flags |= PVF_RTF;
+        pin_exec_push(esp, val);
+    }
 
     return pin_value_null();
 }
@@ -3851,7 +3966,8 @@ static int
 pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 		     nus_op_id_t start, nus_node_id_t context_node,
 		     uint8_t is_call, uint32_t param_base, uint32_t param_count,
-		     nus_boolean_t keep, pin_exec_iter_t *first_iterp)
+		     nus_boolean_t keep, pin_exec_iter_t *first_iterp,
+		     const pin_cur_rule_t *rulep)
 {
     pin_rulebook_t *prbp = parsep->pp_rulebook;
 
@@ -3884,6 +4000,10 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     esp->pes_seq[top].psf_param_base = param_base;
     esp->pes_seq[top].psf_param_count = param_count;
     esp->pes_seq[top].psf_iter = NULL;
+    if (rulep)
+        esp->pes_seq[top].psf_rule = *rulep;
+    else
+        bzero(&esp->pes_seq[top].psf_rule, sizeof(esp->pes_seq[top].psf_rule));
     esp->pes_seq_top += 1;
 
     /* A loop with no op before it starts right away */
@@ -3958,10 +4078,11 @@ pin_exec_run_frame (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
 int
 pin_exec_run (pin_exec_state_t *esp, struct pin_parse_s *parsep,
-	      nus_op_id_t start, nus_node_id_t context_node)
+	      nus_op_id_t start, nus_node_id_t context_node,
+	      const pin_cur_rule_t *rulep)
 {
     return pin_exec_run_frame(esp, parsep, start, context_node,
-                              PSF_CALL_NONE, 0, 0, FALSE, NULL);
+                              PSF_CALL_NONE, 0, 0, FALSE, NULL, rulep);
 }
 
 int
@@ -4004,7 +4125,7 @@ pin_exec_apply_nodes (pin_exec_state_t *esp, struct pin_parse_s *parsep,
     iterp->pei_size = esp->pes_nodesets[ns].pne_count;
 
     return pin_exec_run_frame(esp, parsep, nus_op_id_null_atom(), parent_id,
-                              PSF_CALL_NONE, 0, 0, FALSE, iterp);
+                              PSF_CALL_NONE, 0, 0, FALSE, iterp, NULL);
 }
 
 int
@@ -4012,7 +4133,7 @@ pin_exec_run_globals (pin_exec_state_t *esp, struct pin_parse_s *parsep,
                       nus_op_id_t start, nus_node_id_t doc_node)
 {
     int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
-                                PSF_CALL_NONE, 0, 0, TRUE, NULL);
+                                PSF_CALL_NONE, 0, 0, TRUE, NULL, NULL);
     esp->pes_global_var_count = esp->pes_var_count;
     return rc;
 }
@@ -4072,7 +4193,7 @@ pin_exec_run_late (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
     esp->pes_late_build = 1;
     int rc = pin_exec_run_frame(esp, parsep, start, doc_node,
-                                PSF_CALL_NONE, 0, 0, TRUE, NULL);
+                                PSF_CALL_NONE, 0, 0, TRUE, NULL, NULL);
     esp->pes_late_build = 0;
     esp->pes_global_var_count = esp->pes_var_count;
     return rc;
@@ -4091,7 +4212,7 @@ pin_exec_run_function (pin_exec_state_t *esp, struct pin_parse_s *parsep,
 
     int rc = pin_exec_run_frame(esp, parsep, start, context_node,
 				PSF_CALL_FUNCTION, param_base, nparams, TRUE,
-				NULL);
+				NULL, NULL);
 
     *resultp = esp->pes_result;
     esp->pes_result = saved;
