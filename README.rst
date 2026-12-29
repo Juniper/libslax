@@ -285,6 +285,10 @@ a suite of command-line tools:
 * **callflow and flamegraphs:** Visualize template execution paths and
   call hierarchies.
 
+* **The YANG Compiler (yangc):** Compile YANG or YIN modules into a
+  schema database, then validate XML data against it and apply
+  edit-config requests.  See ``doc/yangc.rst``.
+
 Extension Libraries
 -------------------
 

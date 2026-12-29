@@ -30,7 +30,8 @@ Options
 
 ``-F module:feat,...``
     Enable the named features of a module.  Without ``-F`` for a
-    module, its features are all off.
+    module, all its features are on; ``-F module:`` turns them all
+    off.
 
 ``-o file.ydb``
     Write the schema database.  It is written only if the compile
@@ -40,7 +41,8 @@ Options
     Treat out-of-order statements as errors instead of warnings.
 
 ``--strict-xpath``
-    Treat XPath names that cannot be resolved as errors.
+    Accept only XPath 1.0 in ``must`` and ``when``; the SLAX forms
+    of operators are errors.
 
 ``-W id``, ``-W no-id``, ``-W error``
     Make a warning an error, silence a warning, or make all warnings
@@ -63,6 +65,17 @@ Inspection
 
 ``--yang``, ``--yin``
     Print each module in the named syntax.
+
+``--dump-modules``, ``--dump-defs``, ``--dump-types``, ``--dump-finish``
+    Print the loaded modules, definitions, types or the finished
+    schema (for debugging).
+
+``--check-values file``
+    Check the values in a file against the types of the compiled
+    modules (for testing).
+
+``--parse-only``
+    Parse the files but do not build a schema.
 
 ``--dump-db file.ydb``
     Open a database read-only and print a summary: modules, the
