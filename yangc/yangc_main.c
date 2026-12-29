@@ -25,6 +25,10 @@
 #include "yc_type.h"
 #include "yc_build.h"
 #include "yc_store.h"
+#include "yc_valid.h"
+#include <libxml/parser.h>
+#include <libxml/tree.h>
+#include <libslax/slax.h>
 
 static void
 yangc_usage (void)
@@ -58,20 +62,6 @@ yangc_strings_add (yc_strings_t *ysp, const char *str)
     ysp->ys_items[ysp->ys_count++] = str;
 }
 
-/* Check that a file can be read */
-static int
-yangc_check_file (const char *name)
-{
-    FILE *fp = fopen(name, "r");
-    if (fp == NULL) {
-        fprintf(stderr, "yangc: cannot open '%s'\n", name);
-        return -1;
-    }
-
-    fclose(fp);
-    return 0;
-}
-
 /* Open a schema db read-only and print it; return 1 if it is refused */
 static int
 yangc_dump_db (const char *filename)
@@ -88,6 +78,152 @@ yangc_dump_db (const char *filename)
     yc_store_dump(dbp, stdout);
     yc_db_close(dbp);
     return 0;
+}
+
+/* Options for "validate" */
+typedef struct yangc_vopts_s {
+    const char *yvo_schema;
+    const char *yvo_class;
+    const char *yvo_rules;
+    const char *yvo_running;
+    const char *yvo_request;
+    const char *yvo_format;
+    int yvo_defaults;
+    int yvo_strict;
+} yangc_vopts_t;
+
+static void
+yangc_verror (void *ctx UNUSED, const yc_error_t *ep UNUSED)
+{
+}
+
+/* Validate one file; return -1 if the data is invalid */
+static int
+yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
+                     const char *name, xmlNodePtr running)
+{
+    xmlDocPtr docp = xmlReadFile(name, NULL, XML_PARSE_NONET
+                                );
+    xmlNodePtr top;
+    yc_eformat_t fmt = YC_EF_TEXT;
+    yc_vflags_t flags = 0;
+    const char *cls = vop->yvo_class ? vop->yvo_class : "config";
+    int count = 0;
+
+    if (docp == NULL) {
+        fprintf(stderr, "yangc: cannot parse '%s'\n", name);
+        return -1;
+    }
+    top = xmlDocGetRootElement(docp);
+
+    if (vop->yvo_format && strcmp(vop->yvo_format, "xml") == 0)
+        fmt = YC_EF_XML;
+    else if (vop->yvo_format && strcmp(vop->yvo_format, "json") == 0)
+        fmt = YC_EF_JSON;
+    if (vop->yvo_defaults)
+        flags |= YC_VF_ADD_DEFAULTS;
+    if (vop->yvo_strict)
+        flags |= YC_VF_STRICT_ORDER;
+
+    yc_validate_set_reference(vh, running);
+
+    if (strcmp(cls, "rpc") == 0 || strcmp(cls, "request") == 0) {
+        count = yc_validate_request(vh, top, flags);
+    } else if (strcmp(cls, "reply") == 0) {
+        {
+        xmlDocPtr rdoc = vop->yvo_request
+            ? xmlReadFile(vop->yvo_request, NULL, XML_PARSE_NONET) : NULL;
+
+        count = yc_validate_reply(vh, top,
+                        rdoc ? xmlDocGetRootElement(rdoc) : NULL, flags);
+        if (rdoc)
+            xmlFreeDoc(rdoc);
+    }
+    } else if (strcmp(cls, "notification") == 0) {
+        count = yc_validate_notification(vh, top, flags);
+    } else {
+        yc_vclass_t vc = YC_VC_CONFIG;
+        yc_vrules_t vr = YC_VR_FULL;
+
+        if (strcmp(cls, "data") == 0)
+            vc = YC_VC_DATA;
+        else if (strcmp(cls, "edit") == 0)
+            vr = YC_VR_EDIT;
+        else if (strcmp(cls, "config") != 0) {
+            fprintf(stderr, "yangc: unknown class '%s'\n", cls);
+            xmlFreeDoc(docp);
+            return -1;
+        }
+
+        if (vop->yvo_rules) {
+            if (strcmp(vop->yvo_rules, "partial") == 0)
+                vr = YC_VR_PARTIAL;
+            else if (strcmp(vop->yvo_rules, "full") == 0)
+                vr = YC_VR_FULL;
+            else if (strcmp(vop->yvo_rules, "edit") == 0)
+                vr = YC_VR_EDIT;
+        }
+        count = yc_validate(vh, top, vc, vr, flags);
+    }
+
+    yc_valid_print_errors(vh, stdout, fmt, name);
+
+    if (vop->yvo_defaults && count == 0) {
+        yc_data_add_defaults(vh);
+        xmlDocDump(stdout, docp);
+    }
+
+    xmlFreeDoc(docp);
+    return count ? -1 : 0;
+}
+
+static int
+yangc_validate (const yangc_vopts_t *vop, int argc, char **argv)
+{
+    const char *why = NULL;
+    yc_db_t *dbp;
+    yc_valid_t *vh;
+    xmlDocPtr running = NULL;
+    int rc = 0;
+
+    if (vop->yvo_schema == NULL) {
+        fprintf(stderr, "yangc: validate needs -s schema.ydb\n");
+        return 1;
+    }
+
+    dbp = yc_db_open_ro(vop->yvo_schema, &why);
+    if (dbp == NULL) {
+        fprintf(stderr, "yangc: %s: %s\n", vop->yvo_schema,
+                why ?: "cannot open");
+        return 1;
+    }
+
+    vh = yc_valid_open(dbp, &yc_data_xml_ops, NULL);
+    if (vh == NULL) {
+        fprintf(stderr, "yangc: cannot open validator\n");
+        yc_db_close(dbp);
+        return 1;
+    }
+    yc_valid_set_error_func(vh, yangc_verror, NULL);
+
+    if (vop->yvo_running) {
+        running = xmlReadFile(vop->yvo_running, NULL, XML_PARSE_NONET);
+        if (running == NULL) {
+            fprintf(stderr, "yangc: cannot parse '%s'\n", vop->yvo_running);
+            rc = 1;
+        }
+    }
+
+    for (int i = 0; rc == 0 && i < argc; i++)
+        if (yangc_validate_file(vh, vop, argv[i],
+                    running ? xmlDocGetRootElement(running) : NULL) < 0)
+            rc = 1;
+
+    if (running)
+        xmlFreeDoc(running);
+    yc_valid_close(vh);
+    yc_db_close(dbp);
+    return rc;
 }
 
 /* Load each file and what it needs; return true if there were errors */
@@ -219,6 +355,13 @@ main (int argc, char **argv)
         { "dump-db", required_argument, NULL, 'B' },
         { "max-errors", required_argument, NULL, 'L' },
         { "msg-ids", no_argument, NULL, 'I' },
+        { "class", required_argument, NULL, 1001 },
+        { "rules", required_argument, NULL, 1002 },
+        { "running", required_argument, NULL, 1003 },
+        { "format", required_argument, NULL, 1004 },
+        { "defaults", no_argument, NULL, 1005 },
+        { "strict-order", no_argument, NULL, 1006 },
+        { "request", required_argument, NULL, 1007 },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
@@ -238,9 +381,10 @@ main (int argc, char **argv)
     int parse_only = 0;
     unsigned gflags = 0;
     int opt;
-    int rc = 0;
     int validate = 0;
+    yangc_vopts_t vopts;
 
+    memset(&vopts, 0, sizeof(vopts));
     if (argc > 1 && strcmp(argv[1], "validate") == 0) {
         validate = 1;
         argc -= 1;
@@ -341,7 +485,36 @@ main (int argc, char **argv)
             outfile = optarg;
             break;
 
-        case 's':               /* Schema db for validate (later phase) */
+        case 's':               /* Schema db for validate */
+            vopts.yvo_schema = optarg;
+            break;
+
+        case 1001:
+            vopts.yvo_class = optarg;
+            break;
+
+        case 1002:
+            vopts.yvo_rules = optarg;
+            break;
+
+        case 1003:
+            vopts.yvo_running = optarg;
+            break;
+
+        case 1004:
+            vopts.yvo_format = optarg;
+            break;
+
+        case 1005:
+            vopts.yvo_defaults = 1;
+            break;
+
+        case 1006:
+            vopts.yvo_strict = 1;
+            break;
+
+        case 1007:
+            vopts.yvo_request = optarg;
             break;
 
         case 'V':
@@ -363,10 +536,8 @@ main (int argc, char **argv)
     }
 
     if (validate) {
-        for ( ; optind < argc; optind++)
-            if (yangc_check_file(argv[optind]) < 0)
-                rc = 1;
-        return rc;
+        slaxEnable(SLAX_ENABLE);
+        return yangc_validate(&vopts, argc - optind, argv + optind);
     }
 
     return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,

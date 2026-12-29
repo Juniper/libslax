@@ -34,7 +34,9 @@ lib_LTLIBRARIES = libyangc.la
 libyangcincdir = ${includedir}/libyangc
 
 libyangcinc_HEADERS = \
-    yangc.h
+    yangc.h \
+    yc_data.h \
+    yc_valid.h
 
 noinst_HEADERS = \
     yc_build.h \
@@ -42,26 +44,34 @@ noinst_HEADERS = \
     yc_finish.h \
     yc_int.h \
     yc_store.h \
-    yc_type.h
+    yc_type.h \
+    yc_vint.h
 
 libyangc_la_SOURCES = \
     yc_augment.c \
     yc_build.c \
+    yc_data_xml.c \
     yc_db.c \
     yc_store.c \
     yc_deviate.c \
     yc_defs.c \
     yc_diag.c \
+    yc_error.c \
     yc_finish.c \
     yc_grammar.c \
     yc_kw.c \
     yc_leafref.c \
     yc_lex.c \
     yc_load.c \
+    yc_netconf.c \
     yc_parse.c \
     yc_type.c \
+    yc_valid.c \
     yc_version.c \
+    yc_view.c \
+    yc_vtype.c \
     yc_xpath.c \
+    yc_xrun.c \
     yc_yin.c
 
 libyangc_la_LIBADD = \

@@ -114,6 +114,7 @@ struct yc_type_s {
     unsigned yt_base_count;
     unsigned yt_base_max;
     char *yt_path;		/* leafref path */
+    uint32_t yt_dbid;		/* Table entry it was built from, or 0 */
 };
 
 typedef struct yc_typeset_s yc_typeset_t;
@@ -151,11 +152,24 @@ typedef yc_modinfo_t *(*yc_vprefix_func_t)(void *ctx, const char *prefix);
 
 #define YVF_STMT	(1<<0)	/* Value of a statement: hex and octal ok */
 
+struct yc_vctx_s;
+struct yc_verr_s;
+
+/*
+ * Check an identityref value when the identities are not in a module
+ * set (the validator works from the schema db).  Return 0, setting
+ * *canonp to the canonical form, or -1 describing the failure.
+ */
+typedef int (*yc_vident_func_t)(void *ctx, const struct yc_type_s *typep,
+                                const char *text, char **canonp,
+                                struct yc_verr_s *errp);
+
 typedef struct yc_vctx_s {
     yc_defset_t *yv_defs;
     yc_vprefix_func_t yv_prefix;
     void *yv_ctx;
     unsigned yv_flags;		/* YVF_* */
+    yc_vident_func_t yv_ident;	/* If set, checks identityref values */
 } yc_vctx_t;
 
 /* Why a value failed, and the messages of the restriction that did it */

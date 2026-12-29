@@ -75,9 +75,45 @@ Validation
 
 ::
 
-    yangc validate -s schema.ydb file.xml ...
+    yangc validate -s schema.ydb [options] file.xml ...
 
-checks XML data against a schema database.
+checks XML data against a schema database, printing one line per
+error or warning.  The exit status is 1 if any file has errors.
+
+``--class config|data|edit|rpc|reply|notification``
+    What the file holds (default ``config``).  ``config`` and
+    ``data`` expect the top element to hold the top-level nodes.
+    ``edit`` is ``config`` with the edit-config rules (``nc:operation``
+    and ``yang:insert`` attributes).  ``rpc`` is a NETCONF ``<rpc>``
+    request, including ``yang:action``; ``reply`` is an
+    ``<rpc-reply>``; ``notification`` is a ``<notification>``.
+
+``--rules full|partial``
+    ``full`` (the default) adds the checks that need the whole
+    document: mandatory, min/max-elements, when, must, leafref,
+    instance-identifier and unique.  ``partial`` checks structure and
+    values only.
+
+``--running file``
+    The running datastore, which must and leafref in an ``rpc`` may
+    refer to.
+
+``--request file``
+    The ``<rpc>`` that a ``reply`` answers.
+
+``--format text|xml|json``
+    Error format: one-line text (the default), NETCONF
+    ``<rpc-error>`` elements, or RFC 8040 JSON.
+
+``--defaults``
+    If the data is valid, print the document with defaults and
+    non-presence containers added.
+
+``--strict-order``
+    List keys out of schema order are errors, not warnings.
+
+The checks follow RFC 7950 section 15 and the error tags of RFC 6241
+Appendix A.  Data is never modified, except by ``--defaults``.
 
 Message ids
 -----------

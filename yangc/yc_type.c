@@ -1766,7 +1766,10 @@ yc_value_check (const yc_type_t *typep, const char *text,
         break;
 
     case YC_BT_IDENTITYREF:
-        rc = yc_check_identityref(typep, text, ctxp, &canon, errp);
+        if (ctxp->yv_ident)
+            rc = ctxp->yv_ident(ctxp->yv_ctx, typep, text, &canon, errp);
+        else
+            rc = yc_check_identityref(typep, text, ctxp, &canon, errp);
         break;
 
     case YC_BT_INSTANCE_ID:
