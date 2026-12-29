@@ -1,0 +1,1 @@
+../../../tests/yangc/ed-rollback.edit:4: error: /ed:sys/user: data to create already exists [data-exists]

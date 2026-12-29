@@ -1,0 +1,1 @@
+../../../tests/yangc/ed-order-bad.edit:4: error: /ed:sys/rule: the instance named by the insert attribute does not exist [bad-attribute, missing-instance]

@@ -1,0 +1,4 @@
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="1" xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:y="urn:ietf:params:xml:ns:yang:1">
+<edit-config><target><running/></target>
+<default-operation>none</default-operation>
+<config><sys xmlns="urn:test:ed"><name>zzz</name><user><id>b</id><email nc:operation="merge">b@x</email></user><user><id>q</id></user></sys></config></edit-config></rpc>

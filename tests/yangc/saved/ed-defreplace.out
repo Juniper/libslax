@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <sys xmlns="urn:test:ed">
+    <name>r</name>
+  </sys>
+</config>

@@ -1,0 +1,1 @@
+../../../tests/yangc/ed-when-touched.edit: error: /ed:sys/cond: node is not allowed: its when condition is false [unknown-element]

@@ -1,0 +1,1 @@
+../../../tests/yangc/ed-must.edit: error: /ed:sys/hi: hi must exceed lo [operation-failed, must-violation]

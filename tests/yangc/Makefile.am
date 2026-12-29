@@ -9,6 +9,7 @@
 # Test inputs in this directory:
 #   NAME.yang, NAME.opts       compiled by yangc into out/NAME.ydb
 #   NAME-TAG.xml, NAME-TAG.opts  validated against NAME's schema
+#   NAME-TAG.edit              edit-config request applied by "yangc edit"
 #   NAME.dump                  also read back with --dump-db
 #   NAME.corrupt               damaged copies (truncate magic version)
 #                              that --dump-db must refuse
@@ -17,6 +18,7 @@
 
 TEST_YANG := $(shell cd ${srcdir} ; echo *.yang )
 TEST_XML := $(shell cd ${srcdir} ; echo *-*.xml )
+TEST_EDIT := $(shell cd ${srcdir} ; echo *-*.edit )
 TEST_OPTS := $(shell cd ${srcdir} ; echo *.opts *.dump *.corrupt )
 SAVEDDATA := $(shell cd ${srcdir} ; echo saved/*.out saved/*.err )
 
@@ -63,6 +65,7 @@ accept:
 EXTRA_DIST = \
     ${TEST_YANG} \
     ${TEST_XML} \
+    ${TEST_EDIT} \
     ${TEST_OPTS} \
     ${SAVEDDATA}
 

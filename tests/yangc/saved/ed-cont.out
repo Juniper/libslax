@@ -1,0 +1,2 @@
+../../../tests/yangc/ed-cont.edit:4: error: /ed:sys/user: data to create already exists [data-exists]
+../../../tests/yangc/ed-cont.edit: error: /ed:sys/hi: hi must exceed lo [operation-failed, must-violation]

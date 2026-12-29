@@ -1,0 +1,33 @@
+module ed {
+    yang-version 1.1;
+    namespace "urn:test:ed";
+    prefix e;
+
+    container sys {
+        leaf name { type string; }
+        leaf lo { type int8; }
+        leaf hi {
+            type int8;
+            must ". > ../lo" { error-message "hi must exceed lo"; }
+        }
+        leaf cond { type string; when "../lo > 3"; }
+        list user {
+            key id;
+            leaf id { type string; }
+            leaf email { type string; }
+        }
+        list rule {
+            key rid;
+            ordered-by user;
+            leaf rid { type string; }
+            leaf act { type string; }
+        }
+        leaf-list tag { type string; ordered-by user; }
+        leaf-list plain { type string; }
+        choice ch {
+            case a { leaf ca { type string; } }
+            case b { leaf cb { type string; } leaf cc { type string; } }
+        }
+        container opts { leaf verbose { type boolean; } }
+    }
+}

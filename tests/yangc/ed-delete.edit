@@ -1,0 +1,4 @@
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="1" xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:y="urn:ietf:params:xml:ns:yang:1">
+<edit-config><target><running/></target>
+
+<config><sys xmlns="urn:test:ed"><user nc:operation="delete"><id>a</id></user><plain nc:operation="delete">p1</plain><name nc:operation="delete"/></sys></config></edit-config></rpc>

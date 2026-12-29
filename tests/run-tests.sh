@@ -550,6 +550,18 @@ do_run_yangc () {
         check_diff ${SRCDIR}/saved/$base.out out/$base.out
         check_diff ${SRCDIR}/saved/$base.err out/$base.err
     done
+
+    # NAME-TAG.edit is an edit-config request, applied by "yangc edit"
+    for xmlfile in ${SRCDIR}/*-*.edit; do
+        [ -f "$xmlfile" ] || continue
+        base=`basename "$xmlfile" .edit`
+        schema=`yangc_schema_of $base` || continue
+        opts=`yangc_read_opts ${SRCDIR}/$base.opts`
+        info "... $base ..."
+        run_binary "${YANGC}" "edit -s out/$schema.ydb $opts $xmlfile > out/$base.out 2> out/$base.err"
+        check_diff ${SRCDIR}/saved/$base.out out/$base.out
+        check_diff ${SRCDIR}/saved/$base.err out/$base.err
+    done
 }
 
 do_accept_yangc () {
@@ -577,6 +589,14 @@ do_accept_yangc () {
     for xmlfile in ${SRCDIR}/*-*.xml; do
         [ -f "$xmlfile" ] || continue
         base=`basename "$xmlfile" .xml`
+        yangc_schema_of $base > /dev/null || continue
+        accept_file out/$base.out ${SRCDIR}/saved/$base.out
+        accept_file out/$base.err ${SRCDIR}/saved/$base.err
+    done
+
+    for xmlfile in ${SRCDIR}/*-*.edit; do
+        [ -f "$xmlfile" ] || continue
+        base=`basename "$xmlfile" .edit`
         yangc_schema_of $base > /dev/null || continue
         accept_file out/$base.out ${SRCDIR}/saved/$base.out
         accept_file out/$base.err ${SRCDIR}/saved/$base.err
