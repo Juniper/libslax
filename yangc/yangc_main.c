@@ -23,13 +23,14 @@
 #include "yc_int.h"
 #include "yc_defs.h"
 #include "yc_type.h"
+#include "yc_build.h"
 
 static void
 yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
+            "[--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -73,7 +74,8 @@ yangc_check_file (const char *name)
 /* Load each file and what it needs; return true if there were errors */
 static int
 yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
-               int dump_defs, int dump_types, const char *values_file,
+               int dump_defs, int dump_types, int tree,
+               const char *values_file,
                yc_strings_t *featp,
                int out_form, unsigned gflags, int parse_only, yc_strings_t *pathsp,
                yc_strings_t *implp, int argc, char **argv)
@@ -146,6 +148,8 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
         yc_defs_dump(msp, stdout);
     if (dump_types)
         yc_types_dump(msp, stdout);
+    if (tree)
+        yc_build_tree(msp, stdout, tree == 2);
     if (values_file) {
         FILE *vfp = fopen(values_file, "r");
 
@@ -174,6 +178,8 @@ main (int argc, char **argv)
         { "dump-modules", no_argument, NULL, 'M' },
         { "dump-defs", no_argument, NULL, 'E' },
         { "dump-types", no_argument, NULL, 'T' },
+        { "tree", no_argument, NULL, 'R' },
+        { "tree-detail", no_argument, NULL, 'S' },
         { "check-values", required_argument, NULL, 'C' },
         { "yang", no_argument, NULL, 'Y' },
         { "yin", no_argument, NULL, 'X' },
@@ -184,6 +190,7 @@ main (int argc, char **argv)
     int dump_modules = 0;
     int dump_defs = 0;
     int dump_types = 0;
+    int tree = 0;
     const char *values_file = NULL;
     yc_strings_t features = { NULL, 0, 0 };
     int out_form = 0;
@@ -226,6 +233,14 @@ main (int argc, char **argv)
 
         case 'T':               /* --dump-types */
             dump_types = 1;
+            break;
+
+        case 'R':               /* --tree */
+            tree = 1;
+            break;
+
+        case 'S':               /* --tree-detail */
+            tree = 2;
             break;
 
         case 'C':               /* --check-values */
@@ -282,7 +297,7 @@ main (int argc, char **argv)
     }
 
     return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,
-                         dump_types, values_file, &features,
+                         dump_types, tree, values_file, &features,
                          out_form, gflags, parse_only, &paths, &implemented,
                          argc - optind, argv + optind) ? 1 : 0;
 }

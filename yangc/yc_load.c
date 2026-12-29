@@ -22,6 +22,7 @@
 #include "yc_int.h"
 #include "yc_defs.h"
 #include "yc_type.h"
+#include "yc_build.h"
 
 #ifndef YANGC_MODDIR
 #define YANGC_MODDIR "/usr/local/share/yangc/modules"
@@ -931,6 +932,7 @@ yc_modset_close (yc_modset_t *msp)
     yc_strlist_clean(&msp->yms_fdirs);
     yc_strlist_clean(&msp->yms_implement);
     yc_strlist_clean(&msp->yms_features);
+    yc_build_free(msp);
     yc_types_free(msp);
     yc_defs_free(msp);
     free(msp->yms_mods);
@@ -1025,6 +1027,7 @@ yc_modset_run (yc_modset_t *msp)
 
     yc_defs_run(msp);
     yc_types_run(msp);
+    yc_build_run(msp);
 }
 
 unsigned

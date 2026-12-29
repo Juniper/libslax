@@ -1244,6 +1244,7 @@ yc_defs_visit (yc_defset_t *dsp, yc_modinfo_t *mip, yc_stmt_id_t id)
             break;
         ydp = yc_defs_lookup(dsp, mip, id, YDK_GROUPING, arg);
         if (ydp) {
+            yc_defs_note_resolved(dsp, id, ydp);
             yc_defs_status_check(dsp, mip, id, ydp);
             yc_def_add_ref(yc_defs_owner(dsp, id, YC_KW_GROUPING, 0), ydp);
         }

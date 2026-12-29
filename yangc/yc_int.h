@@ -534,6 +534,7 @@ struct yc_modset_s {
     yc_strlist_t yms_features;	/* "-F" feature selections */
     struct yc_defset_s *yms_defs; /* Definitions (yc_defs.c) */
     struct yc_typeset_s *yms_types; /* Types (yc_type.c) */
+    struct yc_build_s *yms_build; /* Schema tree (yc_build.c) */
 };
 
 
