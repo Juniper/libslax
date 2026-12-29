@@ -1,0 +1,26 @@
+module aug-kinds {
+  yang-version 1.1;
+  namespace "urn:test:aug-kinds";
+  prefix ak;
+  import aug-base { prefix ab; }
+
+  grouping g { container gc { leaf gl { type string; } } }
+  container own { uses g; }
+
+  augment "/own/gc" { leaf in-uses { type string; } }
+  augment "/ab:top/ab:ch" {
+    leaf shorthand { type string; }
+    case cs { leaf cl { type string; } }
+  }
+  augment "/ab:top/ab:ch/ab:c1" { leaf in-case { type string; } }
+  augment "/ab:top/ab:l" {
+    when "ab:k = 'x'";
+    if-feature feat;
+    leaf lx { type string; }
+  }
+  augment "/ab:r/ab:input" { leaf in-in { type string; } }
+  augment "/ab:r/ab:output" { leaf in-out { type string; } }
+  augment "/ab:n" { leaf in-n { type string; } }
+  augment "/ab:ro" { leaf in-ro { type string; } }
+  feature feat;
+}

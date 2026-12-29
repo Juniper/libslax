@@ -1,0 +1,28 @@
+module: aug-bad
+module: aug-base
+  +--rw top
+  |  +--rw a?  string
+  |  +--rw l* [k]
+  |  |  +--rw k  string
+  |  +--rw (ch)?
+  |  |  +--:(c1)
+  |  |  |  +--rw x?  string
+  |  |  +--:(sh)
+  |  |     +--rw sh?  string
+  |  +--rw bd:d?  string
+  |  +--rw bd:d?  string
+  |  +--rw bd:a?  string
+  |  +--rw bd:d?  string
+  +--ro ro
+     +--ro s?  string
+     +--ro bd:cfg?  string
+
+  rpcs:
+    +---x r
+       +---w input
+       |  +--ro i?  string
+       +--ro output
+
+  notifications:
+    +---n n
+       +--ro nl?  string

@@ -1,1 +1,2 @@
 ../../../tests/yangc/ex7950-example-augment.yang:8:3: error: module 'ietf-interfaces' not found
+../../../tests/yangc/ex7950-example-augment.yang:15:3: error: unknown prefix 'if' in augment target 'if:interfaces/if:interface'

@@ -1,0 +1,32 @@
+module: aug-chain
+module: aug-z
+module: aug-y
+module: aug-x
+module: aug-base
+  +--rw top
+  |  +--rw a?  string
+  |  +--rw l* [k]
+  |  |  +--rw k  string
+  |  +--rw (ch)?
+  |  |  +--:(c1)
+  |  |  |  +--rw x?  string
+  |  |  +--:(sh)
+  |  |     +--rw sh?  string
+  |  +--rw az:zt?  string
+  |  +--rw ax:xc
+  |     +--rw xl?  string
+  |     +--rw ay:yc
+  |        +--rw yl?  string
+  |        +--rw az:zl?  string
+  +--ro ro
+     +--ro s?  string
+
+  rpcs:
+    +---x r
+       +---w input
+       |  +--ro i?  string
+       +--ro output
+
+  notifications:
+    +---n n
+       +--ro nl?  string

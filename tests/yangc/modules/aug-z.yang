@@ -1,0 +1,15 @@
+module aug-z {
+  yang-version 1.1;
+  namespace "urn:test:aug-z";
+  prefix az;
+  import aug-base { prefix ab; }
+  import aug-x { prefix ax; }
+  import aug-y { prefix ay; }
+
+  augment "/ab:top/ax:xc/ay:yc" {
+    leaf zl { type string; }
+  }
+  augment "/ab:top" {
+    leaf zt { type string; }
+  }
+}

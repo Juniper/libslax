@@ -1,0 +1,37 @@
+module: aug-kinds
+  +--rw own
+     +--rw gc [uses g]
+        +--rw gl?  string [uses g]
+        +--rw in-uses?  string [augmented, augment /own/gc]
+module: aug-base
+  +--rw top
+  |  +--rw a?  string
+  |  +--rw l* [k]
+  |  |  +--rw k  string
+  |  |  +--rw ak:lx?  string {feat} [augmented, augment /ab:top/ab:l, when augment]
+  |  +--rw (ch)?
+  |     +--:(c1)
+  |     |  +--rw x?  string
+  |     |  +--rw ak:in-case?  string [augmented, augment /ab:top/ab:ch/ab:c1]
+  |     +--:(sh) [implicit]
+  |     |  +--rw sh?  string
+  |     +--:(ak:shorthand) [implicit, augmented, augment /ab:top/ab:ch]
+  |     |  +--rw shorthand?  string [augment /ab:top/ab:ch]
+  |     +--:(ak:cs) [augmented, augment /ab:top/ab:ch]
+  |        +--rw cl?  string [augment /ab:top/ab:ch]
+  +--ro ro
+     +--ro s?  string
+     +--ro ak:in-ro?  string [augmented, augment /ab:ro]
+
+  rpcs:
+    +---x r
+       +---w input
+       |  +--ro i?  string
+       |  +--ro ak:in-in?  string [augmented, augment /ab:r/ab:input]
+       +--ro output [implicit]
+          +--ro ak:in-out?  string [augmented, augment /ab:r/ab:output]
+
+  notifications:
+    +---n n
+       +--ro nl?  string
+       +--ro ak:in-n?  string [augmented, augment /ab:n]

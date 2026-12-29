@@ -1,0 +1,17 @@
+module aug-base {
+  yang-version 1.1;
+  namespace "urn:test:aug-base";
+  prefix ab;
+
+  container top {
+    leaf a { type string; }
+    list l { key "k"; leaf k { type string; } }
+    choice ch {
+      case c1 { leaf x { type string; } }
+      leaf sh { type string; }
+    }
+  }
+  container ro { config false; leaf s { type string; } }
+  rpc r { input { leaf i { type string; } } }
+  notification n { leaf nl { type string; } }
+}

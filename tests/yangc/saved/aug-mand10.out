@@ -1,0 +1,37 @@
+module: aug-mand10
+  +--rw own
+     +--rw m7  string
+module: aug-base
+  +--rw top
+  |  +--rw a?  string
+  |  +--rw l* [k]
+  |  |  +--rw k  string
+  |  +--rw (ch)?
+  |  |  +--:(c1)
+  |  |  |  +--rw x?  string
+  |  |  +--:(sh)
+  |  |  |  +--rw sh?  string
+  |  |  +--:(am:mc)
+  |  |     +--rw m8  string
+  |  +--rw am:m1  string
+  |  +--rw am:m2* [k]
+  |  |  +--rw k  string
+  |  +--rw am:m3
+  |  |  +--rw mm  string
+  |  +--rw am:m4!
+  |  |  +--rw mm  string
+  |  +--rw am:ok?  string
+  |  +--rw am:m5  string
+  +--ro ro
+     +--ro s?  string
+     +--ro am:m6  string
+
+  rpcs:
+    +---x r
+       +---w input
+       |  +--ro i?  string
+       +--ro output
+
+  notifications:
+    +---n n
+       +--ro nl?  string

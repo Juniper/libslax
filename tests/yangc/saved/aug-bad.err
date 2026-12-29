@@ -1,0 +1,6 @@
+../../../tests/yangc/aug-bad.yang:7:3: error: augment target 'ab:nothere' not found (no 'nothere')
+../../../tests/yangc/aug-bad.yang:8:3: error: augment target '/ab:top/ab:a' is a leaf, which cannot be augmented
+../../../tests/yangc/aug-bad.yang:9:3: error: unknown prefix 'zz' in augment target 'zz:top'
+../../../tests/yangc/aug-bad.yang:10:3: error: augment target '/ab:r' is a rpc, which cannot be augmented
+../../../tests/yangc/aug-bad.yang:11:46: error: config true is not allowed under config false node 'ro'
+../../../tests/yangc/aug-bad.yang:14:5: error: duplicate name 'd' (first one at line 13)

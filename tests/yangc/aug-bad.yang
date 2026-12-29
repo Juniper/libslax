@@ -1,0 +1,18 @@
+module aug-bad {
+  yang-version 1.1;
+  namespace "urn:test:aug-bad";
+  prefix bd;
+  import aug-base { prefix ab; }
+
+  augment "/ab:nothere" { leaf q { type string; } }
+  augment "/ab:top/ab:a" { leaf q { type string; } }
+  augment "/zz:top" { leaf q { type string; } }
+  augment "/ab:r" { leaf q { type string; } }
+  augment "/ab:ro" { leaf cfg { type string; config true; } }
+  augment "/ab:top" {
+    leaf d { type string; }
+    leaf d { type string; }
+    leaf a { type string; }
+  }
+  augment "/ab:top" { leaf d { type string; } }
+}

@@ -1,0 +1,39 @@
+module aug-mand11 {
+  yang-version 1.1;
+  namespace "urn:test:aug-mand11";
+  prefix am;
+  import aug-base { prefix ab; }
+
+  container own { }
+
+  /* Another module, config, no when */
+  augment "/ab:top" {
+    leaf m1 { type string; mandatory true; }
+  }
+  augment "/ab:top" {
+    list m2 { key k; min-elements 1; leaf k { type string; } }
+  }
+  augment "/ab:top" {
+    container m3 { leaf mm { type string; mandatory true; } }
+  }
+  augment "/ab:top" {
+    container m4 { presence "p"; leaf mm { type string; mandatory true; } }
+    leaf ok { type string; }
+  }
+  /* With a when */
+  augment "/ab:top" {
+    when "ab:a = 'x'";
+    leaf m5 { type string; mandatory true; }
+  }
+  /* State data */
+  augment "/ab:ro" {
+    leaf m6 { type string; mandatory true; }
+  }
+  /* Same module */
+  augment "/own" {
+    leaf m7 { type string; mandatory true; }
+  }
+  augment "/ab:top/ab:ch" {
+    case mc { leaf m8 { type string; mandatory true; } }
+  }
+}

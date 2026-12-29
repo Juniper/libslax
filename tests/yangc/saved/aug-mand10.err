@@ -1,0 +1,5 @@
+../../../tests/yangc/aug-mand10.yang:10:3: error: augment adds mandatory node 'm1' to another module's 'top'
+../../../tests/yangc/aug-mand10.yang:13:3: error: augment adds mandatory node 'm2' to another module's 'top'
+../../../tests/yangc/aug-mand10.yang:16:3: error: augment adds mandatory node 'm3' to another module's 'top'
+../../../tests/yangc/aug-mand10.yang:24:3: error: augment adds mandatory node 'm5' to another module's 'top'
+../../../tests/yangc/aug-mand10.yang:29:3: error: augment adds mandatory node 'm6' to another module's 'ro'

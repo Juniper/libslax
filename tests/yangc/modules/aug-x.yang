@@ -1,0 +1,10 @@
+module aug-x {
+  yang-version 1.1;
+  namespace "urn:test:aug-x";
+  prefix ax;
+  import aug-base { prefix ab; }
+
+  augment "/ab:top" {
+    container xc { leaf xl { type string; } }
+  }
+}
