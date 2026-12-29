@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.345.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                xmlns:p="urn:outer" version="1.0">
+
+  <!--
+    A namespace declared on xsl:when, xsl:otherwise, xsl:sort or
+    xsl:with-param is in scope for its own expressions and body, and
+    only there: "p:after" is in urn:outer whichever branch ran.
+
+    xsltproc:
+    <out xmlns:p="urn:outer"><s>2</s><s>3</s><s>1</s><c>3</c><d>1</d>
+    <p:w xmlns:p="urn:one"/><p:after/><p:w xmlns:p="urn:two"/>
+    <p:after/><p:o xmlns:p="urn:three"/><p:after/></out>
+  -->
+  <xsl:template match="/">
+    <out>
+      <xsl:for-each select="top/a">
+        <xsl:sort xmlns:e="urn:q" select="e:k"/>
+        <s><xsl:value-of select="@v"/></s>
+      </xsl:for-each>
+      <xsl:call-template name="t">
+        <xsl:with-param xmlns:e="urn:q" name="p" select="count(top/a/e:k)"/>
+      </xsl:call-template>
+      <xsl:apply-templates select="top/a[1]" mode="d">
+        <xsl:with-param xmlns:e="urn:q" name="p" select="string(top/a[2]/e:k)"/>
+      </xsl:apply-templates>
+      <xsl:apply-templates select="top/a"/>
+    </out>
+  </xsl:template>
+  <xsl:template name="t">
+    <xsl:param name="p"/>
+    <c><xsl:value-of select="$p"/></c>
+  </xsl:template>
+  <xsl:template match="a" mode="d">
+    <xsl:param name="p"/>
+    <d><xsl:value-of select="$p"/></d>
+  </xsl:template>
+  <xsl:template match="a">
+    <xsl:choose>
+      <xsl:when xmlns:p="urn:one" xmlns:e="urn:q"
+                test="@v = 1 and e:k = 3">
+        <xsl:element name="{concat('p', ':w')}"/>
+      </xsl:when>
+      <xsl:when xmlns:p="urn:two" test="@v = 2">
+        <xsl:element name="{concat('p', ':w')}"/>
+      </xsl:when>
+      <xsl:otherwise xmlns:p="urn:three">
+        <xsl:element name="{concat('p', ':o')}"/>
+      </xsl:otherwise>
+    </xsl:choose>
+    <xsl:element name="{concat('p', ':after')}"/>
+  </xsl:template>
+</xsl:stylesheet>

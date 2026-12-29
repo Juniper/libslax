@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet highwater xml pin_08.344.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A streaming for-each matches the select's steps, however they're
+    spelled: "child::" and spaces around the steps change nothing.
+
+    xsltproc:
+    <out><k><i>1</i><i>2</i><i>3</i><i>4</i></k><m><i>5</i><i>6</i>
+    <i>7</i></m><n><i>8</i><i>9</i><i>10</i></n></out>
+  -->
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="k">
+    <k><xsl:for-each select="child::item"><i><xsl:value-of select="."/></i></xsl:for-each></k>
+  </xsl:template>
+  <xsl:template match="m">
+    <m><xsl:for-each select=" item "><i><xsl:value-of select="."/></i></xsl:for-each></m>
+  </xsl:template>
+  <xsl:template match="n">
+    <n><xsl:for-each select="child::p / child::item"><i><xsl:value-of select="."/></i></xsl:for-each></n>
+  </xsl:template>
+</xsl:stylesheet>

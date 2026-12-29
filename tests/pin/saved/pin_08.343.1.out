@@ -1,0 +1,20 @@
+compiled 2 patterns
+<out>
+   <s1 n="a"/>
+   <s2 n="a"/>
+   <dot n="a"/>
+   <at n="a"/>
+   <num n="a"/>
+   <s1 n="b"/>
+   <s2 n="b"/>
+   <w n="b"/>
+   <dot n="b"/>
+   <at n="b"/>
+   <num n="b"/>
+   <s1 n="d"/>
+   <s2 n="d"/>
+   <c n="d"/>
+   <dot n="d"/>
+   <e n="d"/>
+   <num n="d"/>
+</out>

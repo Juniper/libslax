@@ -811,6 +811,12 @@ EXTRA_DIST = \
     pin_08.341.xml \
     pin_08.342.in \
     pin_08.342.xml \
+    pin_08.343.in \
+    pin_08.343.xml \
+    pin_08.344.in \
+    pin_08.344.xml \
+    pin_08.345.in \
+    pin_08.345.xml \
     pin_08.docs/f.xml \
     pin_08.docs/g.xml \
     pin_08.docs/files.xml \

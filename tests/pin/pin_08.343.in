@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.343.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A test is the XPath boolean of its value: a node-set is true when
+    it has a node, even one with no text, and a number when it isn't
+    zero.  "." is always true, and "@x" is true when x is there, even
+    when it's empty.
+
+    xsltproc:
+    <out><s1 n="a"/><s2 n="a"/><dot n="a"/><at n="a"/><num n="a"/>
+    <s1 n="b"/><s2 n="b"/><w n="b"/><dot n="b"/><at n="b"/><num n="b"/>
+    <s1 n="d"/><s2 n="d"/><c n="d"/><dot n="d"/><e n="d"/><num n="d"/></out>
+  -->
+  <xsl:template match="/"><out><xsl:apply-templates select="top/*"/></out></xsl:template>
+  <xsl:template match="*">
+    <xsl:if test="self::*"><s1 n="{name()}"/></xsl:if>
+    <xsl:if test="self::node()"><s2 n="{name()}"/></xsl:if>
+    <xsl:choose><xsl:when test="@zz|self::b"><w n="{name()}"/></xsl:when></xsl:choose>
+    <xsl:if test="count(e)"><c n="{name()}"/></xsl:if>
+    <xsl:if test="count(zz)"><bad n="{name()}"/></xsl:if>
+    <xsl:if test="0 * 1"><bad n="{name()}"/></xsl:if>
+    <xsl:if test="."><dot n="{name()}"/></xsl:if>
+    <xsl:if test="@x"><at n="{name()}"/></xsl:if>
+    <xsl:if test="e"><e n="{name()}"/></xsl:if>
+    <xsl:if test="1.5e0"><num n="{name()}"/></xsl:if>
+  </xsl:template>
+</xsl:stylesheet>
