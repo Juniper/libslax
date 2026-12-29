@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.348.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A match="/" rule in a mode runs only for an apply-templates of the
+    document node in that mode, and doesn't replace the default-mode
+    root rule.  Its xsl:apply-imports finds the imported "/" rule of
+    the same mode.  Mode "n" has no "/" rule, so the built-in one
+    applies templates to the children in mode "n".
+
+    xsltproc:
+    <r><m><i-m><m-a/></i-m></m><n-top/></r>
+  -->
+
+  <xsl:import href="pin_08.348_imp.xsl"/>
+
+  <xsl:template match="/">
+    <r>
+      <xsl:apply-templates select="/" mode="m"/>
+      <xsl:apply-templates select="/" mode="n"/>
+    </r>
+  </xsl:template>
+  <xsl:template match="/" mode="m"><m><xsl:apply-imports/></m></xsl:template>
+  <xsl:template match="a" mode="m"><m-a/></xsl:template>
+  <xsl:template match="top" mode="n"><n-top/></xsl:template>
+</xsl:stylesheet>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.349.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A match="/" rule in a mode, with no default-mode one, isn't the
+    root rule: the built-in rule runs for the document node, and
+    "top" gets its own template.
+
+    xsltproc:
+    <t/>
+  -->
+
+  <xsl:template match="/" mode="m"><m/></xsl:template>
+  <xsl:template match="top"><t/></xsl:template>
+</xsl:stylesheet>

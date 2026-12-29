@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.346.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A named template in the importing stylesheet beats the imported
+    one of the same name, whichever is compiled first, including one
+    that also has match=.  "o" is only imported.
+
+    xsltproc:
+    <r><main-n/><main-m/><imp-o/></r>
+  -->
+
+  <xsl:import href="pin_08.346_imp.xsl"/>
+
+  <xsl:template match="/">
+    <r>
+      <xsl:call-template name="n"/>
+      <xsl:call-template name="m"/>
+      <xsl:call-template name="o"/>
+    </r>
+  </xsl:template>
+  <xsl:template name="n"><main-n/></xsl:template>
+  <xsl:template name="m"><main-m/></xsl:template>
+</xsl:stylesheet>

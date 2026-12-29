@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.347.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    The importer's xsl:output settings beat the imported ones, which
+    are compiled first: method and indent come from here, and
+    omit-xml-declaration, given only in the import, from there.
+
+    xsltproc:
+    <?xml version="1.0"?>
+    <r><a/></r>
+  -->
+
+  <xsl:import href="pin_08.347_imp.xsl"/>
+  <xsl:output method="xml" indent="no"/>
+
+  <xsl:template match="/"><r><a/></r></xsl:template>
+</xsl:stylesheet>
