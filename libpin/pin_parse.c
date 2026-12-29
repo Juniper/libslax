@@ -476,6 +476,7 @@ pin_insert_push (pin_insert_t *pip, nus_node_id_t atom, nus_node_t *nodep)
     frame->ps_misc = PIN_MISC_NONE;
     frame->ps_misc_here = FALSE;
     frame->ps_late_keep = PIN_LATE_NONE;
+    frame->ps_late_node = 0;
     frame->ps_late_defer = FALSE;
     frame->ps_late_hold = FALSE;
     frame->ps_late_first = nus_node_id_null_atom();
@@ -529,98 +530,170 @@ pin_parse_late_child (pin_rulebook_t *rb, uint32_t parent,
 }
 
 /*
+ * Return the node in the late globals' input set of a child named
+ * 'name_id' of the set's node 'parent', or 0 if it isn't in the set
+ */
+static uint32_t
+pin_parse_late_node (pin_rulebook_t *rb, uint32_t parent,
+                     nus_name_id_t name_id)
+{
+    if (parent == PIN_LATE_NONE || parent == PIN_LATE_ALL || rb == NULL
+            || parent >= rb->prb_keep_count)
+        return 0;
+
+    for (uint32_t idx = rb->prb_keeps[parent].pk_child; idx;
+            idx = rb->prb_keeps[idx].pk_next) {
+        pin_keep_t *pkp = &rb->prb_keeps[idx];
+        if (pkp->pk_wild || nus_name_id_equal(pkp->pk_name, name_id))
+            return idx;
+    }
+
+    return 0;
+}
+
+/* The groups whose input set holds node 'node' (prb_late_in) */
+static uint32_t
+pin_parse_late_in (pin_rulebook_t *rb, uint32_t node)
+{
+    return (node && node < rb->prb_late_mask_count)
+        ? rb->prb_late_in[node] : 0;
+}
+
+/* The groups whose K is at or below node 'node' (prb_late_spine) */
+static uint32_t
+pin_parse_late_spine (pin_rulebook_t *rb, uint32_t node)
+{
+    return (node && node < rb->prb_late_mask_count)
+        ? rb->prb_late_spine[node] : 0;
+}
+
+/* The groups of kind 'kind' */
+static uint32_t
+pin_parse_late_kinds (pin_rulebook_t *rb, unsigned kind)
+{
+    uint32_t mask = 0;
+
+    for (uint32_t g = 0; g < rb->prb_late_group_count; g++) {
+        if (rb->prb_late_groups[g].plg_kind == kind)
+            mask |= 1u << g;
+    }
+
+    return mask;
+}
+
+/*
+ * Return those of the groups 'mask' that templates must wait for:
+ * built when an element closes (CLOSE or FIRST), and not built yet
+ */
+static uint32_t
+pin_parse_late_waiting (pin_parse_t *parsep, uint32_t mask)
+{
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+
+    mask &= ~parsep->pp_late_built;
+    if (rb == NULL || !parsep->pp_late_bound || mask == 0)
+        return 0;
+
+    return mask & (pin_parse_late_kinds(rb, PIN_GLATE_CLOSE)
+                   | pin_parse_late_kinds(rb, PIN_GLATE_FIRST));
+}
+
+/*
  * Place the input element just pushed, named 'name_id', in the late
  * globals' input set, below its parent's place.  Return TRUE if it is
- * in the set.
+ * in the set.  Once all the groups whose set holds it are built, it
+ * isn't read; if one of those is not first-only, it's a second
+ * element where one was expected (pin_insert_late_again).
  */
 static nus_boolean_t
 pin_insert_late_open (pin_parse_t *parsep, nus_name_id_t name_id)
 {
+    pin_rulebook_t *rb = parsep->pp_rulebook;
     pin_insert_t *pip = parsep->pp_insert;
     pin_istack_t *psp = pin_insert_input_frame(pip);
-    uint32_t parent = pip->pin_stack[pip->pin_depth - 1].ps_late_keep;
+    pin_istack_t *parentp = &pip->pin_stack[pip->pin_depth - 1];
+    uint32_t parent = parentp->ps_late_keep;
 
-    psp->ps_late_keep = pin_parse_late_child(parsep->pp_rulebook, parent,
-                                             name_id);
-    if (psp->ps_late_keep == PIN_LATE_NONE)
+    psp->ps_late_keep = pin_parse_late_child(rb, parent, name_id);
+    if (psp->ps_late_keep == PIN_LATE_NONE) {
+        psp->ps_late_node = 0;
         return FALSE;
-
-    if (parsep->pp_late_built) {
-        /* A later match of a first-only path isn't read */
-        if (parsep->pp_rulebook->prb_late_kind == PIN_GLATE_FIRST) {
-            psp->ps_late_keep = PIN_LATE_NONE;
-            return FALSE;
-        }
-
-        pin_insert_late_again(parsep, name_id);
     }
 
-    return TRUE;
+    psp->ps_late_node = (parent == PIN_LATE_ALL) ? parentp->ps_late_node
+        : pin_parse_late_node(rb, parent, name_id);
+
+    uint32_t in = pin_parse_late_in(rb, psp->ps_late_node);
+    uint32_t built = in & parsep->pp_late_built;
+    if (built == 0)
+        return TRUE;
+
+    /* A later match of a first-only path isn't read */
+    if (built & ~pin_parse_late_kinds(rb, PIN_GLATE_FIRST))
+        pin_insert_late_again(parsep, name_id);
+
+    if (in & ~parsep->pp_late_built)
+        return TRUE;
+
+    psp->ps_late_keep = PIN_LATE_NONE;
+    psp->ps_late_node = 0;
+    return FALSE;
 }
 
 /*
- * Build the late globals, with the document node as their context:
- * their input set is complete.
+ * Build late group 'group', with the document node as its context:
+ * its input set is complete.  Then build each join whose groups are
+ * all built.  A group is one bit of pp_late_built.
  */
 static void
-pin_parse_late_build (pin_parse_t *parsep)
+pin_parse_late_build (pin_parse_t *parsep, uint32_t group)
 {
+    pin_rulebook_t *rb = parsep->pp_rulebook;
     pin_insert_t *pip = parsep->pp_insert;
 
-    parsep->pp_late_built = 1;
+    parsep->pp_late_built |= 1u << group;
     if (PSU_BIT_TEST(parsep->pp_flags, PIN_PF_DEBUG)) {
-        psu_log("pin_parse_late_build: store before the late globals");
+        psu_log("pin_parse_late_build: store before the late globals"
+                " (group %u)", group);
         pin_parse_dump(parsep);
     }
 
     pin_exec_run_late(&parsep->pp_exec, parsep,
-                      parsep->pp_rulebook->prb_late_ops,
+                      rb->prb_late_groups[group].plg_ops,
                       pip->pin_stack[0].ps_atom);
 
+    /* Joins come after the groups they need, those needing fewer first */
+    for (uint32_t g = 0; g < rb->prb_late_group_count; g++) {
+        pin_late_group_t *plgp = &rb->prb_late_groups[g];
+        if (plgp->plg_kind != PIN_GLATE_NONE
+                || (parsep->pp_late_built & (1u << g))
+                || (plgp->plg_needs & ~parsep->pp_late_built))
+            continue;
+
+        parsep->pp_late_built |= 1u << g;
+        pin_exec_run_late(&parsep->pp_exec, parsep, plgp->plg_ops,
+                          pip->pin_stack[0].ps_atom);
+    }
+
     /*
-     * What's below an open element is kept no longer.  The spine
-     * stays, so a second element on it is found (pin_insert_late_open).
+     * What's below an open element is kept no longer once its groups
+     * are built.  The spine stays, so a second element on it is found
+     * (pin_insert_late_open).
      */
     for (nus_depth_t depth = 0; depth <= pip->pin_depth; depth++) {
-        if (pip->pin_stack[depth].ps_late_keep == PIN_LATE_ALL)
-            pip->pin_stack[depth].ps_late_keep = PIN_LATE_NONE;
+        pin_istack_t *psp = &pip->pin_stack[depth];
+        if (psp->ps_late_keep == PIN_LATE_ALL
+                && !(pin_parse_late_in(rb, psp->ps_late_node)
+                     & ~parsep->pp_late_built))
+            psp->ps_late_keep = PIN_LATE_NONE;
     }
 }
 
 /*
- * True if the late globals are built when "psp"'s element, in their
- * input set, opens or closes ("kind", PIN_GLATE_OPEN, _CLOSE or
- * _FIRST)
- */
-static nus_boolean_t
-pin_parse_late_due (pin_parse_t *parsep, pin_istack_t *psp, unsigned kind)
-{
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-
-    return (rb != NULL && parsep->pp_late_bound && !parsep->pp_late_built
-            && rb->prb_late_kind == kind
-            && psp->ps_late_keep != PIN_LATE_NONE);
-}
-
-/*
- * True while templates must wait for the late globals: they're built
- * when an element closes, and that hasn't happened yet
- */
-static nus_boolean_t
-pin_parse_late_waits (pin_parse_t *parsep)
-{
-    pin_rulebook_t *rb = parsep->pp_rulebook;
-
-    return (rb != NULL && parsep->pp_late_bound && !parsep->pp_late_built
-            && (rb->prb_late_kind == PIN_GLATE_CLOSE
-                || rb->prb_late_kind == PIN_GLATE_FIRST));
-}
-
-/*
- * An element on the input set's path, at 'level' (the root element is
- * 1), is closing.  K's close completes the set, and so does the close
- * of an element above K: with prb_globals_once, no more of the set
- * can follow.  For PIN_GLATE_FIRST, K is a first-only path's last
+ * An element in the input set, at 'level' (the root element is 1),
+ * is closing.  A CLOSE group is complete at the close of its K or of
+ * an element above K (its spine): with prb_globals_once, no more of
+ * its set can follow.  A FIRST group's K is a first-only path's last
  * step, and its first close completes the set; the root's close
  * means there's no match.
  */
@@ -628,31 +701,52 @@ static void
 pin_parse_late_close (pin_parse_t *parsep, pin_istack_t *psp,
                       unsigned level)
 {
-    unsigned k_level = parsep->pp_rulebook
-        ? parsep->pp_rulebook->prb_late_k_level : 0;
+    pin_rulebook_t *rb = parsep->pp_rulebook;
 
-    if (pin_parse_late_due(parsep, psp, PIN_GLATE_CLOSE)
-            && level <= k_level)
-        pin_parse_late_build(parsep);
-    else if (pin_parse_late_due(parsep, psp, PIN_GLATE_FIRST)
-            && (level == k_level || level == 1))
-        pin_parse_late_build(parsep);
+    if (rb == NULL || !parsep->pp_late_bound
+            || psp->ps_late_keep == PIN_LATE_NONE)
+        return;
+
+    uint32_t spine = pin_parse_late_spine(rb, psp->ps_late_node);
+    for (uint32_t g = 0; g < rb->prb_late_group_count; g++) {
+        pin_late_group_t *plgp = &rb->prb_late_groups[g];
+        if (parsep->pp_late_built & (1u << g))
+            continue;
+
+        if ((plgp->plg_kind == PIN_GLATE_CLOSE && level <= plgp->plg_k_level
+                 && (spine & (1u << g)))
+                || (plgp->plg_kind == PIN_GLATE_FIRST
+                    && (level == 1 || (level == plgp->plg_k_level
+                                       && psp->ps_late_node == plgp->plg_k))))
+            pin_parse_late_build(parsep, g);
+    }
 }
 
 /*
  * The root element's attributes are in the store.  If they are all
- * the late globals read (PIN_GLATE_OPEN), build them now, before the
- * root's rule runs.
+ * a group reads (PIN_GLATE_OPEN), build it now, before the root's
+ * rule runs.
  */
 static void
 pin_insert_late_attribs (pin_parse_t *parsep)
 {
+    pin_rulebook_t *rb = parsep->pp_rulebook;
     pin_insert_t *pip = parsep->pp_insert;
 
-    if (pip->pin_depth == 1
-            && pin_parse_late_due(parsep, pin_insert_input_frame(pip),
-                                  PIN_GLATE_OPEN))
-        pin_parse_late_build(parsep);
+    if (rb == NULL || pip->pin_depth != 1 || !parsep->pp_late_bound)
+        return;
+
+    pin_istack_t *psp = pin_insert_input_frame(pip);
+    if (psp->ps_late_keep == PIN_LATE_NONE)
+        return;
+
+    for (uint32_t g = 0; g < rb->prb_late_group_count; g++) {
+        pin_late_group_t *plgp = &rb->prb_late_groups[g];
+        if (plgp->plg_kind == PIN_GLATE_OPEN
+                && !(parsep->pp_late_built & (1u << g))
+                && psp->ps_late_node == plgp->plg_k)
+            pin_parse_late_build(parsep, g);
+    }
 }
 
 /*
@@ -2015,8 +2109,7 @@ pin_parse_late_defer (pin_parse_t *parsep, nus_name_id_t name_id,
     pin_rulebook_t *rb = parsep->pp_rulebook;
     pin_insert_t *pip = parsep->pp_insert;
 
-    if (!pin_parse_late_waits(parsep) || !rb->prb_late_read
-	    || pip->pin_depth == 0)
+    if (rb == NULL || !rb->prb_late_read || pip->pin_depth == 0)
 	return FALSE;
 
     pin_istack_t *parent = pin_insert_input_frame(pip);
@@ -2026,16 +2119,32 @@ pin_parse_late_defer (pin_parse_t *parsep, nus_name_id_t name_id,
 	    || parent->ps_late_keep == PIN_LATE_ALL)
 	return FALSE;
 
+    /* The groups read that wait, with K at or below the parent */
+    uint32_t node = parent->ps_late_node;
+    uint32_t wait = pin_parse_late_waiting(parsep, rb->prb_late_read_groups
+					   & pin_parse_late_spine(rb, node));
+    if (wait == 0)
+	return FALSE;
+
     if (!parent->ps_late_defer) {
 	/*
-	 * A child on the path runs live; its own children may wait.
-	 * Not for a first-only path: one of its elements may close
-	 * before the first match does.
+	 * A child on the path of each waiting group, above its K, runs
+	 * live; its own children may wait.  Not for a first-only
+	 * path: one of its elements may close before the first match
+	 * does.
 	 */
-	if (rb->prb_late_kind != PIN_GLATE_FIRST
-		&& pin_parse_late_child(rb, parent->ps_late_keep, name_id)
-		!= PIN_LATE_NONE
-		&& pip->pin_depth < rb->prb_late_k_level)
+	uint32_t child = pin_parse_late_node(rb, parent->ps_late_keep,
+					     name_id);
+	nus_boolean_t live = (child != 0);
+	for (uint32_t g = 0; live && g < rb->prb_late_group_count; g++) {
+	    pin_late_group_t *plgp = &rb->prb_late_groups[g];
+	    if ((wait & (1u << g))
+		    && (plgp->plg_kind == PIN_GLATE_FIRST
+			|| plgp->plg_k == node
+			|| !(pin_parse_late_in(rb, child) & (1u << g))))
+		live = FALSE;
+	}
+	if (live)
 	    return FALSE;
 
 	parent->ps_late_defer = TRUE;
@@ -2205,9 +2314,14 @@ pin_parse_close_element (pin_parse_t *parsep, const char *prefix,
     } else
 	pin_insert_close(parsep, prefix, name);
 
-    /* Our close built the late globals, so our parent's kept children run */
+    /* Our close built the groups our parent waits for, so its kept
+       children run */
     inp = pin_insert_input_frame(pip);
-    if (inp->ps_late_defer && parsep->pp_late_built)
+    pin_rulebook_t *rb = parsep->pp_rulebook;
+    if (inp->ps_late_defer && rb
+	    && !pin_parse_late_waiting(parsep, rb->prb_late_read_groups
+				       & pin_parse_late_spine(rb,
+							inp->ps_late_node)))
 	pin_parse_late_flush(parsep, inp);
 
     if (pip->pin_depth != 0 || body->pbe_depth == 0)
@@ -3267,8 +3381,20 @@ pin_body_exec_advance (pin_parse_t *parsep)
 	case BIA_VALUE_OF: {
 	    /*
 	     * select="@attr": emit the named attribute value from the
-	     * matched element as text.
+	     * matched element as text.  Any other select is the AVT
+	     * "{select}" in nbi_text.
 	     */
+	    if (!nus_name_id_is_null(instr->nbi_text)) {
+		const char *avt = pin_parse_namepool_string(parsep,
+							    instr->nbi_text);
+		char *val = avt ? pin_body_avt_expand(parsep, bfp, avt, FALSE)
+		    : NULL;
+		if (val && *val)
+		    pin_insert_text(parsep, val, strlen(val), NUS_TYPE_TEXT);
+		xo_free(val);
+		break;
+	    }
+
 	    const char *aname = pin_parse_namepool_string(parsep,
 							  instr->nbi_select);
 	    if (aname) {
@@ -3559,7 +3685,7 @@ pin_parse_handle_rule (pin_parse_t *parsep, nus_name_id_t name_id,
      */
     nus_rule_t late_rule;
     if (use_body && (prp->nr_flags & PRF_LATE_SELF)
-	    && pin_parse_late_waits(parsep)
+	    && pin_parse_late_waiting(parsep, prp->nr_late_groups)
 	    && !nus_op_id_is_null(prp->nr_tree_ops)
 	    && nus_rstate_id_is_null(prp->nr_new_state)) {
 	late_rule = *prp;
@@ -3962,17 +4088,20 @@ pin_parse (pin_parse_t *parsep)
     }
 
     /* The late globals have their places from the start */
-    if (prbp && !parsep->pp_late_bound
-	    && !nus_op_id_is_null(prbp->prb_late_ops)) {
+    if (prbp && !parsep->pp_late_bound && prbp->prb_late_group_count) {
 	parsep->pp_late_bound = 1;
-	pin_exec_bind_late(&parsep->pp_exec, parsep, prbp->prb_late_ops);
+	for (uint32_t g = 0; g < prbp->prb_late_group_count; g++)
+	    pin_exec_bind_late(&parsep->pp_exec, parsep,
+			       prbp->prb_late_groups[g].plg_ops);
 
         /* Keep their input from the document node down */
         uint32_t late_keep = prbp->prb_late_keep;
         if (late_keep != 0 && late_keep < prbp->prb_keep_count
-                && prbp->prb_late_kind != PIN_GLATE_ALL)
+                && prbp->prb_late_kind != PIN_GLATE_ALL) {
             pip->pin_stack[0].ps_late_keep
                 = prbp->prb_keeps[late_keep].pk_all ? PIN_LATE_ALL : late_keep;
+            pip->pin_stack[0].ps_late_node = late_keep;
+        }
     }
 
     for (;;) {

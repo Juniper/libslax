@@ -116,6 +116,26 @@ typedef struct pin_keep_s {
 #define PIN_GLATE_CLOSE	2	/* At K's close */
 #define PIN_GLATE_ALL	3	/* At the root's close (prb_globals_late) */
 #define PIN_GLATE_FIRST	4	/* At K's first close, or the root's */
+#define PIN_GLATE_SPLIT	5	/* In groups, each at its own K */
+
+/*
+ * The late globals in groups (prb_late_groups).  Globals on separate
+ * branches (/a/b/x and /a/c/y) have no K but the root, so each group
+ * of those sharing a K (kind OPEN, CLOSE or FIRST) is built at its
+ * own.  A join reads no input, only late globals of other groups
+ * (plg_needs), and is built once they are.  With one group, it holds
+ * prb_late_kind's K and ops.  Groups are bits in a mask.
+ */
+#define PIN_LATE_GROUPS_MAX 32
+
+typedef struct pin_late_group_s {
+    uint8_t plg_kind;		/* PIN_GLATE_OPEN, _CLOSE or _FIRST,
+				   or _NONE for a join */
+    uint8_t plg_k_level;	/* K's level (the root element is 1) */
+    uint32_t plg_k;		/* K's node in prb_keeps; 0 for a join */
+    uint32_t plg_needs;		/* A join: the groups it reads */
+    nus_op_id_t plg_ops;	/* Builds its globals */
+} pin_late_group_t;
 
 /* Flags for pk_misc */
 #define PIN_KMISC_HERE	(1<<0)	/* Keep the element's misc children */
@@ -248,6 +268,10 @@ typedef struct pin_global_decl_s {
     nus_op_id_t pgd_ops;	/* Ops that build and bind it, or null */
     nus_srcloc_t pgd_src;	/* The declaration, for a cycle error */
     pin_reads_t pgd_reads;	/* What its ops read and run */
+    struct pin_keep_build_s *pgd_build; /* What its ops read of the
+				   input, or NULL (pin_late_mark) */
+    uint8_t pgd_group;		/* Its group's index + 1, or 0 */
+    uint32_t pgd_needs;		/* The groups its value needs */
 } pin_global_decl_t;
 
 /*
@@ -684,6 +708,18 @@ typedef struct pin_rulebook_s {
     uint32_t              prb_late_k;     /* The input set's node for K,
 					     the element whose close
 					     completes it */
+    pin_late_group_t     *prb_late_groups; /* The groups, when
+					     pin_late_split(); one unless
+					     PIN_GLATE_SPLIT */
+    uint32_t              prb_late_group_count;
+    uint32_t              prb_late_read_groups; /* Groups that some
+					     rule reads (nr_late_groups) */
+    uint32_t             *prb_late_in;    /* Per prb_keeps node of the
+					     input set: the groups whose
+					     set holds it */
+    uint32_t             *prb_late_spine; /* Per node: the groups whose
+					     K is at or below it */
+    uint32_t              prb_late_mask_count; /* Entries in each */
     bool                  prb_retain_all; /* An XPath reaches outside its
 					     context node's subtree and
 					     ancestors, so the whole input

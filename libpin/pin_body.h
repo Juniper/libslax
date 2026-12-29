@@ -40,7 +40,7 @@
 #define BIA_EMIT_OPEN   1   /* Emit static open tag to output */
 #define BIA_EMIT_TEXT   2   /* Emit static text content to output */
 #define BIA_EMIT_CLOSE  3   /* Emit static close tag to output */
-#define BIA_VALUE_OF    7   /* Emit the matched element's attribute nbi_select */
+#define BIA_VALUE_OF    7   /* Emit attribute nbi_select, or AVT nbi_text */
 #define BIA_JUMP        8   /* Unconditional fall-through join point (follows nbi_next) */
 #define BIA_IF          9   /* Conditional: if true, follow nbi_next; if false, nbi_else */
 #define BIA_GOTO       10   /* Unconditional jump to nbi_else (used for else-branch skip) */

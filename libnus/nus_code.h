@@ -66,7 +66,8 @@ typedef struct nus_body_instr_s {
     nus_body_instr_id_t nbi_else;    /* BIA_IF: first instruction after the true-body */
     nus_body_instr_type_t nbi_type;
     nus_name_id_t nbi_tag;           /* BIA_EMIT_OPEN / BIA_EMIT_CLOSE: tag name atom */
-    nus_name_id_t nbi_text;          /* BIA_EMIT_TEXT: text content atom */
+    nus_name_id_t nbi_text;          /* BIA_EMIT_TEXT: text content atom;
+				       BIA_VALUE_OF: "{select}" AVT */
     nus_name_id_t nbi_select;        /* BIA_EMIT_OPEN: attribute string;
 				       BIA_VALUE_OF: attribute name;
 				       BIA_FOR_EACH: select;
@@ -90,6 +91,7 @@ typedef uint8_t nus_action_type_t; /* PIA_*, in pin_rules.h */
 typedef struct nus_rule_s {
     nus_rule_id_t nr_next;	/* Next rule for this state */
     uint32_t nr_flags;		/* Flags for this rule */
+    uint32_t nr_late_groups;	/* PRF_LATE_READ: the late groups read */
     pa_bitmap_id_t nr_bitmap;	/* Elements affected by this rule */
     nus_action_type_t nr_action;	/* What to do when the rule matches */
     nus_name_id_t nr_mode;	/* Mode (namepool atom; null = default mode) */

@@ -307,7 +307,16 @@ pin_eval_rtf_vars (pin_rulebook_t *rb, uint32_t idx, const pin_xexpr_t *xexp)
 static const char *const pin_xexpr_string_funcs[] = {
     "not", "true", "false", "concat", "contains", "starts-with",
     "translate", "substring", "substring-before", "substring-after",
-    NULL
+    "string", "string-length", "normalize-space", "number", "boolean",
+    "floor", "ceiling", "round", NULL
+};
+
+/*
+ * Functions in pin_xexpr_string_funcs that read the context node's
+ * string value when called with no argument
+ */
+static const char *const pin_xexpr_context_funcs[] = {
+    "string", "string-length", "normalize-space", "number", NULL
 };
 
 /*
@@ -407,7 +416,9 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
             }
         }
 
-        if (colon || !pin_xexpr_name_in(func, pin_xexpr_string_funcs))
+        if (colon || !pin_xexpr_name_in(func, pin_xexpr_string_funcs)
+                || (xewp->xew_args == 0
+                    && pin_xexpr_name_in(func, pin_xexpr_context_funcs)))
             xexp->px_flags |= PXF_CALLS;
         if (colon) {
             xexp->px_flags |= PXF_PCALL;
@@ -1604,8 +1615,9 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    continue;
 
 	/*
-	 * xsl:value-of -> BIA_VALUE_OF of "@name", or BIA_EMIT_TEXT of a
-	 * literal; pin_subtree_attrs_only() allows nothing else.
+	 * xsl:value-of -> BIA_VALUE_OF of "@name", BIA_EMIT_TEXT of a
+	 * literal, or BIA_VALUE_OF of the AVT "{select}" for any other
+	 * expression pin_subtree_attrs_only() allows.
 	 */
 	if (pin_is_xsl(child, "value-of")) {
 	    if (child == rb->prb_stream_self) {
@@ -1618,10 +1630,34 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    pin_xexpr_t *xexp = pin_xexpr_get(rb, sel ? (const char *) sel : "");
+
+	    pin_pxk_t kind = pin_xexpr_kind(xexp);
+	    if (kind != PXK_ATTR && kind != PXK_LITERAL && sel) {
+		/* Any other expression runs as the AVT "{select}" */
+		nus_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
+		if (bip != NULL) {
+		    xo_buffer_t abuf, vbuf;
+		    xo_buf_init(&abuf);
+		    xo_buf_init(&vbuf);
+		    xo_buf_append_str(&abuf, "{");
+		    xo_buf_append_str(&abuf, (const char *) sel);
+		    xo_buf_append_str(&abuf, "}");
+		    xo_buf_force_nul(&abuf);
+
+		    nus_srcloc_t loc = pin_src_attr(rb, child, "select");
+		    (void) pin_compile_body_avt(rb, child, &loc,
+						xo_buf_data(&abuf, 0), &vbuf);
+		    bip->nbi_type = BIA_VALUE_OF;
+		    bip->nbi_text = nus_namepool_atom(rb->prb_workspace,
+						     xo_buf_data(&vbuf, 0),
+						     TRUE);
+		    xo_buf_cleanup(&abuf);
+		    xo_buf_cleanup(&vbuf);
+		}
+	    }
 	    if (sel)
 		xmlFree(sel);
 
-	    pin_pxk_t kind = pin_xexpr_kind(xexp);
 	    if (kind == PXK_ATTR) {
 		/* The attribute's value is emitted as the rule fires */
 		nus_body_instr_t *bip = pin_body_instr_new(rb, nextp, NULL);
@@ -2455,6 +2491,19 @@ pin_expr_attr_or_var (pin_rulebook_t *rb, const char *s, size_t len)
 	    || (kind == PXK_VAR && !(xexp->px_flags & PXF_QVAR)));
 }
 
+/* Return true if node has disable-output-escaping="yes" */
+static bool
+pin_value_of_doe (xmlNodePtr node)
+{
+    xmlChar *doe = xmlGetProp(node,
+			      (const xmlChar *) "disable-output-escaping");
+    bool yes = (doe && xmlStrcmp(doe, (const xmlChar *) "yes") == 0);
+
+    if (doe)
+	xmlFree(doe);
+    return yes;
+}
+
 /*
  * Return true if the AVT expression s (len bytes) reads nothing but
  * the context node's attributes, variables (and paths from them) and
@@ -2587,11 +2636,10 @@ pin_compile_body_avt (pin_rulebook_t *rb, xmlNodePtr node,
  * Return true if every node in node's subtree, skipping the subtree of
  * skip, is one BIA_ runs without the context element's children, which
  * a streaming for-each doesn't retain: literal elements and text,
- * xsl:text, xsl:value-of of an attribute or literal, xsl:if/choose on
- * attributes, and the output instructions around them.  AVTs must
- * pass pin_expr_body_avt().  Anything else (variables, copy-of,
- * general expressions) returns false, and the template keeps
- * buffering.
+ * xsl:text, xsl:value-of, xsl:if/choose on attributes, and the output
+ * instructions around them.  AVTs and value-of selects must pass
+ * pin_expr_body_avt().  Anything else (xsl:variable, copy-of, child
+ * paths) returns false, and the template keeps buffering.
  */
 static bool
 pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
@@ -2606,12 +2654,20 @@ pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
 		return false;
 
 	} else if (pin_is_xsl(child, "value-of")) {
+	    /*
+	     * "@name" or a literal, or any expression an AVT may hold,
+	     * without disable-output-escaping
+	     */
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    pin_xexpr_t *xexp = pin_xexpr_get(rb, sel ? (const char *) sel : "");
 	    pin_pxk_t kind = pin_xexpr_kind(xexp);
+	    bool ok = (kind == PXK_ATTR || kind == PXK_LITERAL);
+	    if (!ok && sel && !pin_value_of_doe(child))
+		ok = pin_expr_body_avt(rb, (const char *) sel,
+				       strlen((const char *) sel));
 	    if (sel)
 		xmlFree(sel);
-	    if (kind != PXK_ATTR && kind != PXK_LITERAL)
+	    if (!ok)
 		return false;
 
 	} else if (pin_is_xsl(child, "if") || pin_is_xsl(child, "when")) {
@@ -2961,14 +3017,8 @@ pin_self_reader_ok (pin_rulebook_t *rb, xmlNodePtr node)
     if (xexp == NULL)
 	return false;
 
-    if (pin_is_xsl(node, "value-of")) {
-	xmlChar *doe = xmlGetProp(node,
-				  (const xmlChar *) "disable-output-escaping");
-	bool yes = (doe && xmlStrcmp(doe, (const xmlChar *) "yes") == 0);
-	if (doe)
-	    xmlFree(doe);
-	return (!yes && pin_xexpr_kind(xexp) == PXK_SELF);
-    }
+    if (pin_is_xsl(node, "value-of"))
+	return (!pin_value_of_doe(node) && pin_xexpr_kind(xexp) == PXK_SELF);
 
     char buf[256];
     return (pin_xexpr_kind(xexp) == PXK_SELF
@@ -3305,26 +3355,28 @@ pin_keep_flatten_node (pin_rulebook_t *rb, pin_keep_build_t *kbp,
 }
 
 /*
- * Merge builder node 'src', and below it, into node 'dst': 'dst'
- * then reads all that either does.  'src' stays where it is.
+ * Merge node 'src' of builder 'skbp', and below it, into node 'dst'
+ * of builder 'dkbp', which may be the same: 'dst' then reads all that
+ * either does.  'src' stays where it is.
  */
 static void
-pin_keep_merge (pin_keep_build_t *kbp, uint32_t dst, uint32_t src)
+pin_keep_merge (pin_keep_build_t *dkbp, uint32_t dst,
+		pin_keep_build_t *skbp, uint32_t src)
 {
-    if (kbp->pkb_nodes[src].pkn_all)
-	kbp->pkb_nodes[dst].pkn_all = true;
-    kbp->pkb_nodes[dst].pkn_misc |= kbp->pkb_nodes[src].pkn_misc;
+    if (skbp->pkb_nodes[src].pkn_all)
+	dkbp->pkb_nodes[dst].pkn_all = true;
+    dkbp->pkb_nodes[dst].pkn_misc |= skbp->pkb_nodes[src].pkn_misc;
 
-    for (uint32_t child = kbp->pkb_nodes[src].pkn_child; child;
-	    child = kbp->pkb_nodes[child].pkn_next) {
-	uint32_t into = pin_keep_child(kbp, dst,
-				       kbp->pkb_nodes[child].pkn_name);
+    for (uint32_t child = skbp->pkb_nodes[src].pkn_child; child;
+	    child = skbp->pkb_nodes[child].pkn_next) {
+	uint32_t into = pin_keep_child(dkbp, dst,
+				       skbp->pkb_nodes[child].pkn_name);
 	if (into == 0) {
-	    kbp->pkb_failed = true;
+	    dkbp->pkb_failed = true;
 	    return;
 	}
 
-	pin_keep_merge(kbp, into, child);
+	pin_keep_merge(dkbp, into, skbp, child);
     }
 }
 
@@ -3349,7 +3401,7 @@ pin_keep_wild_merge (pin_keep_build_t *kbp, uint32_t idx)
 	while (child) {
 	    uint32_t next = kbp->pkb_nodes[child].pkn_next;
 	    if (child != wild)
-		pin_keep_merge(kbp, wild, child);
+		pin_keep_merge(kbp, wild, kbp, child);
 	    child = next;
 	}
 
@@ -8377,6 +8429,8 @@ pin_gdecl_find (pin_rulebook_t *rb, nus_name_id_t nid)
     return 0;
 }
 
+static void pin_late_build_drop (pin_keep_build_t **kbpp);
+
 /*
  * Claim global "nid" for the declaration "child" at import precedence
  * "prec": return its record's index + 1, emptied for the new
@@ -8419,6 +8473,7 @@ pin_gdecl_claim (pin_rulebook_t *rb, nus_name_id_t nid, int16_t prec,
     gdp->pgd_reads.prs_var_count = 0;
     gdp->pgd_reads.prs_call_count = 0;
     gdp->pgd_src = pin_src_node(rb, child);
+    pin_late_build_drop(&gdp->pgd_build);	/* A hidden declaration's */
 
     return idx;
 }
@@ -8536,16 +8591,12 @@ pin_brec_end (pin_rulebook_t *rb, xmlNodePtr node)
 }
 
 /*
- * Return the builder that collects what the globals read of the
- * input (prb_late_build), from the document node, making it on first
- * use.  Returns NULL if out of memory.
+ * Make a builder for what a global reads of the input, from the
+ * document node.  Returns NULL if out of memory.
  */
 static pin_keep_build_t *
-pin_late_build_get (pin_rulebook_t *rb)
+pin_late_build_new (void)
 {
-    if (rb->prb_late_build)
-	return rb->prb_late_build;
-
     pin_keep_build_t *kbp = pin_calloc(1, sizeof(*kbp));
     if (kbp == NULL)
 	return NULL;
@@ -8558,20 +8609,57 @@ pin_late_build_get (pin_rulebook_t *rb)
 
     /* The run time matches "*" to any name (pk_wild) */
     kbp->pkb_star = true;
-    rb->prb_late_build = kbp;
     return kbp;
 }
 
-/* Free the late globals' builder (prb_late_build) */
+/* Free builder "*kbpp", if any */
+static void
+pin_late_build_drop (pin_keep_build_t **kbpp)
+{
+    if (*kbpp == NULL)
+	return;
+
+    pin_keep_build_clean(*kbpp);
+    xo_free(*kbpp);
+    *kbpp = NULL;
+}
+
+/*
+ * Return the builder that collects what all the globals read of the
+ * input (prb_late_build), making it on first use.  Returns NULL if
+ * out of memory.
+ */
+static pin_keep_build_t *
+pin_late_build_get (pin_rulebook_t *rb)
+{
+    if (rb->prb_late_build == NULL)
+	rb->prb_late_build = pin_late_build_new();
+
+    return rb->prb_late_build;
+}
+
+/*
+ * Add what one global read of the input ("gkbp", its pgd_build) to
+ * the union ("kbp")
+ */
+static void
+pin_late_build_add (pin_keep_build_t *kbp, pin_keep_build_t *gkbp)
+{
+    if (gkbp->pkb_failed)
+	kbp->pkb_failed = true;
+    if (gkbp->pkb_far)
+	kbp->pkb_far = true;
+    if (!kbp->pkb_failed)
+	pin_keep_merge(kbp, 0, gkbp, 0);
+}
+
+/* Free the late globals' builders: the union and each global's own */
 static void
 pin_late_build_free (pin_rulebook_t *rb)
 {
-    if (rb->prb_late_build == NULL)
-	return;
-
-    pin_keep_build_clean(rb->prb_late_build);
-    xo_free(rb->prb_late_build);
-    rb->prb_late_build = NULL;
+    pin_late_build_drop(&rb->prb_late_build);
+    for (uint32_t i = 0; i < rb->prb_gdecl_count; i++)
+	pin_late_build_drop(&rb->prb_gdecls[i].pgd_build);
 }
 
 /* One-argument functions that read only their argument's first node */
@@ -8722,9 +8810,9 @@ pin_late_first_path (pin_rulebook_t *rb, xmlNodePtr child, const char *sel,
 }
 
 /*
- * Note in the late globals' builder that global "gdp" reads only the
- * first match of its path (pin_late_first_path), or, with "path"
- * NULL, that it doesn't
+ * Note in builder "kbp" that global "gdp" reads only the first match
+ * of its path (pin_late_first_path), or, with "path" NULL, that it
+ * doesn't.  "path" is freed or kept.
  */
 static void
 pin_late_first_note (pin_keep_build_t *kbp, pin_global_decl_t *gdp,
@@ -8756,8 +8844,9 @@ pin_late_first_note (pin_keep_build_t *kbp, pin_global_decl_t *gdp,
  * at index "idx" - 1, with the globals they read.  pin_compile() links
  * them into prb_global_ops.  A parameter's binding takes any value
  * given at run time instead.  What it reads of the input goes into
- * prb_late_build, so a global that reads the input can be built once
- * that much of it has been read.
+ * its own builder (pgd_build) and the union (prb_late_build), so a
+ * global that reads the input can be built once that much of it has
+ * been read.
  */
 static void
 pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
@@ -8765,6 +8854,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 {
     nus_op_id_t head = nus_op_id_null_atom();
     pin_keep_build_t *kbp = pin_late_build_get(rb);
+    pin_keep_build_t *gkbp = kbp ? pin_late_build_new() : NULL;
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
@@ -8772,7 +8862,7 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 	.poc_node = child,
 	.poc_global = 1,
 	.poc_doc_depth = 0,
-	.poc_keep = kbp,
+	.poc_keep = gkbp,
     };
 
     rb->prb_gdecl_cur = idx;
@@ -8804,13 +8894,17 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 
     pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
     pin_reads_drop_locals(rb, &gdp->pgd_reads, child);
+    if (gkbp)
+	pin_late_build_add(kbp, gkbp);
 
-    if (nus_op_id_is_null(head))
+    if (nus_op_id_is_null(head)) {
+	pin_late_build_drop(&gkbp);
 	return;
+    }
 
     if (cur.poc_reach != XO_REACH_SELF || pin_ops_read_input(rb, head))
 	gdp->pgd_input = 1;
-    if ((cur.poc_reach & XO_REACH_OTHER) || kbp == NULL)
+    if ((cur.poc_reach & XO_REACH_OTHER) || gkbp == NULL)
 	gdp->pgd_unplaced = 1;
     if (pin_ops_call_out(rb, head))
 	gdp->pgd_calls = 1;
@@ -8818,9 +8912,11 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
     if (gdp->pgd_input && !gdp->pgd_unplaced) {
 	int steps = 0;
 	char *path = pin_late_first_path(rb, child, sel, &steps);
-	pin_late_first_note(kbp, gdp, path, steps);
+	pin_late_first_note(kbp, gdp, path ? pin_strdup(path) : NULL, steps);
+	pin_late_first_note(gkbp, gdp, path, steps);
     }
 
+    gdp->pgd_build = gkbp;
     gdp->pgd_ops = head;
 }
 
@@ -9046,10 +9142,14 @@ pin_reads_follow (pin_rulebook_t *rb, pin_reads_t *rp,
  * value, PIN_LATE_ALL).  If "first", every global that reads the input
  * reads only the first match of kbp's first-only path, so when the set
  * is just that path, K is its last step and the first one to close
- * completes the set.
+ * completes the set.  The set's node is put in *rootp; *splitp is set
+ * when the set places as ALL only because K is the root element, or
+ * without prb_globals_once, or as CLOSE, where a global's K may be
+ * below the set's: groups may do better (pin_late_groups_make).
  */
 static uint8_t
-pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first)
+pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first,
+		uint32_t *rootp, bool *splitp)
 {
     if (kbp == NULL || kbp->pkb_failed || kbp->pkb_far)
 	return PIN_GLATE_ALL;
@@ -9067,6 +9167,7 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first)
     if (root == PIN_KEEP_ALL)
 	return PIN_GLATE_ALL;
 
+    *rootp = root;
     pin_keep_t *keeps = rb->prb_keeps;
     uint32_t kidx = root;
     uint8_t level = 0;
@@ -9104,13 +9205,378 @@ pin_late_place (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first)
     }
 
     /* K is the root element, which closes at the end anyway */
-    if (level == 1 || !rb->prb_globals_once)
+    if (level == 1 || !rb->prb_globals_once) {
+	*splitp = true;
 	return PIN_GLATE_ALL;
+    }
 
+    *splitp = true;
     rb->prb_late_keep = root;
     rb->prb_late_k = kidx;
     rb->prb_late_k_level = level;
     return PIN_GLATE_CLOSE;
+}
+
+/* Where one global's input set is complete (pin_late_place_one) */
+typedef struct pin_late_place_s {
+    uint8_t plp_level;		/* K's level (the root element is 1) */
+    const char *plp_names[XO_REACH_NAMES_MAX]; /* K's path from the
+				   root element, in the builder */
+} pin_late_place_t;
+
+/*
+ * Place one global's input set ("kbp", its pgd_build) as
+ * pin_late_place() places the union, but on the builder's tree, and
+ * return the PIN_GLATE_* kind, with K's path and level in "plp".
+ * "first" says the global reads only the first match of its path.
+ */
+static uint8_t
+pin_late_place_one (pin_rulebook_t *rb, pin_keep_build_t *kbp, bool first,
+		    pin_late_place_t *plp)
+{
+    if (kbp == NULL || kbp->pkb_failed || kbp->pkb_far)
+	return PIN_GLATE_ALL;
+
+    for (uint32_t i = 0; i < kbp->pkb_count; i++) {
+	if (kbp->pkb_nodes[i].pkn_misc) {
+	    kbp->pkb_nodes[i].pkn_all = true;
+	    first = false;
+	}
+    }
+
+    pin_keep_wild_merge(kbp, 0);
+    if (kbp->pkb_failed || kbp->pkb_nodes[0].pkn_all)
+	return PIN_GLATE_ALL;
+
+    pin_keep_bnode_t *nodes = kbp->pkb_nodes;
+    uint32_t idx = 0;
+    uint8_t level = 0;
+    for (;;) {
+	uint32_t child = nodes[idx].pkn_child;
+	if (child == 0 || nodes[child].pkn_next || nodes[child].pkn_all
+		|| nodes[child].pkn_child == 0)
+	    break;
+	if (level + 1 >= XO_REACH_NAMES_MAX)
+	    return PIN_GLATE_ALL;
+
+	plp->plp_names[level] = nodes[child].pkn_name;
+	idx = child;
+	level += 1;
+    }
+
+    uint32_t leaf = nodes[idx].pkn_child;
+    if (first && kbp->pkb_first_path && !kbp->pkb_first_mixed
+	    && level + 1 == kbp->pkb_first_steps
+	    && leaf && nodes[leaf].pkn_next == 0
+	    && (nodes[leaf].pkn_all || nodes[leaf].pkn_child == 0)) {
+	plp->plp_names[level] = nodes[leaf].pkn_name;
+	plp->plp_level = level + 1;
+	return PIN_GLATE_FIRST;
+    }
+
+    if (level == 0) {
+	if (leaf == 0 || nodes[leaf].pkn_next || nodes[leaf].pkn_all)
+	    return PIN_GLATE_ALL;
+
+	plp->plp_names[0] = nodes[leaf].pkn_name;
+	plp->plp_level = 1;
+	return PIN_GLATE_OPEN;
+    }
+
+    if (level == 1 || !rb->prb_globals_once)
+	return PIN_GLATE_ALL;
+
+    plp->plp_level = level;
+    return PIN_GLATE_CLOSE;
+}
+
+/*
+ * Return the child of the input set's node "idx" (in prb_keeps) that
+ * an element named "name" falls in, or 0
+ */
+static uint32_t
+pin_late_keep_child (pin_rulebook_t *rb, uint32_t idx, const char *name)
+{
+    pin_keep_t *keeps = rb->prb_keeps;
+    nus_name_id_t nid = nus_namepool_atom(rb->prb_workspace, name, TRUE);
+
+    for (uint32_t child = keeps[idx].pk_child; child;
+	    child = keeps[child].pk_next) {
+	if (keeps[child].pk_wild || nus_name_id_equal(keeps[child].pk_name,
+						      nid))
+	    return child;
+    }
+
+    return 0;
+}
+
+/*
+ * Add "bit" to the in mask of the input set's node "kidx" and those
+ * below it that global builder "kbp"'s node "bidx" and those below it
+ * fall in
+ */
+static void
+pin_late_in_mark (pin_rulebook_t *rb, pin_keep_build_t *kbp, uint32_t bidx,
+		  uint32_t kidx, uint32_t bit)
+{
+    rb->prb_late_in[kidx] |= bit;
+    if (rb->prb_keeps[kidx].pk_all)
+	return;
+
+    for (uint32_t child = kbp->pkb_nodes[bidx].pkn_child; child;
+	    child = kbp->pkb_nodes[child].pkn_next) {
+	uint32_t kchild = pin_late_keep_child(rb, kidx,
+					      kbp->pkb_nodes[child].pkn_name);
+	if (kchild)
+	    pin_late_in_mark(rb, kbp, child, kchild, bit);
+    }
+}
+
+/* Make the input set's in and spine masks, empty; false if no memory */
+static bool
+pin_late_masks_new (pin_rulebook_t *rb)
+{
+    uint32_t count = rb->prb_keep_count;
+
+    rb->prb_late_in = pin_calloc(count, sizeof(*rb->prb_late_in));
+    rb->prb_late_spine = pin_calloc(count, sizeof(*rb->prb_late_spine));
+    if (rb->prb_late_in == NULL || rb->prb_late_spine == NULL) {
+	xo_free(rb->prb_late_in);
+	xo_free(rb->prb_late_spine);
+	rb->prb_late_in = NULL;
+	rb->prb_late_spine = NULL;
+	return false;
+    }
+
+    rb->prb_late_mask_count = count;
+    return true;
+}
+
+/* Free the groups and masks (pin_late_groups_make) */
+static void
+pin_late_groups_free (pin_rulebook_t *rb)
+{
+    xo_free(rb->prb_late_groups);
+    xo_free(rb->prb_late_in);
+    xo_free(rb->prb_late_spine);
+    rb->prb_late_groups = NULL;
+    rb->prb_late_in = NULL;
+    rb->prb_late_spine = NULL;
+    rb->prb_late_group_count = 0;
+    rb->prb_late_mask_count = 0;
+
+    for (uint32_t i = 0; i < rb->prb_gdecl_count; i++) {
+	rb->prb_gdecls[i].pgd_group = 0;
+	rb->prb_gdecls[i].pgd_needs = 0;
+    }
+}
+
+/* Add "bit" to the in mask of every node below "idx" in the input set */
+static void
+pin_late_in_all (pin_rulebook_t *rb, uint32_t idx, uint32_t bit)
+{
+    rb->prb_late_in[idx] |= bit;
+    if (rb->prb_keeps[idx].pk_all)
+	return;
+
+    for (uint32_t child = rb->prb_keeps[idx].pk_child; child;
+	    child = rb->prb_keeps[child].pk_next)
+	pin_late_in_all(rb, child, bit);
+}
+
+/*
+ * The late globals are one group, placed by pin_late_place(): make it
+ * group 0, holding the whole input set, with K's spine the path down
+ * to prb_late_k.  Returns false if out of memory.
+ */
+static bool
+pin_late_group_single (pin_rulebook_t *rb)
+{
+    uint32_t root = rb->prb_late_keep;
+
+    rb->prb_late_groups = pin_calloc(1, sizeof(*rb->prb_late_groups));
+    if (rb->prb_late_groups == NULL || !pin_late_masks_new(rb)) {
+	pin_late_groups_free(rb);
+	return false;
+    }
+
+    pin_late_group_t *plgp = &rb->prb_late_groups[0];
+    plgp->plg_kind = rb->prb_late_kind;
+    plgp->plg_k = rb->prb_late_k;
+    plgp->plg_k_level = rb->prb_late_k_level;
+    rb->prb_late_group_count = 1;
+
+    pin_late_in_all(rb, root, 1);
+    for (uint32_t idx = root; idx; idx = rb->prb_keeps[idx].pk_child) {
+	rb->prb_late_spine[idx] |= 1;
+	if (idx == rb->prb_late_k)
+	    break;
+    }
+
+    for (uint32_t i = 0; i < rb->prb_gdecl_count; i++) {
+	pin_global_decl_t *gdp = &rb->prb_gdecls[i];
+	if (gdp->pgd_late && !nus_op_id_is_null(gdp->pgd_ops)) {
+	    gdp->pgd_group = 1;
+	    gdp->pgd_needs = 1;
+	}
+    }
+
+    return true;
+}
+
+/*
+ * Find or add the group of "kind" with K "k" and "needs" among
+ * "groups", returning its index, or -1 when there's no room
+ */
+static int
+pin_late_group_find (pin_late_group_t *groups, uint32_t *countp,
+		     uint8_t kind, uint32_t k, uint8_t level, uint32_t needs)
+{
+    for (uint32_t g = 0; g < *countp; g++) {
+	if (groups[g].plg_kind == kind && groups[g].plg_k == k
+		&& groups[g].plg_needs == needs)
+	    return (int) g;
+    }
+
+    if (*countp >= PIN_LATE_GROUPS_MAX)
+	return -1;
+
+    pin_late_group_t *plgp = &groups[*countp];
+    bzero(plgp, sizeof(*plgp));
+    plgp->plg_kind = kind;
+    plgp->plg_k = k;
+    plgp->plg_k_level = level;
+    plgp->plg_needs = needs;
+    *countp += 1;
+    return (int) (*countp - 1);
+}
+
+/*
+ * The union input set (at node "root" of prb_keeps) has no K but the
+ * root element.  Place each late global that reads the input on its
+ * own (pin_late_place_one), and put those whose K is the same node of
+ * the union, with the same kind, in a group.  A join (a late global
+ * that reads no input) goes in a group by the groups it needs, joins
+ * that need fewer groups first, so a join is built after any join it
+ * reads.  Then make the in and spine masks.  Returns false, with no
+ * groups, if a global places as ALL, if there's only one group or too
+ * many, or if a global that reads the input also reads another
+ * group's global (simplification: such a group would wait on another
+ * as well as its K).
+ */
+static bool
+pin_late_groups_make (pin_rulebook_t *rb, uint32_t root)
+{
+    uint32_t count = rb->prb_gdecl_count;
+    pin_global_decl_t *gdecls = rb->prb_gdecls;
+    pin_late_group_t groups[PIN_LATE_GROUPS_MAX];
+    uint32_t ngroups = 0;
+
+    if (!pin_late_masks_new(rb))
+	return false;
+
+    for (uint32_t i = 0; i < count; i++) {
+	pin_global_decl_t *gdp = &gdecls[i];
+	if (!gdp->pgd_late || !gdp->pgd_input
+		|| nus_op_id_is_null(gdp->pgd_ops))
+	    continue;
+
+	pin_late_place_t place;
+	uint8_t kind = pin_late_place_one(rb, gdp->pgd_build,
+					  gdp->pgd_first, &place);
+	if (kind == PIN_GLATE_ALL)
+	    goto fail;
+
+	/* K must be a node of the union, not below one kept whole */
+	uint32_t spine[XO_REACH_NAMES_MAX + 1];
+	uint32_t k = root;
+	spine[0] = root;
+	for (uint8_t level = 0; level < place.plp_level; level++) {
+	    if (rb->prb_keeps[k].pk_all)
+		goto fail;
+	    k = pin_late_keep_child(rb, k, place.plp_names[level]);
+	    if (k == 0)
+		goto fail;
+	    spine[level + 1] = k;
+	}
+
+	int g = pin_late_group_find(groups, &ngroups, kind, k,
+				    place.plp_level, 0);
+	if (g < 0)
+	    goto fail;
+
+	uint32_t bit = 1u << g;
+	gdp->pgd_group = g + 1;
+	gdp->pgd_needs = bit;
+	for (uint8_t level = 0; level <= place.plp_level; level++)
+	    rb->prb_late_spine[spine[level]] |= bit;
+	pin_late_in_mark(rb, gdp->pgd_build, 0, root, bit);
+    }
+
+    if (ngroups < 2)
+	goto fail;
+
+    /* A global needs the groups of the late globals it reads */
+    for (bool changed = true; changed; ) {
+	changed = false;
+	for (uint32_t i = 0; i < count; i++) {
+	    pin_global_decl_t *gdp = &gdecls[i];
+	    if (!gdp->pgd_late || nus_op_id_is_null(gdp->pgd_ops))
+		continue;
+
+	    uint32_t needs = gdp->pgd_needs;
+	    for (uint32_t j = 0; j < gdp->pgd_reads.prs_var_count; j++) {
+		uint32_t ridx = pin_gdecl_find(rb, gdp->pgd_reads.prs_vars[j]);
+		if (ridx && gdecls[ridx - 1].pgd_late)
+		    needs |= gdecls[ridx - 1].pgd_needs;
+	    }
+
+	    if (needs != gdp->pgd_needs) {
+		gdp->pgd_needs = needs;
+		changed = true;
+	    }
+	}
+    }
+
+    for (uint32_t i = 0; i < count; i++) {
+	pin_global_decl_t *gdp = &gdecls[i];
+	if (!gdp->pgd_late || nus_op_id_is_null(gdp->pgd_ops))
+	    continue;
+	if (gdp->pgd_input ? gdp->pgd_needs != (1u << (gdp->pgd_group - 1))
+		: gdp->pgd_needs == 0)
+	    goto fail;
+    }
+
+    for (int bits = 1; bits <= PIN_LATE_GROUPS_MAX; bits++) {
+	for (uint32_t i = 0; i < count; i++) {
+	    pin_global_decl_t *gdp = &gdecls[i];
+	    if (!gdp->pgd_late || gdp->pgd_input
+		    || nus_op_id_is_null(gdp->pgd_ops)
+		    || __builtin_popcount(gdp->pgd_needs) != bits)
+		continue;
+
+	    int g = pin_late_group_find(groups, &ngroups, PIN_GLATE_NONE, 0,
+					0, gdp->pgd_needs);
+	    if (g < 0)
+		goto fail;
+	    gdp->pgd_group = g + 1;
+	}
+    }
+
+    rb->prb_late_groups = pin_calloc(ngroups, sizeof(*groups));
+    if (rb->prb_late_groups == NULL)
+	goto fail;
+
+    memcpy(rb->prb_late_groups, groups, ngroups * sizeof(*groups));
+    rb->prb_late_group_count = ngroups;
+    rb->prb_late_keep = root;
+    rb->prb_late_k = 0;
+    rb->prb_late_k_level = 0;
+    return true;
+
+ fail:
+    pin_late_groups_free(rb);
+    return false;
 }
 
 /* Do the late globals read misc in the input (see pin_late_place)? */
@@ -9136,7 +9602,26 @@ pin_late_split (pin_rulebook_t *rb)
 {
     return (rb->prb_late_kind == PIN_GLATE_OPEN
 	    || rb->prb_late_kind == PIN_GLATE_CLOSE
-	    || rb->prb_late_kind == PIN_GLATE_FIRST);
+	    || rb->prb_late_kind == PIN_GLATE_FIRST
+	    || rb->prb_late_kind == PIN_GLATE_SPLIT);
+}
+
+/*
+ * Return the late groups whose globals the reads "rp" need: a join's
+ * are the groups it reads (pgd_needs)
+ */
+static uint32_t
+pin_late_reads_groups (pin_rulebook_t *rb, const pin_reads_t *rp)
+{
+    uint32_t mask = 0;
+
+    for (uint32_t i = 0; i < rp->prs_var_count; i++) {
+        uint32_t ridx = pin_gdecl_find(rb, rp->prs_vars[i]);
+        if (ridx && rb->prb_gdecls[ridx - 1].pgd_late)
+            mask |= rb->prb_gdecls[ridx - 1].pgd_needs;
+    }
+
+    return mask;
 }
 
 /* Do the reads "rp" name a late global? */
@@ -9163,7 +9648,7 @@ static bool
 pin_late_reads_self (pin_rulebook_t *rb, pin_body_rec_t *pbrp,
                      uint32_t stamp)
 {
-    if (pin_late_reads_any(rb, &pbrp->pbr_reads))
+    if (pin_late_reads_groups(rb, &pbrp->pbr_reads))
         return true;
 
     pin_reads_t calls;
@@ -9179,7 +9664,7 @@ pin_late_reads_self (pin_rulebook_t *rb, pin_body_rec_t *pbrp,
 
     pbrp->pbr_stamp = stamp;
     pin_reads_follow(rb, &reads, &calls, stamp, true);
-    bool self = pin_late_reads_any(rb, &reads);
+    bool self = (pin_late_reads_groups(rb, &reads) != 0);
 
     pin_reads_clean(&calls);
     pin_reads_clean(&reads);
@@ -9189,7 +9674,9 @@ pin_late_reads_self (pin_rulebook_t *rb, pin_body_rec_t *pbrp,
 /*
  * Set PRF_LATE_READ on each match template's rule whose body reads a
  * late global, directly or through the templates and functions it
- * runs, and PRF_LATE_SELF on those that read one in their own context.
+ * runs, with the groups it reads in nr_late_groups (their union is
+ * prb_late_read_groups), and PRF_LATE_SELF on those that read one in
+ * their own context.
  * Following a record's callees adds their reads to its own, which is
  * fine, since the records go once linking is done; the first pass
  * reads them as compiled.
@@ -9219,13 +9706,16 @@ pin_late_readers (pin_rulebook_t *rb)
         pbrp->pbr_stamp = base + i;  /* Itself, when it recurses */
         pin_reads_follow(rb, &pbrp->pbr_reads, &pbrp->pbr_reads, base + i,
                          true);
-        if (!pin_late_reads_any(rb, &pbrp->pbr_reads))
+        uint32_t groups = pin_late_reads_groups(rb, &pbrp->pbr_reads);
+        if (groups == 0)
             continue;
 
         nus_rule_t *prp = pin_rulebook_rule(rb, pbrp->pbr_rule);
         if (prp) {
             prp->nr_flags |= PRF_LATE_READ;
+            prp->nr_late_groups |= groups;
             rb->prb_late_read = true;
+            rb->prb_late_read_groups |= groups;
         }
     }
 }
@@ -9290,8 +9780,17 @@ pin_late_mark (pin_rulebook_t *rb)
     else if (unplaced || rb->prb_retain_all
                  || pin_late_reads_any(rb, &rb->prb_pat_reads))
         rb->prb_late_kind = PIN_GLATE_ALL;
-    else
-        rb->prb_late_kind = pin_late_place(rb, rb->prb_late_build, first);
+    else {
+        uint32_t root = 0;
+        bool groups = false;
+        rb->prb_late_kind = pin_late_place(rb, rb->prb_late_build, first,
+                                           &root, &groups);
+        if (groups && pin_late_groups_make(rb, root))
+            rb->prb_late_kind = PIN_GLATE_SPLIT;
+        else if (rb->prb_late_kind != PIN_GLATE_ALL
+                     && !pin_late_group_single(rb))
+            rb->prb_late_kind = PIN_GLATE_ALL;
+    }
 
     rb->prb_globals_late = (rb->prb_late_kind == PIN_GLATE_ALL);
     pin_late_build_free(rb);
@@ -9319,11 +9818,26 @@ pin_late_to_all (pin_rulebook_t *rb)
         oid = tail->nop_next;
     }
 
-    if (tail)
-        tail->nop_next = rb->prb_late_ops;
-    else
-        rb->prb_global_ops = rb->prb_late_ops;
+    /* Each group's ops, in order; with one group, prb_late_ops */
+    for (uint32_t g = 0; g < rb->prb_late_group_count; g++) {
+        nus_op_id_t head = rb->prb_late_groups[g].plg_ops;
+        if (nus_op_id_is_null(head))
+            continue;
 
+        if (tail)
+            tail->nop_next = head;
+        else
+            rb->prb_global_ops = head;
+
+        for (nus_op_id_t oid = head; !nus_op_id_is_null(oid); ) {
+            tail = pin_op_addr(rb, oid);
+            if (tail == NULL)
+                break;
+            oid = tail->nop_next;
+        }
+    }
+
+    pin_late_groups_free(rb);
     rb->prb_late_ops = nus_op_id_null_atom();
     rb->prb_late_kind = PIN_GLATE_ALL;
     rb->prb_globals_late = true;
@@ -9355,23 +9869,38 @@ pin_compile_globals_link (pin_rulebook_t *rb)
     if (count > 0) {
         uint32_t *stack = xo_realloc(NULL, count * sizeof(*stack));
 
-        /* Those that call templates or functions go last */
+        /*
+         * Those that call templates or functions go last.  With
+         * groups, each late group's go in its own plg_ops, in group
+         * order, so a join's needs are linked before it.
+         */
         int rc = 0;
-        for (int late = 0; stack && rc == 0 && late < (split ? 2 : 1);
-                late++) {
-            nus_op_id_t *headp = late ? &rb->prb_late_ops
-                : &rb->prb_global_ops;
+        bool groups = (rb->prb_late_kind == PIN_GLATE_SPLIT);
+        uint32_t passes = !split ? 1 : groups ? 1 + rb->prb_late_group_count
+            : 2;
+        for (uint32_t pass = 0; stack && rc == 0 && pass < passes; pass++) {
+            nus_op_id_t *headp = pass == 0 ? &rb->prb_global_ops
+                : groups ? &rb->prb_late_groups[pass - 1].plg_ops
+                : &rb->prb_late_ops;
             nus_op_t *tail = NULL;
+            int late = (pass != 0);
 
             for (int calls = 0; rc == 0 && calls < 2; calls++) {
                 for (uint32_t i = 0; rc == 0 && i < count; i++) {
                     pin_global_decl_t *gdp = &rb->prb_gdecls[i];
-                    if (gdp->pgd_calls == calls
-                            && (!split || gdp->pgd_late == late))
-                        rc = pin_gdecl_order(rb, i, stack, 0, headp, &tail);
+                    if (gdp->pgd_calls != calls
+                            || (split && gdp->pgd_late != late))
+                        continue;
+                    if (groups && late && gdp->pgd_group != pass)
+                        continue;
+                    rc = pin_gdecl_order(rb, i, stack, 0, headp, &tail);
                 }
             }
         }
+
+        /* One group holds the late globals' ops */
+        if (split && !groups && rb->prb_late_group_count == 1)
+            rb->prb_late_groups[0].plg_ops = rb->prb_late_ops;
 
         xo_free(stack);
     }

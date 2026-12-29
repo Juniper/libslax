@@ -67,6 +67,9 @@ typedef struct pin_istack_s {
      * that set (rulebook prb_late_keep).
      */
     uint32_t ps_late_keep;	/* PIN_LATE_*, or a node in prb_keeps */
+    uint32_t ps_late_node;	/* Our node in the set, or the one
+				   we're below if PIN_LATE_ALL; 0 if
+				   none (for prb_late_in, _spine) */
 
     /*
      * On the set's path, while the late globals wait: from our first

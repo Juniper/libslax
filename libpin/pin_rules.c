@@ -750,6 +750,14 @@ pin_rulebook_close (pin_rulebook_t *rules)
     rules->prb_keeps = NULL;
     rules->prb_keep_count = 0;
     rules->prb_keep_size = 0;
+    xo_free(rules->prb_late_groups);
+    rules->prb_late_groups = NULL;
+    rules->prb_late_group_count = 0;
+    xo_free(rules->prb_late_in);
+    rules->prb_late_in = NULL;
+    xo_free(rules->prb_late_spine);
+    rules->prb_late_spine = NULL;
+    rules->prb_late_mask_count = 0;
 
     if (rules->prb_named) {
 	xo_free(rules->prb_named);
