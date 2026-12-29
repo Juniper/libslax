@@ -226,6 +226,12 @@ yc_xml_copy_child (void *ctx UNUSED, yc_dnode_t parent, yc_dnode_t src)
     return xmlAddChild(pp, np);
 }
 
+static void
+yc_xml_set_data_type (void *ctx UNUSED, yc_dnode_t node, unsigned type)
+{
+    ((xmlNodePtr) node)->data_type = type;
+}
+
 const yc_data_ops_t yc_data_xml_ops = {
     .ydo_version = YC_DATA_OPS_VERSION,
     .ydo_first_child = yc_xml_first_child,
@@ -242,4 +248,5 @@ const yc_data_ops_t yc_data_xml_ops = {
     .ydo_copy_text = yc_xml_copy_text,
     .ydo_move_before = yc_xml_move_before,
     .ydo_copy_child = yc_xml_copy_child,
+    .ydo_set_data_type = yc_xml_set_data_type,
 };

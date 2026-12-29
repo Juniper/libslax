@@ -18,7 +18,9 @@
 #include <string.h>
 #include <ctype.h>
 
+#include <stdint.h>
 #include "yc_vint.h"
+#include <libback/back_data.h>
 
 /* Handle */
 
@@ -553,6 +555,56 @@ static void yc_vw_children (yc_valid_t *vh, uint32_t vparent,
                             yc_dnode_t dparent, uint32_t sparent,
                             const yc_vwalk_t *wp);
 
+/*
+ * Return the back_data_type_t for a value that passed its type's
+ * check.  A union uses the first member that accepts the value.
+ */
+static unsigned
+yc_vw_data_type (yc_valid_t *vh, uint32_t tnum, const char *value,
+                 yc_dnode_t dn)
+{
+    yc_type_t *tp = yc_vtype_get(vh, tnum);
+
+    if (tp == NULL)
+        return BACK_DATA_TYPE_STRING;
+
+    switch (tp->yt_bt) {
+    case YC_BT_INT8:
+    case YC_BT_INT16:
+    case YC_BT_INT32:
+    case YC_BT_INT64:
+    case YC_BT_UINT8:
+    case YC_BT_UINT16:
+    case YC_BT_UINT32:
+        return BACK_DATA_TYPE_INT64;
+
+    case YC_BT_UINT64:
+        return strtoull(value, NULL, 10) > INT64_MAX
+            ? BACK_DATA_TYPE_UINT64 : BACK_DATA_TYPE_INT64;
+
+    case YC_BT_DECIMAL64:
+        return BACK_DATA_TYPE_DOUBLE;
+
+    case YC_BT_BOOLEAN:
+        return BACK_DATA_TYPE_BOOLEAN;
+
+    case YC_BT_UNION:
+        for (unsigned i = 0; i < tp->yt_member_count; i++) {
+            yc_type_t *mp = tp->yt_members[i];
+            yc_verr_t err;
+
+            if (mp->yt_bt == YC_BT_LEAFREF)
+                continue;
+            if (yc_vtype_check(vh, mp->yt_dbid, value, dn, NULL, &err) == 0)
+                return yc_vw_data_type(vh, mp->yt_dbid, value, dn);
+        }
+        return BACK_DATA_TYPE_STRING;
+
+    default:
+        return BACK_DATA_TYPE_STRING;
+    }
+}
+
 /* Set the vnode's value from the element's text and check it */
 static void
 yc_vw_leaf (yc_valid_t *vh, uint32_t vn, yc_dnode_t dn, yc_snode_rec_t *srp,
@@ -572,6 +624,11 @@ yc_vw_leaf (yc_valid_t *vh, uint32_t vn, yc_dnode_t dn, yc_snode_rec_t *srp,
     if (tnum == 0 || yc_vtype_check(vh, tnum, text ? text : "", dn, &canon,
                                     &err) == 0) {
         yc_view_set_value(vh, vn, canon ? canon : (text ? text : ""));
+        if ((vh->yv_flags & YC_VF_SET_DATA_TYPE) && tnum
+                && vh->yv_ops->ydo_set_data_type)
+            vh->yv_ops->ydo_set_data_type(vh->yv_octx, dn,
+                    yc_vw_data_type(vh, tnum, canon ? canon : (text ? text : ""),
+                                    dn));
     } else {
         yc_vrep_t rep = {
             .yvr_severity = YC_ES_ERROR, .yvr_tag = YC_ETAG_INVALID_VALUE,

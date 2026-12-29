@@ -549,6 +549,11 @@ do_run_yangc () {
         run_binary "${YANGC}" "validate -s out/$schema.ydb $opts $xmlfile > out/$base.out 2> out/$base.err"
         check_diff ${SRCDIR}/saved/$base.out out/$base.out
         check_diff ${SRCDIR}/saved/$base.err out/$base.err
+
+        # The same data read into libnus must give the same results
+        run_binary "${YANGC}" "validate -s out/$schema.ydb --input nus $opts $xmlfile > out/$base.nus.out 2> out/$base.nus.err"
+        check_diff ${SRCDIR}/saved/$base.out out/$base.nus.out
+        check_diff ${SRCDIR}/saved/$base.err out/$base.nus.err
     done
 
     # NAME-TAG.edit is an edit-config request, applied by "yangc edit"

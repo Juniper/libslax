@@ -50,6 +50,7 @@ noinst_HEADERS = \
 libyangc_la_SOURCES = \
     yc_augment.c \
     yc_build.c \
+    yc_data_nus.c \
     yc_data_xml.c \
     yc_db.c \
     yc_store.c \

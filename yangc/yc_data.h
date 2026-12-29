@@ -82,9 +82,38 @@ typedef struct yc_data_ops_s {
 
     /* Add a deep copy of "src" as the last child of "parent" */
     yc_dnode_t (*ydo_copy_child)(void *ctx, yc_dnode_t parent, yc_dnode_t src);
+
+    /* Tag a leaf with a back_data_type_t value (optional) */
+    void (*ydo_set_data_type)(void *ctx, yc_dnode_t node, unsigned type);
 } yc_data_ops_t;
 
 /* The adapter for libxml2 elements; "ctx" is not used */
 extern const yc_data_ops_t yc_data_xml_ops;
+
+/*
+ * The adapter for libnus nodes; "ctx" is a yc_nus_t.  Data is loaded
+ * from libxml2 (for line numbers), so the edit-only ops are not set.
+ */
+extern const yc_data_ops_t yc_data_nus_ops;
+
+typedef struct yc_nus_s yc_nus_t;
+struct _xmlDoc;
+
+yc_nus_t *
+yc_nus_open (void);
+
+void
+yc_nus_close (yc_nus_t *ynp);
+
+/* Load a document into a store; returns the top element or NULL */
+yc_dnode_t
+yc_nus_load_file (yc_nus_t *ynp, const char *filename, int noblanks);
+
+yc_dnode_t
+yc_nus_load_xml (yc_nus_t *ynp, struct _xmlDoc *docp);
+
+/* Make a libxml2 document from a store's elements, for printing */
+struct _xmlDoc *
+yc_nus_to_xml (yc_nus_t *ynp, yc_dnode_t top);
 
 #endif /* LIBSLAX_YC_DATA_H */

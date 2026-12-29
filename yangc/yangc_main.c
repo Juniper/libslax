@@ -26,6 +26,7 @@
 #include "yc_build.h"
 #include "yc_store.h"
 #include "yc_valid.h"
+#include "yc_data.h"
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <libslax/slax.h>
@@ -36,7 +37,7 @@ yangc_usage (void)
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
             "[--dump-db file.ydb] [-W [no-]id|error] [--max-errors n] [--msg-ids] [--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--dump-finish] [--dump-xpath] [--strict-xpath] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
-            "       yangc validate -s file.ydb [options] file.xml ...\n"
+            "       yangc validate -s file.ydb [--input xml|nus] [options] file.xml ...\n"
             "       yangc edit -s file.ydb --running run.xml [--default-operation op] [--test-option opt] [--error-option opt] [--format fmt] request.xml\n");
 }
 
@@ -153,6 +154,8 @@ typedef struct yangc_vopts_s {
     const char *yvo_format;
     int yvo_defaults;
     int yvo_strict;
+    int yvo_nus_input;          /* --input nus */
+    yc_nus_t *yvo_nus;          /* Set when the input is read into libnus */
 } yangc_vopts_t;
 
 static void
@@ -163,26 +166,32 @@ yangc_verror (void *ctx UNUSED, const yc_error_t *ep UNUSED)
 /* Validate one file; return -1 if the data is invalid */
 static int
 yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
-                     const char *name, xmlNodePtr running)
+                     const char *name, yc_dnode_t running)
 {
-    xmlDocPtr docp = xmlReadFile(name, NULL, XML_PARSE_NONET
-                                );
-    xmlNodePtr top;
+    yc_nus_t *ynp = vop->yvo_nus;
+    xmlDocPtr docp = ynp ? NULL : xmlReadFile(name, NULL, XML_PARSE_NONET);
+    yc_dnode_t top;
     yc_eformat_t fmt = YC_EF_TEXT;
     yc_vflags_t flags = 0;
     const char *cls = vop->yvo_class ? vop->yvo_class : "config";
     int count = 0;
 
-    if (docp == NULL) {
+    if (ynp)
+        top = yc_nus_load_file(ynp, name, FALSE);
+    else
+        top = docp ? xmlDocGetRootElement(docp) : NULL;
+    if (top == NULL) {
         fprintf(stderr, "yangc: cannot parse '%s'\n", name);
+        xmlFreeDoc(docp);
         return -1;
     }
-    top = xmlDocGetRootElement(docp);
 
     if (vop->yvo_format && strcmp(vop->yvo_format, "xml") == 0)
         fmt = YC_EF_XML;
     else if (vop->yvo_format && strcmp(vop->yvo_format, "json") == 0)
         fmt = YC_EF_JSON;
+    if (ynp)
+        flags |= YC_VF_SET_DATA_TYPE;
     if (vop->yvo_defaults)
         flags |= YC_VF_ADD_DEFAULTS;
     if (vop->yvo_strict)
@@ -194,11 +203,17 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
         count = yc_validate_request(vh, top, flags);
     } else if (strcmp(cls, "reply") == 0) {
         {
-        xmlDocPtr rdoc = vop->yvo_request
-            ? xmlReadFile(vop->yvo_request, NULL, XML_PARSE_NONET) : NULL;
+        xmlDocPtr rdoc = NULL;
+        yc_dnode_t rtop = NULL;
 
-        count = yc_validate_reply(vh, top,
-                        rdoc ? xmlDocGetRootElement(rdoc) : NULL, flags);
+        if (vop->yvo_request && ynp)
+            rtop = yc_nus_load_file(ynp, vop->yvo_request, FALSE);
+        else if (vop->yvo_request) {
+            rdoc = xmlReadFile(vop->yvo_request, NULL, XML_PARSE_NONET);
+            rtop = rdoc ? xmlDocGetRootElement(rdoc) : NULL;
+        }
+
+        count = yc_validate_reply(vh, top, rtop, flags);
         if (rdoc)
             xmlFreeDoc(rdoc);
     }
@@ -233,7 +248,13 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
 
     if (vop->yvo_defaults && count == 0) {
         yc_data_add_defaults(vh);
-        xmlDocDump(stdout, docp);
+        if (ynp) {
+            xmlDocPtr ndoc = yc_nus_to_xml(ynp, top);
+
+            xmlDocDump(stdout, ndoc);
+            xmlFreeDoc(ndoc);
+        } else
+            xmlDocDump(stdout, docp);
     }
 
     xmlFreeDoc(docp);
@@ -241,8 +262,9 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
 }
 
 static int
-yangc_validate (const yangc_vopts_t *vop, int is_edit, int argc, char **argv)
+yangc_validate (yangc_vopts_t *vop, int is_edit, int argc, char **argv)
 {
+    yc_dnode_t nrunning = NULL;
     const char *why = NULL;
     yc_db_t *dbp;
     yc_valid_t *vh;
@@ -261,7 +283,23 @@ yangc_validate (const yangc_vopts_t *vop, int is_edit, int argc, char **argv)
         return 1;
     }
 
-    vh = yc_valid_open(dbp, &yc_data_xml_ops, NULL);
+    if (vop->yvo_nus_input && is_edit) {
+        fprintf(stderr, "yangc: edit supports only --input xml\n");
+        yc_db_close(dbp);
+        return 1;
+    }
+
+    if (vop->yvo_nus_input) {
+        vop->yvo_nus = yc_nus_open();
+        if (vop->yvo_nus == NULL) {
+            fprintf(stderr, "yangc: cannot open libnus workspace\n");
+            yc_db_close(dbp);
+            return 1;
+        }
+    }
+
+    vh = yc_valid_open(dbp, vop->yvo_nus ? &yc_data_nus_ops
+                       : &yc_data_xml_ops, vop->yvo_nus);
     if (vh == NULL) {
         fprintf(stderr, "yangc: cannot open validator\n");
         yc_db_close(dbp);
@@ -269,7 +307,13 @@ yangc_validate (const yangc_vopts_t *vop, int is_edit, int argc, char **argv)
     }
     yc_valid_set_error_func(vh, yangc_verror, NULL);
 
-    if (vop->yvo_running) {
+    if (vop->yvo_running && vop->yvo_nus) {
+        nrunning = yc_nus_load_file(vop->yvo_nus, vop->yvo_running, TRUE);
+        if (nrunning == NULL) {
+            fprintf(stderr, "yangc: cannot parse '%s'\n", vop->yvo_running);
+            rc = 1;
+        }
+    } else if (vop->yvo_running) {
         running = xmlReadFile(vop->yvo_running, NULL,
                               XML_PARSE_NONET | XML_PARSE_NOBLANKS);
         if (running == NULL) {
@@ -288,12 +332,14 @@ yangc_validate (const yangc_vopts_t *vop, int is_edit, int argc, char **argv)
             if (yangc_edit_file(vh, running, argv[i], vop->yvo_format) < 0)
                 rc = 1;
         } else if (yangc_validate_file(vh, vop, argv[i],
-                    running ? xmlDocGetRootElement(running) : NULL) < 0)
+                    nrunning ? nrunning
+                    : running ? xmlDocGetRootElement(running) : NULL) < 0)
             rc = 1;
 
     if (running)
         xmlFreeDoc(running);
     yc_valid_close(vh);
+    yc_nus_close(vop->yvo_nus);
     yc_db_close(dbp);
     return rc;
 }
@@ -437,6 +483,7 @@ main (int argc, char **argv)
         { "default-operation", required_argument, NULL, 1008 },
         { "test-option", required_argument, NULL, 1009 },
         { "error-option", required_argument, NULL, 1010 },
+        { "input", required_argument, NULL, 1011 },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
@@ -610,6 +657,15 @@ main (int argc, char **argv)
 
         case 1010:
             yangc_erropt = optarg;
+            break;
+
+        case 1011:
+            if (strcmp(optarg, "nus") == 0)
+                vopts.yvo_nus_input = 1;
+            else if (strcmp(optarg, "xml") != 0) {
+                fprintf(stderr, "yangc: bad --input '%s'\n", optarg);
+                return 1;
+            }
             break;
 
         case 'V':

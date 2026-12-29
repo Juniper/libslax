@@ -112,6 +112,11 @@ error or warning.  The exit status is 1 if any file has errors.
 ``--strict-order``
     List keys out of schema order are errors, not warnings.
 
+``--input xml|nus``
+    Where the data is held while it is checked.  ``nus`` reads it
+    into a libnus workspace; results are the same.  ``edit`` accepts
+    only ``xml``.
+
 The checks follow RFC 7950 section 15 and the error tags of RFC 6241
 Appendix A.  Data is never modified, except by ``--defaults``.
 
