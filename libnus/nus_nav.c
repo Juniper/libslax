@@ -789,6 +789,31 @@ nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
 }
 
 /*
+ * Add every namespace in scope on an element, its own and then the
+ * inherited ones, to the attribute text in "buf"
+ */
+size_t
+nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep,
+                  char *buf, size_t size, size_t pos)
+{
+    for (nus_node_t *cp = nus_node_addr(pwp, nus_node_child(nodep));
+            cp && cp->nn_depth > nodep->nn_depth; ) {
+        if (cp->nn_type == NUS_TYPE_NS)
+            pos = nus_nav_format_ns(pwp, cp, buf, size, pos);
+        else if (cp->nn_type != NUS_TYPE_ATTRIB
+                 && cp->nn_type != NUS_TYPE_ATSTR
+                 && cp->nn_type != NUS_TYPE_NSPREF)
+            break;
+
+        if (nus_node_id_is_null(cp->nn_next))
+            break;
+        cp = nus_node_addr(pwp, cp->nn_next);
+    }
+
+    return nus_nav_inherited_ns(pwp, nodep, buf, size, pos);
+}
+
+/*
  * Emit one node and its subtree.  Children are walked via
  * nus_node_child + nn_next (the sibling chain), never nn_next of the
  * node itself, which links to its siblings.

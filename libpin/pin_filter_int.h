@@ -45,6 +45,8 @@ struct xo_filter_data_s {
     nus_node_id_t *xfd_node_stack;  /* retained node per depth */
     size_t xfd_node_stack_max;      /* allocated slot count of xfd_node_stack */
     int xfd_node_depth;             /* index of the current (top) slot */
+    xo_buffer_t xfd_tag_buf;        /* Open tags (live names), NUL-ended */
+    xo_off_t *xfd_tag_off;          /* Each depth's tag in xfd_tag_buf */
     pin_exec_state_t *xfd_esp;      /* current exec state, for xfdo_variable_of */
     const nus_ns_map_t *xfd_compile_ns; /* in-scope prefix/uri bindings at compile site */
     size_t xfd_compile_ns_count;    /* number of entries in xfd_compile_ns */

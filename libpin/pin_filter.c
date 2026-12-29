@@ -92,6 +92,8 @@ pin_filter_data_destroy (xo_filter_data_t *dp)
     xo_buf_cleanup(&dp->xfd_result_buf);
     xo_free(dp->xfd_value_buf);
     xo_free(dp->xfd_node_stack);
+    xo_buf_cleanup(&dp->xfd_tag_buf);
+    xo_free(dp->xfd_tag_off);
     xo_free(dp);
 }
 
@@ -156,6 +158,12 @@ pin_filter_data_node_stack_grow (xo_filter_data_t *dp, size_t need)
     memset(newp + dp->xfd_node_stack_max, 0,
            (newsize - dp->xfd_node_stack_max) * sizeof(*newp));
     dp->xfd_node_stack = newp;
+
+    xo_off_t *offp = xo_realloc(dp->xfd_tag_off, newsize * sizeof(*offp));
+    if (offp == NULL)
+        return -1;
+
+    dp->xfd_tag_off = offp;
     dp->xfd_node_stack_max = newsize;
     return 0;
 }
@@ -203,23 +211,69 @@ pin_filter_data_name_eq (xo_filter_data_t *dp, xo_name_id_t id,
  * stack.  The slot starts out null_atom (unknown); pin_filter_set_cur_node
  * fills it in once the caller knows the real node id for this depth.
  */
+/*
+ * Each open element's tag is kept, by depth, for the live name() and
+ * local-name(), which run at open, before the element has a node.
+ */
 static void
 pin_filter_data_event_open (xo_filter_data_t *dp,
-			     const char *tag UNUSED, ssize_t tlen UNUSED)
+			     const char *tag, ssize_t tlen)
 {
     if (pin_filter_data_node_stack_grow(dp, (size_t) dp->xfd_node_depth + 2) < 0)
 	return;
 
     dp->xfd_node_depth += 1;
     dp->xfd_node_stack[dp->xfd_node_depth] = nus_node_id_null_atom();
+
+    xo_buffer_t *xbp = &dp->xfd_tag_buf;
+    xo_off_t off = xbp->xb_bufp ? xbp->xb_curp - xbp->xb_bufp : 0;
+
+    if (tag == NULL)
+	tlen = 0;
+    else if (tlen < 0)
+	tlen = (ssize_t) strlen(tag);
+
+    if (xo_buf_has_room(xbp, tlen + 1)) {
+	if (tlen > 0)
+	    xo_buf_append(xbp, tag, tlen);
+	*xbp->xb_curp++ = '\0';
+    } else {
+	off = -1;
+    }
+
+    dp->xfd_tag_off[dp->xfd_node_depth] = off;
 }
 
 static void
 pin_filter_data_event_close (xo_filter_data_t *dp,
 			      const char *tag UNUSED, ssize_t tlen UNUSED)
 {
-    if (dp->xfd_node_depth > 0)
-	dp->xfd_node_depth -= 1;
+    if (dp->xfd_node_depth <= 0)
+	return;
+
+    xo_off_t off = dp->xfd_tag_off[dp->xfd_node_depth];
+    if (off >= 0)
+	dp->xfd_tag_buf.xb_curp = dp->xfd_tag_buf.xb_bufp + off;
+
+    dp->xfd_node_depth -= 1;
+}
+
+/*
+ * The live filter's tag for the element open at the current depth,
+ * as pin_parse_filter_name made it, or NULL if it wasn't kept
+ */
+static const char *
+pin_filter_data_cur_tag (xo_filter_data_t *dp)
+{
+    if (dp->xfd_node_depth <= 0 || dp->xfd_tag_off == NULL)
+	return NULL;
+
+    xo_off_t off = dp->xfd_tag_off[dp->xfd_node_depth];
+    if (off < 0)
+	return NULL;
+
+    const char *tag = dp->xfd_tag_buf.xb_bufp + off;
+    return strcmp(tag, ":") == 0 ? NULL : tag;	/* ":" is too long */
 }
 
 /*
@@ -1931,6 +1985,41 @@ pin_filter_lang (xo_filter_data_t *dp, int argc UNUSED,
 }
 
 /*
+ * name() and local-name() for the live filter, which has no node-set
+ * ops: the element being opened, from its tag.  A tag is "prefix:local",
+ * or ":local" in a default namespace.  Without a tag, the answer
+ * waits for the retained tree.
+ */
+static xo_eval_ext_value_t
+pin_filter_live_name_common (xo_filter_data_t *dp, int local)
+{
+    const char *tag = pin_filter_data_cur_tag(dp);
+    if (tag == NULL)
+	return (xo_eval_ext_value_t) { .xee_type = XO_EVAL_EXT_MISSING };
+
+    const char *cp = local ? strrchr(tag, ':') : (*tag == ':' ? tag : NULL);
+
+    return (xo_eval_ext_value_t) {
+	.xee_type = XO_EVAL_EXT_STRING,
+	.xee_str = cp ? cp + 1 : tag,
+    };
+}
+
+static xo_eval_ext_value_t
+pin_filter_live_name (xo_filter_data_t *dp, int argc UNUSED,
+		      const xo_eval_ext_value_t *argv UNUSED)
+{
+    return pin_filter_live_name_common(dp, FALSE);
+}
+
+static xo_eval_ext_value_t
+pin_filter_live_local_name (xo_filter_data_t *dp, int argc UNUSED,
+			    const xo_eval_ext_value_t *argv UNUSED)
+{
+    return pin_filter_live_name_common(dp, TRUE);
+}
+
+/*
  * Add an entry to a key index, or to a list of hits when 'value' is
  * NULL.  Returns -1 when out of memory.
  */
@@ -2798,6 +2887,8 @@ static const pin_filter_func_t pin_filter_unprefixed[] = {
     { "lang", pin_filter_lang, 1, 1, XO_REACH_SPINE },
     { "key", pin_filter_key, 2, 2, XO_REACH_OTHER },
     { "document", pin_filter_document, -1, 1, XO_REACH_SELF },
+    { "name", pin_filter_live_name, 0, 0, XO_REACH_SELF },	/* Live only */
+    { "local-name", pin_filter_live_local_name, 0, 0, XO_REACH_SELF },
     { NULL, NULL, 0, 0, 0 }
 };
 

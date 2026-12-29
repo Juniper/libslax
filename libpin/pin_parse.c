@@ -1420,9 +1420,14 @@ pin_parse_current_filter (pin_parse_t *parsep)
 static void pin_insert_open_attribs(pin_parse_t *parsep,
 				    struct nus_output_writer_s *wrp,
 				    nus_node_id_t node_atom, nus_node_t *nodep,
-				    const char *prefix, const char *name,
-				    char *attribs, nus_action_type_t type,
+				    const char *prefix, const char *uri,
+				    const char *name, char *attribs,
+				    nus_action_type_t type,
 				    nus_boolean_t input);
+static void pin_insert_open_ns(pin_parse_t *parsep, nus_name_id_t name_id,
+			       const char *prefix, const char *uri,
+			       const char *name, char *attribs,
+			       nus_action_type_t type, unsigned flags);
 static void pin_body_open_match(pin_parse_t *parsep, pin_body_frame_t *bfp);
 static void pin_insert_open_discard(pin_parse_t *parsep,
 				    nus_name_id_t name_id, const char *prefix,
@@ -1512,12 +1517,28 @@ pin_insert_drop_open (pin_parse_t *parsep, pin_istack_t *sfp,
  * Anything else is an output element: it goes on the output stack,
  * with no node.  It is built in the store just long enough to send it
  * (with its attributes) to the output.  With nowhere to send it, it
- * and its content are dropped.
+ * and its content are dropped.  Its namespace isn't known here; see
+ * pin_insert_open_ns().
  */
 static void
 pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
 		       const char *prefix, const char *name, char *attribs,
 		       nus_action_type_t type, unsigned flags)
+{
+    pin_insert_open_ns(parsep, name_id, prefix, NULL, name, attribs,
+		       type, flags);
+}
+
+/*
+ * pin_insert_open_flags(), for an output element whose namespace is
+ * known: "uri" is it, "" for no namespace, or NULL when not known.
+ * An unprefixed one keeps it, so the writer can declare it (xmlns="",
+ * when a default is in scope).
+ */
+static void
+pin_insert_open_ns (pin_parse_t *parsep, nus_name_id_t name_id,
+		    const char *prefix, const char *uri, const char *name,
+		    char *attribs, nus_action_type_t type, unsigned flags)
 {
     if (parsep->pp_capture > 0)
 	return;
@@ -1600,8 +1621,8 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
     if (cur_filter && !output)
 	pin_filter_set_cur_node(cur_filter, node_atom);
 
-    pin_insert_open_attribs(parsep, wrp, node_atom, nodep, prefix, name,
-			    attribs, type, !output);
+    pin_insert_open_attribs(parsep, wrp, node_atom, nodep, prefix,
+			    output ? uri : NULL, name, attribs, type, !output);
     if (!output)
         pin_insert_late_attribs(parsep);
 
@@ -1641,15 +1662,18 @@ pin_insert_open_flags (pin_parse_t *parsep, nus_name_id_t name_id,
  * Add the attributes and namespaces of a just-opened element, as
  * "type" (PIA_*) asks, and find its namespace.  An unprefixed input
  * element ("input") takes the default namespace in scope in the
- * store; an output one is written as it is, and the writer declares
- * what it needs.
+ * store; an output one takes "uri" if it's known (the empty map for
+ * no namespace), and the writer declares what it needs.
  */
 static void
 pin_insert_open_attribs (pin_parse_t *parsep, nus_output_writer_t *wrp,
 			 nus_node_id_t node_atom, nus_node_t *nodep,
-			 const char *prefix, const char *name, char *attribs,
+			 const char *prefix, const char *uri,
+			 const char *name, char *attribs,
 			 nus_action_type_t type, nus_boolean_t input)
 {
+    nus_workspace_t *pwp = parsep->pp_insert->pin_tree->nt_workspace;
+
     if (attribs) {
 	enum { SAVE_NONE, SAVE_NS, SAVE_STRING, SAVE_FULL } save = SAVE_NONE;
 
@@ -1691,10 +1715,12 @@ pin_insert_open_attribs (pin_parse_t *parsep, nus_output_writer_t *wrp,
 	    nus_source_failure(parsep->pp_srcp, 0,
 			      "namespace mapping not found for %s:%s",
 			      prefix, name);
-    } else if (input && parsep->pp_dns_seen) {
+    } else if (!input) {
+	if (uri != NULL)
+	    nus_node_set_ns_map(nodep, nus_ns_find(pwp, NULL, uri, TRUE));
+    } else if (parsep->pp_dns_seen) {
 	/* xmlns="" maps to no URI: back in no namespace */
 	nus_ns_map_id_t ns_id = pin_parse_find_ns(parsep, nodep, NULL);
-	nus_workspace_t *pwp = parsep->pp_insert->pin_tree->nt_workspace;
 	nus_ns_map_t *mp = nus_ns_map_addr(pwp, ns_id);
 	if (mp && !nus_name_id_is_null(mp->nnm_uri))
 	    nus_node_set_ns_map(nodep, ns_id);
@@ -1749,8 +1775,8 @@ pin_insert_open_input (pin_parse_t *parsep, nus_name_id_t name_id,
 	pin_filter_set_cur_node(cur_filter, node_atom);
 
     char *copy = attribs ? pin_strdup(attribs) : NULL;
-    pin_insert_open_attribs(parsep, NULL, node_atom, nodep, prefix, name,
-			    copy, PIA_SAVE_ATTRIB, TRUE);
+    pin_insert_open_attribs(parsep, NULL, node_atom, nodep, prefix, NULL,
+			    name, copy, PIA_SAVE_ATTRIB, TRUE);
     xo_free(copy);
     pin_insert_late_attribs(parsep);
 }
@@ -2192,6 +2218,15 @@ pin_insert_open (pin_parse_t *parsep, nus_name_id_t name_id,
 		nus_action_type_t type)
 {
     pin_insert_open_flags(parsep, name_id, prefix, name, attribs, type, 0);
+}
+
+/* pin_insert_open() for an element whose namespace "uri" is known */
+void
+pin_insert_open_uri (pin_parse_t *parsep, nus_name_id_t name_id,
+		     const char *prefix, const char *uri, const char *name,
+		     char *attribs, nus_action_type_t type)
+{
+    pin_insert_open_ns(parsep, name_id, prefix, uri, name, attribs, type, 0);
 }
 
 /*
@@ -4633,6 +4668,9 @@ pin_parse_emit_sink_cb (pin_parse_t *parsep UNUSED, nus_node_type_t type,
 
     case NUS_TYPE_OPEN:
 	pin_parse_emit_ns_names(pwp, nodep, &prefix, &uri);
+	/* The empty map: an output element known to be in no namespace */
+	if (uri == NULL && nodep && nodep->nn_ns_map != PA_NULL_ATOM)
+	    uri = "";
 	return nus_output_open(wrp, prefix, uri, data);
 
     case NUS_TYPE_EOL_ATTRIB:

@@ -10556,6 +10556,63 @@ pin_compile_catch_warn (void *data, const char *fmt, va_list vap)
 	vsnprintf(buf, 256, fmt, vap);
 }
 
+/* A call the live filters can't make, and why (pin_compile_live_call_fn) */
+typedef struct pin_live_call_s {
+    const char *plc_func;	/* The function's name */
+    const char *plc_why;	/* What it needs that they lack */
+} pin_live_call_t;
+
+/*
+ * xo_eval_walk callback: find a call the live filters can't make.
+ * They have no node-set ops, so of the functions that read the node
+ * they run only name() and local-name() of the element being opened
+ * (pin_filter_live_name).  Nor do they have the stylesheet's
+ * namespaces, so a QName argument can't have a prefix.  position()
+ * and last() are the positional patterns' (pin_parse_sib_defer).
+ */
+static int
+pin_compile_live_call_fn (void *opaque, const xo_eval_walk_t *xewp)
+{
+    static const char *const needs_node[] = {
+	"count", "current", "generate-id", "local-name", "name",
+	"namespace-uri", NULL
+    };
+    static const char *const qname_arg[] = {
+	"element-available", "function-available", "key",
+	"system-property", NULL
+    };
+    pin_live_call_t *plcp = opaque;
+    const char *fn = xewp->xew_func;
+
+    if (xewp->xew_kind != XO_EVAL_WALK_CALL || fn == NULL)
+	return 0;
+
+    if (xewp->xew_args == 0
+	    && (strcmp(fn, "name") == 0 || strcmp(fn, "local-name") == 0))
+	return 0;
+
+    for (const char *const *np = needs_node; *np; np++) {
+	if (strcmp(fn, *np) == 0) {
+	    plcp->plc_func = *np;
+	    plcp->plc_why = "needs the node";
+	    return 1;
+	}
+    }
+
+    if (xewp->xew_str != NULL && strchr(xewp->xew_str, ':') == NULL)
+	return 0;
+
+    for (const char *const *np = qname_arg; *np; np++) {
+	if (strcmp(fn, *np) == 0) {
+	    plcp->plc_func = *np;
+	    plcp->plc_why = "needs the stylesheet's namespaces";
+	    return 1;
+	}
+    }
+
+    return 0;
+}
+
 static int
 pin_compile_build_mode_filters (pin_rulebook_t *rb, nus_workspace_t *pwp,
 				xo_filter_t *default_xfp)
@@ -10602,14 +10659,22 @@ pin_compile_build_mode_filters (pin_rulebook_t *rb, nus_workspace_t *pwp,
 
 	/* Catch the filter's reason, to report it in pin's own words */
 	char why[256] = "";
-	if (fallback)
-	    xo_filter_set_warn_func(xfp, pin_compile_catch_warn, why);
-	int rc = pin_filter_add_parsed(xfp, eval_xdp, ep->pme_alt,
+	pin_live_call_t call = { NULL, NULL };
+	int rc;
+	if (fallback && xo_eval_walk(eval_xdp, ep->pme_alt,
+				     pin_compile_live_call_fn, &call) > 0) {
+	    snprintf(why, sizeof(why), "%s() %s", call.plc_func, call.plc_why);
+	    rc = -1;
+	} else {
+	    if (fallback)
+		xo_filter_set_warn_func(xfp, pin_compile_catch_warn, why);
+	    rc = pin_filter_add_parsed(xfp, eval_xdp, ep->pme_alt,
 				       ep->pme_rule,
 				       (double) ep->pme_priority,
 				       ep->pme_import_prec);
-	if (fallback)
-	    xo_filter_set_warn_func(xfp, NULL, NULL);
+	    if (fallback)
+		xo_filter_set_warn_func(xfp, NULL, NULL);
+	}
 
 	if (rc < 0 && fallback) {
 	    /*

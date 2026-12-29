@@ -231,6 +231,15 @@ nus_nav_inherited_ns (nus_workspace_t *pwp, nus_node_t *nodep,
                       char *buf, size_t size, size_t pos);
 
 /*
+ * Add to the attribute text in "buf" an "xmlns" pair for each
+ * namespace in scope on the element "nodep": its own declarations,
+ * then the inherited ones.  Returns the new end.
+ */
+size_t
+nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep,
+                  char *buf, size_t size, size_t pos);
+
+/*
  * A sink for nus_nav_emit_node: what to do with each piece of the
  * subtree.  "open" gets the element's attributes and namespace
  * declarations as one string (see nus_nav_format_attrib), or NULL

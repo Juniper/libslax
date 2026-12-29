@@ -638,9 +638,20 @@ pin_op_copy_open (PIN_OP_FUNC_ARGS)
     if (tag == NULL)
         return pin_value_null();
 
+    /* The copy keeps the element's namespace and those in scope */
+    const char *prefix, *uri;
+    nus_nav_node_ns(pwp, ctx_node, &prefix, &uri);
+
+    char abuf[4096];
+    size_t apos = nus_nav_scope_ns(pwp, ctx_node, abuf, sizeof(abuf), 0);
+    char *attribs = apos > 0 ? strndup(abuf, apos) : NULL;
+
     pin_insert_t *pip = parsep->pp_insert;
-    nus_action_type_t act = pin_insert_top_frame(pip)->ps_action;
-    pin_insert_open(parsep, ctx_node->nn_name, NULL, tag, NULL, act);
+    nus_action_type_t act = attribs ? PIA_SAVE_ATTRIB
+        : pin_insert_top_frame(pip)->ps_action;
+    pin_insert_open(parsep, ctx_node->nn_name, uri ? prefix : NULL, tag,
+                    attribs, act);
+    free(attribs);
     return pin_value_null();
 }
 

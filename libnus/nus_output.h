@@ -95,7 +95,8 @@ typedef struct nus_output_loc_s {
  *     my_sink_open (NUS_OUTPUT_OPEN_ARGS)
  *
  * Every callback gets the sink's opaque pointer.  "prefix" and "uri"
- * are the namespace of a name; either can be NULL.  The _PASS macros
+ * are the namespace of a name; either can be NULL.  An element's
+ * "uri" is NULL when it isn't known, "" for no namespace.  The _PASS macros
  * are the same lists without "opaque", for a sink (such as fan-out)
  * that hands an event on to other sinks.
  */

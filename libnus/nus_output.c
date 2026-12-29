@@ -396,6 +396,12 @@ nus_output_start (nus_output_writer_t *wrp)
     return nus_output_rc(wrp, NUS_OUTPUT_CALL(wrp, nof_start));
 }
 
+/*
+ * Open an element.  "uri" is its namespace: NULL when it isn't known
+ * (it takes what is in scope), "" for no namespace.  The fixup
+ * declares a known one that isn't in scope, so it's kept apart from
+ * NULL here, as the held strings are.
+ */
 int
 nus_output_open (nus_output_writer_t *wrp, const char *prefix,
 		 const char *uri, const char *name)
@@ -415,7 +421,7 @@ nus_output_open (nus_output_writer_t *wrp, const char *prefix,
 
     size_t start = wrp->nwr_names_len;
     if (nus_output_names_add(wrp, prefix) < 0
-	    || nus_output_names_add(wrp, uri) < 0
+	    || nus_output_names_add(wrp, uri ? uri : NUS_OUTPUT_PEND_NULL) < 0
 	    || nus_output_names_add(wrp, name) < 0) {
 	wrp->nwr_names_len = start;
 	return nus_output_rc(wrp, -1);
@@ -508,14 +514,17 @@ nus_output_ns (nus_output_writer_t *wrp, const char *prefix, const char *uri)
 /*
  * Declare "prefix" as "uri" at slot *atp, moving *atp past it, unless
  * it is already in scope.  There's nothing to declare for no URI or
- * for the "xml" prefix.  The strings may live in buffers that adding
- * moves, so they're copied first.
+ * for the "xml" prefix.  No namespace ("") is declared only for no
+ * prefix (xmlns=""), when a default is in scope.  The strings may
+ * live in buffers that adding moves, so they're copied first.
  */
 static int
 nus_output_ns_need (nus_output_writer_t *wrp, const char *prefix,
 		    const char *uri, unsigned *atp)
 {
-    if (uri == NULL || *uri == '\0')
+    if (uri == NULL)
+	return 0;
+    if (*uri == '\0' && prefix && *prefix)
 	return 0;
     if (prefix && strcmp(prefix, "xml") == 0)
 	return 0;
@@ -551,7 +560,7 @@ nus_output_ns_fixup (nus_output_writer_t *wrp)
     const char *prefix = wrp->nwr_names + wrp->nwr_offsets[wrp->nwr_depth - 1];
     const char *uri = prefix + strlen(prefix) + 1;
     if (nus_output_ns_need(wrp, nus_output_names_get(prefix),
-			   nus_output_names_get(uri), &at) < 0)
+			   nus_output_pend_str_get(uri), &at) < 0)
 	return -1;
 
     for (unsigned i = at; i < wrp->nwr_pend_count; i++) {
@@ -787,7 +796,7 @@ nus_output_close (nus_output_writer_t *wrp)
     const char *name = uri + strlen(uri) + 1;
 
     if (NUS_OUTPUT_CALL(wrp, nof_close, nus_output_names_get(prefix),
-			nus_output_names_get(uri),
+			nus_output_pend_str_get(uri),
 			nus_output_names_get(name)) < 0)
 	rc = -1;
 
