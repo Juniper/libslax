@@ -1,0 +1,25 @@
+module bld-choice {
+  yang-version 1.1;
+  namespace "urn:test:bld-choice";
+  prefix bc;
+
+  grouping g { leaf dup { type string; } }
+
+  container top {
+    choice ch {
+      leaf a { type string; }
+      container b { }
+      case c { leaf c1 { type string; } leaf shared { type string; } }
+      case d { leaf shared { type string; } }
+      case a { leaf a2 { type string; } }
+    }
+    leaf a { type string; }
+    leaf shared { type string; }
+    choice other { case x { leaf a { type string; } } }
+    uses g;
+    leaf dup { type string; }
+  }
+
+  leaf top { type string; }
+  rpc top;
+}

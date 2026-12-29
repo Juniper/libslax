@@ -1,0 +1,58 @@
+module bld-basic-feat {
+  yang-version 1.1;
+  namespace "urn:test:bld-basic-feat";
+  prefix bb;
+
+  feature fa;
+
+  grouping inner {
+    leaf i1 { type string; }
+    leaf-list i2 { type uint8; }
+  }
+
+  grouping outer {
+    container oc {
+      presence "yes";
+      uses inner;
+    }
+    uses inner { when "../x"; if-feature fa; }
+    list ol {
+      key "k";
+      leaf k { type string; }
+      leaf v { type int32; mandatory true; units "ms"; }
+      ordered-by user;
+      min-elements 1;
+      max-elements 5;
+    }
+  }
+
+  container top {
+    uses outer;
+    choice ch {
+      default a;
+      leaf a { type string; }
+      case b {
+        leaf b1 { type string; }
+        container b2 { leaf z { type string; } }
+      }
+      anydata ad;
+    }
+    anyxml ax;
+    config false;
+  }
+
+  rpc doit {
+    input { leaf arg { type string; } uses inner; }
+  }
+  rpc nothing;
+
+  notification note {
+    leaf why { type string; }
+  }
+
+  container act {
+    action go {
+      output { leaf res { type string; } }
+    }
+  }
+}

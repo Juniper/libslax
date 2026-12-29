@@ -1,0 +1,13 @@
+module: bld-augment
+  +--rw top
+     +--rw c [uses g]
+     |  +--rw x?  string [uses g]
+     |  +--rw d [uses g]
+     |     +--rw y?  string [uses g]
+     |     +--rw added?  string [augmented, augment c/d, when augment]
+     |     +--rw ac [augmented, augment c/d, when augment]
+     |        +--rw q?  string [augment c/d]
+     +--rw l* [k] [uses g]
+     |  +--rw k  string [uses g]
+     |  +--rw extra?  string [augmented, augment l]
+     +--rw lf?  string [uses g]

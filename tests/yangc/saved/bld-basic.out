@@ -1,0 +1,40 @@
+module: bld-basic
+  +--ro top
+  |  +--ro oc!
+  |  |  +--ro i1?  string
+  |  |  +--ro i2*  uint8
+  |  +--ro i1?  string {fa}
+  |  +--ro i2*  uint8 {fa}
+  |  +--ro ol* [k]
+  |  |  +--ro k  string
+  |  |  +--ro v  int32
+  |  +--ro (ch)?
+  |  |  +--:(a)
+  |  |  |  +--ro a?  string
+  |  |  +--:(b)
+  |  |  |  +--ro b1?  string
+  |  |  |  +--ro b2
+  |  |  |     +--ro z?  string
+  |  |  +--:(ad)
+  |  |     +--ro ad?
+  |  +--ro ax?
+  +--rw act
+     +---x go
+        +---w input
+        +--ro output
+           +--ro res?  string
+
+  rpcs:
+    +---x doit
+    |  +---w input
+    |  |  +--ro arg?  string
+    |  |  +--ro i1?  string
+    |  |  +--ro i2*  uint8
+    |  +--ro output
+    +---x nothing
+       +---w input
+       +--ro output
+
+  notifications:
+    +---n note
+       +--ro why?  string

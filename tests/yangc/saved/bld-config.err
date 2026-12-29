@@ -1,0 +1,4 @@
+../../../tests/yangc/bld-config.yang:7:27: error: config true is not allowed under config false node 'ro'
+../../../tests/yangc/bld-config.yang:14:27: error: config true is not allowed under config false node 'ro'
+../../../tests/yangc/bld-config.yang:16:7: error: config true is not allowed under config false node 'ro'
+../../../tests/yangc/bld-config.yang:21:7: error: config true is not allowed under config false node 'ro'

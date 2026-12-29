@@ -1,0 +1,3 @@
+../../../tests/yangc/bld-recurse.yang:6:3: error: grouping 'a' refers to itself: a -> b -> a
+../../../tests/yangc/bld-recurse.yang:8:3: error: grouping 'self' refers to itself: self -> self
+../../../tests/yangc/bld-recurse.yang:9:36: error: grouping 'nothere' not found

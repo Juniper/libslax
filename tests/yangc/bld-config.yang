@@ -1,0 +1,36 @@
+module bld-config {
+  yang-version 1.1;
+  namespace "urn:test:bld-config";
+  prefix cf;
+
+  grouping g {
+    leaf t { type string; config true; }
+    leaf inh { type string; }
+  }
+
+  container ro {
+    config false;
+    leaf a { type string; }
+    leaf b { type string; config true; }
+    container c {
+      config true;
+      leaf d { type string; }
+    }
+    uses g;
+    choice ch {
+      config true;
+      leaf e { type string; }
+    }
+  }
+  container rw {
+    leaf f { type string; }
+    leaf g { type string; config false; }
+    container h { leaf i { type string; } }
+    uses g;
+  }
+  rpc r {
+    input { leaf in { type string; config true; } }
+    output { leaf out { type string; } }
+  }
+  notification n { leaf nl { type string; config true; } }
+}

@@ -1,0 +1,4 @@
+../../../tests/yangc/bld-refine.yang:28:7: error: refine target 'nothere' not found (no 'nothere')
+../../../tests/yangc/bld-refine.yang:29:18: error: refine of 'c': 'default' is not allowed for a container
+../../../tests/yangc/bld-refine.yang:30:18: error: refine of 'l': 'presence' is not allowed for a leaf
+../../../tests/yangc/bld-refine.yang:30:32: error: refine of 'l': 'min-elements' is not allowed for a leaf

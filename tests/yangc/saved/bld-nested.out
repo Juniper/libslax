@@ -1,0 +1,13 @@
+module: bld-nested
+  +--rw a
+  |  +--rw m [uses mid]
+  |  |  +--rw one  string [uses leafy]
+  |  +--rw n [uses top-g]
+  |     +--rw lg?  int8 [uses loc]
+  |     +--rw one?  string [uses leafy]
+  +--rw b
+     +--rw m [uses mid]
+     |  +--rw one  string [uses leafy]
+     +--rw n [uses top-g]
+        +--rw lg?  int8 [uses loc]
+        +--rw one?  string [uses leafy]

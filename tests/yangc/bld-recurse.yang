@@ -1,0 +1,12 @@
+module bld-recurse {
+  yang-version 1.1;
+  namespace "urn:test:bld-recurse";
+  prefix brc;
+
+  grouping a { container ca { uses b; } }
+  grouping b { container cb { uses a; } }
+  grouping self { container s { uses self; } }
+  grouping missing { container m { uses nothere; } }
+
+  container top { uses a; uses self; uses missing; leaf ok { type string; } }
+}

@@ -1,0 +1,27 @@
+module: bld-choice
+  +--rw top
+  |  +--rw (ch)?
+  |  |  +--:(a)
+  |  |  |  +--rw a?  string
+  |  |  +--:(b)
+  |  |  |  +--rw b
+  |  |  +--:(c)
+  |  |  |  +--rw c1?  string
+  |  |  |  +--rw shared?  string
+  |  |  +--:(d)
+  |  |  |  +--rw shared?  string
+  |  |  +--:(a)
+  |  |     +--rw a2?  string
+  |  +--rw a?  string
+  |  +--rw shared?  string
+  |  +--rw (other)?
+  |  |  +--:(x)
+  |  |     +--rw a?  string
+  |  +--rw dup?  string
+  |  +--rw dup?  string
+  +--rw top?  string
+
+  rpcs:
+    +---x top
+       +---w input
+       +--ro output

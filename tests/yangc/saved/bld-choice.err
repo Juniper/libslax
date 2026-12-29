@@ -1,0 +1,5 @@
+../../../tests/yangc/bld-choice.yang:13:16: error: duplicate name 'shared' (first one at line 12)
+../../../tests/yangc/bld-choice.yang:14:7: error: duplicate case 'a' (first one at line 10)
+../../../tests/yangc/bld-choice.yang:16:5: error: duplicate name 'a' (first one at line 10)
+../../../tests/yangc/bld-choice.yang:20:5: error: duplicate name 'dup' (first one at line 19)
+../../../tests/yangc/bld-choice.yang:23:3: error: duplicate name 'top' (first one at line 8)

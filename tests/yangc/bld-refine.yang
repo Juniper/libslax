@@ -1,0 +1,33 @@
+module bld-refine {
+  yang-version 1.1;
+  namespace "urn:test:bld-refine";
+  prefix br;
+
+  feature f1;
+
+  grouping g {
+    container c { leaf x { type string; } }
+    leaf l { type string; default "d"; }
+    leaf-list ll { type string; }
+    list li { key "k"; leaf k { type string; } }
+    choice ch { case a { leaf ca { type string; } } case b { leaf cb { type string; } } }
+    anyxml ax;
+    leaf cfg { type string; config false; }
+  }
+
+  container top {
+    uses g {
+      refine c { presence "p"; description "d"; must "x"; if-feature f1; }
+      refine c/x { config false; }
+      refine l { default "e"; mandatory true; }
+      refine ll { default "a"; default "b"; min-elements 2; max-elements 4; }
+      refine li { min-elements 1; max-elements 9; must "k"; }
+      refine ch { default a; mandatory false; }
+      refine ax { mandatory true; }
+      refine cfg { config true; }
+      refine nothere { description "x"; }
+      refine c { default "q"; }
+      refine l { presence "p"; min-elements 1; }
+    }
+  }
+}

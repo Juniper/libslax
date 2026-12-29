@@ -1,0 +1,24 @@
+module bld-augment {
+  yang-version 1.1;
+  namespace "urn:test:bld-augment";
+  prefix ba;
+
+  grouping g {
+    container c { leaf x { type string; } container d { leaf y { type string; } } }
+    list l { key "k"; leaf k { type string; } }
+    leaf lf { type string; }
+  }
+
+  container top {
+    uses g {
+      augment c/d {
+        when "../x = 'a'";
+        leaf added { type string; }
+        container ac { leaf q { type string; } }
+      }
+      augment l { leaf extra { type string; } }
+      augment lf { leaf bad { type string; } }
+      augment c/nothere { leaf bad2 { type string; } }
+    }
+  }
+}

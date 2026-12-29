@@ -1,0 +1,29 @@
+module: bld-config
+  +--ro ro
+  |  +--ro a?  string
+  |  +--ro b?  string
+  |  +--ro c
+  |  |  +--ro d?  string
+  |  +--ro t?  string
+  |  +--ro inh?  string
+  |  +--ro (ch)?
+  |     +--:(e)
+  |        +--ro e?  string
+  +--rw rw
+     +--rw f?  string
+     +--ro g?  string
+     +--rw h
+     |  +--rw i?  string
+     +--rw t?  string
+     +--rw inh?  string
+
+  rpcs:
+    +---x r
+       +---w input
+       |  +--ro in?  string
+       +--ro output
+          +--ro out?  string
+
+  notifications:
+    +---n n
+       +--ro nl?  string

@@ -1,0 +1,15 @@
+module bld-nested {
+  yang-version 1.1;
+  namespace "urn:test:bld-nested";
+  prefix bn;
+
+  grouping leafy { leaf one { type string; } }
+  grouping mid { container m { uses leafy { refine one { mandatory true; } } } }
+  grouping top-g {
+    uses mid;
+    container n { grouping loc { leaf lg { type int8; } } uses loc; uses leafy; }
+  }
+
+  container a { uses top-g; }
+  container b { uses top-g { refine m/one { description "x"; } } }
+}

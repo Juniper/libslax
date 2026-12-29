@@ -1,0 +1,4 @@
+module: bld-recurse
+  +--rw top
+     +--rw m
+     +--rw ok?  string

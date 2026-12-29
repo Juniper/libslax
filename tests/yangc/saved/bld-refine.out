@@ -1,0 +1,15 @@
+module: bld-refine
+  +--rw top
+     +--rw c! {f1} [uses g, must 1]
+     |  +--ro x?  string [uses g]
+     +--rw l  string [uses g, default e]
+     +--rw ll*  string [uses g, default a, default b, min 2, max 4]
+     +--rw li* [k] [uses g, must 1, min 1, max 9]
+     |  +--rw k  string [uses g]
+     +--rw (ch)? [uses g, default case a]
+     |  +--:(a) [uses g]
+     |  |  +--rw ca?  string [uses g]
+     |  +--:(b) [uses g]
+     |     +--rw cb?  string [uses g]
+     +--rw ax [uses g]
+     +--rw cfg?  string [uses g]

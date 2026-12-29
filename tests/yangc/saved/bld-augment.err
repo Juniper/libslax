@@ -1,0 +1,2 @@
+../../../tests/yangc/bld-augment.yang:20:7: error: augment target 'lf' is a leaf, which cannot be augmented
+../../../tests/yangc/bld-augment.yang:21:7: error: augment target 'c/nothere' not found (no 'nothere')
