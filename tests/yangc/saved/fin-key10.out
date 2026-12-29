@@ -1,0 +1,4 @@
+module: fin-key10
+  +--rw empty-key* [a]
+     +--rw a  empty
+list /empty-key: key a

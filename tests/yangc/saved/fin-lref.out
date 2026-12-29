@@ -1,0 +1,78 @@
+module: fin-lref
+  +--rw target
+  |  +--rw name?  string
+  |  +--rw num?  uint8
+  |  +--rw item* [id]
+  |  |  +--rw id  string
+  |  |  +--rw val?  int32
+  |  +--rw ll*  string
+  |  +--ro st?  string
+  |  +--rw box
+  |     +--rw x?  string
+  +--rw users
+  |  +--rw a
+  |  |  +--rw viatd?  rel-ref [uses gref]
+  |  +--rw b
+  |  |  +--rw deeper
+  |  |     +--rw viatd?  rel-ref [uses gref]
+  |  +--rw rel?  leafref
+  |  +--rw abs?  leafref
+  |  +--rw num?  leafref
+  |  +--rw absty?  abs-ref
+  |  +--rw pred?  leafref
+  |  +--rw pred-bad-key?  leafref
+  |  +--rw pred-nope?  leafref
+  |  +--rw ll?  leafref
+  |  +--rw un?  ref-union
+  |  +--rw un-inline?  union
+  |  +--rw to-container?  leafref
+  |  +--rw to-missing?  leafref
+  |  +--rw to-state?  leafref
+  |  +--rw to-state-ok?  leafref
+  |  +--rw too-high?  leafref
+  |  +--rw bad-prefix?  leafref
+  |  +--rw chain1?  leafref
+  |  +--rw chain2?  leafref
+  |  +--rw cyc1?  leafref
+  |  +--rw cyc2?  leafref
+  |  +--rw self?  leafref
+  |  +--rw deflt?  leafref [default 300]
+  |  +--rw deflt-ok?  leafref [default 30]
+  +--ro state
+     +--ro s?  leafref
+     +--ro s2?  leafref
+list /target/item: key id
+leafref /users/a/viatd -> /target/name
+eff-type /users/a/viatd: string
+leafref /users/rel -> /target/name
+eff-type /users/rel: string
+leafref /users/abs -> /target/name
+eff-type /users/abs: string
+leafref /users/num -> /target/num
+eff-type /users/num: uint8
+leafref /users/absty -> /target/name
+eff-type /users/absty: string
+leafref /users/pred -> /target/item/val
+eff-type /users/pred: int32
+leafref /users/ll -> /target/ll
+eff-type /users/ll: string
+leafref /users/un-inline -> /target/name
+leafref /users/to-state-ok -> /target/st
+eff-type /users/to-state-ok: string
+leafref /users/chain1 -> /users/chain2
+eff-type /users/chain1: uint8
+leafref /users/chain2 -> /users/num
+eff-type /users/chain2: uint8
+leafref /users/cyc1 -> /users/cyc2
+leafref /users/cyc2 -> /users/cyc1
+leafref /users/self -> /users/self
+leafref /users/deflt -> /users/chain2
+eff-type /users/deflt: uint8
+default /users/deflt: '300'
+leafref /users/deflt-ok -> /users/chain2
+eff-type /users/deflt-ok: uint8
+default /users/deflt-ok: '30'
+leafref /state/s -> /target/name
+eff-type /state/s: string
+leafref /state/s2 -> /target/st
+eff-type /state/s2: string

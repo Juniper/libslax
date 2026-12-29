@@ -1,0 +1,13 @@
+module: fin-ext
+  +--rw data
+     +--rw x?  string
+annotation fin-ext:note: string
+annotation fin-ext:pct: uint8
+yang-data /errs: container
+yang-data /errs/errs: container
+yang-data /errs/errs/code: leaf uint16
+yang-data /errs/errs/text: leaf string
+structure /rec: container
+structure /rec/id: leaf string
+structure /rec/item: list
+structure /rec/item/n: leaf uint8

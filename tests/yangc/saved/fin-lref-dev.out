@@ -1,0 +1,30 @@
+module: fin-lref-dev
+  +--rw uses-gone
+     +--rw r?  leafref
+     +--rw r2?  leafref
+module: dev-base
+  +--rw top
+     +--rw a?  string [default x, units sec]
+     +--rw b  string
+     +--ro c?  int32
+     +--rw d?  string [must 1]
+     +--rw ll*  string [default one, default two, max 5]
+     +--rw item* [name] [min 1, unique 1]
+     |  +--rw name  string
+     |  +--rw val?  string
+     |  +--rw extra?  string
+     +--rw sub
+     |  +--rw s1?  string
+     |  +--rw s2?  string
+     +--rw (ch)? [default case one]
+     |  +--:(one)
+     |  |  +--rw o?  string
+     |  +--:(two)
+     |     +--rw t?  string
+     +--rw gonell*  string
+leafref /uses-gone/r2 -> /top/a
+eff-type /uses-gone/r2: string
+default /top/a: 'x'
+default /top/ll: 'one' 'two'
+list /top/item: key name; unique {val}
+default-case /top/ch: one

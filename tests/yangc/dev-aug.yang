@@ -1,0 +1,13 @@
+module dev-aug {
+  yang-version 1.1;
+  namespace "urn:test:dev-aug";
+  prefix da;
+  import dev-base { prefix db; }
+
+  augment /db:top/db:sub {
+    leaf added { type string; }
+    leaf added2 { type string; }
+  }
+  deviation /db:top/db:sub/da:added { deviate not-supported; }
+  deviation /db:top/db:sub/da:added2 { deviate add { default "q"; } }
+}

@@ -1,0 +1,127 @@
+module: fin-xpath-strict
+  +--rw top
+  |  +--rw a?  uint8
+  |  +--rw b?  uint8 [must 3]
+  |  +--rw c*  string
+  |  +--rw d?  string [when self, must 1]
+  |  +--rw e?  string [when self]
+  |  +--rw f?  string [must 1]
+  |  +--rw g?  string [must 1]
+  |  +--rw h?  string [must 1]
+  |  +--rw slax1?  string [must 1]
+  |  +--rw slax2?  string [must 1]
+  |  +--rw slax3?  string [must 1]
+  |  +--rw badpfx?  string [must 1]
+  |  +--rw badfn?  string [must 1]
+  |  +--rw badsyn?  string [must 1]
+  |  +--rw badsyn2?  string [must 1]
+  |  +--rw attr?  string [must 1]
+  |  +--rw lastfn?  string [must 1]
+  |  +--rw ids?  string [must 1]
+  |  +--rw aug?  string [augmented, augment /top, when augment]
+  +--rw gl?  string [uses grp, when uses]
+must /top/b
+    text:    ../a > 5 and ../a < 100
+    canon:   ../fin-xpath-strict:a > 5 and ../fin-xpath-strict:a < 100
+    context: leaf /top/b
+    reach:   spine,other
+must /top/b
+    text:    current() != 3
+    canon:   current() != 3
+    context: leaf /top/b
+    reach:   self
+must /top/b
+    text:    count(../c) = 0
+    canon:   count(../fin-xpath-strict:c) = 0
+    context: leaf /top/b
+    reach:   spine,other
+must /top/d
+    text:    starts-with(., 'x') or string-length(.) < 4
+    canon:   starts-with(., 'x') or string-length(.) < 4
+    context: leaf /top/d
+    reach:   subtree
+when /top/d
+    text:    ../a = 1
+    canon:   ../fin-xpath-strict:a = 1
+    context: leaf /top/d (self)
+    reach:   spine,other
+when /top/e
+    text:    //a
+    canon:   //fin-xpath-strict:a
+    context: leaf /top/e (self)
+    reach:   other
+must /top/f
+    text:    derived-from(., 'fx:ident')
+    canon:   derived-from(., 'fin-xpath-strict:ident')
+    context: leaf /top/f
+    reach:   subtree
+must /top/g
+    text:    fx:a = 1
+    canon:   fin-xpath-strict:a = 1
+    context: leaf /top/g
+    reach:   subtree
+must /top/h
+    text:    yt:a = 1
+    canon:   ietf-yang-types:a = 1
+    context: leaf /top/h
+    reach:   subtree
+must /top/slax1
+    text:    ../a == 1
+    canon:   ../fin-xpath-strict:a == 1
+    context: leaf /top/slax1
+    reach:   (not compiled)
+must /top/slax2
+    text:    ../a = 1 && ../b = 2
+    canon:   ../fin-xpath-strict:a = 1 && ../fin-xpath-strict:b = 2
+    context: leaf /top/slax2
+    reach:   (not compiled)
+must /top/slax3
+    text:    ../a _ ../b
+    canon:   ../fin-xpath-strict:a _ ../fin-xpath-strict:b
+    context: leaf /top/slax3
+    reach:   (not compiled)
+must /top/badpfx
+    text:    zz:a = 1
+    canon:   zz:a = 1
+    context: leaf /top/badpfx
+    reach:   (not compiled)
+must /top/badfn
+    text:    frob(.) = 1
+    canon:   frob(.) = 1
+    context: leaf /top/badfn
+    reach:   (not compiled)
+must /top/badsyn
+    text:    ../a = = 1
+    canon:   ../fin-xpath-strict:a = = 1
+    context: leaf /top/badsyn
+    reach:   (not compiled)
+must /top/badsyn2
+    text:    (../a = 1
+    canon:   (../fin-xpath-strict:a = 1
+    context: leaf /top/badsyn2
+    reach:   (not compiled)
+must /top/attr
+    text:    @foo = 'x'
+    canon:   @foo = 'x'
+    context: leaf /top/attr
+    reach:   self
+must /top/lastfn
+    text:    position() = last()
+    canon:   position() = last()
+    context: leaf /top/lastfn
+    reach:   self
+must /top/ids
+    text:    local-name() = 'x' and name() = 'x'
+    canon:   local-name() = 'x' and name() = 'x'
+    context: leaf /top/ids
+    reach:   self
+when /top/aug
+    text:    a = 3
+    canon:   fin-xpath-strict:a = 3
+    context: container /top (augment-target)
+    reach:   subtree
+when /gl
+    text:    top/a = 2
+    canon:   fin-xpath-strict:top/fin-xpath-strict:a = 2
+    context: root (uses-parent)
+    reach:   subtree

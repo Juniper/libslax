@@ -1,0 +1,8 @@
+module dev-conflict {
+  yang-version 1.1;
+  namespace "urn:test:dev-conflict";
+  prefix dcf;
+  import dev-base { prefix db; }
+  import dev-conf1 { prefix c1; }
+  import dev-conf2 { prefix c2; }
+}

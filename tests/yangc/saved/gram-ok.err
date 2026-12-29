@@ -1,4 +1,13 @@
 ../../../tests/yangc/gram-ok.yang:12:34: error: identity 'yt:foo' not found in module ietf-yang-types
+../../../tests/yangc/gram-ok.yang:18:9: error: default 'x' is not valid: 'x' matches the inverted pattern 'x'
 ../../../tests/yangc/gram-ok.yang:18:42: error: augment target 'act' is a action, which cannot be augmented
+../../../tests/yangc/gram-ok.yang:19:18: error: key 'k1' must have the same config as list 'l'
+../../../tests/yangc/gram-ok.yang:19:18: error: key 'k1' may not have a default
+../../../tests/yangc/gram-ok.yang:19:18: warning: mandatory on key 'k1' is redundant
+../../../tests/yangc/gram-ok.yang:19:18: error: key 'yt:k2' is not a child of list 'l'
+../../../tests/yangc/gram-ok.yang:19:34: error: unique 'a/b c': no node 'a'
+../../../tests/yangc/gram-ok.yang:19:34: error: unique 'a/b c': no node 'c'
+../../../tests/yangc/gram-ok.yang:19:107: error: mandatory leaf 'k1' may not have a default
 ../../../tests/yangc/gram-ok.yang:24:132: error: default '1' is not valid: '1' matches no member of the union
 ../../../tests/yangc/gram-ok.yang:24:143: error: default '2' is not valid: '2' matches no member of the union
+../../../tests/yangc/gram-ok.yang:32:132: error: deviate add of 'k1': 'min-elements' is not allowed for a leaf

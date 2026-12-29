@@ -1,0 +1,41 @@
+module dev-bad {
+  yang-version 1.1;
+  namespace "urn:test:dev-bad";
+  prefix dbad;
+  import dev-base { prefix db; }
+
+  deviation /db:top/db:missing { deviate not-supported; }
+  deviation /db:top/db:item/db:name { deviate not-supported; }
+  deviation /db:top/db:a {
+    deviate add { units "x"; default "y"; }
+  }
+  deviation /db:top/db:b {
+    deviate add { mandatory true; }
+  }
+  deviation /db:top/db:c {
+    deviate delete { units "none"; }
+  }
+  deviation /db:top/db:d {
+    deviate delete { must "not there"; }
+  }
+  deviation /db:top/db:ll {
+    deviate delete { default "nine"; }
+    deviate add { default "one"; }
+  }
+  deviation /db:top/db:item {
+    deviate delete { max-elements 3; }
+    deviate add { min-elements 2; }
+  }
+  deviation /db:top/db:sub {
+    deviate add { config false; }
+    deviate add { config true; }
+  }
+  deviation /db:top/db:a {
+    deviate delete { config true; }
+  }
+  deviation /db:top/db:sub/db:s1 {
+    deviate add { max-elements 3; }
+  }
+  deviation /db:top/db:ch { deviate delete { default two; } }
+  deviation /db:top/db:c { deviate add { config true; } }
+}

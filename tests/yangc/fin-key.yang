@@ -1,0 +1,35 @@
+module fin-key {
+  yang-version 1.1;
+  namespace "urn:test:fin-key";
+  prefix fk;
+
+  grouping gk {
+    leaf gk1 { type string; }
+  }
+
+  container top {
+    list ok1 { key "a b"; leaf a { type string; } leaf b { type int32; } }
+    list ok-uses { key gk1; uses gk; }
+    list nokey { leaf a { type string; } }
+    list nokey-state { config false; leaf a { type string; } }
+    list missing { key "zz"; leaf a { type string; } }
+    list not-leaf { key "c"; container c { leaf x { type string; } } }
+    list in-choice {
+      key "ch";
+      choice cc { case one { leaf ch { type string; } } }
+    }
+    list dup { key "a a"; leaf a { type string; } }
+    list cfg-mismatch {
+      key "a";
+      leaf a { type string; config false; }
+    }
+    list key-default { key "a"; leaf a { type string; default "x"; } }
+    list key-mand { key "a"; leaf a { type string; mandatory true; } }
+    list key-empty { key "a"; leaf a { type empty; } }
+    list bad-prefix { key "zz:a"; leaf a { type string; } }
+    list key-lref {
+      key "a";
+      leaf a { type leafref { path "../../ok1/a"; } }
+    }
+  }
+}

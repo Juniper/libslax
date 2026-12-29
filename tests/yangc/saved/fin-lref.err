@@ -1,0 +1,12 @@
+../../../tests/yangc/fin-lref.yang:6:36: error: leafref path '../../../target/name': no node 'target'
+../../../tests/yangc/fin-lref.yang:6:36: error: leafref path '../../../target/name': '..' goes above the root
+../../../tests/yangc/fin-lref.yang:40:22: error: leafref path '/target/item[val = current()/../abs]/val': predicate 'val' is not a key of 'item'
+../../../tests/yangc/fin-lref.yang:43:22: error: leafref path '/target/item[nokey = current()/../abs]/val': predicate key 'nokey' is not a leaf of 'item'
+../../../tests/yangc/fin-lref.yang:50:40: error: leafref path '/target/box': 'box' is a container, not a leaf or leaf-list
+../../../tests/yangc/fin-lref.yang:51:38: error: leafref path '/target/missing': no node 'missing'
+../../../tests/yangc/fin-lref.yang:52:36: error: leafref path '/target/st': config leaf 'to-state' refers to non-config 'st'
+../../../tests/yangc/fin-lref.yang:54:36: error: leafref path '../../../../x': '..' goes above the root
+../../../tests/yangc/fin-lref.yang:55:38: error: leafref path '/zz:target': unknown prefix 'zz'
+../../../tests/yangc/fin-lref.yang:58:5: error: leafref chain through 'cyc1' leads back to itself
+../../../tests/yangc/fin-lref.yang:60:5: error: leafref chain through 'self' leads back to itself
+../../../tests/yangc/fin-lref.yang:61:53: error: default '300' is not valid: value 300 is out of range for uint8

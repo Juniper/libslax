@@ -1,0 +1,49 @@
+module: fin-default
+  +--rw top
+     +--rw l1?  with-dflt [default 7]
+     +--rw l2?  inherit [default 9]
+     +--rw l3  inherit
+     +--rw l4  string [default x]
+     +--rw l5?  uint8 [default 300]
+     +--rw l6?  hexint [default 0x10]
+     +--rw l7?  boolean [default true]
+     +--ro l8?  with-dflt [default 7]
+     +--rw ll1*  with-dflt [default 7]
+     +--rw ll2*  string [default a, default b, min 1]
+     +--rw ll3*  string [min 3, max 2]
+     +--rw li* [k] [min 5, max 2]
+     |  +--rw k  string
+     +--rw bd?  bad-dflt [default toolong]
+     +--rw (c1)? [default case one]
+     |  +--:(one)
+     |  |  +--rw o?  string
+     |  +--:(two)
+     |     +--rw t?  string
+     +--rw (c2)? [default case nope]
+     |  +--:(one)
+     |     +--rw o2?  string
+     +--rw (c3) [default case one]
+     |  +--:(one)
+     |     +--rw o3?  string
+     +--rw (c4)? [default case one]
+     |  +--:(one)
+     |     +--rw o4  string
+     +--rw (c5)? [default case sh]
+        +--:(sh) [implicit]
+           +--rw sh?  string
+default /top/l1: '7' (from type)
+default /top/l2: '9'
+default /top/l4: 'x'
+default /top/l5: '300'
+default /top/l6: '0x10' (from type)
+default /top/l7: 'true'
+default /top/l8: '7' (from type)
+default /top/ll1: '7' (from type)
+default /top/ll2: 'a' 'b'
+list /top/li: key k
+default /top/bd: 'toolong' (from type)
+default-case /top/c1: one
+default-case /top/c2: nope
+default-case /top/c3: one
+default-case /top/c4: one
+default-case /top/c5: sh

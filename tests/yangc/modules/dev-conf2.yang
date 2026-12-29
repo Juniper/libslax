@@ -1,0 +1,8 @@
+module dev-conf2 {
+  yang-version 1.1;
+  namespace "urn:test:dev-conf2";
+  prefix dc2;
+  import dev-base { prefix db; }
+  deviation /db:top/db:a { deviate replace { type int16; } }
+  deviation /db:top/db:b { deviate not-supported; }
+}

@@ -1,0 +1,1 @@
+../../../tests/yangc/fin-key10.yang:5:20: error: key 'a' may not be of type empty in YANG 1.0

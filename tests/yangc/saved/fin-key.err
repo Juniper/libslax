@@ -1,0 +1,9 @@
+../../../tests/yangc/fin-key.yang:13:5: error: config list 'nokey' needs a key
+../../../tests/yangc/fin-key.yang:15:20: error: key 'zz' is not a child of list 'missing'
+../../../tests/yangc/fin-key.yang:16:21: error: key 'c' of list 'not-leaf' is not a leaf
+../../../tests/yangc/fin-key.yang:18:7: error: key 'ch' of list 'in-choice' is inside a choice
+../../../tests/yangc/fin-key.yang:21:16: error: duplicate key 'a' in list 'dup'
+../../../tests/yangc/fin-key.yang:23:7: error: key 'a' must have the same config as list 'cfg-mismatch'
+../../../tests/yangc/fin-key.yang:26:24: error: key 'a' may not have a default
+../../../tests/yangc/fin-key.yang:27:21: warning: mandatory on key 'a' is redundant
+../../../tests/yangc/fin-key.yang:29:23: error: unknown prefix 'zz' in 'zz:a'

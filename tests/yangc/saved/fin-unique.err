@@ -1,0 +1,6 @@
+../../../tests/yangc/fin-unique.yang:10:5: error: unique 'e/f': 'f' is not a leaf
+../../../tests/yangc/fin-unique.yang:11:5: error: unique 'g': 'g' is not a leaf
+../../../tests/yangc/fin-unique.yang:12:5: error: unique 'e/f/z' passes through list 'f'
+../../../tests/yangc/fin-unique.yang:13:5: error: unique 'nope': no node 'nope'
+../../../tests/yangc/fin-unique.yang:14:5: error: unknown prefix 'k2' in 'k2:x'
+../../../tests/yangc/fin-unique.yang:16:5: error: unique 'cfg': 'cfg' must have the same config as list 'l'

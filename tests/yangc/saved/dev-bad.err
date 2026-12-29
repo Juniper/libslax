@@ -1,0 +1,16 @@
+../../../tests/yangc/dev-bad.yang:7:3: error: deviation target 'db:top/db:missing' not found (no 'missing')
+../../../tests/yangc/dev-bad.yang:8:39: error: key leaf 'name' of list 'item' cannot be not-supported
+../../../tests/yangc/dev-bad.yang:10:19: error: 'a' already has units
+../../../tests/yangc/dev-bad.yang:10:30: error: 'a' already has a default
+../../../tests/yangc/dev-bad.yang:13:19: error: 'b' is already mandatory
+../../../tests/yangc/dev-bad.yang:16:22: error: units of 'c' are not 'none'
+../../../tests/yangc/dev-bad.yang:19:22: error: 'd' does not have must 'not there'
+../../../tests/yangc/dev-bad.yang:22:22: error: 'll' does not have default 'nine'
+../../../tests/yangc/dev-bad.yang:23:19: error: 'll' already has default 'one'
+../../../tests/yangc/dev-bad.yang:26:22: error: max-elements of 'item' is not '3'
+../../../tests/yangc/dev-bad.yang:27:19: error: 'item' already has min-elements
+../../../tests/yangc/dev-bad.yang:31:19: error: 'sub' already has config
+../../../tests/yangc/dev-bad.yang:34:22: error: 'config' is not allowed in 'deviate delete'
+../../../tests/yangc/dev-bad.yang:37:19: error: deviate add of 's1': 'max-elements' is not allowed for a leaf
+../../../tests/yangc/dev-bad.yang:39:46: error: 'ch' does not have default 'two'
+../../../tests/yangc/dev-bad.yang:40:42: error: 'c' already has config

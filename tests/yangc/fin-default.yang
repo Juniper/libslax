@@ -1,0 +1,32 @@
+module fin-default {
+  yang-version 1.1;
+  namespace "urn:test:fin-default";
+  prefix fd;
+
+  typedef with-dflt { type uint8; default "7"; }
+  typedef inherit { type with-dflt; }
+  typedef bad-dflt { type string { length 1..2; } default "toolong"; }
+  typedef hexint { type int32; default "0x10"; }
+
+  container top {
+    leaf l1 { type with-dflt; }
+    leaf l2 { type inherit; default "9"; }
+    leaf l3 { type inherit; mandatory true; }
+    leaf l4 { type string; default "x"; mandatory true; }
+    leaf l5 { type uint8; default "300"; }
+    leaf l6 { type hexint; }
+    leaf l7 { type boolean; default "true"; }
+    leaf l8 { type with-dflt; config false; }
+    leaf-list ll1 { type with-dflt; }
+    leaf-list ll2 { type string; default "a"; default "b"; min-elements 1; }
+    leaf-list ll3 { type string; min-elements 3; max-elements 2; }
+    list li { key k; min-elements 5; max-elements 2; leaf k { type string; } }
+    leaf bd { type bad-dflt; }
+
+    choice c1 { default one; case one { leaf o { type string; } } case two { leaf t { type string; } } }
+    choice c2 { default nope; case one { leaf o2 { type string; } } }
+    choice c3 { mandatory true; default one; case one { leaf o3 { type string; } } }
+    choice c4 { default one; case one { leaf o4 { type string; mandatory true; } } }
+    choice c5 { default sh; leaf sh { type string; } }
+  }
+}

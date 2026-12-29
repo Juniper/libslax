@@ -1,0 +1,32 @@
+module dev-base {
+  yang-version 1.1;
+  namespace "urn:test:dev-base";
+  prefix db;
+
+  container top {
+    leaf a { type string; units "sec"; default "x"; }
+    leaf b { type string; mandatory true; }
+    leaf c { type int32; config false; }
+    leaf d { type string; must ". != 'bad'"; }
+    leaf-list ll { type string; default "one"; default "two"; max-elements 5; }
+    list item {
+      key "name";
+      unique "val";
+      leaf name { type string; }
+      leaf val { type string; }
+      leaf extra { type string; }
+      min-elements 1;
+    }
+    container sub {
+      leaf s1 { type string; }
+      leaf s2 { type string; }
+    }
+    choice ch {
+      default one;
+      case one { leaf o { type string; } }
+      case two { leaf t { type string; } }
+    }
+    leaf gone { type string; }
+    leaf-list gonell { type string; }
+  }
+}

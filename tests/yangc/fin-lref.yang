@@ -1,0 +1,70 @@
+module fin-lref {
+  yang-version 1.1;
+  namespace "urn:test:fin-lref";
+  prefix fl;
+
+  typedef rel-ref { type leafref { path "../../../target/name"; } }
+  typedef abs-ref { type leafref { path "/fl:target/fl:name"; } }
+  typedef ref-union { type union { type rel-ref; type int32; } }
+
+  container target {
+    leaf name { type string; }
+    leaf num { type uint8; }
+    list item {
+      key id;
+      leaf id { type string; }
+      leaf val { type int32; }
+    }
+    leaf-list ll { type string; }
+    leaf st { type string; config false; }
+    container box { leaf x { type string; } }
+  }
+
+  grouping gref {
+    leaf viatd { type rel-ref; }
+  }
+
+  container users {
+    container a { uses gref; }
+    container b { container deeper { uses gref; } }
+    leaf rel { type leafref { path "../../target/name"; } }
+    leaf abs { type leafref { path "/target/name"; } }
+    leaf num { type leafref { path "/target/num"; } }
+    leaf absty { type abs-ref; }
+    leaf pred {
+      type leafref {
+        path "/target/item[id = current()/../abs]/val";
+      }
+    }
+    leaf pred-bad-key {
+      type leafref { path "/target/item[val = current()/../abs]/val"; }
+    }
+    leaf pred-nope {
+      type leafref { path "/target/item[nokey = current()/../abs]/val"; }
+    }
+    leaf ll { type leafref { path "/target/ll"; } }
+    leaf un { type ref-union; }
+    leaf un-inline {
+      type union { type leafref { path "/target/name"; } type empty; }
+    }
+    leaf to-container { type leafref { path "/target/box"; } }
+    leaf to-missing { type leafref { path "/target/missing"; } }
+    leaf to-state { type leafref { path "/target/st"; } }
+    leaf to-state-ok { type leafref { path "/target/st"; require-instance false; } }
+    leaf too-high { type leafref { path "../../../../x"; } }
+    leaf bad-prefix { type leafref { path "/zz:target"; } }
+    leaf chain1 { type leafref { path "../chain2"; } }
+    leaf chain2 { type leafref { path "../num"; } }
+    leaf cyc1 { type leafref { path "../cyc2"; } }
+    leaf cyc2 { type leafref { path "../cyc1"; } }
+    leaf self { type leafref { path "../self"; } }
+    leaf deflt { type leafref { path "../chain2"; } default "300"; }
+    leaf deflt-ok { type leafref { path "../chain2"; } default "30"; }
+  }
+
+  container state {
+    config false;
+    leaf s { type leafref { path "/target/name"; } }
+    leaf s2 { type leafref { path "/target/st"; } }
+  }
+}

@@ -1,0 +1,49 @@
+module fin-xpath {
+    yang-version 1.1;
+    namespace "urn:test:fin-xpath";
+    prefix fx;
+
+    import ietf-yang-types { prefix yt; }
+
+    container top {
+        leaf a { type uint8; }
+        leaf b {
+            type uint8;
+            must "../a > 5 and ../a < 100";
+            must "current() != 3";
+            must "count(../c) = 0";
+        }
+        leaf-list c { type string; }
+        leaf d {
+            type string;
+            when "../a = 1";
+            must "starts-with(., 'x') or string-length(.) < 4";
+        }
+        leaf e {
+            type string;
+            when "//a";
+        }
+        leaf f {
+            type string;
+            must "derived-from(., 'fx:ident')";
+        }
+        leaf g { type string; must "fx:a = 1"; }
+        leaf h { type string; must "yt:a = 1"; }
+        leaf slax1 { type string; must "../a == 1"; }
+        leaf slax2 { type string; must "../a = 1 && ../b = 2"; }
+        leaf slax3 { type string; must "../a _ ../b"; }
+        leaf badpfx { type string; must "zz:a = 1"; }
+        leaf badfn { type string; must "frob(.) = 1"; }
+        leaf badsyn { type string; must "../a = = 1"; }
+        leaf badsyn2 { type string; must "(../a = 1"; }
+        leaf attr { type string; must "@foo = 'x'"; }
+        leaf lastfn { type string; must "position() = last()"; }
+        leaf ids { type string; must "local-name() = 'x' and name() = 'x'"; }
+    }
+    uses grp { when "top/a = 2"; }
+    grouping grp {
+        leaf gl { type string; }
+    }
+    identity ident;
+    augment /top { when "a = 3"; leaf aug { type string; } }
+}

@@ -1,0 +1,26 @@
+module fin-unique {
+  yang-version 1.1;
+  namespace "urn:test:fin-unique";
+  prefix fu;
+
+  list l {
+    key "k";
+    unique "a b";
+    unique "c/d";
+    unique "e/f";
+    unique "g";
+    unique "e/f/z";
+    unique "nope";
+    unique "k2:x";
+    unique "h/i";
+    unique "cfg";
+    leaf k { type string; }
+    leaf a { type string; }
+    leaf b { type string; }
+    container c { leaf d { type string; } }
+    container e { list f { key z; leaf z { type string; } } }
+    container g { leaf x { type string; } }
+    leaf cfg { type string; config false; }
+    choice ch { case one { container h { leaf i { type string; } } } }
+  }
+}

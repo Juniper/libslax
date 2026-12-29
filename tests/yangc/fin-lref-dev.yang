@@ -1,0 +1,13 @@
+module fin-lref-dev {
+  yang-version 1.1;
+  namespace "urn:test:fin-lref-dev";
+  prefix fd;
+  import dev-base { prefix db; }
+
+  deviation /db:top/db:gone { deviate not-supported; }
+
+  container uses-gone {
+    leaf r { type leafref { path "/db:top/db:gone"; } }
+    leaf r2 { type leafref { path "/db:top/db:a"; } }
+  }
+}

@@ -1,0 +1,19 @@
+module: fin-unique
+  +--rw l* [k] [unique 9]
+     +--rw k  string
+     +--rw a?  string
+     +--rw b?  string
+     +--rw c
+     |  +--rw d?  string
+     +--rw e
+     |  +--rw f* [z]
+     |     +--rw z  string
+     +--rw g
+     |  +--rw x?  string
+     +--ro cfg?  string
+     +--rw (ch)?
+        +--:(one)
+           +--rw h
+              +--rw i?  string
+list /l: key k; unique {a b}; unique {d}; unique {i}
+list /l/e/f: key z

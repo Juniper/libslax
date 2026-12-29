@@ -1,0 +1,22 @@
+module: dev-bad
+module: dev-base
+  +--rw top
+     +--rw a?  string [default x, units sec]
+     +--rw b  string
+     +--ro c?  int32
+     +--rw d?  string [must 1]
+     +--rw ll*  string [default one, default two, max 5]
+     +--rw item* [name] [min 1, unique 1]
+     |  +--rw name  string
+     |  +--rw val?  string
+     |  +--rw extra?  string
+     +--ro sub
+     |  +--ro s1?  string
+     |  +--ro s2?  string
+     +--rw (ch)? [default case one]
+     |  +--:(one)
+     |  |  +--rw o?  string
+     |  +--:(two)
+     |     +--rw t?  string
+     +--rw gone?  string
+     +--rw gonell*  string

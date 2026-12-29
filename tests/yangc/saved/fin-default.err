@@ -1,0 +1,9 @@
+../../../tests/yangc/fin-default.yang:8:51: error: default 'toolong' is not valid: length 7 does not satisfy '1..2'
+../../../tests/yangc/fin-default.yang:15:28: error: mandatory leaf 'l4' may not have a default
+../../../tests/yangc/fin-default.yang:16:27: error: default '300' is not valid: value 300 is out of range for uint8
+../../../tests/yangc/fin-default.yang:21:34: error: leaf-list 'll2' has min-elements and a default
+../../../tests/yangc/fin-default.yang:22:34: error: min-elements 3 is more than max-elements 2 in 'll3'
+../../../tests/yangc/fin-default.yang:23:22: error: min-elements 5 is more than max-elements 2 in 'li'
+../../../tests/yangc/fin-default.yang:27:17: error: default case 'nope' not found in choice 'c2'
+../../../tests/yangc/fin-default.yang:28:33: error: mandatory choice 'c3' may not have a default
+../../../tests/yangc/fin-default.yang:29:17: error: default case 'one' of choice 'c4' holds mandatory node 'o4'

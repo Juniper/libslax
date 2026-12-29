@@ -1,0 +1,2 @@
+../../../tests/yangc/modules/dev-conf2.yang:6:46: warning: deviation of 'type' in 'a' conflicts with one in module 'dev-conf1'
+../../../tests/yangc/modules/dev-base.yang:7:40: error: default 'x' is not valid: 'x' is not a valid int16

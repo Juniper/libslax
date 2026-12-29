@@ -1,3 +1,5 @@
+../../../tests/yangc/bld-refine.yang:10:27: error: mandatory leaf 'l' may not have a default
+../../../tests/yangc/bld-refine.yang:19:5: error: leaf-list 'll' has min-elements and a default
 ../../../tests/yangc/bld-refine.yang:28:7: error: refine target 'nothere' not found (no 'nothere')
 ../../../tests/yangc/bld-refine.yang:29:18: error: refine of 'c': 'default' is not allowed for a container
 ../../../tests/yangc/bld-refine.yang:30:18: error: refine of 'l': 'presence' is not allowed for a leaf

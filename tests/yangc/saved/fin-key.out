@@ -1,0 +1,45 @@
+module: fin-key
+  +--rw top
+     +--rw ok1* [a b]
+     |  +--rw a  string
+     |  +--rw b  int32
+     +--rw ok-uses* [gk1]
+     |  +--rw gk1  string [uses gk]
+     +--rw nokey*
+     |  +--rw a?  string
+     +--ro nokey-state*
+     |  +--ro a?  string
+     +--rw missing* [zz]
+     |  +--rw a?  string
+     +--rw not-leaf* [c]
+     |  +--rw c
+     |     +--rw x?  string
+     +--rw in-choice* [ch]
+     |  +--rw (cc)?
+     |     +--:(one)
+     |        +--rw ch?  string
+     +--rw dup* [a a]
+     |  +--rw a  string
+     +--rw cfg-mismatch* [a]
+     |  +--ro a  string
+     +--rw key-default* [a]
+     |  +--rw a  string [default x]
+     +--rw key-mand* [a]
+     |  +--rw a  string
+     +--rw key-empty* [a]
+     |  +--rw a  empty
+     +--rw bad-prefix* [zz:a]
+     |  +--rw a?  string
+     +--rw key-lref* [a]
+        +--rw a  leafref
+list /top/ok1: key a b
+list /top/ok-uses: key gk1
+list /top/dup: key a
+list /top/cfg-mismatch: key a
+list /top/key-default: key a
+default /top/key-default/a: 'x'
+list /top/key-mand: key a
+list /top/key-empty: key a
+list /top/key-lref: key a
+leafref /top/key-lref/a -> /top/ok1/a
+eff-type /top/key-lref/a: string

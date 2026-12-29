@@ -1,0 +1,38 @@
+module dev-ok {
+  yang-version 1.1;
+  namespace "urn:test:dev-ok";
+  prefix dok;
+  import dev-base { prefix db; }
+
+  deviation /db:top/db:gone { deviate not-supported; }
+  deviation /db:top/db:gonell { deviate not-supported; }
+  deviation /db:top/db:sub {
+    deviate add { config false; }
+  }
+  deviation /db:top/db:a {
+    deviate replace { type int32; default "7"; units "msec"; }
+  }
+  deviation /db:top/db:b {
+    deviate replace { mandatory false; }
+    deviate add { default "dflt"; }
+  }
+  deviation /db:top/db:c {
+    deviate add { units "bytes"; }
+    deviate delete { }
+  }
+  deviation /db:top/db:d {
+    deviate add { must "string-length(.) < 10"; }
+    deviate delete { must ". != 'bad'"; }
+  }
+  deviation /db:top/db:ll {
+    deviate replace { default "three"; max-elements 9; }
+    deviate add { min-elements 2; }
+  }
+  deviation /db:top/db:item {
+    deviate delete { unique "val"; min-elements 1; }
+    deviate add { unique "extra"; max-elements 10; }
+  }
+  deviation /db:top/db:ch {
+    deviate replace { default two; }
+  }
+}

@@ -1,0 +1,6 @@
+module fin-key10 {
+  namespace "urn:test:fin-key10";
+  prefix fk;
+
+  list empty-key { key "a"; leaf a { type empty; } }
+}

@@ -1,0 +1,31 @@
+module fin-ext {
+    yang-version 1.1;
+    namespace "urn:test:fin-ext";
+    prefix fe;
+
+    import ietf-yang-metadata { prefix md; }
+    import ietf-restconf { prefix rc; }
+    import ietf-yang-structure-ext { prefix sx; }
+
+    typedef pct { type uint8 { range "0..100"; } }
+
+    md:annotation note { type string; }
+    md:annotation pct { type pct; }
+
+    rc:yang-data errs {
+        container errs {
+            leaf code { type uint16; }
+            leaf text { type string; must "../code > 0"; }
+        }
+    }
+
+    sx:structure rec {
+        leaf id { type string; }
+        list item {
+            key n;
+            leaf n { type uint8; }
+        }
+    }
+
+    container data { leaf x { type string; } }
+}

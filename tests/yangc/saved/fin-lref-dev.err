@@ -1,0 +1,1 @@
+../../../tests/yangc/fin-lref-dev.yang:10:29: error: leafref path '/db:top/db:gone': no node 'gone'
