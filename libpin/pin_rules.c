@@ -858,8 +858,20 @@ pin_rulebook_strip_mode (pin_rulebook_t *prbp, nus_name_id_t name_id)
 
 int
 pin_rulebook_named_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
-                        nus_op_id_t ops_id)
+                        nus_op_id_t ops_id, int16_t prec)
 {
+    for (uint32_t i = 0; i < prbp->prb_named_count; i++) {
+        pin_named_template_t *pntp = &prbp->prb_named[i];
+        if (!nus_name_id_equal(pntp->pnt_name, name_id))
+            continue;
+
+        if (prec >= pntp->pnt_prec) {
+            pntp->pnt_ops = ops_id;
+            pntp->pnt_prec = prec;
+        }
+        return 0;
+    }
+
     if (prbp->prb_named_count >= prbp->prb_named_size) {
 	uint32_t newsize = prbp->prb_named_size ? prbp->prb_named_size * 2 : 8;
 	pin_named_template_t *np = xo_realloc(prbp->prb_named,
@@ -871,6 +883,7 @@ pin_rulebook_named_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
     }
     prbp->prb_named[prbp->prb_named_count].pnt_name = name_id;
     prbp->prb_named[prbp->prb_named_count].pnt_ops  = ops_id;
+    prbp->prb_named[prbp->prb_named_count].pnt_prec = prec;
     prbp->prb_named_count += 1;
     return 0;
 }

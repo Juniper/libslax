@@ -1904,8 +1904,9 @@ pin_exec_rule_beats (int16_t prec, float pri, nus_rule_id_t rid,
  *
  * For xsl:apply-imports (pei_imports), only rules below pei_prec
  * count.  The name table holds only each name's best rule, so the
- * ones it dropped come from prb_shadows, as do the "/" rules the
- * document node can get.
+ * ones it dropped come from prb_shadows.  The document node gets
+ * prb_root_rule in the default mode, and the "/" rules in prb_shadows
+ * in any mode.
  *
  * *pcp gets the rule's nr_tree_ops.  Every template's body is compiled
  * to them (pin_compile_template), so they are null only for an empty
@@ -1941,10 +1942,10 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
 
     /* A null name is the document node's: the "/" rules */
     nus_boolean_t is_root = (child->nn_type == NUS_TYPE_ROOT);
-    if (imports && (is_root || !nus_name_id_is_null(name))) {
+    if (is_root || (imports && !nus_name_id_is_null(name))) {
         if (is_root && !nus_rule_id_is_null(rb->prb_root_rule)
                 && nus_name_id_is_null(rb->prb_root_name)
-                && rb->prb_root_prec < ceiling) {
+                && (!imports || rb->prb_root_prec < ceiling)) {
             nus_rule_t *root = pin_rulebook_rule(rb, rb->prb_root_rule);
             if (root && nus_name_id_equal(root->nr_mode, mode)) {
                 best = rb->prb_root_rule;
@@ -1955,7 +1956,7 @@ pin_exec_apply_rule (nus_workspace_t *pwp, pin_rulebook_t *rb,
 
         for (uint32_t i = 0; i < rb->prb_shadow_count; i++) {
             pin_shadow_rule_t *psrp = &rb->prb_shadows[i];
-            if (psrp->psr_import_prec >= ceiling
+            if ((imports && psrp->psr_import_prec >= ceiling)
                     || !nus_name_id_equal(psrp->psr_mode, mode)
                     || !nus_name_id_equal(psrp->psr_name, name))
                 continue;
@@ -2039,9 +2040,8 @@ pin_exec_iter_next_apply (pin_exec_state_t *esp, struct pin_parse_s *parsep,
         if (nodep == NULL)
             continue;
 
-        /* Only apply-imports reaches the document node */
         if (nodep->nn_type == NUS_TYPE_ELT
-                || (nodep->nn_type == NUS_TYPE_ROOT && iterp->pei_imports)) {
+                || nodep->nn_type == NUS_TYPE_ROOT) {
             if (pin_exec_apply_rule(pwp, rb, esp, iterp, nid,
                                     nodep, pcp) == NULL)
                 *pcp = rb->prb_apply_builtin;

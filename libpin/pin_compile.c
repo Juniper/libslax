@@ -9234,16 +9234,17 @@ pin_compile_root_rule (pin_rulebook_t *rb, nus_rule_id_t rid,
 
 /*
  * Register the xsl:template "child" under its name= for
- * xsl:call-template.  "ops" is its body compiled as a called template
- * would run it, when the caller has that already, with 'mrec' its misc
- * record; otherwise (have_ops false) it's compiled here.  An empty
- * body has null ops, and is still a template.  A missing or empty name
- * is reported.  Returns 0 on success, -1 on a fatal error.
+ * xsl:call-template, at import precedence "import_prec".  "ops" is its
+ * body compiled as a called template would run it, when the caller has
+ * that already, with 'mrec' its misc record; otherwise (have_ops false)
+ * it's compiled here.  An empty body has null ops, and is still a
+ * template.  A missing or empty name is reported.  Returns 0 on
+ * success, -1 on a fatal error.
  */
 static int
 pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
 		   nus_srcfile_id_t src_file_id, nus_op_id_t ops, bool have_ops,
-		   pin_misc_rec_t *mrec)
+		   pin_misc_rec_t *mrec, int16_t import_prec)
 {
     xmlChar *tname = xmlGetProp(child, (const xmlChar *) "name");
     if (tname == NULL || tname[0] == '\0') {
@@ -9267,7 +9268,7 @@ pin_compile_named (xmlNodePtr child, pin_rulebook_t *rb,
 	mrec->pmr_named = true;
     }
 
-    if (pin_rulebook_named_add(rb, nid, ops) < 0) {
+    if (pin_rulebook_named_add(rb, nid, ops, import_prec) < 0) {
 	pin_error(rb, child, "out of memory");
 	return -1;
     }
@@ -9290,7 +9291,7 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
     if (match == NULL) {
 	/* Named template (name= but no match=): compile body as op sequence */
 	if (pin_compile_named(child, rb, src_file_id, nus_op_id_null_atom(),
-			      false, NULL) < 0)
+			      false, NULL, import_prec) < 0)
 	    return -1;
 	return 1;
     }
@@ -9526,7 +9527,8 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
      */
     if (xmlHasProp(child, (const xmlChar *) "name")) {
 	if (pin_compile_named(child, rb, src_file_id, prp->nr_tree_ops,
-			      call_ops, call_ops ? mrec : NULL) < 0) {
+			      call_ops, call_ops ? mrec : NULL,
+			      import_prec) < 0) {
 	    xmlFree(match);
 	    return -1;
 	}
@@ -9558,18 +9560,35 @@ pin_compile_template (xmlNodePtr child, xmlDocPtr docp UNUSED,
      * the same as match="/": store it (plus the expected root name) in
      * prb_root_rule/prb_root_name and fire it manually in pin_parse.
      */
+    /*
+     * A root rule in a mode isn't the root rule: only an
+     * apply-templates in its mode runs it.  A "/" rule waits with
+     * those kept for xsl:apply-imports (prb_shadows), where
+     * apply-templates of the document node finds it; "/name" is a
+     * match pattern too.
+     */
     if (root_depth == 0) {
-	pin_compile_root_rule(rb, rid, nus_name_id_null_atom(),
-			      explicit_pri ? priority : -0.5f, import_prec);
+	if (nus_name_id_is_null(mode_id))
+	    pin_compile_root_rule(rb, rid, nus_name_id_null_atom(),
+				  explicit_pri ? priority : -0.5f,
+				  import_prec);
+	else if (pin_rulebook_shadow_add(rb, mode_id, nus_name_id_null_atom(),
+					 rid, explicit_pri ? priority : -0.5f,
+					 import_prec) < 0) {
+	    pin_error(rb, child, "out of memory");
+	    xmlFree(match);
+	    return -1;
+	}
 	xmlFree(match);
 	return 1;
     }
 
     if (root_depth == 1) {
-	pin_compile_root_rule(rb, rid,
-			      nus_namepool_atom(rb->prb_workspace, root_name,
-						TRUE),
-			      explicit_pri ? priority : 0.5f, import_prec);
+	if (nus_name_id_is_null(mode_id))
+	    pin_compile_root_rule(rb, rid,
+				  nus_namepool_atom(rb->prb_workspace,
+						    root_name, TRUE),
+				  explicit_pri ? priority : 0.5f, import_prec);
 
 	/*
 	 * When the whole input is kept (prb_retain_all), the root
@@ -9738,24 +9757,40 @@ pin_compile_import (xmlNodePtr child, xmlDocPtr docp, xo_filter_t *xfp,
 }
 
 /*
+ * Return TRUE if an xsl:output at import precedence "prec" that gives
+ * setting "which" (PIN_OUT_*) should set it, recording that it did.
+ * One of higher precedence keeps its value; at equal precedence the
+ * later wins, as XSLT's recovery for that error.
+ */
+static int
+pin_compile_output_take (pin_output_settings_t *op, int which, int16_t prec)
+{
+    if ((op->pos_given & (1<<which)) && op->pos_prec[which] > prec)
+	return FALSE;
+
+    op->pos_given |= (1<<which);
+    op->pos_prec[which] = prec;
+    return TRUE;
+}
+
+/*
  * Store attribute "name" (in namespace "uri", or any namespace if
- * "uri" is NULL) in "*idp", unless "*idp" is already set.
+ * "uri" is NULL) in "*idp", as setting "which" at precedence "prec".
  */
 static void
-pin_compile_output_attribute (nus_workspace_t *pwp, xmlNodePtr child,
+pin_compile_output_attribute (pin_rulebook_t *rb, xmlNodePtr child,
 			      const char *uri, const char *name,
-			      nus_name_id_t *idp)
+			      nus_name_id_t *idp, int which, int16_t prec)
 {
-    if (!nus_name_id_is_null(*idp)) /* Already set */
-	return;
-
     xmlChar *value = uri
         ? xmlGetNsProp(child, (const xmlChar *) name, (const xmlChar *) uri)
         : xmlGetProp(child, (const xmlChar *) name);
     if (value == NULL)
 	return;
 
-    *idp = nus_namepool_atom(pwp, (const char *) value, TRUE);
+    if (pin_compile_output_take(&rb->prb_output, which, prec))
+	*idp = nus_namepool_atom(rb->prb_workspace, (const char *) value,
+				 TRUE);
     xmlFree(value);
 }
 
@@ -9773,13 +9808,6 @@ pin_compile_output_yes (xmlNodePtr child, const char *name, int *valuep)
     return 0;
 }
 
-/*
- * Compile an xsl:output element: read its attributes and store them
- * in rb->prb_output.  Higher import-precedence sheets' output settings
- * take priority; since pin_compile calls us outermost-first, later
- * calls are from lower-precedence included/imported sheets, so we only
- * overwrite settings that have not been set yet.
- */
 static int
 pin_compile_strip_space (xmlNodePtr child, pin_rulebook_t *rb)
 {
@@ -9829,38 +9857,49 @@ pin_compile_preserve_space (xmlNodePtr child UNUSED, pin_rulebook_t *rb UNUSED)
     return 0;
 }
 
+/*
+ * Compile an xsl:output element at import precedence "import_prec":
+ * read its attributes into rb->prb_output.  Imports compile before
+ * the importer's own xsl:output, so each setting keeps the precedence
+ * it came from (pin_compile_output_take).
+ */
 static int
-pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb)
+pin_compile_output (xmlNodePtr child, pin_rulebook_t *rb, int16_t import_prec)
 {
-    nus_workspace_t *pwp = rb->prb_workspace;
     pin_output_settings_t *op = &rb->prb_output;
 
-    pin_compile_output_attribute(pwp, child, NULL, "method", &op->pos_method);
-    pin_compile_output_attribute(pwp, child, PIN_SLAX_URI, "make",
-                                 &op->pos_make);
-    pin_compile_output_attribute(pwp, child, NULL, "encoding",
-                                 &op->pos_encoding);
+    pin_compile_output_attribute(rb, child, NULL, "method", &op->pos_method,
+				 PIN_OUT_METHOD, import_prec);
+    pin_compile_output_attribute(rb, child, PIN_SLAX_URI, "make",
+                                 &op->pos_make, PIN_OUT_MAKE, import_prec);
+    pin_compile_output_attribute(rb, child, NULL, "encoding",
+                                 &op->pos_encoding, PIN_OUT_ENCODING,
+				 import_prec);
 
     int val;
 
-    if (!op->pos_omit_xml_decl_set
-	    && pin_compile_output_yes(child, "omit-xml-declaration", &val)) {
+    if (pin_compile_output_yes(child, "omit-xml-declaration", &val)
+	    && pin_compile_output_take(op, PIN_OUT_OMIT_XML_DECL,
+				       import_prec)) {
 	op->pos_omit_xml_decl = val;
 	op->pos_omit_xml_decl_set = 1;
     }
 
-    if (!op->pos_indent_set
-	    && pin_compile_output_yes(child, "indent", &val)) {
+    if (pin_compile_output_yes(child, "indent", &val)
+	    && pin_compile_output_take(op, PIN_OUT_INDENT, import_prec)) {
 	op->pos_indent = val;
 	op->pos_indent_set = 1;
     }
 
-    pin_compile_output_attribute(pwp, child, NULL, "doctype-public",
-				 &op->pos_doctype_public);
-    pin_compile_output_attribute(pwp, child, NULL, "doctype-system",
-				 &op->pos_doctype_system);
-    pin_compile_output_attribute(pwp, child, NULL, "media-type",
-                                 &op->pos_media_type);
+    pin_compile_output_attribute(rb, child, NULL, "doctype-public",
+				 &op->pos_doctype_public,
+				 PIN_OUT_DOCTYPE_PUBLIC, import_prec);
+    pin_compile_output_attribute(rb, child, NULL, "doctype-system",
+				 &op->pos_doctype_system,
+				 PIN_OUT_DOCTYPE_SYSTEM, import_prec);
+    pin_compile_output_attribute(rb, child, NULL, "media-type",
+                                 &op->pos_media_type, PIN_OUT_MEDIA_TYPE,
+				 import_prec);
 
     return 0;
 }
@@ -10286,7 +10325,7 @@ pin_compile_walk (xmlDocPtr docp, xo_filter_t *xfp, pin_rulebook_t *rb,
 	} else if (pin_is_xsl(child, "include"))
 	    rc = pin_compile_include(child, docp, xfp, rb, action, import_prec);
 	else if (pin_is_xsl(child, "output"))
-	    rc = pin_compile_output(child, rb);
+	    rc = pin_compile_output(child, rb, import_prec);
 	else if (pin_is_xsl(child, "key"))
 	    rc = pin_compile_key(child, rb);
 	else if (pin_is_xsl(child, "strip-space"))

@@ -122,12 +122,13 @@ typedef struct pin_keep_s {
 #define PIN_KMISC_ALL	(1<<1)	/* Keep all misc in its subtree */
 
 /*
- * One entry in the named-template registry.
+ * One entry in the named-template registry: the winner for its name.
  * Registered by pin_rulebook_named_add; looked up at runtime by PIN_OP_CALL.
  */
 typedef struct pin_named_template_s {
     nus_name_id_t pnt_name;   /* template name atom */
     nus_op_id_t   pnt_ops;    /* first op in the body sequence */
+    int16_t       pnt_prec;   /* import precedence of the template */
 } pin_named_template_t;
 
 /*
@@ -287,8 +288,24 @@ typedef struct pin_style_doc_s {
 } pin_style_doc_t;
 
 /*
+ * Each xsl:output setting, as a bit in pos_given and an index into
+ * pos_prec.
+ */
+#define PIN_OUT_METHOD		0
+#define PIN_OUT_MAKE		1
+#define PIN_OUT_ENCODING	2
+#define PIN_OUT_OMIT_XML_DECL	3
+#define PIN_OUT_INDENT		4
+#define PIN_OUT_DOCTYPE_PUBLIC	5
+#define PIN_OUT_DOCTYPE_SYSTEM	6
+#define PIN_OUT_MEDIA_TYPE	7
+#define PIN_OUT_COUNT		8
+
+/*
  * Settings from xsl:output.  Stored in the rulebook; read by the
- * emit functions to control XML declaration and indentation.
+ * emit functions to control XML declaration and indentation.  Each
+ * setting comes from the xsl:output of highest import precedence that
+ * gives it (pos_prec), the last of those at equal precedence.
  */
 typedef struct pin_output_settings_s {
     nus_name_id_t pos_method;           /* "xml", "html", "text" (null=xml) */
@@ -301,6 +318,8 @@ typedef struct pin_output_settings_s {
     unsigned      pos_omit_xml_decl_set : 1; /* was omit-xml-declaration given? */
     unsigned      pos_indent : 1;            /* indent="yes" */
     unsigned      pos_indent_set : 1;        /* was indent= given? */
+    uint16_t      pos_given;                 /* (1<<PIN_OUT_*) for each given */
+    int16_t       pos_prec[PIN_OUT_COUNT];   /* Precedence of each given */
 } pin_output_settings_t;
 
 /*
@@ -326,10 +345,11 @@ typedef struct pin_match_pat_s {
 } pin_match_pat_t;
 
 /*
- * A rule apply-templates can't reach, kept for xsl:apply-imports: a
- * name rule that lost its (mode, name) slot in the apply table to one
- * of higher import precedence or priority, or a match="/" rule that
- * lost prb_root_rule.  psr_name is null for a "/" rule.
+ * A rule the apply table and prb_root_rule don't hold: a name rule
+ * that lost its (mode, name) slot in the apply table to one of higher
+ * import precedence or priority, kept for xsl:apply-imports, or a
+ * match="/" rule, which either lost prb_root_rule or is in a mode.
+ * psr_name is null for a "/" rule.
  */
 typedef struct pin_shadow_rule_s {
     nus_name_id_t psr_mode;	/* Mode atom (null = default mode) */
@@ -991,11 +1011,14 @@ pin_rulebook_eval_prog_src (pin_rulebook_t *prbp, uint32_t idx,
 /*
  * Register a named template (xsl:template name="...") with the rulebook.
  * name_id is the namepool atom for the template name; ops_id is the first
- * op of its compiled body.  Returns 0 on success, -1 on allocation failure.
+ * op of its compiled body; prec is its import precedence.  A template
+ * already registered under the name is replaced unless its precedence
+ * is higher, so the later one wins at equal precedence.  Returns 0 on
+ * success, -1 on allocation failure.
  */
 int
 pin_rulebook_named_add (pin_rulebook_t *prbp, nus_name_id_t name_id,
-                        nus_op_id_t ops_id);
+                        nus_op_id_t ops_id, int16_t prec);
 
 /*
  * Look up a named template by name atom.
