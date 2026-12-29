@@ -1192,11 +1192,13 @@ pin_op_push_attr (PIN_OP_FUNC_ARGS)
             esp->pes_seq[esp->pes_seq_top - 1].psf_context);
 
     pin_value_t result = pin_value_string(0);
-    if (nodep) {
-        const char *str = nus_get_attrib_string(pwp, nodep, opp->nop_name);
-        if (str)
-            result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
-    }
+    const char *str = nodep ? nus_get_attrib_string(pwp, nodep, opp->nop_name)
+	: NULL;
+
+    if (opp->nop_count & PIN_ATTR_TEST)
+	result = pin_value_bool(str != NULL);
+    else if (str)
+	result = pin_exec_str_value(esp, PVT_STRING, str, strlen(str));
 
     pin_exec_push(esp, result);
     return pin_value_null();
@@ -3256,6 +3258,58 @@ pin_op_eval_value (PIN_OP_FUNC_ARGS)
 }
 
 /*
+ * PIN_OP_EVAL for an xsl:if, xsl:when or while test: push the result's
+ * XPath boolean.  A node-set is true when it has a node, whatever its
+ * text, and a number when it's neither zero nor NaN.
+ */
+static pin_value_t
+pin_op_eval_test (PIN_OP_FUNC_ARGS)
+{
+    xo_eval_ctx_t ctx;
+    xo_eval_prog_t *prog = pin_exec_eval_setup(esp, parsep, opp, &ctx);
+    int truth = 0;
+
+    if (prog == NULL) {
+	pin_exec_push(esp, pin_value_bool(0));
+	return pin_value_null();
+    }
+
+    xo_filter_t *xfp = parsep->pp_rulebook->prb_eval_xfp;
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    char *str = NULL;
+    xo_eval_ext_value_t rv = xo_eval_prog_run_value(NULL, xfp, xdp, prog,
+						     &ctx, &str);
+    pin_exec_eval_check(parsep->pp_rulebook,
+			nus_name_id_atom_of(opp->nop_name));
+
+    switch (rv.xee_type) {
+    case XO_EVAL_EXT_NODESET:
+	truth = pin_filter_ns_test(xfp, rv.xee_ns);
+	break;
+
+    case XO_EVAL_EXT_BOOLEAN:
+	truth = rv.xee_bool;
+	break;
+
+    case XO_EVAL_EXT_STRING:
+	truth = str && str[0] != '\0';
+	break;
+
+    case XO_EVAL_EXT_NUMBER:;
+	double num = str ? strtod(str, NULL) : 0;
+	truth = num == num && num != 0;
+	break;
+
+    default:
+	break;
+    }
+
+    xo_free(str);
+    pin_exec_push(esp, pin_value_bool(truth));
+    return pin_value_null();
+}
+
+/*
  * Push one prefix/uri binding onto the runtime namespace stack.
  * nop_name is the prefix atom (null = default namespace), nop_name2 the uri atom.
  */
@@ -3600,6 +3654,7 @@ pin_op_def_t pin_op_table[PIN_OP_MAX] = {
     [PIN_OP_APPEND_CLOSE]  = { "append-close",  pin_op_append_close,  0 },
     [PIN_OP_SET_VAR]       = { "set-var",       pin_op_set_var,       0 },
     [PIN_OP_EVAL_VALUE]    = { "eval-value",    pin_op_eval_value,    0 },
+    [PIN_OP_EVAL_TEST]     = { "eval-test",     pin_op_eval_test,     0 },
     [PIN_OP_PUSH_NUMBER]   = { "push-number",   pin_op_push_number,   0 },
     [PIN_OP_RESULT]        = { "result",        pin_op_result,        0 },
 };

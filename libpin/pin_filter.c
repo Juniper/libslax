@@ -674,6 +674,18 @@ pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns)
     return idx;
 }
 
+bool
+pin_filter_ns_test (xo_filter_t *xfp, uint32_t ns)
+{
+    xo_filter_data_t *dp = xo_filter_get_data_ptr(xfp);
+    pin_filter_ns_t *nsp = dp ? pin_filter_ns_addr(dp, ns) : NULL;
+    bool found = nsp && nsp->pfn_count > 0;
+
+    if (dp)
+	pin_filter_ns_free(dp, ns);
+    return found;
+}
+
 #define PIN_XSL_URI "http://www.w3.org/1999/XSL/Transform"
 #define PIN_XML_URI "http://www.w3.org/XML/1998/namespace"
 #define PIN_SLAX_URI "http://xml.libslax.org/slax"

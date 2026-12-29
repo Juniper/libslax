@@ -128,6 +128,12 @@ uint32_t
 pin_filter_ns_take (xo_filter_t *xfp, uint32_t ns);
 
 /*
+ * Is the eval filter's node-set 'ns' non-empty?  'ns' is freed.
+ */
+bool
+pin_filter_ns_test (xo_filter_t *xfp, uint32_t ns);
+
+/*
  * Set the rulebook whose global variables back $name references that
  * no local binding answers.
  */

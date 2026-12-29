@@ -901,6 +901,50 @@ pin_compile_sort_key (pin_rulebook_t *rb, xmlNodePtr sp, const char *expr,
 }
 
 /*
+ * If "node" declares namespaces, return a copy of the "*countp"
+ * bindings in "ns" with them added at the end (innermost), updating
+ * *countp.  Returns NULL, with *countp unchanged, if it declares none
+ * or memory runs out.  The caller frees the copy.
+ */
+static nus_ns_map_t *
+pin_ns_map_add_decls (pin_rulebook_t *rb, xmlNodePtr node,
+		      const nus_ns_map_t *ns, uint32_t *countp)
+{
+    nus_workspace_t *pwp = rb->prb_workspace;
+    uint32_t extra = 0;
+
+    for (xmlNsPtr xns = node->nsDef; xns; xns = xns->next) {
+	if (xns->href)
+	    extra += 1;
+    }
+    if (extra == 0)
+	return NULL;
+
+    nus_ns_map_t *np = xo_realloc(NULL, (*countp + extra) * sizeof(*np));
+    if (np == NULL)
+	return NULL;
+
+    if (*countp)
+	memcpy(np, ns, *countp * sizeof(*np));
+
+    uint32_t count = *countp;
+    for (xmlNsPtr xns = node->nsDef; xns; xns = xns->next) {
+	if (xns->href == NULL)
+	    continue;
+
+	np[count].nnm_prefix = xns->prefix
+	    ? nus_namepool_atom(pwp, (const char *) xns->prefix, TRUE)
+	    : nus_name_id_null_atom();
+	np[count].nnm_uri = nus_namepool_atom(pwp, (const char *) xns->href,
+					      TRUE);
+	count += 1;
+    }
+
+    *countp = count;
+    return np;
+}
+
+/*
  * Build the multi-key sort spec for an xsl:for-each from its xsl:sort
  * children, for both the BIA_ and op-dispatch compilers.  Keys are
  * newline-separated; each is optional flags, '-' (order="descending")
@@ -934,9 +978,15 @@ pin_compile_sort_spec (pin_rulebook_t *rb, xmlNodePtr for_each,
 	    rb->prb_sort_lang_warned = true;
 	}
 
+	/* The key sees the sort's own namespaces, after the rest */
+	uint32_t key_count = ns_count;
+	nus_ns_map_t *key_ns = pin_ns_map_add_decls(rb, sp, ns, &key_count);
+
 	const char *kstr = kexpr ? (const char *) kexpr : ".";
-	uint32_t prog = pin_compile_sort_key(rb, sp, kstr, ns, ns_count,
+	uint32_t prog = pin_compile_sort_key(rb, sp, kstr,
+					     key_ns ? key_ns : ns, key_count,
 					     reachp, report);
+	xo_free(key_ns);
 	if (prog == 0)
 	    ok = false;
 
@@ -1360,6 +1410,12 @@ pin_compile_cond_filter (pin_rulebook_t *rb, const char *test)
 static int pin_copy_child_step(pin_rulebook_t *rb, const pin_xexpr_t *xexp,
 			       char *buf, size_t size);
 
+#define PIN_STREAM_SELECT_MAX 1024 /* Longest streaming for-each select */
+
+static bool pin_stream_select_text(pin_rulebook_t *rb,
+				   const pin_xexpr_t *xexp,
+				   char *buf, size_t size);
+
 static int
 pin_compile_body_avt (pin_rulebook_t *rb, xmlNodePtr node,
 		      const nus_srcloc_t *locp, const char *avt,
@@ -1618,23 +1674,27 @@ pin_compile_body_r (xmlNodePtr body_node, pin_rulebook_t *rb,
 	    if (fsel == NULL)
 		continue;
 
+	    /* pin_template_stream_foreach checked that it fits */
+	    char path[PIN_STREAM_SELECT_MAX];
+	    pin_xexpr_t *fxexp = pin_xexpr_get(rb, (const char *) fsel);
+	    xmlFree(fsel);
+	    if (!pin_stream_select_text(rb, fxexp, path, sizeof(path)))
+		continue;
+
 	    nus_body_instr_id_t bid;
 	    nus_body_instr_t *bip_fe = pin_body_instr_new(rb, nextp, &bid);
-	    if (bip_fe == NULL) {
-		xmlFree(fsel);
+	    if (bip_fe == NULL)
 		return;
-	    }
 
 	    /* pin_compile_misc sets nbi_misc */
 	    pin_misc_rec_fe(rb, bid);
 	    bip_fe->nbi_misc = PIN_MISC_ALL;
 	    bip_fe->nbi_type = BIA_FOR_EACH;
-	    bip_fe->nbi_select = nus_namepool_atom(rb->prb_workspace,
-						   (const char *) fsel, TRUE);
+	    bip_fe->nbi_select = nus_namepool_atom(rb->prb_workspace, path,
+						   TRUE);
 	    bip_fe->nbi_filter_idx
 		= pa_fixed_atom_of(nus_op_id_atom_of(rb->prb_stream_ops));
 	    bip_fe->nbi_eval_idx = rb->prb_stream_keep;
-	    xmlFree(fsel);
 	    continue;
 	}
 
@@ -2533,6 +2593,10 @@ pin_template_stream_foreach (pin_rulebook_t *rb, xmlNodePtr tmpl)
     if (xexp == NULL || !(xexp->px_flags & PXF_CHILD_STEPS))
 	return NULL;
 
+    char path[PIN_STREAM_SELECT_MAX];
+    if (!pin_stream_select_text(rb, xexp, path, sizeof(path)))
+	return NULL;
+
     if (!pin_subtree_item_only(rb, fe))
 	return NULL;
     if (!pin_subtree_attrs_only(rb, tmpl, fe))
@@ -2609,29 +2673,14 @@ pin_template_stream_apply (pin_rulebook_t *rb, xmlNodePtr tmpl,
 }
 
 /*
- * If the select of an xsl:copy-of is one child step with no predicate
- * ("node()", "*", "name" or "*:name"), return its node test
- * (XO_NTEST_*) and, for a name, the step as pin_body_stream_step
- * takes it ("name", "*:name") in "buf".  Return 0 otherwise.
+ * If "xesp" is a child step with no predicate ("node()", "*", "name"
+ * or "*:name"), return its node test (XO_NTEST_*) and, for a name,
+ * the step as pin_body_stream_step takes it ("name", "*:name") in
+ * "buf".  Return 0 otherwise.
  */
 static int
-pin_copy_child_step (pin_rulebook_t *rb, const pin_xexpr_t *xexp,
-		     char *buf, size_t size)
+pin_child_step_text (const xo_eval_step_t *xesp, char *buf, size_t size)
 {
-    if (xexp == NULL || xexp->px_root < 0)
-	return 0;
-
-    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
-    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
-    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
-    int abs = FALSE;
-    ssize_t count = xo_eval_path_steps(xdp, xexp->px_root, steps,
-				       PIN_XEXPR_STEPS_MAX, &abs);
-
-    if (count != 1 || abs)
-	return 0;
-
-    xo_eval_step_t *xesp = &steps[0];
     if (xesp->xes_axis != XO_AXIS_CHILD || xesp->xes_prefix
 	    || xesp->xes_pred_count || (xesp->xes_flags & XESF_DESCENDANT))
 	return 0;
@@ -2661,6 +2710,78 @@ pin_copy_child_step (pin_rulebook_t *rb, const pin_xexpr_t *xexp,
 	return 0;
 
     return xesp->xes_ntest;
+}
+
+/*
+ * Get the steps of xexp's path into "steps", returning their count,
+ * or 0 if it isn't a relative path.
+ */
+static ssize_t
+pin_xexpr_steps (pin_rulebook_t *rb, const pin_xexpr_t *xexp,
+		 xo_eval_step_t *steps)
+{
+    if (xexp == NULL || xexp->px_root < 0)
+	return 0;
+
+    xo_filter_t *xfp = pin_rulebook_get_eval_filter(rb);
+    struct xo_xparse_data_s *xdp = xo_filter_xparse_data(NULL, xfp);
+    int abs = FALSE;
+    ssize_t count = xo_eval_path_steps(xdp, xexp->px_root, steps,
+				       PIN_XEXPR_STEPS_MAX, &abs);
+
+    if (count <= 0 || count > PIN_XEXPR_STEPS_MAX || abs)
+	return 0;
+    return count;
+}
+
+/*
+ * If the select of an xsl:copy-of is one child step with no predicate,
+ * return its node test and step text, as pin_child_step_text() does.
+ * Return 0 otherwise.
+ */
+static int
+pin_copy_child_step (pin_rulebook_t *rb, const pin_xexpr_t *xexp,
+		     char *buf, size_t size)
+{
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+
+    if (pin_xexpr_steps(rb, xexp, steps) != 1)
+	return 0;
+    return pin_child_step_text(&steps[0], buf, size);
+}
+
+/*
+ * Write the select of a streaming for-each (PXF_CHILD_STEPS) into
+ * "buf" as pin_body_stream_step takes it: its steps joined by "/",
+ * each "name", "*" or "*:name", whatever the select's own spelling
+ * ("child::a", " a").  Returns false if it doesn't fit.
+ */
+static bool
+pin_stream_select_text (pin_rulebook_t *rb, const pin_xexpr_t *xexp,
+			char *buf, size_t size)
+{
+    xo_eval_step_t steps[PIN_XEXPR_STEPS_MAX];
+    ssize_t count = pin_xexpr_steps(rb, xexp, steps);
+    size_t len = 0;
+
+    if (count == 0)
+	return false;
+
+    for (ssize_t i = 0; i < count; i++) {
+	if (i > 0) {
+	    if (len + 1 >= size)
+		return false;
+	    buf[len] = '/';
+	    len += 1;
+	}
+
+	int ntest = pin_child_step_text(&steps[i], buf + len, size - len);
+	if (ntest == 0 || ntest == XO_NTEST_NODE)
+	    return false;
+	len += strlen(buf + len);
+    }
+
+    return true;
 }
 
 /*
@@ -3761,6 +3882,33 @@ pin_compile_ns_pop (pin_op_cursor_t *cur, uint32_t count)
 }
 
 /*
+ * Push the namespaces that "node" declares, with pin_compile_ns_push.
+ * Returns how many were pushed, for the caller's pin_compile_ns_pop.
+ */
+static uint32_t
+pin_compile_ns_decls (pin_op_cursor_t *cur, xmlNodePtr node)
+{
+    nus_workspace_t *pwp = cur->poc_rb->prb_workspace;
+    uint32_t count = 0;
+
+    for (xmlNsPtr ns = node->nsDef; ns; ns = ns->next) {
+	if (ns->href == NULL)
+	    continue;
+
+	nus_name_id_t prefix_id = ns->prefix
+	    ? nus_namepool_atom(pwp, (const char *) ns->prefix, TRUE)
+	    : nus_name_id_null_atom();
+	nus_name_id_t uri_id = nus_namepool_atom(pwp,
+						 (const char *) ns->href, TRUE);
+
+	if (pin_compile_ns_push(cur, prefix_id, uri_id) == 0)
+	    count += 1;
+    }
+
+    return count;
+}
+
+/*
  * Copy src's current compile-time namespace bindings into dst, as a
  * snapshot (not shared storage). Used when forking an independent
  * sub-cursor (e.g. for xsl:for-each's body), which needs to resolve
@@ -4628,17 +4776,18 @@ pin_op_set_number (pin_op_cursor_t *cur, nus_op_t *push, const char *s)
 }
 
 /*
- * Emit the op that best represents an xsl:if / xsl:when test expression,
- * leaving the result on the value stack for a following PUSH_BOOL + IF
- * to consume.
+ * Emit the op that pushes the expression "expr", leaving the result
+ * on the value stack.
  *
  * Supported atomic forms get a dedicated PUSH_* op (@attr, ., $var,
  * simple-name, number); anything else -- binary comparisons, arithmetic,
  * function calls, predicates -- is compiled once via xo_eval and replayed
- * at runtime by a single PIN_OP_EVAL.
+ * at runtime by a single PIN_OP_EVAL.  For a test ("is_test"), "@attr"
+ * and "." push whether the node is there, and PIN_OP_EVAL becomes
+ * PIN_OP_EVAL_TEST, so a node-set or number is tested as XPath does.
  */
 static nus_op_t *
-pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
+pin_op_push_expr (pin_op_cursor_t *cur, const char *expr, bool is_test)
 {
     nus_workspace_t *pwp = cur->poc_rb->prb_workspace;
 
@@ -4646,16 +4795,25 @@ pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
     if (push == NULL)
 	return NULL;
 
-    pin_xexpr_t *xexp = pin_xexpr_get(cur->poc_rb, test);
+    pin_xexpr_t *xexp = pin_xexpr_get(cur->poc_rb, expr);
     pin_keep_note(cur, xexp);
 
     switch (pin_xexpr_kind(xexp)) {
     case PXK_ATTR:
 	push->nop_type = PIN_OP_PUSH_ATTR;
 	push->nop_name = nus_namepool_atom(pwp, xexp->px_name, TRUE);
+	if (is_test)
+	    push->nop_count = PIN_ATTR_TEST;
 	break;
 
     case PXK_SELF:
+	if (is_test) {
+	    /* The context node is always there */
+	    push->nop_type = PIN_OP_PUSH_NUMBER;
+	    push->nop_name = nus_namepool_atom(pwp, "1", TRUE);
+	    break;
+	}
+
 	push->nop_type = PIN_OP_PUSH_TEXT;
 	push->nop_name = nus_namepool_atom(pwp, ".", TRUE);
 	break;
@@ -4676,17 +4834,29 @@ pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
 	break;
 
     case PXK_NUMBER:
-	if (pin_op_set_number(cur, push, test) < 0)
+	if (pin_op_set_number(cur, push, expr) < 0)
 	    return NULL;
 	break;
 
     default:
-	if (pin_op_push_eval(cur, push, test) < 0)
+	if (pin_op_push_eval(cur, push, expr) < 0)
 	    return NULL;
 	break;
     }
 
+    if (is_test && push->nop_type == PIN_OP_EVAL)
+	push->nop_type = PIN_OP_EVAL_TEST;
     return push;
+}
+
+/*
+ * Emit the op that pushes an xsl:if / xsl:when / while test, for a
+ * following PUSH_BOOL + IF to consume.
+ */
+static nus_op_t *
+pin_op_push_for_test (pin_op_cursor_t *cur, const char *test)
+{
+    return pin_op_push_expr(cur, test, true);
 }
 
 /*
@@ -4727,7 +4897,7 @@ pin_op_push_for_select (pin_op_cursor_t *cur, const char *sel)
     }
 
     /* The value is kept, so a node-set must stay one */
-    nus_op_t *push = pin_op_push_for_test(cur, sel);
+    nus_op_t *push = pin_op_push_expr(cur, sel, false);
     if (push && push->nop_type == PIN_OP_EVAL)
 	push->nop_type = PIN_OP_EVAL_VALUE;
     return push;
@@ -4995,12 +5165,14 @@ pin_compile_with_params (xmlNodePtr node, pin_op_cursor_t *cur,
 	int rc;
 
 	pin_compile_src_attr(cur, wpc, wpsel ? "select" : "name");
+	uint32_t wp_ns = pin_compile_ns_decls(cur, wpc);
 	if (wpsel)
 	    rc = pin_op_push_for_select(cur, (const char *) wpsel) ? 0 : -1;
 	else if (pin_has_element_child(wpc))
 	    rc = pin_compile_build(wpc, cur);
 	else
 	    rc = pin_compile_push_text(wpc, cur);
+	pin_compile_ns_pop(cur, wp_ns);
 	if (wpsel)
 	    xmlFree(wpsel);
 
@@ -5775,21 +5947,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	cur->poc_src = pin_src_node(cur->poc_rb, child);
 	cur->poc_node = child;
 
-	if (child->type == XML_ELEMENT_NODE) {
-	    for (xmlNsPtr ns = child->nsDef; ns; ns = ns->next) {
-		if (ns->href == NULL)
-		    continue;
-
-		nus_name_id_t prefix_id = ns->prefix
-		    ? nus_namepool_atom(pwp, (const char *) ns->prefix, TRUE)
-		    : nus_name_id_null_atom();
-		nus_name_id_t uri_id = nus_namepool_atom(pwp,
-			    (const char *) ns->href, TRUE);
-
-		if (pin_compile_ns_push(cur, prefix_id, uri_id) == 0)
-		    pending_ns_pop += 1;
-	    }
-	}
+	if (child->type == XML_ELEMENT_NODE)
+	    pending_ns_pop = pin_compile_ns_decls(cur, child);
 
 	if (child->type == XML_TEXT_NODE) {
 	    if (!child->content || xmlIsBlankNode(child))
@@ -6283,6 +6442,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		cur->poc_src = pin_src_attr(cur->poc_rb, wc, "test");
 		/* Save nextp so we can recover the id of the first push op below */
 		nus_op_id_t *saved_nextp = cur->poc_nextp;
+
+		/* The when's own namespaces are in scope for its test */
+		uint32_t when_ns = pin_compile_ns_decls(cur, wc);
 		if (pin_op_push_for_test(cur, (const char *) test) == NULL) {
 		    xmlFree(test);
 		    return;
@@ -6315,6 +6477,7 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		bid_last_if = bid_if;
 
 		pin_compile_ops_r(wc, cur);
+		pin_compile_ns_pop(cur, when_ns);
 
 		if (n_gotos >= gotos_size) {
 		    int newsize = gotos_size ? gotos_size * 2 : 4;
@@ -6335,6 +6498,26 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		bip_goto->nop_type = PIN_OP_GOTO;
 		gotos[n_gotos] = bid_goto;
 		n_gotos += 1;
+
+		/*
+		 * A false test skips the pop above, so it goes to one of
+		 * its own, which falls through to what follows.
+		 */
+		if (when_ns) {
+		    nus_op_id_t bid_pop;
+		    nus_op_t *pop = pin_op_new(cur, &bid_pop);
+		    if (pop == NULL) {
+			xo_free(gotos);
+			return;
+		    }
+		    pop->nop_type = PIN_OP_NS_POP;
+		    pop->nop_count = when_ns;
+
+		    nus_op_t *when_if = pin_op_addr(cur->poc_rb, bid_if);
+		    if (when_if)
+			when_if->nop_alt = bid_pop;
+		    bid_last_if = nus_op_id_null_atom();
+		}
 	    }
 
 	    if (otherwise_node != NULL) {
@@ -6350,7 +6533,9 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		    if (last_if)
 			last_if->nop_alt = bid_oth;
 		}
+		uint32_t oth_ns = pin_compile_ns_decls(cur, otherwise_node);
 		pin_compile_ops_r(otherwise_node, cur);
+		pin_compile_ns_pop(cur, oth_ns);
 	    }
 
 	    nus_op_id_t bid_join;
