@@ -1,0 +1,2 @@
+./test/relaxng/interleavesimple.rng:1: element element: Relax-NG parser error : Element doc has a content type error
+Relax-NG schema ./test/relaxng/interleavesimple.rng failed to compile

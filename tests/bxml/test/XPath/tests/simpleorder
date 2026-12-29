@@ -1,0 +1,3 @@
+(/EXAMPLE/@prop1 | /EXAMPLE/head)
+(/EXAMPLE/head | /EXAMPLE/@prop1)
+(/EXAMPLE/chapter | /EXAMPLE/@prop2 | /EXAMPLE/@prop1)

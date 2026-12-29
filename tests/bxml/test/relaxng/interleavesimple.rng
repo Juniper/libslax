@@ -1,0 +1,6 @@
+<element name="doc" xmlns="http://relaxng.org/ns/structure/1.0">
+  <interleave>
+    <data type="string"/>
+    <data type="string"/>
+  </interleave>
+</element>

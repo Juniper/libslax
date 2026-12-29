@@ -1,0 +1,30 @@
+
+========================
+Expression: (/EXAMPLE/@prop1 | /EXAMPLE/head)
+Object is a Node Set :
+Set contains 2 nodes:
+1  ATTRIBUTE prop1
+    TEXT
+      content=gnome is great
+2  ELEMENT head
+
+========================
+Expression: (/EXAMPLE/head | /EXAMPLE/@prop1)
+Object is a Node Set :
+Set contains 2 nodes:
+1  ATTRIBUTE prop1
+    TEXT
+      content=gnome is great
+2  ELEMENT head
+
+========================
+Expression: (/EXAMPLE/chapter | /EXAMPLE/@prop2 | /EXAMPLE/@prop1)
+Object is a Node Set :
+Set contains 3 nodes:
+1  ATTRIBUTE prop1
+    TEXT
+      content=gnome is great
+2  ATTRIBUTE prop2
+    TEXT
+      content=& linux too
+3  ELEMENT chapter
