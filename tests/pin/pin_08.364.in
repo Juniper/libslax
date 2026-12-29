@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater xml pin_08.364.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    string, string-length, normalize-space, number, boolean, floor,
+    ceiling and round, with an argument, in a body's AVTs and tests.
+    The template streams its items (high-water 11, not 66).
+
+    xsltproc:
+    <out><b l="11" ns="a &lt;&amp; b c" s="7" n2="14" r="2" f="3"
+    c="4" bo="true"/><long/><r4/><i>1</i>...<i>30</i></out>
+  -->
+  <xsl:template match="data">
+    <out>
+      <b l="{string-length(@s)}" ns="{normalize-space(@s)}"
+         s="{string(@n)}" n2="{number(@n) * 2}" r="{round(@n div 4)}"
+         f="{floor(@n div 2)}" c="{ceiling(@n div 2)}"
+         bo="{boolean(@s)}"/>
+      <xsl:if test="string-length(@s) &gt; 3"><long/></xsl:if>
+      <xsl:choose>
+        <xsl:when test="round(@n div 2) = 4"><r4/></xsl:when>
+        <xsl:otherwise><rx/></xsl:otherwise>
+      </xsl:choose>
+      <xsl:for-each select="item"><i><xsl:value-of select="."/></i></xsl:for-each>
+    </out>
+  </xsl:template>
+  <xsl:template match="cfg"/>
+</xsl:stylesheet>

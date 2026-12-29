@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.378.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    As 370, with a top template that reads $ga: a spine reader,
+    which still runs at its close (V100).
+  -->
+  <xsl:variable name="ga" select="/top/a/x"/>
+  <xsl:variable name="gb" select="/top/b/y"/>
+  <xsl:template match="top"><out a="{$ga}"><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="a|b"/>
+  <xsl:template match="item"><i a="{$ga}" b="{$gb}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

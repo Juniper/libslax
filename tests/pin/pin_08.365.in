@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater xml pin_08.365.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A body's value-of with disable-output-escaping="yes" still makes
+    the template run as ops (high-water 66, the whole data element).
+    pin escapes the value anyway ("K&lt;"; todo.rst V44).
+
+    xsltproc:
+    <out>K<<i>1</i>...<i>30</i></out>
+  -->
+  <xsl:variable name="k" select="'K&lt;'"/>
+  <xsl:template match="data">
+    <out>
+      <xsl:value-of select="$k" disable-output-escaping="yes"/>
+      <xsl:for-each select="item"><i><xsl:value-of select="."/></i></xsl:for-each>
+    </out>
+  </xsl:template>
+  <xsl:template match="cfg"/>
+</xsl:stylesheet>

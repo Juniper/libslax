@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater once xml pin_08.363.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    A body's value-of may be any expression an AVT may hold: here a
+    late global, a literal global, string functions and "*" (once a
+    path step to libxo's walk).  The data template streams its items
+    (high-water 11, not 69).
+
+    xsltproc:
+    <out><d>X1|K-a &lt;&amp; b c|23|  a &lt;&amp; b c <i>1</i>...<i>30</i></d></out>
+  -->
+  <xsl:variable name="g" select="/top/cfg/x"/>
+  <xsl:variable name="k" select="'K'"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="cfg"/>
+  <xsl:template match="data">
+    <d>
+      <xsl:value-of select="$g"/>
+      <xsl:text>|</xsl:text>
+      <xsl:value-of select="concat($k, '-', normalize-space(@s))"/>
+      <xsl:text>|</xsl:text>
+      <xsl:value-of select="@n * 3 + string-length($g)"/>
+      <xsl:text>|</xsl:text>
+      <xsl:value-of select="substring-before(concat(@s, '|'), '|')"/>
+      <xsl:for-each select="item"><i><xsl:value-of select="."/></i></xsl:for-each>
+    </d>
+  </xsl:template>
+</xsl:stylesheet>

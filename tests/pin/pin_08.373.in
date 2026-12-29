@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.373.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    Nested K: /top/a/x and /top/a/c/z make two groups, K a and c.
+    The items, in a after c, read only $gz: they stream after </c>.
+  -->
+  <xsl:variable name="ga" select="/top/a/x"/>
+  <xsl:variable name="gz" select="/top/a/c/z"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="a"><xsl:apply-templates/></xsl:template>
+  <xsl:template match="x|c"/>
+  <xsl:template match="item"><i z="{$gz}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

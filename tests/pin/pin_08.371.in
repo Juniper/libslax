@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean highwater once xml pin_08.371.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    As 370, but the items read only $ga, and data is between a and
+    b: the items stream after </a>.
+  -->
+  <xsl:variable name="ga" select="/top/a/x"/>
+  <xsl:variable name="gb" select="/top/b/y"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="a|b"/>
+  <xsl:template match="item"><i a="{$ga}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>
