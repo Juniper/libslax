@@ -118,6 +118,10 @@ pa_fixed_init (pa_mmap_t *pmp, pa_fixed_t *pfp, const char *name,
     /* Round max_atoms up to the next page size */
     max_atoms = pa_roundup_shift32(max_atoms, shift);
 
+    /* Reopening a table: its page table is already in the file */
+    if (pfp->pf_base == NULL && !pa_mmap_is_null(pfp->pf_infop->pfi_base))
+	pfp->pf_base = pa_mmap_addr(pmp, pfp->pf_infop->pfi_base);
+
     /* No base is NULL, allocate it, zero it and init the free list */
     if (pfp->pf_base == NULL) {
 	size_t size = (max_atoms >> shift) * sizeof(pa_atom_t);

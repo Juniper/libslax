@@ -1,0 +1,135 @@
+module: bund-ietf-netconf-with-defaults
+module: ietf-netconf
+
+  rpcs:
+    +---x get-config
+    |  +---w input
+    |  |  +--ro source
+    |  |  |  +--ro (config-source)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |     |  +--ro running?  empty
+    |  |  |     +--:(startup)
+    |  |  |        +--ro startup?  empty {startup}
+    |  |  +--ro filter?
+    |  |  +--ro ncwd:with-defaults?  with-defaults-mode
+    |  +--ro output
+    |     +--ro data?
+    +---x edit-config
+    |  +---w input
+    |  |  +--ro target
+    |  |  |  +--ro (config-target)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |        +--ro running?  empty {writable-running}
+    |  |  +--ro default-operation?  enumeration
+    |  |  +--ro test-option?  enumeration {validate}
+    |  |  +--ro error-option?  enumeration
+    |  |  +--ro (edit-content)
+    |  |     +--:(config)
+    |  |     |  +--ro config?
+    |  |     +--:(url)
+    |  |        +--ro url?  inet:uri {url}
+    |  +--ro output
+    +---x copy-config
+    |  +---w input
+    |  |  +--ro target
+    |  |  |  +--ro (config-target)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |     |  +--ro running?  empty {writable-running}
+    |  |  |     +--:(startup)
+    |  |  |     |  +--ro startup?  empty {startup}
+    |  |  |     +--:(url)
+    |  |  |        +--ro url?  inet:uri {url}
+    |  |  +--ro source
+    |  |  |  +--ro (config-source)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |     |  +--ro running?  empty
+    |  |  |     +--:(startup)
+    |  |  |     |  +--ro startup?  empty {startup}
+    |  |  |     +--:(url)
+    |  |  |     |  +--ro url?  inet:uri {url}
+    |  |  |     +--:(config)
+    |  |  |        +--ro config?
+    |  |  +--ro ncwd:with-defaults?  with-defaults-mode
+    |  +--ro output
+    +---x delete-config
+    |  +---w input
+    |  |  +--ro target
+    |  |     +--ro (config-target)
+    |  |        +--:(startup)
+    |  |        |  +--ro startup?  empty {startup}
+    |  |        +--:(url)
+    |  |           +--ro url?  inet:uri {url}
+    |  +--ro output
+    +---x lock
+    |  +---w input
+    |  |  +--ro target
+    |  |     +--ro (config-target)
+    |  |        +--:(candidate)
+    |  |        |  +--ro candidate?  empty {candidate}
+    |  |        +--:(running)
+    |  |        |  +--ro running?  empty
+    |  |        +--:(startup)
+    |  |           +--ro startup?  empty {startup}
+    |  +--ro output
+    +---x unlock
+    |  +---w input
+    |  |  +--ro target
+    |  |     +--ro (config-target)
+    |  |        +--:(candidate)
+    |  |        |  +--ro candidate?  empty {candidate}
+    |  |        +--:(running)
+    |  |        |  +--ro running?  empty
+    |  |        +--:(startup)
+    |  |           +--ro startup?  empty {startup}
+    |  +--ro output
+    +---x get
+    |  +---w input
+    |  |  +--ro filter?
+    |  |  +--ro ncwd:with-defaults?  with-defaults-mode
+    |  +--ro output
+    |     +--ro data?
+    +---x close-session
+    |  +---w input
+    |  +--ro output
+    +---x kill-session
+    |  +---w input
+    |  |  +--ro session-id  session-id-type
+    |  +--ro output
+    +---x commit {candidate}
+    |  +---w input
+    |  |  +--ro confirmed?  empty {confirmed-commit}
+    |  |  +--ro confirm-timeout?  uint32 {confirmed-commit}
+    |  |  +--ro persist?  string {confirmed-commit}
+    |  |  +--ro persist-id?  string {confirmed-commit}
+    |  +--ro output
+    +---x discard-changes {candidate}
+    |  +---w input
+    |  +--ro output
+    +---x cancel-commit {confirmed-commit}
+    |  +---w input
+    |  |  +--ro persist-id?  string
+    |  +--ro output
+    +---x validate {validate}
+       +---w input
+       |  +--ro source
+       |     +--ro (config-source)
+       |        +--:(candidate)
+       |        |  +--ro candidate?  empty {candidate}
+       |        +--:(running)
+       |        |  +--ro running?  empty
+       |        +--:(startup)
+       |        |  +--ro startup?  empty {startup}
+       |        +--:(url)
+       |        |  +--ro url?  inet:uri {url}
+       |        +--:(config)
+       |           +--ro config?
+       +--ro output
+module: ietf-netconf-with-defaults

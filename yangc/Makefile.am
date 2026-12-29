@@ -41,12 +41,14 @@ noinst_HEADERS = \
     yc_defs.h \
     yc_finish.h \
     yc_int.h \
+    yc_store.h \
     yc_type.h
 
 libyangc_la_SOURCES = \
     yc_augment.c \
     yc_build.c \
     yc_db.c \
+    yc_store.c \
     yc_deviate.c \
     yc_defs.c \
     yc_diag.c \

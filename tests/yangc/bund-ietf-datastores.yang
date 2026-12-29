@@ -1,0 +1,6 @@
+module bund-ietf-datastores {
+  yang-version 1.1;
+  namespace "urn:test:bund-ietf-datastores";
+  prefix b;
+  import ietf-datastores { prefix m; }
+}

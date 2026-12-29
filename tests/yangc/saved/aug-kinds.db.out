@@ -1,0 +1,26 @@
+yangc db: version 1, flags 0, nodes 36
+feature digest: 39016cea868aa70f
+modules: 2
+  aug-kinds implemented
+  aug-base implemented
+data:
+  container own [aug-kinds] flags=0x9
+    container gc [aug-kinds] flags=0x9
+      leaf gl [aug-kinds] flags=0x1 type=string
+      leaf in-uses [aug-kinds] flags=0x201 type=string
+rpc:
+  rpc r [aug-base] flags=0x2
+    input input [aug-base] flags=0x2
+      leaf i [aug-base] flags=0x2 type=string
+      leaf in-in [aug-kinds] flags=0x202 type=string
+    output output [aug-base] flags=0x402
+      leaf in-out [aug-kinds] flags=0x202 type=string
+notification:
+  notification n [aug-base] flags=0x2
+    leaf nl [aug-base] flags=0x2 type=string
+    leaf in-n [aug-kinds] flags=0x202 type=string
+yang-data:
+structure:
+identities:
+features:
+  aug-kinds:feat on

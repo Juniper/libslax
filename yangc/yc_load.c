@@ -473,7 +473,8 @@ yc_load_path (yc_modset_t *msp, const char *path, int bundled)
                 && !(oldp->ymi_flags & YMF_ERROR)) {
             yc_diag_clean(&mip->ymi_diag);
             if (strcmp(oldp->ymi_path, path) != 0)
-                yc_diag_add(&msp->yms_diag, YC_DIAG_WARNING, 0, 0,
+                yc_diag_add_id(&msp->yms_diag, YC_DIAG_WARNING,
+                               YC_MSG_DUP_MODULE, 0, 0,
                             "'%s' has the same module and revision as '%s'; "
                             "using the first", path, oldp->ymi_path);
             yc_modinfo_free(mip);
@@ -559,8 +560,8 @@ yc_load_resolve (yc_modset_t *msp, yc_modinfo_t *from, yc_stmt_id_t stmt,
 
     if (cand.yc_dated && (mip->ymi_revision == NULL
                           || strcmp(mip->ymi_revision, cand.yc_rev) != 0))
-        yc_diag_add(&mip->ymi_diag, YC_DIAG_WARNING, 0, 0,
-                    "file name revision '%s' does not match the newest "
+        yc_diag_add_id(&mip->ymi_diag, YC_DIAG_WARNING, YC_MSG_REV_NAME,
+                       0, 0, "file name revision '%s' does not match the newest "
                     "revision '%s'", cand.yc_rev,
                     mip->ymi_revision ?: "(none)");
 
@@ -832,7 +833,8 @@ yc_load_roles (yc_modset_t *msp)
         if (mip->ymi_flags & YMF_SUBMODULE) {
             if (mip->ymi_belongs == NULL
                     && !(mip->ymi_flags & YMF_ERROR))
-                yc_diag_add(&mip->ymi_diag, YC_DIAG_WARNING, 0, 0,
+                yc_diag_add_id(&mip->ymi_diag, YC_DIAG_WARNING,
+                               YC_MSG_ORPHAN_SUB, 0, 0,
                             "submodule '%s' is not included by any loaded "
                             "module", mip->ymi_name);
             if (mip->ymi_belongs

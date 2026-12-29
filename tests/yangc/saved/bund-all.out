@@ -1,0 +1,210 @@
+module: bund-all
+module: iana-routing-types
+module: ietf-datastores
+module: ietf-inet-types
+module: ietf-netconf
+
+  rpcs:
+    +---x get-config
+    |  +---w input
+    |  |  +--ro source
+    |  |  |  +--ro (config-source)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |     |  +--ro running?  empty
+    |  |  |     +--:(startup)
+    |  |  |        +--ro startup?  empty {startup}
+    |  |  +--ro filter?
+    |  |  +--ro ncwd:with-defaults?  with-defaults-mode
+    |  +--ro output
+    |     +--ro data?
+    +---x edit-config
+    |  +---w input
+    |  |  +--ro target
+    |  |  |  +--ro (config-target)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |        +--ro running?  empty {writable-running}
+    |  |  +--ro default-operation?  enumeration
+    |  |  +--ro test-option?  enumeration {validate}
+    |  |  +--ro error-option?  enumeration
+    |  |  +--ro (edit-content)
+    |  |     +--:(config)
+    |  |     |  +--ro config?
+    |  |     +--:(url)
+    |  |        +--ro url?  inet:uri {url}
+    |  +--ro output
+    +---x copy-config
+    |  +---w input
+    |  |  +--ro target
+    |  |  |  +--ro (config-target)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |     |  +--ro running?  empty {writable-running}
+    |  |  |     +--:(startup)
+    |  |  |     |  +--ro startup?  empty {startup}
+    |  |  |     +--:(url)
+    |  |  |        +--ro url?  inet:uri {url}
+    |  |  +--ro source
+    |  |  |  +--ro (config-source)
+    |  |  |     +--:(candidate)
+    |  |  |     |  +--ro candidate?  empty {candidate}
+    |  |  |     +--:(running)
+    |  |  |     |  +--ro running?  empty
+    |  |  |     +--:(startup)
+    |  |  |     |  +--ro startup?  empty {startup}
+    |  |  |     +--:(url)
+    |  |  |     |  +--ro url?  inet:uri {url}
+    |  |  |     +--:(config)
+    |  |  |        +--ro config?
+    |  |  +--ro ncwd:with-defaults?  with-defaults-mode
+    |  +--ro output
+    +---x delete-config
+    |  +---w input
+    |  |  +--ro target
+    |  |     +--ro (config-target)
+    |  |        +--:(startup)
+    |  |        |  +--ro startup?  empty {startup}
+    |  |        +--:(url)
+    |  |           +--ro url?  inet:uri {url}
+    |  +--ro output
+    +---x lock
+    |  +---w input
+    |  |  +--ro target
+    |  |     +--ro (config-target)
+    |  |        +--:(candidate)
+    |  |        |  +--ro candidate?  empty {candidate}
+    |  |        +--:(running)
+    |  |        |  +--ro running?  empty
+    |  |        +--:(startup)
+    |  |           +--ro startup?  empty {startup}
+    |  +--ro output
+    +---x unlock
+    |  +---w input
+    |  |  +--ro target
+    |  |     +--ro (config-target)
+    |  |        +--:(candidate)
+    |  |        |  +--ro candidate?  empty {candidate}
+    |  |        +--:(running)
+    |  |        |  +--ro running?  empty
+    |  |        +--:(startup)
+    |  |           +--ro startup?  empty {startup}
+    |  +--ro output
+    +---x get
+    |  +---w input
+    |  |  +--ro filter?
+    |  |  +--ro ncwd:with-defaults?  with-defaults-mode
+    |  +--ro output
+    |     +--ro data?
+    +---x close-session
+    |  +---w input
+    |  +--ro output
+    +---x kill-session
+    |  +---w input
+    |  |  +--ro session-id  session-id-type
+    |  +--ro output
+    +---x commit {candidate}
+    |  +---w input
+    |  |  +--ro confirmed?  empty {confirmed-commit}
+    |  |  +--ro confirm-timeout?  uint32 {confirmed-commit}
+    |  |  +--ro persist?  string {confirmed-commit}
+    |  |  +--ro persist-id?  string {confirmed-commit}
+    |  +--ro output
+    +---x discard-changes {candidate}
+    |  +---w input
+    |  +--ro output
+    +---x cancel-commit {confirmed-commit}
+    |  +---w input
+    |  |  +--ro persist-id?  string
+    |  +--ro output
+    +---x validate {validate}
+       +---w input
+       |  +--ro source
+       |     +--ro (config-source)
+       |        +--:(candidate)
+       |        |  +--ro candidate?  empty {candidate}
+       |        +--:(running)
+       |        |  +--ro running?  empty
+       |        +--:(startup)
+       |        |  +--ro startup?  empty {startup}
+       |        +--:(url)
+       |        |  +--ro url?  inet:uri {url}
+       |        +--:(config)
+       |           +--ro config?
+       +--ro output
+module: ietf-netconf-with-defaults
+module: ietf-origin
+module: ietf-restconf
+module: ietf-restconf-monitoring
+  +--ro restconf-state
+     +--ro capabilities
+     |  +--ro capability*  inet:uri
+     +--ro streams
+        +--ro stream* [name]
+           +--ro name  string
+           +--ro description?  string
+           +--ro replay-support?  boolean
+           +--ro replay-log-creation-time?  yang:date-and-time
+           +--ro access* [encoding]
+              +--ro encoding  string
+              +--ro location  inet:uri
+module: ietf-routing-types
+module: ietf-yang-library
+  +--ro yang-library
+  |  +--ro module-set* [name]
+  |  |  +--ro name  string
+  |  |  +--ro module* [name]
+  |  |  |  +--ro name  yang:yang-identifier
+  |  |  |  +--ro revision?  revision-identifier
+  |  |  |  +--ro namespace  inet:uri
+  |  |  |  +--ro location*  inet:uri
+  |  |  |  +--ro submodule* [name]
+  |  |  |  |  +--ro name  yang:yang-identifier
+  |  |  |  |  +--ro revision?  revision-identifier
+  |  |  |  |  +--ro location*  inet:uri
+  |  |  |  +--ro feature*  yang:yang-identifier
+  |  |  |  +--ro deviation*  leafref
+  |  |  +--ro import-only-module* [name revision]
+  |  |     +--ro name  yang:yang-identifier
+  |  |     +--ro revision  union
+  |  |     +--ro namespace  inet:uri
+  |  |     +--ro location*  inet:uri
+  |  |     +--ro submodule* [name]
+  |  |        +--ro name  yang:yang-identifier
+  |  |        +--ro revision?  revision-identifier
+  |  |        +--ro location*  inet:uri
+  |  +--ro schema* [name]
+  |  |  +--ro name  string
+  |  |  +--ro module-set*  leafref
+  |  +--ro datastore* [name]
+  |  |  +--ro name  ds:datastore-ref
+  |  |  +--ro schema  leafref
+  |  +--ro content-id  string
+  +--ro modules-state
+     +--ro module-set-id  string
+     +--ro module* [name revision]
+        +--ro name  yang:yang-identifier
+        +--ro revision  union
+        +--ro schema?  inet:uri
+        +--ro namespace  inet:uri
+        +--ro feature*  yang:yang-identifier
+        +--ro deviation* [name revision]
+        |  +--ro name  yang:yang-identifier
+        |  +--ro revision  union
+        +--ro conformance-type  enumeration
+        +--ro submodule* [name revision]
+           +--ro name  yang:yang-identifier
+           +--ro revision  union
+           +--ro schema?  inet:uri
+
+  notifications:
+    +---n yang-library-update
+    |  +--ro content-id  leafref
+    +---n yang-library-change
+       +--ro module-set-id  leafref
+module: ietf-yang-metadata
+module: ietf-yang-structure-ext
+module: ietf-yang-types

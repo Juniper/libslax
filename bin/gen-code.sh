@@ -418,12 +418,19 @@ yc_define () {
     local name=$1 ; shift
     local field=$1 ; shift
     local id=yc_${name}_id
+    local rec=$name
+
+    # The compiler's in-process types have these names, so the db
+    # records and their functions get a "_rec" suffix
+    case "$name" in
+    snode|type|enum|lref) rec=${name}_rec ;;
+    esac
 
     eval "atom_$id=\"${id}_gen.h ${id}_t ${id}_s $field ${id}_is_null \
 $id ${id}_atom_of ${id}_null_atom\""
 
-    eval "fixed_funcs_yc_$name=\"yc_${name}_funcs_gen.h ${id}_t yc_${name}_t \
-yc_db_t yd_$name yc_${name}_alloc yc_${name}_free yc_${name}_addr \
+    eval "fixed_funcs_yc_$name=\"yc_${name}_funcs_gen.h ${id}_t yc_${rec}_t \
+yc_db_t yd_$name yc_${rec}_alloc yc_${rec}_free yc_${rec}_addr \
 $id ${id}_atom_of ${id}_is_null\""
 }
 

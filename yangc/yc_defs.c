@@ -1028,8 +1028,8 @@ yc_defs_sel_parse (yc_defset_t *dsp)
                     && strcmp(msp->yms_mods[j]->ymi_name, spec) == 0)
                 break;
         if (j == msp->yms_count)
-            yc_diag_add(&msp->yms_diag, YC_DIAG_WARNING, 0, 0,
-                        "-F: module '%s' is not loaded", spec);
+            yc_diag_add_id(&msp->yms_diag, YC_DIAG_WARNING,
+                           YC_MSG_FEATURE_SEL, 0, 0, "-F: module '%s' is not loaded", spec);
 
         yfp = yc_defs_sel_find(dsp, spec, 1);
         for (cp = strtok_r(colon, ",", &save); yfp && cp;
@@ -1044,8 +1044,8 @@ yc_defs_sel_parse (yc_defset_t *dsp)
             if (j < msp->yms_count
                     && yc_defs_find_top(dsp, msp->yms_mods[j], YDK_FEATURE,
                                         cp) == NULL)
-                yc_diag_add(&msp->yms_diag, YC_DIAG_WARNING, 0, 0,
-                            "-F: feature '%s' is not defined in '%s'", cp,
+                yc_diag_add_id(&msp->yms_diag, YC_DIAG_WARNING,
+                               YC_MSG_FEATURE_SEL, 0, 0, "-F: feature '%s' is not defined in '%s'", cp,
                             spec);
         }
 

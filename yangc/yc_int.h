@@ -142,6 +142,19 @@ struct yc_db_s {
     nus_workspace_t *yd_work;	/* Namepool, textpool, srcfiles */
     pa_fixed_t *yd_stmt;	/* yc_stmt_t table */
     pa_fixed_t *yd_module;	/* yc_module_t table */
+    pa_arb_t *yd_list;		/* Counted arrays of ids (yc_list_id_t) */
+    struct yc_info_s *yd_info;	/* The header (yc_store.h) */
+    pa_fixed_t *yd_snode;	/* yc_snode_rec_t table */
+    pa_fixed_t *yd_type;	/* yc_type_rec_t table */
+    pa_fixed_t *yd_range;	/* yc_range_t table */
+    pa_fixed_t *yd_pattern;	/* yc_pattern_t table */
+    pa_fixed_t *yd_enum;	/* yc_enum_rec_t table */
+    pa_fixed_t *yd_ident;	/* yc_ident_t table */
+    pa_fixed_t *yd_feature;	/* yc_feature_t table */
+    pa_fixed_t *yd_expr;	/* yc_expr_t table */
+    pa_fixed_t *yd_ext;		/* yc_ext_t table */
+    pa_fixed_t *yd_extinst;	/* yc_extinst_t table */
+    pa_fixed_t *yd_lref;	/* yc_lref_rec_t table */
 };
 
 /* The number of a statement id, for sorting and searching */
@@ -208,11 +221,26 @@ typedef enum yc_diag_level_e {
     YC_DIAG_WARNING,
 } yc_diag_level_t;
 
+/*
+ * Stable message ids, used by "-W no-<id>" and shown by "--msg-ids".
+ * Messages without a specific id use the generic "error" or "warning".
+ */
+#define YC_MSG_ERROR "error"
+#define YC_MSG_WARNING "warning"
+#define YC_MSG_STMT_ORDER "stmt-order"
+#define YC_MSG_BAD_ESCAPE "bad-escape"
+#define YC_MSG_FEATURE_SEL "feature-select"
+#define YC_MSG_DUP_MODULE "duplicate-module"
+#define YC_MSG_REV_NAME "revision-name"
+#define YC_MSG_ORPHAN_SUB "orphan-submodule"
+#define YC_MSG_XML "xml"
+
 typedef struct yc_diag_item_s {
     yc_diag_level_t ydi_level;
     unsigned ydi_line;		/* 0 if not tied to a place */
     unsigned ydi_col;
     unsigned ydi_seq;		/* Report order, for a stable sort */
+    const char *ydi_id;		/* Stable message id (YC_MSG_*) */
     char *ydi_msg;
 } yc_diag_item_t;
 
@@ -231,6 +259,19 @@ yc_diag_init (yc_diag_t *ydgp, const char *file);
 void
 yc_diag_add (yc_diag_t *ydgp, yc_diag_level_t level, unsigned line,
              unsigned col, const char *fmt, ...);
+
+void
+yc_diag_add_id (yc_diag_t *ydgp, yc_diag_level_t level, const char *id,
+                unsigned line, unsigned col, const char *fmt, ...);
+
+int
+yc_diag_option (const char *arg);
+
+void
+yc_diag_set_max_errors (unsigned max);
+
+void
+yc_diag_set_show_ids (int show);
 
 void
 yc_diag_flush (yc_diag_t *ydgp, FILE *fp);

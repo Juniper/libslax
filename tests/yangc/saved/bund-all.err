@@ -1,0 +1,3 @@
+../../yangc/modules/ietf-yang-library@2019-01-04.yang:167:7: warning: mandatory on key 'name' is redundant
+../../yangc/modules/ietf-yang-library@2019-01-04.yang:183:9: warning: mandatory on key 'name' is redundant
+../../yangc/modules/ietf-yang-library@2019-01-04.yang:228:9: warning: mandatory on key 'name' is redundant

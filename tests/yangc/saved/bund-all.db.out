@@ -1,0 +1,95 @@
+yangc db: version 1, flags 0, nodes 211
+feature digest: 4d9539743a8d38ff
+modules: 14
+  bund-all implemented
+  iana-routing-types@2017-12-04 implemented
+  ietf-datastores@2018-02-14 implemented
+  ietf-inet-types@2025-12-22 implemented
+  ietf-netconf@2011-06-01 implemented
+  ietf-netconf-with-defaults@2011-06-01 implemented
+  ietf-origin@2018-02-14 implemented
+  ietf-restconf@2017-01-26 implemented
+  ietf-restconf-monitoring@2017-01-26 implemented
+  ietf-routing-types@2017-12-04 implemented
+  ietf-yang-library@2019-01-04 implemented
+  ietf-yang-metadata@2016-08-05 implemented
+  ietf-yang-structure-ext@2020-06-17 implemented
+  ietf-yang-types@2025-12-22 implemented
+data:
+  container restconf-state [ietf-restconf-monitoring] flags=0x8
+    container capabilities [ietf-restconf-monitoring] flags=0x8
+      leaf-list capability [ietf-restconf-monitoring] flags=0 type=ietf-inet-types:uri/string
+    container streams [ietf-restconf-monitoring] flags=0x8
+      list stream [ietf-restconf-monitoring] flags=0 key=name
+        leaf name [ietf-restconf-monitoring] flags=0x800 type=string
+        leaf description [ietf-restconf-monitoring] flags=0 type=string
+        leaf replay-support [ietf-restconf-monitoring] flags=0 type=boolean default="false"
+        leaf replay-log-creation-time [ietf-restconf-monitoring] flags=0x80 type=ietf-yang-types:date-and-time/string whens=1
+        list access [ietf-restconf-monitoring] flags=0 key=encoding elements=1..0
+          leaf encoding [ietf-restconf-monitoring] flags=0x800 type=string
+          leaf location [ietf-restconf-monitoring] flags=0x10 type=ietf-inet-types:uri/string
+rpc:
+  rpc get-config [ietf-netconf] flags=0x2
+    input input [ietf-netconf] flags=0x2
+      container source [ietf-netconf] flags=0xa
+        choice config-source [ietf-netconf] flags=0x12
+          case candidate [ietf-netconf] flags=0x402
+            leaf candidate [ietf-netconf] flags=0x2 type=empty
+          case running [ietf-netconf] flags=0x402
+            leaf running [ietf-netconf] flags=0x2 type=empty
+          case startup [ietf-netconf] flags=0x402
+            leaf startup [ietf-netconf] flags=0x2 type=empty
+      anyxml filter [ietf-netconf] flags=0x2
+      leaf with-defaults [ietf-netconf-with-defaults] flags=0x202 type=ietf-netconf-with-defaults:with-defaults-mode/enumeration
+    output output [ietf-netconf] flags=0x2
+      anyxml data [ietf-netconf] flags=0x2
+notification:
+  notification yang-library-update [ietf-yang-library] flags=0x2
+    leaf content-id [ietf-yang-library] flags=0x2012 type=leafref leafref->content-id
+yang-data:
+  container yang-errors [ietf-restconf] flags=0x2
+    container errors [ietf-restconf] flags=0xa
+      list error [ietf-restconf] flags=0x2
+        leaf error-type [ietf-restconf] flags=0x12 type=enumeration
+        leaf error-tag [ietf-restconf] flags=0x12 type=string
+        leaf error-app-tag [ietf-restconf] flags=0x2 type=string
+        leaf error-path [ietf-restconf] flags=0x2 type=instance-identifier
+        leaf error-message [ietf-restconf] flags=0x2 type=string
+        anydata error-info [ietf-restconf] flags=0x2
+structure:
+annotations:
+  ietf-origin:origin type=ietf-origin:origin-ref/identityref
+identities:
+  ietf-datastores:datastore conventional running candidate startup intended dynamic operational
+  ietf-datastores:conventional running candidate startup intended
+  ietf-datastores:running
+  ietf-datastores:candidate
+  ietf-datastores:startup
+  ietf-datastores:intended
+  ietf-datastores:dynamic
+  ietf-datastores:operational
+  ietf-origin:origin intended dynamic system learned default unknown
+  ietf-origin:intended
+  ietf-origin:dynamic
+  ietf-origin:system
+  ietf-origin:learned
+  ietf-origin:default
+  ietf-origin:unknown
+  ietf-routing-types:mpls-label-special-purpose-value ipv4-explicit-null-label router-alert-label ipv6-explicit-null-label implicit-null-label entropy-label-indicator gal-label oam-alert-label extension-label
+  ietf-routing-types:ipv4-explicit-null-label
+  ietf-routing-types:router-alert-label
+  ietf-routing-types:ipv6-explicit-null-label
+  ietf-routing-types:implicit-null-label
+  ietf-routing-types:entropy-label-indicator
+  ietf-routing-types:gal-label
+  ietf-routing-types:oam-alert-label
+  ietf-routing-types:extension-label
+features:
+  ietf-netconf:writable-running on
+  ietf-netconf:candidate on
+  ietf-netconf:confirmed-commit on
+  ietf-netconf:rollback-on-error on
+  ietf-netconf:validate on
+  ietf-netconf:startup on
+  ietf-netconf:url on
+  ietf-netconf:xpath on

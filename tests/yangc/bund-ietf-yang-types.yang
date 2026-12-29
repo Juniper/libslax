@@ -1,0 +1,6 @@
+module bund-ietf-yang-types {
+  yang-version 1.1;
+  namespace "urn:test:bund-ietf-yang-types";
+  prefix b;
+  import ietf-yang-types { prefix m; }
+}

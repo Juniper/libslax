@@ -9,12 +9,15 @@
 # Test inputs in this directory:
 #   NAME.yang, NAME.opts       compiled by yangc into out/NAME.ydb
 #   NAME-TAG.xml, NAME-TAG.opts  validated against NAME's schema
+#   NAME.dump                  also read back with --dump-db
+#   NAME.corrupt               damaged copies (truncate magic version)
+#                              that --dump-db must refuse
 # Output is compared with saved/NAME.{out,err} and saved/NAME-TAG.{out,err}.
 # See do_run_yangc in ../run-tests.sh.
 
 TEST_YANG := $(shell cd ${srcdir} ; echo *.yang )
 TEST_XML := $(shell cd ${srcdir} ; echo *-*.xml )
-TEST_OPTS := $(shell cd ${srcdir} ; echo *.opts )
+TEST_OPTS := $(shell cd ${srcdir} ; echo *.opts *.dump *.corrupt )
 SAVEDDATA := $(shell cd ${srcdir} ; echo saved/*.out saved/*.err )
 
 YANGC = ${top_builddir}/yangc/yangc

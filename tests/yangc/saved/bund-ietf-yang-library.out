@@ -1,0 +1,54 @@
+module: bund-ietf-yang-library
+module: ietf-yang-library
+  +--ro yang-library
+  |  +--ro module-set* [name]
+  |  |  +--ro name  string
+  |  |  +--ro module* [name]
+  |  |  |  +--ro name  yang:yang-identifier
+  |  |  |  +--ro revision?  revision-identifier
+  |  |  |  +--ro namespace  inet:uri
+  |  |  |  +--ro location*  inet:uri
+  |  |  |  +--ro submodule* [name]
+  |  |  |  |  +--ro name  yang:yang-identifier
+  |  |  |  |  +--ro revision?  revision-identifier
+  |  |  |  |  +--ro location*  inet:uri
+  |  |  |  +--ro feature*  yang:yang-identifier
+  |  |  |  +--ro deviation*  leafref
+  |  |  +--ro import-only-module* [name revision]
+  |  |     +--ro name  yang:yang-identifier
+  |  |     +--ro revision  union
+  |  |     +--ro namespace  inet:uri
+  |  |     +--ro location*  inet:uri
+  |  |     +--ro submodule* [name]
+  |  |        +--ro name  yang:yang-identifier
+  |  |        +--ro revision?  revision-identifier
+  |  |        +--ro location*  inet:uri
+  |  +--ro schema* [name]
+  |  |  +--ro name  string
+  |  |  +--ro module-set*  leafref
+  |  +--ro datastore* [name]
+  |  |  +--ro name  ds:datastore-ref
+  |  |  +--ro schema  leafref
+  |  +--ro content-id  string
+  +--ro modules-state
+     +--ro module-set-id  string
+     +--ro module* [name revision]
+        +--ro name  yang:yang-identifier
+        +--ro revision  union
+        +--ro schema?  inet:uri
+        +--ro namespace  inet:uri
+        +--ro feature*  yang:yang-identifier
+        +--ro deviation* [name revision]
+        |  +--ro name  yang:yang-identifier
+        |  +--ro revision  union
+        +--ro conformance-type  enumeration
+        +--ro submodule* [name revision]
+           +--ro name  yang:yang-identifier
+           +--ro revision  union
+           +--ro schema?  inet:uri
+
+  notifications:
+    +---n yang-library-update
+    |  +--ro content-id  leafref
+    +---n yang-library-change
+       +--ro module-set-id  leafref

@@ -300,7 +300,12 @@ pa_mmap_open (const char *filename, const char *base,
     psu_byte_t *addr = NULL;
 
     if (flags & PMF_READ_ONLY) {
-	prot = PROT_READ;
+	/*
+	 * Private pages the file never sees: the open paths of the
+	 * layers above update small things, which must not fault.
+	 */
+	prot = PROT_READ | PROT_WRITE;
+	mmap_flags = MAP_PRIVATE | MAP_FIXED;
 	oflags = O_RDONLY;
     } else {
 	oflags = O_RDWR;
@@ -339,6 +344,12 @@ pa_mmap_open (const char *filename, const char *base,
 	    }
 
 	    len = st.st_size;
+
+	    /* Too small to hold the header; there is nothing to map */
+	    if ((flags & PMF_READ_ONLY) && len < sizeof(pa_mmap_info_t)) {
+		pa_warning(0, "file is too short: '%s'", filename);
+		goto fail;
+	    }
 	}
 
 	mmap_flags |= MAP_FILE;
@@ -355,7 +366,7 @@ pa_mmap_open (const char *filename, const char *base,
 	if (pa_mmap_next_address > (psu_byte_t *) PA_ADDR_MAX)
 	    goto fail;
 
-	addr = mmap(pa_mmap_next_address, len, prot, mmap_flags | MAP_SHARED,
+	addr = mmap(pa_mmap_next_address, len, prot, mmap_flags,
 		    fd, 0);
 	if (addr == pa_mmap_next_address) /* Success */
 	    break;
@@ -425,13 +436,18 @@ pa_mmap_open (const char *filename, const char *base,
 	} else if (pmip->pmi_len != len) {
 	    pa_warning(0, "memory size mismatch (%zu:%u); "
 		       "ignored", pmip->pmi_len, len);
+
+	    /* A short file would fault when the missing part is used */
+	    if ((flags & PMF_READ_ONLY) && pmip->pmi_len > len)
+		goto fail;
 	} else if (pmip->pmi_flags & PMIF_INUSE) {
 	    pa_warning(0, "database is already in use or perhaps abandoned "
 		       "and/or possibly corrupted: '%s'", filename);
 
 	} else {
 	    /* Success!! */
-	    pmip->pmi_flags |= PMIF_INUSE;
+	    if (!(flags & PMF_READ_ONLY))
+		pmip->pmi_flags |= PMIF_INUSE;
 	}
     }
 
@@ -480,7 +496,7 @@ void
 pa_mmap_close (pa_mmap_t *pmp)
 {
     pa_mmap_info_t *pmip = pmp->pm_infop;
-    if (pmip)
+    if (pmip && !(pmp->pm_flags & PMF_READ_ONLY))
 	pmip->pmi_flags &= ~PMIF_INUSE;
 
     if (pmp->pm_record) {

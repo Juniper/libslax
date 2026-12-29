@@ -532,15 +532,15 @@ yc_lex_apply_version (yc_lex_t *ylp, int version)
                 ? YC_DIAG_WARNING : YC_DIAG_ERROR;
 
             if (ylip->yli_ch < 0)
-                yc_diag_add(ylp->yl_diag, level, ylip->yli_line,
+                yc_diag_add_id(ylp->yl_diag, level, YC_MSG_BAD_ESCAPE, ylip->yli_line,
                             ylip->yli_col, "backslash at end of input");
             else if (ylip->yli_ch == '\n' || ylip->yli_ch == '\r')
-                yc_diag_add(ylp->yl_diag, level, ylip->yli_line,
+                yc_diag_add_id(ylp->yl_diag, level, YC_MSG_BAD_ESCAPE, ylip->yli_line,
                             ylip->yli_col, "backslash before a line break "
                             "is not a valid escape%s",
                             version == YC_VERSION_1_0 ? "; kept" : "");
             else
-                yc_diag_add(ylp->yl_diag, level, ylip->yli_line,
+                yc_diag_add_id(ylp->yl_diag, level, YC_MSG_BAD_ESCAPE, ylip->yli_line,
                             ylip->yli_col, "unknown escape '\\%c'%s",
                             ylip->yli_ch,
                             version == YC_VERSION_1_0 ? "; kept" : "");

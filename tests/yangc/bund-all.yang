@@ -1,0 +1,18 @@
+module bund-all {
+  yang-version 1.1;
+  namespace "urn:test:bund-all";
+  prefix b;
+  import iana-routing-types { prefix p0; }
+  import ietf-datastores { prefix p1; }
+  import ietf-inet-types { prefix p2; }
+  import ietf-netconf { prefix p3; }
+  import ietf-netconf-with-defaults { prefix p4; }
+  import ietf-origin { prefix p5; }
+  import ietf-restconf { prefix p6; }
+  import ietf-restconf-monitoring { prefix p7; }
+  import ietf-routing-types { prefix p8; }
+  import ietf-yang-library { prefix p9; }
+  import ietf-yang-metadata { prefix p10; }
+  import ietf-yang-structure-ext { prefix p11; }
+  import ietf-yang-types { prefix p12; }
+}

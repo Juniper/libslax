@@ -1,0 +1,6 @@
+module bund-ietf-netconf-with-defaults {
+  yang-version 1.1;
+  namespace "urn:test:bund-ietf-netconf-with-defaults";
+  prefix b;
+  import ietf-netconf-with-defaults { prefix m; }
+}

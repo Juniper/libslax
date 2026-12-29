@@ -493,6 +493,25 @@ yangc_read_opts () {
     fi
 }
 
+yangc_corrupt () {
+    local base=$1 kind off
+
+    for kind in `cat ${SRCDIR}/$base.corrupt`; do
+        cp out/$base.ydb out/$base-$kind.ydb
+
+        # The schema header is found by its magic number
+        off=`LC_ALL=C grep -abo BDCY out/$base.ydb | head -1 | cut -d: -f1`
+        case $kind in
+        truncate) head -c 100000 out/$base.ydb > out/$base-$kind.ydb ;;
+        magic) printf 'XXXX' | dd of=out/$base-$kind.ydb bs=1 seek=$off conv=notrunc 2> /dev/null ;;
+        version) printf '\077\000\000\000' | dd of=out/$base-$kind.ydb bs=1 seek=$(($off + 4)) conv=notrunc 2> /dev/null ;;
+        esac
+        run_binary "${YANGC}" "--dump-db out/$base-$kind.ydb > out/$base-$kind.out 2> out/$base-$kind.err"
+        check_diff ${SRCDIR}/saved/$base-$kind.out out/$base-$kind.out
+        check_diff ${SRCDIR}/saved/$base-$kind.err out/$base-$kind.err
+    done
+}
+
 do_run_yangc () {
     local yangfile xmlfile base schema opts
 
@@ -506,6 +525,19 @@ do_run_yangc () {
         run_binary "${YANGC}" "${YANGC_OPTS} $opts -o out/$base.ydb $yangfile > out/$base.out 2> out/$base.err"
         check_diff ${SRCDIR}/saved/$base.out out/$base.out
         check_diff ${SRCDIR}/saved/$base.err out/$base.err
+
+        # A NAME.dump marker reads the db back in a second process
+        if [ -f ${SRCDIR}/$base.dump ]; then
+            run_binary "${YANGC}" "--dump-db out/$base.ydb > out/$base.db.out 2> out/$base.db.err"
+            check_diff ${SRCDIR}/saved/$base.db.out out/$base.db.out
+            check_diff ${SRCDIR}/saved/$base.db.err out/$base.db.err
+        fi
+
+        # A NAME.corrupt marker lists damage to make: truncate, magic,
+        # version.  Each damaged copy must be refused.
+        if [ -f ${SRCDIR}/$base.corrupt ]; then
+            yangc_corrupt $base
+        fi
     done
 
     for xmlfile in ${SRCDIR}/*-*.xml; do
@@ -521,7 +553,7 @@ do_run_yangc () {
 }
 
 do_accept_yangc () {
-    local yangfile xmlfile base
+    local yangfile xmlfile base kind
 
     mkdir -p ${SRCDIR}/saved
 
@@ -530,6 +562,16 @@ do_accept_yangc () {
         base=`basename "$yangfile" .yang`
         accept_file out/$base.out ${SRCDIR}/saved/$base.out
         accept_file out/$base.err ${SRCDIR}/saved/$base.err
+        if [ -f ${SRCDIR}/$base.dump ]; then
+            accept_file out/$base.db.out ${SRCDIR}/saved/$base.db.out
+            accept_file out/$base.db.err ${SRCDIR}/saved/$base.db.err
+        fi
+        if [ -f ${SRCDIR}/$base.corrupt ]; then
+            for kind in `cat ${SRCDIR}/$base.corrupt`; do
+                accept_file out/$base-$kind.out ${SRCDIR}/saved/$base-$kind.out
+                accept_file out/$base-$kind.err ${SRCDIR}/saved/$base-$kind.err
+            done
+        fi
     done
 
     for xmlfile in ${SRCDIR}/*-*.xml; do

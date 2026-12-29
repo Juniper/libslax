@@ -1,0 +1,6 @@
+module bund-ietf-restconf-monitoring {
+  yang-version 1.1;
+  namespace "urn:test:bund-ietf-restconf-monitoring";
+  prefix b;
+  import ietf-restconf-monitoring { prefix m; }
+}

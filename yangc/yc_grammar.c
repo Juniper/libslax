@@ -1027,8 +1027,8 @@ yc_gram_check_children (yc_gram_t *ygp, yc_stmt_id_t id,
                     yc_gram_error(ygp, csp, "'%s' is out of order in '%s'",
                                   name, ykp->yki_name);
                 else
-                    yc_diag_add(ygp->yg_diag, YC_DIAG_WARNING,
-                                csp->ys_loc.nsl_line, csp->ys_loc.nsl_col,
+                    yc_diag_add_id(ygp->yg_diag, YC_DIAG_WARNING,
+                                   YC_MSG_STMT_ORDER, csp->ys_loc.nsl_line, csp->ys_loc.nsl_col,
                                 "'%s' is out of order in '%s'", name,
                                 ykp->yki_name);
             } else

@@ -24,13 +24,14 @@
 #include "yc_defs.h"
 #include "yc_type.h"
 #include "yc_build.h"
+#include "yc_store.h"
 
 static void
 yangc_usage (void)
 {
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
-            "[--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--dump-finish] [--dump-xpath] [--strict-xpath] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
+            "[--dump-db file.ydb] [-W [no-]id|error] [--max-errors n] [--msg-ids] [--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--dump-finish] [--dump-xpath] [--strict-xpath] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
             "       yangc validate -s file.ydb [options] file.xml ...\n");
 }
 
@@ -68,6 +69,24 @@ yangc_check_file (const char *name)
     }
 
     fclose(fp);
+    return 0;
+}
+
+/* Open a schema db read-only and print it; return 1 if it is refused */
+static int
+yangc_dump_db (const char *filename)
+{
+    const char *why = NULL;
+    yc_db_t *dbp = yc_db_open_ro(filename, &why);
+
+    if (dbp == NULL) {
+        fprintf(stderr, "yangc: %s: %s\n", filename,
+                why ?: "cannot open");
+        return 1;
+    }
+
+    yc_store_dump(dbp, stdout);
+    yc_db_close(dbp);
     return 0;
 }
 
@@ -126,6 +145,12 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
 
     yc_modset_run(msp);
     failures = yc_modset_flush(msp, stderr) ? 1 : 0;
+
+    /* A db with errors is left unfinished, which readers refuse */
+    if (outfile && failures == 0 && yc_store_write(msp) < 0) {
+        fprintf(stderr, "yangc: cannot write schema db '%s'\n", outfile);
+        failures += 1;
+    }
 
     for (i = 0; i < argc; i++) {
         if (dump_stmts && named[i] && yc_modinfo_errors(named[i]) == 0)
@@ -191,9 +216,13 @@ main (int argc, char **argv)
         { "check-values", required_argument, NULL, 'C' },
         { "yang", no_argument, NULL, 'Y' },
         { "yin", no_argument, NULL, 'X' },
+        { "dump-db", required_argument, NULL, 'B' },
+        { "max-errors", required_argument, NULL, 'L' },
+        { "msg-ids", no_argument, NULL, 'I' },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
+    const char *dump_db = NULL;
     int dump_stmts = 0;
     int dump_modules = 0;
     int dump_defs = 0;
@@ -218,11 +247,30 @@ main (int argc, char **argv)
         argv += 1;
     }
 
-    while ((opt = getopt_long(argc, argv, "F:i:o:p:s:V", long_opts,
+    while ((opt = getopt_long(argc, argv, "F:i:o:p:s:VW:", long_opts,
                               NULL)) != -1) {
         switch (opt) {
         case 'D':               /* --dump-stmts */
             dump_stmts = 1;
+            break;
+
+        case 'W':               /* -W [no-]id | error */
+            if (yc_diag_option(optarg) < 0) {
+                fprintf(stderr, "yangc: bad -W argument '%s'\n", optarg);
+                return 1;
+            }
+            break;
+
+        case 'L':               /* --max-errors */
+            yc_diag_set_max_errors(strtoul(optarg, NULL, 10));
+            break;
+
+        case 'I':               /* --msg-ids */
+            yc_diag_set_show_ids(TRUE);
+            break;
+
+        case 'B':               /* --dump-db */
+            dump_db = optarg;
             break;
 
         case 'Y':               /* --yang */
@@ -305,6 +353,9 @@ main (int argc, char **argv)
             return 1;
         }
     }
+
+    if (dump_db)
+        return yangc_dump_db(dump_db);
 
     if (optind >= argc) {
         yangc_usage();

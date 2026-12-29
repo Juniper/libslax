@@ -383,8 +383,8 @@ yc_yin_xml_error (void *ctx, const xmlError *err)
             msg[--len] = '\0';
     }
 
-    yc_diag_add(ydgp, err->level == XML_ERR_WARNING
-                ? YC_DIAG_WARNING : YC_DIAG_ERROR,
+    yc_diag_add_id(ydgp, err->level == XML_ERR_WARNING
+                   ? YC_DIAG_WARNING : YC_DIAG_ERROR, YC_MSG_XML,
                 err->line > 0 ? err->line : 0, 0, "%s",
                 msg ?: "XML error");
     free(msg);
