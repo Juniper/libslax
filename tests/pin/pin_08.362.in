@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet rtfs xml pin_08.361.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:exsl="http://exslt.org/common">
+
+  <!--
+    With "rtfs", a param holding a fragment may be read as a string or
+    through node-set(), and a param holding a node-set may be stepped
+    into (pin_08.361 is the error).
+
+    xsltproc:
+    <out xmlns:exsl="http://exslt.org/common"><ns>pb</ns><s>pb</s><path>in</path></out>
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:call-template name="show">
+        <xsl:with-param name="p"><a><b>pb</b></a></xsl:with-param>
+      </xsl:call-template>
+      <xsl:call-template name="path">
+        <xsl:with-param name="p" select="top"/>
+      </xsl:call-template>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="show">
+    <xsl:param name="p"/>
+    <ns><xsl:value-of select="exsl:node-set($p)/a/b"/></ns>
+    <s><xsl:value-of select="$p"/></s>
+  </xsl:template>
+
+  <xsl:template name="path">
+    <xsl:param name="p"/>
+    <path><xsl:value-of select="$p/a/b"/></path>
+  </xsl:template>
+</xsl:stylesheet>

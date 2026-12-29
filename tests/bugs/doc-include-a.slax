@@ -1,0 +1,19 @@
+version 1.3;
+
+/*
+ * Module included by doc-include.slax
+ */
+
+ns data exclude = "urn:inline-data";
+
+<data:owner> "inc";
+
+var $inc-self = document("");
+
+template report-inc () {
+    /* document("") sees this comment, as the file has it */
+    <inc> {
+        <owner> document("")/*/data:owner;
+        <pristine> count(document("")//comment()) == 2;
+    }
+}

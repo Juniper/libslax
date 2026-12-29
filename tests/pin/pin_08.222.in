@@ -6,10 +6,11 @@
 
   <!--
     xsl:apply-imports where there's no current template rule (in an
-    xsl:for-each, in a named template) and with an xsl:with-param
-    child are compile errors.  xsltproc rejects with-param at compile
-    time, and the other two at run time ("It is an error to call
-    'apply-imports' when there's no current template rule.").
+    xsl:for-each) and with an xsl:with-param child are compile errors.
+    xsltproc rejects with-param at compile time, and the other at run
+    time ("It is an error to call 'apply-imports' when there's no
+    current template rule.").  In a named template it uses the
+    caller's rule, so "nt" is no error (pin_08.357).
   -->
 
   <xsl:import href="pin_08.222_imp.xsl"/>

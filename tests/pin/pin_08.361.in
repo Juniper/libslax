@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet rtfs xml pin_08.361.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    With "rtfs", a param's value comes from the caller, so a path
+    stepping from it is checked at run time: here the with-param body
+    is a result tree fragment, reached through a variable set from the
+    param.  As in libxslt, that's fatal.
+
+    xsltproc:
+    XPath error : Invalid type
+    runtime error: file pin_08.361.in line 25 element value-of
+    XPath evaluation returned no result.
+    no result for pin_08.361.xml
+  -->
+
+  <xsl:template match="/">
+    <out><xsl:apply-templates select="top"><xsl:with-param name="p"><a><b>pb</b></a></xsl:with-param></xsl:apply-templates></out>
+  </xsl:template>
+
+  <xsl:template match="top">
+    <xsl:param name="p"/><xsl:variable name="v" select="$p"/><v><xsl:value-of select="$v/a/b"/></v>
+  </xsl:template>
+</xsl:stylesheet>

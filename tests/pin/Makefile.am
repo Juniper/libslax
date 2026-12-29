@@ -843,6 +843,19 @@ EXTRA_DIST = \
     pin_08.355.xml \
     pin_08.356.in \
     pin_08.356.xml \
+    pin_08.357_imp.xsl \
+    pin_08.357_imp0.xsl \
+    pin_08.357.in \
+    pin_08.357.xml \
+    pin_08.358_imp.xsl \
+    pin_08.358.in \
+    pin_08.358.xml \
+    pin_08.359.in \
+    pin_08.360.in \
+    pin_08.360.xml \
+    pin_08.361.in \
+    pin_08.361.xml \
+    pin_08.362.in \
     pin_08.docs/f.xml \
     pin_08.docs/g.xml \
     pin_08.docs/files.xml \
@@ -905,6 +918,7 @@ EXTRA_DIST = \
     pin_09.29.in \
     pin_09.30.in \
     pin_09.31.in \
+    pin_09.32.in \
     ${SAVEDDATA}
 
 S2O = | ${SED} '1,/@@/d'

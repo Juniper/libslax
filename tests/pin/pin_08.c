@@ -266,6 +266,7 @@ main (int argc, char **argv)
     int opt_passthru = 1;
     int opt_highwater = 0;
     int opt_fraghigh = 0;
+    int opt_errcount = 0;
     int opt_rtfs = 0;
     int opt_once = 0;
     int opt_store = 0;
@@ -320,6 +321,8 @@ main (int argc, char **argv)
 	    opt_highwater = 1;
 	} else if (strcmp(cp, "fraghigh") == 0) {
 	    opt_fraghigh = 1;
+	} else if (strcmp(cp, "errcount") == 0) {
+	    opt_errcount = 1;
 	} else if (strcmp(cp, "rtfs") == 0) {
 	    opt_rtfs = 1;
 	} else if (strcmp(cp, "once") == 0) {
@@ -466,6 +469,9 @@ main (int argc, char **argv)
     if (opt_fraghigh)
 	fprintf(stderr, "fragment high-water mark: %u\n",
 		pin_parse_frag_high_water(parsep));
+    if (opt_errcount)
+	fprintf(stderr, "run-time errors: %u\n",
+		pin_parse_error_count(parsep));
 
     pin_parse_destroy(parsep);
 

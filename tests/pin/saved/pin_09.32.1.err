@@ -1,0 +1,4 @@
+pin_09.32.in:21:30: error: redirect: cannot open '/nonexistent-pin09/x.xml': No such file or directory
+21 |         <redirect:write file="/nonexistent-pin09/x.xml"> {
+   |                              ^
+run-time errors: 1

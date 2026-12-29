@@ -107,6 +107,7 @@ main (int argc, char **argv)
     int opt_slax = 0;
     int opt_rtfs = 0;
     int opt_trace = 0;
+    int opt_errcount = 0;
 
     argc = xo_parse_args(argc, argv);
     if (argc < 0)
@@ -136,6 +137,8 @@ main (int argc, char **argv)
 	    opt_rtfs = 1;
 	} else if (strcmp(cp, "trace") == 0) {
 	    opt_trace = 1;
+	} else if (strcmp(cp, "errcount") == 0) {
+	    opt_errcount = 1;
 	} else if (strcmp(cp, "passthru") == 0) {
 	    opt_passthru = 1;
 	} else if (strcmp(cp, "nopassthru") == 0) {
@@ -242,6 +245,10 @@ main (int argc, char **argv)
 	errx(1, "pin_parse_add_output_xml failed");
 
     pin_parse(parsep);
+
+    if (opt_errcount)
+	fprintf(stderr, "run-time errors: %u\n",
+		pin_parse_error_count(parsep));
 
     pin_parse_destroy(parsep);
     pin_filter_destroy(xfp);

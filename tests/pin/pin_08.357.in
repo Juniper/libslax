@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.357.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    xsl:apply-imports in a named template uses the current template
+    rule of the call: its mode and import precedence, found at run
+    time.  "u" has a match too, so its body is shared.
+
+    xsltproc:
+    <out><main-a><t><imp-a/></t><u><imp-a/></u></main-a><imp-b><t><imp0-b/></t></imp-b><main-a-m><t><imp-a-m/></t><u><imp-a-m/></u></main-a-m></out>
+  -->
+
+  <xsl:import href="pin_08.357_imp0.xsl"/>
+  <xsl:import href="pin_08.357_imp.xsl"/>
+
+  <xsl:template match="/">
+    <out>
+      <xsl:apply-templates select="top/*"/>
+      <xsl:apply-templates select="top/a" mode="m"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="a">
+    <main-a><xsl:call-template name="t"/><xsl:call-template name="u"/></main-a>
+  </xsl:template>
+
+  <xsl:template match="a" mode="m">
+    <main-a-m><xsl:call-template name="t"/><xsl:call-template name="u"/></main-a-m>
+  </xsl:template>
+
+  <xsl:template name="t"><t><xsl:apply-imports/></t></xsl:template>
+
+  <xsl:template match="zz" name="u"><u><xsl:apply-imports/></u></xsl:template>
+</xsl:stylesheet>

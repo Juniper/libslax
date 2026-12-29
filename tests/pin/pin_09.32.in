@@ -1,0 +1,26 @@
+version 1.3;
+
+/*
+# quiet dump clean slax errcount xml pin_09.28.xml
+ */
+
+/*
+ * A redirect whose file won't open is a run-time error: pin reports
+ * it, drops that redirect's body, writes the rest of the output, and
+ * counts the error ("run-time errors: 1"; slaxproc --pin exits 1).
+ * libxslt reports it and writes no main output ("slaxproc --run"
+ * exits 0).  Expected: <out> with <before/> and <after/>, the
+ * error for line 21, and the count.
+ */
+
+ns redirect extension = "org.apache.xalan.xslt.extensions.Redirect";
+
+match / {
+    <out> {
+        <before>;
+        <redirect:write file="/nonexistent-pin09/x.xml"> {
+            <lost>;
+        }
+        <after>;
+    }
+}

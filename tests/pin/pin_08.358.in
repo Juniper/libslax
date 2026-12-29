@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet xml pin_08.358.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    With no root template, the rules fire as the input streams by; a
+    named template they call still finds their rule for
+    xsl:apply-imports.  The imported "a" reads the subtree.
+
+    xsltproc:
+    <main-a><t><imp-a n="1"/></t></main-a><imp-b><t><imp0-b/></t></imp-b>
+  -->
+
+  <xsl:import href="pin_08.357_imp0.xsl"/>
+  <xsl:import href="pin_08.358_imp.xsl"/>
+
+  <xsl:template match="a">
+    <main-a><xsl:call-template name="t"/></main-a>
+  </xsl:template>
+
+  <xsl:template name="t"><t><xsl:apply-imports/></t></xsl:template>
+</xsl:stylesheet>

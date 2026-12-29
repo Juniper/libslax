@@ -1,0 +1,25 @@
+version 1.3;
+
+/*
+ * document("") in an included module must return that module's own
+ * tree, not the main script's (pin kept no tree for an include, and
+ * couldn't reread a SLAX one).  As with doc-self, the harness runs a
+ * copy of this file with no ".slax" suffix; the module keeps its.
+ */
+
+ns data exclude = "urn:inline-data";
+
+include "doc-include-a.slax";
+
+<data:owner> "main";
+
+main <top> {
+    <main> {
+        <owner> document("")/*/data:owner;
+    }
+
+    call report-inc();
+
+    /* A module's document("") is the same doc as one named by URI */
+    <same> count($inc-self | document("doc-include-a.slax")) == 1;
+}

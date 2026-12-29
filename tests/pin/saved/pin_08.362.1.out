@@ -1,0 +1,6 @@
+compiled 3 patterns
+<out xmlns:exsl="http://exslt.org/common">
+   <ns>pb</ns>
+   <s>pb</s>
+   <path>in</path>
+</out>

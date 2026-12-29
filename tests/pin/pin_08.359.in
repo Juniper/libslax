@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet errcount xml pin_08.357.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    A named template called from xsl:for-each has no current template
+    rule, so its xsl:apply-imports is a run-time error.  xsltproc
+    writes nothing; pin reports it and goes on, and slaxproc exits 1.
+
+    xsltproc:
+    runtime error: file pin_08.359.in line 27 element apply-imports
+    It is an error to call 'apply-imports' when there's no current template rule.
+    no result for pin_08.357.xml
+  -->
+
+  <xsl:import href="pin_08.357_imp.xsl"/>
+
+  <xsl:template match="/">
+    <out>
+      <xsl:for-each select="top/a"><fe><xsl:call-template name="t"/></fe></xsl:for-each>
+      <after/>
+    </out>
+  </xsl:template>
+
+  <xsl:template name="t"><t><xsl:apply-imports/></t></xsl:template>
+</xsl:stylesheet>

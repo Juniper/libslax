@@ -1,0 +1,1 @@
+../../../tests/pin/pin_08.361.in:25: fatal error: variable '$v' holds a result tree fragment, which a path can't step into; use ext:node-set($v) or an mvar

@@ -19,7 +19,8 @@ OTHER_TEST_CASES = \
 # Scripts run from a copy whose name lacks the ".slax" suffix
 NOSUFFIX_TEST_CASES = \
     doc-self.slax \
-    doc-import.slax
+    doc-import.slax \
+    doc-include.slax
 
 # Scripts whose run-time errors --run and --pin both report, run
 # from a copy in out/ so the file name in the report is stable
@@ -27,11 +28,12 @@ ERROR_TEST_CASES = \
     pin-err-global.slax \
     pin-err-set.slax
 
-# Modules imported by NOSUFFIX_TEST_CASES, copied (suffix intact)
+# Modules imported or included by NOSUFFIX_TEST_CASES, copied (suffix intact)
 # next to them
 NOSUFFIX_MODULES = \
     doc-import-a.slax \
-    doc-import-b.slax
+    doc-import-b.slax \
+    doc-include-a.slax
 
 EXTRA_DIST = \
     ${TEST_CASES} \

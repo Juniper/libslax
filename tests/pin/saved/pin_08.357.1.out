@@ -1,0 +1,24 @@
+compiled 9 patterns
+<out>
+   <main-a>
+      <t>
+         <imp-a/>
+      </t>
+      <u>
+         <imp-a/>
+      </u>
+   </main-a>
+   <imp-b>
+      <t>
+         <imp0-b/>
+      </t>
+   </imp-b>
+   <main-a-m>
+      <t>
+         <imp-a-m/>
+      </t>
+      <u>
+         <imp-a-m/>
+      </u>
+   </main-a-m>
+</out>
