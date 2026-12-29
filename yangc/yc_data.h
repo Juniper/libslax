@@ -61,6 +61,27 @@ typedef struct yc_data_ops_s {
      */
     yc_dnode_t (*ydo_add_child)(void *ctx, yc_dnode_t parent, const char *ns,
                                 const char *name, const char *text);
+
+    /*
+     * Optional, used only to apply edits (yc_edit.c).  The data is
+     * changed in place, so the caller passes a copy.
+     */
+
+    /* Unlink "node" from its parent and free it with its content */
+    void (*ydo_remove)(void *ctx, yc_dnode_t node);
+
+    /*
+     * Make "dst" take its text from "src" (a node of the same or
+     * another document), along with any prefix declarations "src" has
+     * in scope that "dst" lacks.
+     */
+    void (*ydo_copy_text)(void *ctx, yc_dnode_t dst, yc_dnode_t src);
+
+    /* Move "node" before sibling "ref", or last under its parent if NULL */
+    void (*ydo_move_before)(void *ctx, yc_dnode_t node, yc_dnode_t ref);
+
+    /* Add a deep copy of "src" as the last child of "parent" */
+    yc_dnode_t (*ydo_copy_child)(void *ctx, yc_dnode_t parent, yc_dnode_t src);
 } yc_data_ops_t;
 
 /* The adapter for libxml2 elements; "ctx" is not used */

@@ -36,7 +36,8 @@ yangc_usage (void)
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
             "[--dump-db file.ydb] [-W [no-]id|error] [--max-errors n] [--msg-ids] [--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--dump-finish] [--dump-xpath] [--strict-xpath] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
-            "       yangc validate -s file.ydb [options] file.xml ...\n");
+            "       yangc validate -s file.ydb [options] file.xml ...\n"
+            "       yangc edit -s file.ydb --running run.xml [--default-operation op] [--test-option opt] [--error-option opt] [--format fmt] request.xml\n");
 }
 
 /* A growable list of option arguments */
@@ -78,6 +79,68 @@ yangc_dump_db (const char *filename)
     yc_store_dump(dbp, stdout);
     yc_db_close(dbp);
     return 0;
+}
+
+/* Options for "edit": the options of "validate" and the edit options */
+static const char *yangc_defop;
+static const char *yangc_testopt;
+static const char *yangc_erropt;
+
+/*
+ * Apply an edit-config request to a copy of the running datastore and
+ * print the new datastore, or the errors.
+ */
+static int
+yangc_edit_file (yc_valid_t *vh, xmlDocPtr running, const char *name,
+                 const char *format)
+{
+    xmlDocPtr rdoc = xmlReadFile(name, NULL, XML_PARSE_NONET | XML_PARSE_NOBLANKS);
+    xmlDocPtr tdoc = xmlCopyDoc(running, 1);
+    yc_edit_opts_t eo;
+    yc_eformat_t fmt = YC_EF_TEXT;
+    int commit = FALSE, count;
+
+    if (rdoc == NULL) {
+        fprintf(stderr, "yangc: cannot parse '%s'\n", name);
+        xmlFreeDoc(tdoc);
+        return -1;
+    }
+
+    yc_edit_opts_init(&eo);
+    if (yangc_defop)
+        eo.yeo_defop = strcmp(yangc_defop, "replace") == 0 ? YC_DO_REPLACE
+            : strcmp(yangc_defop, "none") == 0 ? YC_DO_NONE : YC_DO_MERGE;
+    if (yangc_testopt)
+        eo.yeo_test = strcmp(yangc_testopt, "set") == 0 ? YC_TO_SET
+            : strcmp(yangc_testopt, "test-only") == 0 ? YC_TO_TEST_ONLY
+            : YC_TO_TEST_THEN_SET;
+    if (yangc_erropt)
+        eo.yeo_error = strcmp(yangc_erropt, "continue-on-error") == 0
+            ? YC_EO_CONTINUE : strcmp(yangc_erropt, "rollback-on-error") == 0
+            ? YC_EO_ROLLBACK : YC_EO_STOP;
+
+    if (format && strcmp(format, "xml") == 0)
+        fmt = YC_EF_XML;
+    else if (format && strcmp(format, "json") == 0)
+        fmt = YC_EF_JSON;
+
+    yc_validate_set_reference(vh, xmlDocGetRootElement(running));
+    count = yc_edit_request(vh, xmlDocGetRootElement(tdoc),
+                            xmlDocGetRootElement(rdoc), &eo, &commit);
+    yc_validate_set_reference(vh, NULL);
+
+    yc_valid_print_errors(vh, stdout, fmt, name);
+    if (count == 0) {
+        if (commit)
+            xmlDocFormatDump(stdout, tdoc, 1);
+        else
+            printf("ok (not applied)\n");
+    } else if (commit)
+        xmlDocFormatDump(stdout, tdoc, 1);
+
+    xmlFreeDoc(rdoc);
+    xmlFreeDoc(tdoc);
+    return count ? -1 : 0;
 }
 
 /* Options for "validate" */
@@ -178,7 +241,7 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
 }
 
 static int
-yangc_validate (const yangc_vopts_t *vop, int argc, char **argv)
+yangc_validate (const yangc_vopts_t *vop, int is_edit, int argc, char **argv)
 {
     const char *why = NULL;
     yc_db_t *dbp;
@@ -207,15 +270,24 @@ yangc_validate (const yangc_vopts_t *vop, int argc, char **argv)
     yc_valid_set_error_func(vh, yangc_verror, NULL);
 
     if (vop->yvo_running) {
-        running = xmlReadFile(vop->yvo_running, NULL, XML_PARSE_NONET);
+        running = xmlReadFile(vop->yvo_running, NULL,
+                              XML_PARSE_NONET | XML_PARSE_NOBLANKS);
         if (running == NULL) {
             fprintf(stderr, "yangc: cannot parse '%s'\n", vop->yvo_running);
             rc = 1;
         }
     }
 
+    if (is_edit && running == NULL && rc == 0) {
+        fprintf(stderr, "yangc: edit needs --running file\n");
+        rc = 1;
+    }
+
     for (int i = 0; rc == 0 && i < argc; i++)
-        if (yangc_validate_file(vh, vop, argv[i],
+        if (is_edit) {
+            if (yangc_edit_file(vh, running, argv[i], vop->yvo_format) < 0)
+                rc = 1;
+        } else if (yangc_validate_file(vh, vop, argv[i],
                     running ? xmlDocGetRootElement(running) : NULL) < 0)
             rc = 1;
 
@@ -362,6 +434,9 @@ main (int argc, char **argv)
         { "defaults", no_argument, NULL, 1005 },
         { "strict-order", no_argument, NULL, 1006 },
         { "request", required_argument, NULL, 1007 },
+        { "default-operation", required_argument, NULL, 1008 },
+        { "test-option", required_argument, NULL, 1009 },
+        { "error-option", required_argument, NULL, 1010 },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
@@ -382,11 +457,19 @@ main (int argc, char **argv)
     unsigned gflags = 0;
     int opt;
     int validate = 0;
+    int is_edit = 0;
     yangc_vopts_t vopts;
 
     memset(&vopts, 0, sizeof(vopts));
     if (argc > 1 && strcmp(argv[1], "validate") == 0) {
         validate = 1;
+        argc -= 1;
+        argv += 1;
+    }
+
+    if (argc > 1 && strcmp(argv[1], "edit") == 0) {
+        validate = 1;
+        is_edit = 1;
         argc -= 1;
         argv += 1;
     }
@@ -517,6 +600,18 @@ main (int argc, char **argv)
             vopts.yvo_request = optarg;
             break;
 
+        case 1008:
+            yangc_defop = optarg;
+            break;
+
+        case 1009:
+            yangc_testopt = optarg;
+            break;
+
+        case 1010:
+            yangc_erropt = optarg;
+            break;
+
         case 'V':
             printf("yangc %s\n", yc_version());
             return 0;
@@ -537,7 +632,7 @@ main (int argc, char **argv)
 
     if (validate) {
         slaxEnable(SLAX_ENABLE);
-        return yangc_validate(&vopts, argc - optind, argv + optind);
+        return yangc_validate(&vopts, is_edit, argc - optind, argv + optind);
     }
 
     return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,

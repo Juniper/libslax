@@ -178,6 +178,60 @@ yc_valid_error (yc_valid_t *vh, unsigned index);
 int
 yc_data_add_defaults (yc_valid_t *vh);
 
+/*
+ * Applying edit-config (yc_edit.c).  The target is changed in place,
+ * so pass a copy of the datastore.
+ */
+typedef enum yc_defop_e {
+    YC_DO_MERGE,
+    YC_DO_REPLACE,
+    YC_DO_NONE
+} yc_defop_t;
+
+typedef enum yc_testopt_e {
+    YC_TO_TEST_THEN_SET,	/* Validate the result, set only if valid */
+    YC_TO_SET,			/* Set without validating the result */
+    YC_TO_TEST_ONLY		/* Validate, never set */
+} yc_testopt_t;
+
+typedef enum yc_erropt_e {
+    YC_EO_STOP,			/* Stop at the first error */
+    YC_EO_CONTINUE,		/* Report errors and continue */
+    YC_EO_ROLLBACK		/* Any error discards the result */
+} yc_erropt_t;
+
+typedef struct yc_edit_opts_s {
+    yc_defop_t yeo_defop;
+    yc_testopt_t yeo_test;
+    yc_erropt_t yeo_error;
+    yc_vflags_t yeo_flags;
+} yc_edit_opts_t;
+
+/* Fill in the defaults: merge, test-then-set, stop-on-error */
+void
+yc_edit_opts_init (yc_edit_opts_t *opts);
+
+/*
+ * Apply the <config> element "config" (valid under the EDIT rules) to
+ * the datastore under "target".  Errors are added to the validator's
+ * list.  Returns the number of errors, or -1 if it could not run.
+ * *commitp says whether the changed data is to be kept; if not, the
+ * caller discards the target.
+ */
+int
+yc_edit_apply (yc_valid_t *vh, yc_dnode_t target, yc_dnode_t config,
+               const yc_edit_opts_t *opts, int *commitp);
+
+/*
+ * Validate and apply a request: "req" is an <rpc> holding an
+ * <edit-config>, an <edit-config> or a <config>.  The options are read
+ * from the request, except that "opts" supplies those it lacks.  The
+ * running datastore given to yc_validate_set_reference is not changed.
+ */
+int
+yc_edit_request (yc_valid_t *vh, yc_dnode_t target, yc_dnode_t req,
+                 const yc_edit_opts_t *opts, int *commitp);
+
 typedef enum yc_eformat_e {
     YC_EF_TEXT,
     YC_EF_XML,			/* NETCONF rpc-error */

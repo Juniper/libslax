@@ -77,6 +77,21 @@ yc_valid_clear (yc_valid_t *vh)
     vh->yv_nwarnings = 0;
 }
 
+void
+yc_valid_truncate (yc_valid_t *vh, unsigned count)
+{
+    if (count >= vh->yv_error_count)
+        return;
+    for (unsigned i = count; i < vh->yv_error_count; i++) {
+        if (vh->yv_errors[i].yer_severity == YC_ES_ERROR)
+            vh->yv_nerrors -= 1;
+        else
+            vh->yv_nwarnings -= 1;
+        yc_ev_free(&vh->yv_errors[i]);
+    }
+    vh->yv_error_count = count;
+}
+
 /* True if the limits say that no more should be looked for */
 int
 yc_verror_stop (yc_valid_t *vh)
@@ -149,6 +164,9 @@ yc_vreport (yc_valid_t *vh, const yc_vrep_t *rp, const char *fmt, ...)
                                        &nsdecls);
         ep->yer_nsdecls = nsdecls;
     }
+
+    if (rp->yvr_path && ep->yer_path == NULL)
+        ep->yer_path = yc_ev_dup(rp->yvr_path);
 
     ep->yer_dnode = rp->yvr_dnode;
     for (uint32_t vn = rp->yvr_vnode; ep->yer_dnode == NULL && vn;

@@ -151,6 +151,7 @@ typedef struct yc_vrep_s {
     const char *yvr_info_value;
     const char *yvr_info2_name;
     const char *yvr_info2_value;
+    const char *yvr_path;	/* A ready-made path, with no vnode */
 } yc_vrep_t;
 
 /* yc_error.c */
@@ -160,6 +161,10 @@ yc_vreport (yc_valid_t *vh, const yc_vrep_t *rp, const char *fmt, ...)
 
 void
 yc_valid_clear (yc_valid_t *vh);
+
+/* Discard the entries from number "count" on */
+void
+yc_valid_truncate (yc_valid_t *vh, unsigned count);
 
 /* True if the error limit says to stop walking */
 int

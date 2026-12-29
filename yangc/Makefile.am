@@ -56,6 +56,7 @@ libyangc_la_SOURCES = \
     yc_deviate.c \
     yc_defs.c \
     yc_diag.c \
+    yc_edit.c \
     yc_error.c \
     yc_finish.c \
     yc_grammar.c \

@@ -11,6 +11,7 @@
  * The data adapter for libxml2 elements.
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -163,6 +164,68 @@ yc_xml_add_child (void *ctx UNUSED, yc_dnode_t parent, const char *ns,
     return np;
 }
 
+static void
+yc_xml_remove (void *ctx UNUSED, yc_dnode_t node)
+{
+    xmlNodePtr nodep = node;
+
+    xmlUnlinkNode(nodep);
+    xmlFreeNode(nodep);
+}
+
+static void
+yc_xml_copy_text (void *ctx UNUSED, yc_dnode_t dst, yc_dnode_t src)
+{
+    xmlNodePtr dp = dst, sp = src;
+    xmlChar *text = xmlNodeGetContent(sp);
+    xmlNsPtr *list = xmlGetNsList(sp->doc, sp);
+
+    /* Declare the prefixes a prefixed value (identityref) uses */
+    for (int i = 0; text && list && list[i]; i++) {
+        char pfx[128];
+
+        if (list[i]->prefix == NULL)
+            continue;
+        snprintf(pfx, sizeof(pfx), "%s:", (const char *) list[i]->prefix);
+        if (strstr((const char *) text, pfx) == NULL)
+            continue;
+        if (xmlSearchNs(dp->doc, dp, list[i]->prefix) == NULL)
+            xmlNewNs(dp, list[i]->href, list[i]->prefix);
+    }
+    xmlFree(list);
+
+    xmlNodeSetContent(dp, NULL);
+    if (text) {
+        xmlNodeAddContent(dp, text);
+        xmlFree(text);
+    }
+}
+
+static void
+yc_xml_move_before (void *ctx UNUSED, yc_dnode_t node, yc_dnode_t ref)
+{
+    xmlNodePtr nodep = node, refp = ref, parent = nodep->parent;
+
+    if (refp == nodep)
+        return;
+    xmlUnlinkNode(nodep);
+    if (refp)
+        xmlAddPrevSibling(refp, nodep);
+    else if (parent)
+        xmlAddChild(parent, nodep);
+}
+
+static yc_dnode_t
+yc_xml_copy_child (void *ctx UNUSED, yc_dnode_t parent, yc_dnode_t src)
+{
+    xmlNodePtr pp = parent;
+    xmlNodePtr np = xmlDocCopyNode(src, pp->doc, 1);
+
+    if (np == NULL)
+        return NULL;
+    return xmlAddChild(pp, np);
+}
+
 const yc_data_ops_t yc_data_xml_ops = {
     .ydo_version = YC_DATA_OPS_VERSION,
     .ydo_first_child = yc_xml_first_child,
@@ -175,4 +238,8 @@ const yc_data_ops_t yc_data_xml_ops = {
     .ydo_lookup_ns = yc_xml_lookup_ns,
     .ydo_line = yc_xml_line,
     .ydo_add_child = yc_xml_add_child,
+    .ydo_remove = yc_xml_remove,
+    .ydo_copy_text = yc_xml_copy_text,
+    .ydo_move_before = yc_xml_move_before,
+    .ydo_copy_child = yc_xml_copy_child,
 };

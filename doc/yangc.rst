@@ -115,6 +115,47 @@ error or warning.  The exit status is 1 if any file has errors.
 The checks follow RFC 7950 section 15 and the error tags of RFC 6241
 Appendix A.  Data is never modified, except by ``--defaults``.
 
+Applying edits
+--------------
+
+::
+
+    yangc edit -s schema.ydb --running run.xml [options] request.xml
+
+applies an edit-config to a copy of the running datastore and prints
+the new datastore, or the errors.  ``request.xml`` is an ``<rpc>``
+holding an ``<edit-config>``, an ``<edit-config>`` or a bare
+``<config>``.  The request is first checked with the edit rules.
+Operations follow RFC 6241 7.2: merge, replace, create, delete and
+remove, with ``default-operation``; ``yang:insert`` positions entries
+of ordered-by user lists; a new node replaces data in other cases of
+its choice.
+
+Errors found while applying are ``data-exists`` (create) and
+``data-missing`` (delete), and ``bad-attribute`` with app-tag
+``missing-instance`` for an insert that names a missing entry.  The
+result is then checked as a full datastore.  Nodes that the edit did
+not touch and whose ``when`` has become false are deleted; a node the
+edit touched whose ``when`` is false is an error.
+
+``--default-operation merge|replace|none``
+    Used if the request has no ``default-operation``.
+
+``--test-option test-then-set|set|test-only``
+    Used if the request has no ``test-option``.  With
+    ``test-then-set`` the new datastore is printed only if there are
+    no errors; ``set`` skips the final check; ``test-only`` prints
+    ``ok (not applied)`` and never the datastore.
+
+``--error-option stop-on-error|continue-on-error|rollback-on-error``
+    Used if the request has no ``error-option``.  ``stop-on-error``
+    stops applying at the first error; ``continue-on-error`` reports
+    every error; ``rollback-on-error`` prints nothing if there is
+    any error.
+
+``--format text|xml|json``
+    Error format, as for ``validate``.
+
 Message ids
 -----------
 
