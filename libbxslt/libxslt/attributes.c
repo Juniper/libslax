@@ -766,6 +766,7 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
     xmlChar *value = NULL;
     xmlNsPtr ns = NULL;
     xmlAttrPtr attr;
+    xmlAttrPtr nameAttr;
 
     if (ctxt == NULL || contextNode == NULL || inst == NULL
         || xmlNodeGetType(inst) != XML_ELEMENT_NODE)
@@ -848,9 +849,9 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
 #endif
 
     if (comp->name == NULL) {
-        /* TODO: fix attr acquisition wrt to the XSLT namespace */
-        prop = xsltEvalAttrValueTemplate(ctxt, inst, (const xmlChar *) "name",
-                                         XSLT_NAMESPACE);
+        nameAttr = xmlHasProp(inst, (const xmlChar *) "name");
+        prop = xsltEvalAVT(
+            ctxt, (nameAttr != NULL) ? xmlAttrGetPsvi(nameAttr) : NULL, inst);
         if (prop == NULL) {
             xsltTransformError(
                 ctxt, NULL, inst,
@@ -905,11 +906,12 @@ xsltAttribute (xsltTransformContextPtr ctxt, xmlNodePtr contextNode,
         } else {
             xmlChar *tmpNsName;
             /*
-	    * Eval the AVT.
+	    * Eval the precompiled AVT.
 	    */
-            /* TODO: check attr acquisition wrt to the XSLT namespace */
-            tmpNsName = xsltEvalAttrValueTemplate(
-                ctxt, inst, (const xmlChar *) "namespace", XSLT_NAMESPACE);
+            nameAttr = xmlHasProp(inst, (const xmlChar *) "namespace");
+            tmpNsName = xsltEvalAVT(
+                ctxt, (nameAttr != NULL) ? xmlAttrGetPsvi(nameAttr) : NULL,
+                inst);
             /*
 	    * This fixes bug #302020: The AVT might also evaluate to the
 	    * empty string; this means that the empty string also indicates

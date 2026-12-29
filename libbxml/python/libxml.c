@@ -26,6 +26,7 @@
 #include <libxml/c14n.h>
 #include <libxml/xmlreader.h>
 #include <libxml/xmlsave.h>
+#include <libxml/valid.h>
 #include "libxml_wrap.h"
 #include "libbxml-py.h"
 
@@ -1206,20 +1207,21 @@ pythonAttributeDecl (void *user_data, const xmlChar *elem, const xmlChar *name,
 
 static void
 pythonElementDecl (void *user_data, const xmlChar *name, int type,
-                   UNUSED xmlElementContentPtr content)
+                   xmlElementContentPtr content)
 {
     PyObject *handler;
-    PyObject *obj;
     PyObject *result;
+    char buf[5001];
 
     handler = (PyObject *) user_data;
     if (PyObject_HasAttrString(handler, "elementDecl")) {
-        /* TODO: wrap in an elementContent object */
-        printf("pythonElementDecl: xmlElementContentPtr wrapper missing !\n");
-        obj = Py_None;
-        /* Py_XINCREF(Py_None); isn't the reference just borrowed ??? */
-        result = PyObject_CallMethod(handler, "elementDecl", "siO", name, type,
-                                     obj);
+        buf[0] = 0;
+        if (content != NULL) {
+            xmlSnprintfElementContent(buf, 5000, content, 1);
+            buf[5000] = 0;
+        }
+        result = PyObject_CallMethod(handler, "elementDecl", "sis", name, type,
+                                     buf);
         if (PyErr_Occurred())
             PyErr_Print();
         Py_XDECREF(result);

@@ -657,6 +657,26 @@ xsltTextComp (xsltStylesheetPtr style, xmlNodePtr inst)
 }
 
 /**
+ * xsltPrecompileDynamicAttr:
+ * @style: an XSLT compiled stylesheet
+ * @inst:  the instruction node holding the attribute
+ * @name:  the attribute's name
+ *
+ * Precompile the named attribute's AVT (see attrvt.c), so that
+ * xsltEvalAVT() can evaluate it at transformation time without
+ * re-parsing the AVT grammar on every execution.
+ */
+static void
+xsltPrecompileDynamicAttr (xsltStylesheetPtr style, xmlNodePtr inst,
+                           const xmlChar *name)
+{
+    xmlAttrPtr attr = xmlHasProp(inst, name);
+
+    if (attr != NULL)
+        xsltCompileAttr(style, attr);
+}
+
+/**
  * xsltElementComp:
  * @style: an XSLT compiled stylesheet
  * @inst:  the xslt element node
@@ -690,9 +710,6 @@ xsltElementComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
     * Attribute "name".
     */
-    /*
-    * TODO: Precompile the AVT. See bug #344894.
-    */
     comp->name = xsltEvalStaticAttrValueTemplate(
         style, inst, (const xmlChar *) "name", NULL, &comp->has_name);
     if (!comp->has_name) {
@@ -701,14 +718,15 @@ xsltElementComp (xsltStylesheetPtr style, xmlNodePtr inst)
         style->errors++;
         goto error;
     }
+    if (comp->name == NULL)
+        xsltPrecompileDynamicAttr(style, inst, (const xmlChar *) "name");
     /*
     * Attribute "namespace".
     */
-    /*
-    * TODO: Precompile the AVT. See bug #344894.
-    */
     comp->ns = xsltEvalStaticAttrValueTemplate(
         style, inst, (const xmlChar *) "namespace", NULL, &comp->has_ns);
+    if (comp->has_ns && comp->ns == NULL)
+        xsltPrecompileDynamicAttr(style, inst, (const xmlChar *) "namespace");
 
     if (comp->name != NULL) {
         if (xmlValidateQName(comp->name, 0)) {
@@ -801,9 +819,6 @@ xsltAttributeComp (xsltStylesheetPtr style, xmlNodePtr inst)
     /*
     * Attribute "name".
     */
-    /*
-    * TODO: Precompile the AVT. See bug #344894.
-    */
     comp->name = xsltEvalStaticAttrValueTemplate(
         style, inst, (const xmlChar *) "name", NULL, &comp->has_name);
     if (!comp->has_name) {
@@ -813,14 +828,15 @@ xsltAttributeComp (xsltStylesheetPtr style, xmlNodePtr inst)
         style->errors++;
         return;
     }
+    if (comp->name == NULL)
+        xsltPrecompileDynamicAttr(style, inst, (const xmlChar *) "name");
     /*
     * Attribute "namespace".
     */
-    /*
-    * TODO: Precompile the AVT. See bug #344894.
-    */
     comp->ns = xsltEvalStaticAttrValueTemplate(
         style, inst, (const xmlChar *) "namespace", NULL, &comp->has_ns);
+    if (comp->has_ns && comp->ns == NULL)
+        xsltPrecompileDynamicAttr(style, inst, (const xmlChar *) "namespace");
 
     if (comp->name != NULL) {
         if (xmlValidateQName(comp->name, 0)) {

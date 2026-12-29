@@ -4058,6 +4058,7 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
     const xmlChar *name, *prefix = NULL, *nsName = NULL;
     xmlNodePtr copy;
     xmlNodePtr oldInsert;
+    xmlAttrPtr attr;
 
     if (ctxt->insert == NULL)
         return;
@@ -4075,9 +4076,9 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
     oldInsert = ctxt->insert;
 
     if (comp->name == NULL) {
-        /* TODO: fix attr acquisition wrt to the XSLT namespace */
-        prop = xsltEvalAttrValueTemplate(ctxt, inst, (const xmlChar *) "name",
-                                         XSLT_NAMESPACE);
+        attr = xmlHasProp(inst, (const xmlChar *) "name");
+        prop = xsltEvalAVT(ctxt, (attr != NULL) ? xmlAttrGetPsvi(attr) : NULL,
+                           inst);
         if (prop == NULL) {
             xsltTransformError(
                 ctxt, NULL, inst,
@@ -4141,11 +4142,11 @@ xsltElement (xsltTransformContextPtr ctxt, xmlNodePtr node, xmlNodePtr inst,
         } else {
             xmlChar *tmpNsName;
             /*
-	    * Eval the AVT.
+	    * Eval the precompiled AVT.
 	    */
-            /* TODO: check attr acquisition wrt to the XSLT namespace */
-            tmpNsName = xsltEvalAttrValueTemplate(
-                ctxt, inst, (const xmlChar *) "namespace", XSLT_NAMESPACE);
+            attr = xmlHasProp(inst, (const xmlChar *) "namespace");
+            tmpNsName = xsltEvalAVT(
+                ctxt, (attr != NULL) ? xmlAttrGetPsvi(attr) : NULL, inst);
             /*
 	    * SPEC XSLT 1.0:
 	    *  "If the string is empty, then the expanded-name of the

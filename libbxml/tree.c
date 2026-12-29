@@ -2671,6 +2671,53 @@ xmlRemoveEntity (xmlEntityPtr ent)
     }
 }
 
+static void
+xmlRemoveDecl (xmlNodePtr node)
+{
+    xmlElementPtr elem;
+    xmlAttributePtr attr;
+    xmlDocPtr doc = node->doc;
+    xmlDtdPtr intSubset, extSubset;
+
+    if (doc == NULL)
+        return;
+    intSubset = doc->intSubset;
+    extSubset = doc->extSubset;
+
+    if (node->type == XML_ELEMENT_DECL) {
+        elem = xmlNodeAsElement(node);
+
+        if (intSubset != NULL) {
+            if (xmlHashLookup2(intSubset->elements, elem->name,
+                                elem->prefix) == elem)
+                xmlHashRemoveEntry2(intSubset->elements, elem->name,
+                                     elem->prefix, NULL);
+        }
+        if (extSubset != NULL) {
+            if (xmlHashLookup2(extSubset->elements, elem->name,
+                                elem->prefix) == elem)
+                xmlHashRemoveEntry2(extSubset->elements, elem->name,
+                                     elem->prefix, NULL);
+        }
+
+    } else if (node->type == XML_ATTRIBUTE_DECL) {
+        attr = xmlNodeAsAttribute(node);
+
+        if (intSubset != NULL) {
+            if (xmlHashLookup3(intSubset->attributes, attr->name,
+                                attr->prefix, attr->elem) == attr)
+                xmlHashRemoveEntry3(intSubset->attributes, attr->name,
+                                     attr->prefix, attr->elem, NULL);
+        }
+        if (extSubset != NULL) {
+            if (xmlHashLookup3(extSubset->attributes, attr->name,
+                                attr->prefix, attr->elem) == attr)
+                xmlHashRemoveEntry3(extSubset->attributes, attr->name,
+                                     attr->prefix, attr->elem, NULL);
+        }
+    }
+}
+
 static int
 xmlNodeSetDoc (xmlNodePtr node, xmlDocPtr doc)
 {
@@ -2766,11 +2813,10 @@ xmlNodeSetDoc (xmlNodePtr node, xmlDocPtr doc)
         xmlRemoveEntity(xmlNodeAsEntity(node));
         break;
 
-        /*
-         * TODO:
-         * - Remove element decls from doc->elements
-         * - Remove attribtue decls form doc->attributes
-         */
+    case XML_ELEMENT_DECL:
+    case XML_ATTRIBUTE_DECL:
+        xmlRemoveDecl(node);
+        break;
 
     default:
         break;

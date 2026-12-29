@@ -754,72 +754,72 @@ static int
 xsltGetInheritedNsList (xsltStylesheetPtr style, xsltTemplatePtr template,
                         xmlNodePtr node)
 {
+    xmlNsPtr *all;
     xmlNsPtr cur;
     xmlNsPtr *ret = NULL, *tmp;
     int nbns = 0;
     int maxns = 0;
-    int i;
+    int i, j;
 
     if (style == NULL || template == NULL || node == NULL
         || template->inheritedNsNr != 0 || template->inheritedNs != NULL)
         return 0;
-    while (node != NULL) {
-        if (xmlNodeGetType(node) == XML_ELEMENT_NODE) {
-            cur = xmlNodeGetNsDef(node);
-            while (cur != NULL) {
-                if (xmlStrEqual(xmlNsGetHref(cur), XSLT_NAMESPACE))
-                    goto skip_ns;
 
-                if (xmlNsGetPrefix(cur) != NULL
-                    && xsltCheckExtPrefix(style, xmlNsGetPrefix(cur)))
-                    goto skip_ns;
-                /*
-		* Check if this namespace was excluded.
-		* Note that at this point only the exclusions defined
-		* on the topmost stylesheet element are in the exclusion-list.
-		*/
-                for (i = 0; i < style->exclPrefixNr; i++) {
-                    if (xmlStrEqual(xmlNsGetHref(cur), style->exclPrefixTab[i]))
-                        goto skip_ns;
-                }
-                /*
-		* Skip shadowed namespace bindings.
-		*/
-                for (i = 0; i < nbns; i++) {
-                    if (xmlNsGetPrefix(cur) == xmlNsGetPrefix(ret[i])
-                        || xmlStrEqual(xmlNsGetPrefix(cur),
-                                        xmlNsGetPrefix(ret[i])))
-                        break;
-                }
-                if (i >= nbns) {
-                    if (nbns >= maxns) {
-                        maxns = (maxns == 0) ? 10 : 2 * maxns;
-                        tmp = (xmlNsPtr *) xmlRealloc(
-                            ret, (maxns + 1) * sizeof(xmlNsPtr));
-                        if (tmp == NULL) {
-                            xmlGenericError(
-                                xmlGenericErrorContext,
-                                "xsltGetInheritedNsList : realloc failed!\n");
-                            xmlFree(ret);
-                            return 0;
-                        }
-                        ret = tmp;
-                    }
-                    ret[nbns++] = cur;
-                    ret[nbns] = NULL;
-                }
-            skip_ns:
-                cur = xmlNsGetNext(cur);
-            }
+    /*
+     * xmlGetNsList() already walks the ancestor chain and keeps only
+     * the nearest declaration per prefix, so the shadowed-binding
+     * check the manual walk used to do here is already done.
+     */
+    all = xmlGetNsList(xmlNodeGetDoc(node), node);
+    if (all == NULL)
+        return 0;
+
+    for (i = 0; all[i] != NULL; i++) {
+        cur = all[i];
+
+        if (xmlStrEqual(xmlNsGetHref(cur), XSLT_NAMESPACE))
+            continue;
+
+        if (xmlNsGetPrefix(cur) != NULL
+            && xsltCheckExtPrefix(style, xmlNsGetPrefix(cur)))
+            continue;
+        /*
+	* Check if this namespace was excluded.
+	* Note that at this point only the exclusions defined
+	* on the topmost stylesheet element are in the exclusion-list.
+	*/
+        for (j = 0; j < style->exclPrefixNr; j++) {
+            if (xmlStrEqual(xmlNsGetHref(cur), style->exclPrefixTab[j]))
+                break;
         }
-        node = xmlNodeGetParent(node);
+        if (j < style->exclPrefixNr)
+            continue;
+
+        if (nbns >= maxns) {
+            maxns = (maxns == 0) ? 10 : 2 * maxns;
+            tmp = (xmlNsPtr *) xmlRealloc(ret, (maxns + 1) * sizeof(xmlNsPtr));
+            if (tmp == NULL) {
+                xmlGenericError(xmlGenericErrorContext,
+                                "xsltGetInheritedNsList : realloc failed!\n");
+                xmlFree(ret);
+                xmlFree(all);
+                return 0;
+            }
+            ret = tmp;
+        }
+        ret[nbns++] = cur;
+        ret[nbns] = NULL;
     }
+    xmlFree(all);
+
     if (nbns != 0) {
         xsltVerbose(XSLT_VB_PARSING, xsltGenericDebugContext,
                     "template has %d inherited namespaces\n", nbns);
         template->inheritedNsNr = nbns;
         template->inheritedNs = ret;
-    }
+    } else if (ret != NULL)
+        xmlFree(ret);
+
     return nbns;
 }
 
