@@ -2924,10 +2924,6 @@ xsltApplySequenceConstructor (xsltTransformContextPtr ctxt,
                         continue;
                     if (URI == NULL)
                         URI = xmlNsGetHref(ns);
-                    /*
-		    * TODO: The following will still be buggy for the
-		    * non-refactored code.
-		    */
                     ret = xmlSearchNs(xmlNodeGetDoc(copy), copy,
                                       xmlNsGetPrefix(ns));
                     if (ret == NULL
@@ -2937,11 +2933,21 @@ xsltApplySequenceConstructor (xsltTransformContextPtr ctxt,
                 }
                 if (xmlNodeGetNs(copy) != NULL) {
                     /*
-		     * Fix the node namespace if needed
+		     * Re-anchor copy's own namespace now that inherited
+		     * decls may have been added above: one of them can
+		     * shadow the prefix copy's namespace was reusing from
+		     * an ancestor.  Anchor directly via
+		     * xsltGetSpecialNamespace() instead of going through
+		     * xsltGetNamespace(): copy's namespace is already the
+		     * post-alias URI, so looking it up in the alias table
+		     * again would alias it a second time.
 		     */
+                    xmlNsPtr copyNs = xmlNodeGetNs(copy);
+
                     xmlNodeSetNs(
                         copy,
-                        xsltGetNamespace(ctxt, cur, xmlNodeGetNs(copy), copy));
+                        xsltGetSpecialNamespace(ctxt, cur, xmlNsGetHref(copyNs),
+                                                xmlNsGetPrefix(copyNs), copy));
                 }
             }
             /*
