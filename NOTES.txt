@@ -328,12 +328,11 @@ For something more complex, you might have:
 The best way to find the specific names is turning on the debugging
 flags and watch the paconfig name lookups.
 
-* libxi -- XML Input
+* libpin -- XML Input
 
-Yeah, it's a dumb name, but having created "libxo", "libxi" seems like
-the obvious choice.
+libpin is the input side of libxo: libxo writes XML, libpin reads it.
 
-libxi currently reads XML input into a "tiny tree" data structure.
+libpin currently reads XML input into a "tiny tree" data structure.
 The tiny tree's real trick is that each node has two references to
 other nodes: a "next" and a "child".  The next points to the next
 sibling node, but the last sibling, rather than having a NULL,
@@ -342,16 +341,16 @@ given a very tiny node size at 16 bytes.  Compare this with ~200 bytes
 for libxml2, and you can see my hope for reducing the memory footprint
 for XML documents.
 
-** xi_source_t
+** nus_source_t
 
-An xi_source_t is a source of XML tokens, typically from a file.  We
-deliver these as return values from xi_source_next_token, which
+A nus_source_t is a source of XML tokens, typically from a file.  We
+deliver these as return values from nus_source_next_token, which
 presents a vaguely SAX-like API, but as a pull, not a push.  It
-returns a "token type" (XI_TYPE_* from xicommon.h), along with
+returns a "token type" (NUS_TYPE_* from nus_common.h), along with
 filling in two "char *" pointers, one for the token, and one
 for the "rest".   The "rest" varies by token type, from nothing for
-XI_TYPE_CLOSE to attributes for XI_TYPE_OPEN and XI_TYPE_PI.  For
-XI_TYPE_TEXT, it's a pointer to the _end_ of the string, since we
+NUS_TYPE_CLOSE to attributes for NUS_TYPE_OPEN and NUS_TYPE_PI.  For
+NUS_TYPE_TEXT, it's a pointer to the _end_ of the string, since we
 can't always NUL-terminate text data.
 
 The parser on my aging macbookpro does 0.5G/s of XML parser, which
