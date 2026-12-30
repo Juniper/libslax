@@ -96,7 +96,8 @@ nus_output_json_puts (nus_output_json_t *jsp, const char *str)
 }
 
 /*
- * Append "str" with the escapes jsonwriter.c uses.
+ * Append "str" with the escapes jsonwriter.c uses; a control
+ * character with no short escape becomes \u00XX.
  */
 static void
 nus_output_json_escape (nus_output_json_t *jsp, const char *str)
@@ -123,13 +124,24 @@ nus_output_json_escape (nus_output_json_t *jsp, const char *str)
 	    esc = 't';
 	    break;
 
+	case '\f':
+	    esc = 'f';
+	    break;
+
 	case '"':
 	case '\\':
 	    esc = *cp;
 	    break;
 
 	default:
-	    xo_buf_append(xbp, cp, 1);
+	    if ((unsigned char) *cp < 0x20) {
+		char hex[sizeof("\\u0000")];
+
+		snprintf(hex, sizeof(hex), "\\u%04x", (unsigned char) *cp);
+		xo_buf_append_str(xbp, hex);
+
+	    } else
+		xo_buf_append(xbp, cp, 1);
 	    continue;
 	}
 
@@ -363,6 +375,23 @@ nus_output_json_value (nus_output_json_t *jsp, nus_node_t *eltp,
     return xbp->xb_bufp ?: "";
 }
 
+/*
+ * The text of a bare value, as jsonwriter.c's jsonBareValue(): an
+ * empty one has no JSON form, so for a "true" or "false" type, the
+ * type is the value; for any other, it is null.
+ */
+static const char *
+nus_output_json_bare (const char *value, const char *type)
+{
+    if (value && value[strspn(value, " \t\n\r")] != '\0')
+        return value;
+
+    if (type && (strcmp(type, "true") == 0 || strcmp(type, "false") == 0))
+        return type;
+
+    return "null";
+}
+
 /* Write "name": unless inside an array */
 static void
 nus_output_json_member (nus_output_json_t *jsp, const char *name,
@@ -402,8 +431,8 @@ nus_output_json_write_node (nus_output_json_t *jsp, nus_node_t *eltp,
 		 || strcmp(type, "false") == 0
 		 || strcmp(type, "null") == 0)) {
 	nus_output_json_member(jsp, name, flags);
-	nus_output_json_escape(jsp, nus_output_json_value(jsp, eltp,
-							  &valbuf));
+	nus_output_json_escape(jsp, nus_output_json_bare(
+		    nus_output_json_value(jsp, eltp, &valbuf), type));
 	nus_output_json_puts(jsp, comma);
 	nus_output_json_break(jsp, 0);
 	goto done;
@@ -440,8 +469,8 @@ nus_output_json_write_node (nus_output_json_t *jsp, nus_node_t *eltp,
 	       && back_data_type_is_bare(nus_node_data_type(eltp))) {
 	/* No "type", but its data type says it's a number or boolean */
 	nus_output_json_member(jsp, name, flags);
-	nus_output_json_puts(jsp, nus_output_json_value(jsp, eltp, &valbuf)
-			     ?: "");
+	nus_output_json_puts(jsp, nus_output_json_bare(
+		    nus_output_json_value(jsp, eltp, &valbuf), NULL));
 	nus_output_json_puts(jsp, comma);
 	nus_output_json_break(jsp, 0);
 

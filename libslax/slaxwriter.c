@@ -353,7 +353,7 @@ slaxWrite (slax_writer_t *swp, const char *fmt, ...)
 	    if (rc < 0)
 		break;
 
-	    if (rc <= len) {
+	    if (rc < len) {		/* The text and its NUL fit */
 		swp->sw_cur += rc;
 		break;
 	    }

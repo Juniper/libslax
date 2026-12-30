@@ -152,6 +152,10 @@ yamlWriteNode (slax_writer_t *swp, xmlNodePtr nodep,
 	if (streq(type, VAL_NUMBER) || streq(type, VAL_TRUE)
 	        || streq(type, VAL_FALSE) || streq(type, VAL_NULL)) {
 	    const char *value = yamlValue(nodep);
+	    if (value == NULL || *value == '\0') /* No text: type or null */
+		value = (streq(type, VAL_TRUE) || streq(type, VAL_FALSE))
+		    ? type : VAL_NULL;
+
 	    int vlen = strlen(value) + 1;
 	    char evalue[vlen * 2];
 	    yamlEscape(evalue, sizeof(evalue), value);

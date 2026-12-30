@@ -89,36 +89,88 @@ jsonNameNeedsQuotes (const char *str, unsigned flags)
     return "\"";
 }
 
+/*
+ * Write "str" with JSON's string escapes; a control character with
+ * no short escape becomes \u00XX.  The text goes out in chunks, so
+ * no buffer has to fit the whole escaped string.
+ */
 static void
-jsonEscape (char *buf, int bufsiz, const char *str)
+jsonWriteEscaped (slax_writer_t *swp, const char *str)
 {
-    char esc;
+    char buf[512];
+    unsigned len = 0;
 
     for ( ; str && *str; str++) {
-	if (bufsiz < 1)
-	    break;
-	if (*str == '\b')
-	    esc = 'b';
-	else if (*str == '\n')
-	    esc = 'n';
-	else if (*str == '\r')
-	    esc = 'r';
-	else if (*str == '\t')
-	    esc = 't';
-	else if (*str == '"' || *str == '\\')
-	    esc = *str;
-	else {
-	    *buf++ = *str;
-	    bufsiz -= 1;
-	    continue;
-	}
+        unsigned char ch = (unsigned char) *str;
+        char esc;
 
-	*buf++ = '\\';
-	*buf++ = esc;
-	bufsiz -= 2;
+        if (len + sizeof("\\u0000") > sizeof(buf)) {
+            buf[len] = '\0';
+            slaxWrite(swp, "%s", buf);
+            len = 0;
+        }
+
+        if (ch == '\b')
+            esc = 'b';
+        else if (ch == '\f')
+            esc = 'f';
+        else if (ch == '\n')
+            esc = 'n';
+        else if (ch == '\r')
+            esc = 'r';
+        else if (ch == '\t')
+            esc = 't';
+        else if (ch == '"' || ch == '\\')
+            esc = ch;
+        else if (ch < 0x20) {
+            len += snprintf(buf + len, sizeof(buf) - len, "\\u%04x", ch);
+            continue;
+        } else {
+            buf[len++] = ch;
+            continue;
+        }
+
+        buf[len++] = '\\';
+        buf[len++] = esc;
     }
 
-    *buf = '\0';
+    if (len != 0) {
+        buf[len] = '\0';
+        slaxWrite(swp, "%s", buf);
+    }
+}
+
+/*
+ * Write "name": unless inside an array
+ */
+static void
+jsonWriteMember (slax_writer_t *swp, const char *name, unsigned flags)
+{
+    if (flags & JWF_ARRAY)
+        return;
+
+    const char *quote = jsonNameNeedsQuotes(name, flags);
+
+    slaxWrite(swp, "%s", quote);
+    jsonWriteEscaped(swp, name);
+    slaxWrite(swp, "%s: ", quote);
+}
+
+/*
+ * The text of a bare value.  An empty one has no JSON form: for a
+ * "true", "false" or "null" type, the type is the value; for any
+ * other, it is null.
+ */
+static const char *
+jsonBareValue (const char *value, const char *type)
+{
+    if (value && value[strspn(value, " \t\n\r")] != '\0')
+        return value;
+
+    if (type && (streq(type, VAL_TRUE) || streq(type, VAL_FALSE)))
+        return type;
+
+    return VAL_NULL;
 }
 
 static void
@@ -135,7 +187,6 @@ jsonWriteNode (slax_writer_t *swp, xmlNodePtr nodep, unsigned flags)
 {
     const char *type = jsonAttribValue(nodep, ATT_TYPE);
     const char *name = jsonName(nodep);
-    const char *quote = jsonNameNeedsQuotes(name, flags);
     const char *comma = (flags & JWF_NOCOMMA) ? "" : ",";
 
     flags &= ~JWF_NOCOMMA; 	/* Do not pass this flag along */
@@ -143,30 +194,18 @@ jsonWriteNode (slax_writer_t *swp, xmlNodePtr nodep, unsigned flags)
     if (name == NULL)
 	return 0;
 
-    int nlen = strlen(name) + 1;
-    char ename[nlen * 2];
-    jsonEscape(ename, sizeof(ename), name);
-    name = ename;
-
     if (type) {
 	if (streq(type, VAL_NUMBER) || streq(type, VAL_TRUE)
 	        || streq(type, VAL_FALSE) || streq(type, VAL_NULL)) {
-	    const char *value = jsonValue(nodep);
-	    int vlen = strlen(value) + 1;
-	    char evalue[vlen * 2];
-	    jsonEscape(evalue, sizeof(evalue), value);
-	    value = evalue;
-
-	    if (!(flags & JWF_ARRAY))
-		slaxWrite(swp, "%s%s%s: ", quote, name, quote);
-	    slaxWrite(swp, "%s%s", value, comma);
+	    jsonWriteMember(swp, name, flags);
+	    jsonWriteEscaped(swp, jsonBareValue(jsonValue(nodep), type));
+	    slaxWrite(swp, "%s", comma);
 
 	    jsonWriteNewline(swp, 0, flags);
 	    return 0;
 
 	} else if (streq(type, VAL_ARRAY)) {
-	    if (!(flags & JWF_ARRAY))
-		slaxWrite(swp, "%s%s%s: ", quote, name, quote);
+	    jsonWriteMember(swp, name, flags);
 	    slaxWrite(swp, "[");
 	    jsonWriteNewline(swp, NEWL_INDENT, flags);
 
@@ -183,8 +222,7 @@ jsonWriteNode (slax_writer_t *swp, xmlNodePtr nodep, unsigned flags)
     }
 
     if (jsonHasChildNodes(nodep)) {
-	if (!(flags & JWF_ARRAY))
-	    slaxWrite(swp, "%s%s%s: ", quote, name, quote);
+	jsonWriteMember(swp, name, flags);
 	slaxWrite(swp, "{");
 	jsonWriteNewline(swp, NEWL_INDENT, flags);
 
@@ -207,21 +245,15 @@ jsonWriteNode (slax_writer_t *swp, xmlNodePtr nodep, unsigned flags)
 		    || data_type == XML_DATA_TYPE_UINT64
 		    || data_type == XML_DATA_TYPE_DOUBLE);
 
-	if (!(flags & JWF_ARRAY))
-	    slaxWrite(swp, "%s%s%s: ", quote, name, quote);
+	jsonWriteMember(swp, name, flags);
 
 	if (bare) {
-	    slaxWrite(swp, "%s%s", value ?: "", comma);
+	    slaxWrite(swp, "%s%s", jsonBareValue(value, NULL), comma);
 
 	} else {
-	    int vlen = value ? strlen(value) + 1 : 0;
-	    char evalue[vlen * 2 + 1];
-	    if (value) {
-		jsonEscape(evalue, sizeof(evalue), value);
-		value = evalue;
-	    }
-
-	    slaxWrite(swp, "\"%s\"%s", value ?: "", comma);
+	    slaxWrite(swp, "\"");
+	    jsonWriteEscaped(swp, value);
+	    slaxWrite(swp, "\"%s", comma);
 	}
 	jsonWriteNewline(swp, 0, flags);
     }
@@ -243,7 +275,6 @@ jsonWriteChildren (slax_writer_t *swp UNUSED, xmlNodePtr parent,
     groups = slaxNodeGroupCreate(parent, jsonName);
 
     for (grp = groups; grp; grp = grp->ng_next) {
-        const char *quote = jsonNameNeedsQuotes(grp->ng_name, flags);
 	nocomma = 0;
 
         if (grp->ng_cur == 1) { /* Single node */
@@ -253,7 +284,8 @@ jsonWriteChildren (slax_writer_t *swp UNUSED, xmlNodePtr parent,
 
 	} else { /* Multiple nodes */
 	    if (!(flags & JWF_ARRAY)) {
-		slaxWrite(swp, "%s%s%s: [", quote, grp->ng_name, quote);
+		jsonWriteMember(swp, grp->ng_name, flags);
+		slaxWrite(swp, "[");
 		jsonWriteNewline(swp, NEWL_INDENT, flags);
 	    }
 
