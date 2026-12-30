@@ -1,0 +1,1 @@
+../../../tests/yangc/ede-strict.edit:3: error: /ede:top/pair[k1='a'][k2='b']: list keys are not in schema order [bad-element]

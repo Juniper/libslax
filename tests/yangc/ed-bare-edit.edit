@@ -1,0 +1,1 @@
+<edit-config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:y="urn:ietf:params:xml:ns:yang:1"><target><running/></target><default-operation>none</default-operation><config><sys xmlns="urn:test:ed"><name>bare</name></sys></config></edit-config>

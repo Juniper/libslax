@@ -1,0 +1,10 @@
+<rpc-error xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <error-type>application</error-type>
+  <error-tag>bad-attribute</error-tag>
+  <error-severity>error</error-severity>
+  <error-app-tag>missing-instance</error-app-tag>
+  <error-message>the instance named by the insert attribute does not exist</error-message>
+  <error-info>
+    <bad-attribute>key</bad-attribute>
+  </error-info>
+</rpc-error>

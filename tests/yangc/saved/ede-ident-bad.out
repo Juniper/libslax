@@ -1,0 +1,1 @@
+../../../tests/yangc/ede-ident-bad.edit:3: error: /ede:top/kind: identity 'k:nosuch' is not defined [invalid-value]

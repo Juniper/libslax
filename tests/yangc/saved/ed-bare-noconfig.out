@@ -1,0 +1,1 @@
+../../../tests/yangc/ed-bare-noconfig.edit:1: error: edit-config needs a config element [missing-element]

@@ -1,0 +1,1 @@
+../../../tests/yangc/ede-choice-back.edit:3: error: /ede:top/a2: element is in a different case of the choice than other data [bad-element]

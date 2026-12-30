@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <sys xmlns="urn:test:ed">
+    <name>box</name>
+    <lo>4</lo>
+    <hi>5</hi>
+    <cond>c1</cond>
+    <user>
+      <id>a</id>
+      <email>a@x</email>
+    </user>
+    <user>
+      <id>b</id>
+    </user>
+    <rule>
+      <rid>r3</rid>
+      <act>moved</act>
+    </rule>
+    <rule>
+      <rid>r1</rid>
+      <act>x</act>
+    </rule>
+    <rule>
+      <rid>r2</rid>
+    </rule>
+    <tag>t1</tag>
+    <tag>t2</tag>
+    <plain>p1</plain>
+    <ca>old</ca>
+    <opts>
+      <verbose>true</verbose>
+    </opts>
+  </sys>
+</config>

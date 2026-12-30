@@ -1,0 +1,1 @@
+../../../tests/yangc/ede-any-delete-bad.edit:3: error: /ede:top/blob: element appears more than once [bad-element]

@@ -1,0 +1,16 @@
+{
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "bad-attribute",
+        "error-app-tag": "missing-instance",
+        "error-path": "/ed:sys/rule",
+        "error-message": "the instance named by the insert attribute does not exist",
+        "error-info": {
+          "bad-attribute": "key"
+        }
+      }
+    ]
+  }
+}

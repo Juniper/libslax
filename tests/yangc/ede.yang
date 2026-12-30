@@ -1,0 +1,31 @@
+module ede {
+    yang-version 1.1;
+    namespace "urn:test:ede";
+    prefix x;
+
+    identity base-id;
+    identity kid { base base-id; }
+    identity other { base base-id; }
+
+    container top {
+        leaf kind { type identityref { base base-id; } }
+        anydata blob;
+        anyxml doc;
+        list pair {
+            key "k1 k2";
+            ordered-by user;
+            leaf k1 { type string; }
+            leaf k2 { type string; }
+            leaf v { type string; }
+        }
+        choice outer {
+            case one {
+                choice inner {
+                    case i1 { leaf a1 { type string; } }
+                    case i2 { leaf a2 { type string; } }
+                }
+            }
+            case two { leaf b1 { type string; } }
+        }
+    }
+}

@@ -1,0 +1,1 @@
+../../../tests/yangc/ed-err-exists-text.edit:3: error: /ed:sys/user: data to create already exists [data-exists]

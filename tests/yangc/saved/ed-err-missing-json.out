@@ -1,0 +1,12 @@
+{
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "data-missing",
+        "error-path": "/ed:sys/user",
+        "error-message": "data to delete does not exist"
+      }
+    ]
+  }
+}

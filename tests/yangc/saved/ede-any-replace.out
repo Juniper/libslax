@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <top xmlns="urn:test:ede">
+    <kind xmlns:q="urn:test:ede">q:kid</kind>
+    <blob xmlns="urn:test:ede" xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+      <z xmlns="urn:other">9</z>
+    </blob>
+    <doc xmlns="urn:test:ede" xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0">
+      <e>new</e>
+    </doc>
+    <pair>
+      <k1>a</k1>
+      <k2>b</k2>
+      <v>old</v>
+    </pair>
+    <pair>
+      <k1>c</k1>
+      <k2>d</k2>
+    </pair>
+    <a1>one</a1>
+  </top>
+</config>

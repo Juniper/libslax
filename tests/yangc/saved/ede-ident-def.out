@@ -1,0 +1,1 @@
+../../../tests/yangc/ede-ident-def.edit:3: error: /ede:top/kind: unknown module for identityref 'x:other' [invalid-value]

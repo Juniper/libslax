@@ -1,0 +1,12 @@
+{
+  "ietf-restconf:errors": {
+    "error": [
+      {
+        "error-type": "application",
+        "error-tag": "data-exists",
+        "error-path": "/ed:sys/user",
+        "error-message": "data to create already exists"
+      }
+    ]
+  }
+}
