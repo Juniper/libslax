@@ -37,7 +37,7 @@ yangc_usage (void)
     fprintf(stderr,
             "usage: yangc [-p path] [-i module[@rev]] [-F module:feat,...] [-o file.ydb] "
             "[--dump-db file.ydb] [-W [no-]id|error] [--max-errors n] [--msg-ids] [--dump-stmts] [--dump-modules] [--dump-defs] [--dump-types] [--tree] [--tree-detail] [--dump-finish] [--dump-xpath] [--strict-xpath] [--check-values file] [--yang|--yin] [--ietf-order] [--parse-only] file.yang ...\n"
-            "       yangc validate -s file.ydb [--input xml|nus] [options] file.xml ...\n"
+            "       yangc validate -s file.ydb [--input xml|nus] [--show-types] [options] file.xml ...\n"
             "       yangc edit -s file.ydb --running run.xml [--default-operation op] [--test-option opt] [--error-option opt] [--format fmt] request.xml\n");
 }
 
@@ -157,6 +157,7 @@ typedef struct yangc_vopts_s {
     const char *yvo_format;
     int yvo_defaults;
     int yvo_strict;
+    int yvo_show_types;         /* --show-types */
     int yvo_nus_input;          /* --input nus */
     yc_nus_t *yvo_nus;          /* Set when the input is read into libnus */
 } yangc_vopts_t;
@@ -164,6 +165,31 @@ typedef struct yangc_vopts_s {
 static void
 yangc_verror (void *ctx UNUSED, const yc_error_t *ep UNUSED)
 {
+}
+
+/* Print the path and data type tag of each leaf, for tests */
+static void
+yangc_show_types (const yc_data_ops_t *ops, void *ctx, yc_dnode_t node,
+                  const char *path)
+{
+    static const char *names[] = { "none", "string", "int64", "uint64",
+                                   "double", "boolean" };
+    yc_dnode_t kid = ops->ydo_first_child(ctx, node);
+
+    if (kid == NULL) {
+        unsigned type = ops->ydo_data_type(ctx, node);
+
+        printf("%s: %s\n", path, type < sizeof(names) / sizeof(names[0])
+               ? names[type] : "?");
+        return;
+    }
+
+    for ( ; kid; kid = ops->ydo_next_sibling(ctx, kid)) {
+        char buf[512];
+
+        snprintf(buf, sizeof(buf), "%s/%s", path, ops->ydo_name(ctx, kid));
+        yangc_show_types(ops, ctx, kid, buf);
+    }
 }
 
 /* Validate one file; return -1 if the data is invalid */
@@ -193,7 +219,7 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
         fmt = YC_EF_XML;
     else if (vop->yvo_format && strcmp(vop->yvo_format, "json") == 0)
         fmt = YC_EF_JSON;
-    if (ynp)
+    if (ynp || vop->yvo_show_types)
         flags |= YC_VF_SET_DATA_TYPE;
     if (vop->yvo_defaults)
         flags |= YC_VF_ADD_DEFAULTS;
@@ -248,6 +274,10 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
     }
 
     yc_valid_print_errors(vh, stdout, fmt, name);
+
+    if (vop->yvo_show_types && count == 0)
+        yangc_show_types(ynp ? &yc_data_nus_ops : &yc_data_xml_ops, ynp,
+                         top, "");
 
     if (vop->yvo_defaults && count == 0) {
         yc_data_add_defaults(vh);
@@ -487,6 +517,7 @@ main (int argc, char **argv)
         { "test-option", required_argument, NULL, 1009 },
         { "error-option", required_argument, NULL, 1010 },
         { "input", required_argument, NULL, 1011 },
+        { "show-types", no_argument, NULL, 1012 },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
@@ -670,6 +701,10 @@ main (int argc, char **argv)
                 fprintf(stderr, "yangc: bad --input '%s'\n", optarg);
                 return 1;
             }
+            break;
+
+        case 1012:
+            vopts.yvo_show_types = 1;
             break;
 
         case 'V':

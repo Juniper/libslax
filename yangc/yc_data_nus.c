@@ -371,6 +371,12 @@ yc_nus_set_data_type (void *ctx, yc_dnode_t node, unsigned type)
     nus_node_set_data_type(yc_nus_node(ctx, node), (back_data_type_t) type);
 }
 
+static unsigned
+yc_nus_data_type (void *ctx, yc_dnode_t node)
+{
+    return nus_node_data_type(yc_nus_node(ctx, node));
+}
+
 const yc_data_ops_t yc_data_nus_ops = {
     .ydo_version = YC_DATA_OPS_VERSION,
     .ydo_first_child = yc_nus_first_child,
@@ -384,6 +390,7 @@ const yc_data_ops_t yc_data_nus_ops = {
     .ydo_line = yc_nus_line,
     .ydo_add_child = yc_nus_add_child,
     .ydo_set_data_type = yc_nus_set_data_type,
+    .ydo_data_type = yc_nus_data_type,
 };
 
 yc_nus_t *

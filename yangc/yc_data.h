@@ -85,6 +85,9 @@ typedef struct yc_data_ops_s {
 
     /* Tag a leaf with a back_data_type_t value (optional) */
     void (*ydo_set_data_type)(void *ctx, yc_dnode_t node, unsigned type);
+
+    /* Read back the tag (BACK_DATA_TYPE_*; 0 if none) (optional) */
+    unsigned (*ydo_data_type)(void *ctx, yc_dnode_t node);
 } yc_data_ops_t;
 
 /* The adapter for libxml2 elements; "ctx" is not used */

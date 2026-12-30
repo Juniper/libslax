@@ -128,7 +128,13 @@ error or warning.  The exit status is 1 if any file has errors.
 ``--input xml|nus``
     Where the data is held while it is checked.  ``nus`` reads it
     into a libnus workspace; results are the same.  ``edit`` accepts
-    only ``xml``.
+    only ``xml``.  Comments and processing instructions are dropped
+    when the data is read into libnus; they never affect validation.
+
+``--show-types``
+    If the data is valid, print each leaf's path and the data type
+    it was tagged with (string, int64, uint64, double or boolean).
+    For testing.
 
 The checks follow RFC 7950 section 15 and the error tags of RFC 6241
 Appendix A.  Data is never modified, except by ``--defaults``.
