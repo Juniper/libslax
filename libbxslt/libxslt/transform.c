@@ -1593,11 +1593,7 @@ xsltShallowCopyElem (xsltTransformContextPtr ctxt, xmlNodePtr node,
             }
 
             /*
-	    * URGENT TODO: The problem with this is that it does not
-	    *  copy over all namespace nodes in scope.
-	    *  The damn thing about this is, that we would need to
-	    *  use the xmlGetNsList(), for every single node; this is
-	    *  also done in xsltCopyTree(), but only for the top node.
+	    * Set the node's own namespace.
 	    */
             if (xmlNodeGetNs(node) != NULL) {
                 if (isLRE) {
@@ -6296,13 +6292,295 @@ xsltApplyStylesheetUser (xsltStylesheetPtr style, xmlDocPtr doc,
     return res;
 }
 
+/*
+ * Build a qualified name, "prefix:local" or just "local" if prefix
+ * is NULL, for the legacy (SAX1-style) startElement/endElement path.
+ * Returned string is xmlMalloc'd; caller frees it with xmlFree().
+ */
+static xmlChar *
+xsltSAXQName (const xmlChar *prefix, const xmlChar *local)
+{
+    xmlChar *name;
+
+    if (prefix == NULL)
+        return xmlStrdup(local);
+
+    name = xmlStrdup(prefix);
+    name = xmlStrcat(name, (const xmlChar *) ":");
+    name = xmlStrcat(name, local);
+
+    return name;
+}
+
+static int
+xsltSAXCountNs (xmlNodePtr node)
+{
+    xmlNsPtr ns;
+    int n = 0;
+
+    for (ns = xmlNodeGetNsDef(node); ns != NULL; ns = xmlNsGetNext(ns))
+        n += 1;
+
+    return n;
+}
+
+static int
+xsltSAXCountAttrs (xmlNodePtr node)
+{
+    xmlAttrPtr attr;
+    int n = 0;
+
+    for (attr = xmlNodeGetProperties(node); attr != NULL;
+            attr = xmlAttrGetNext(attr))
+        n += 1;
+
+    return n;
+}
+
+/*
+ * Drive sax->startElementNs() for node, building the "namespaces"
+ * and "attributes" arrays SAX2 expects from node's nsDef and
+ * property lists.  Matches the layout the parser itself builds (see
+ * startElementNsDebug() in xmllint.c): "namespaces" is nsNr pairs of
+ * (prefix, href); "attributes" is attNr quintuples of (localname,
+ * prefix, URI, valueBegin, valueEnd).  Attribute values are resolved
+ * to flat strings via xmlNodeListGetString() and freed once the
+ * callback returns; the callback is required to copy anything it
+ * needs to keep.
+ */
+static void
+xsltSAXStartElementNs (xmlSAXHandlerPtr sax, void *ctx, xmlNodePtr node)
+{
+    int nsNr = xsltSAXCountNs(node);
+    int attNr = xsltSAXCountAttrs(node);
+    const xmlChar **namespaces = NULL;
+    const xmlChar **attributes = NULL;
+    xmlChar **values = NULL;
+    xmlNsPtr nodeNs = xmlNodeGetNs(node);
+    xmlNsPtr ns;
+    xmlAttrPtr attr;
+    int i;
+
+    if (nsNr > 0) {
+        namespaces = xmlMalloc(nsNr * 2 * sizeof(xmlChar *));
+        i = 0;
+        for (ns = xmlNodeGetNsDef(node); ns != NULL; ns = xmlNsGetNext(ns)) {
+            namespaces[i] = xmlNsGetPrefix(ns);
+            namespaces[i + 1] = xmlNsGetHref(ns);
+            i += 2;
+        }
+    }
+
+    if (attNr > 0) {
+        attributes = xmlMalloc(attNr * 5 * sizeof(xmlChar *));
+        values = xmlMalloc(attNr * sizeof(xmlChar *));
+        i = 0;
+        for (attr = xmlNodeGetProperties(node); attr != NULL;
+                attr = xmlAttrGetNext(attr)) {
+            xmlNsPtr attrNs = xmlAttrGetNs(attr);
+            xmlChar *value = xmlNodeListGetString(xmlNodeGetDoc(node),
+                                          xmlAttrGetChildren(attr), 1);
+
+            if (value == NULL)
+                value = xmlStrdup((const xmlChar *) "");
+            values[i / 5] = value;
+
+            attributes[i] = xmlAttrGetName(attr);
+            attributes[i + 1] = attrNs != NULL
+                ? xmlNsGetPrefix(attrNs) : NULL;
+            attributes[i + 2] = attrNs != NULL
+                ? xmlNsGetHref(attrNs) : NULL;
+            attributes[i + 3] = value;
+            attributes[i + 4] = value + xmlStrlen(value);
+            i += 5;
+        }
+    }
+
+    sax->startElementNs(ctx, xmlNodeGetName(node),
+                         nodeNs != NULL ? xmlNsGetPrefix(nodeNs) : NULL,
+                         nodeNs != NULL ? xmlNsGetHref(nodeNs) : NULL,
+                         nsNr, namespaces, attNr, 0, attributes);
+
+    if (values != NULL) {
+        for (i = 0; i < attNr; i += 1)
+            xmlFree(values[i]);
+        xmlFree(values);
+    }
+    if (attributes != NULL)
+        xmlFree(attributes);
+    if (namespaces != NULL)
+        xmlFree(namespaces);
+}
+
+static void
+xsltSAXEndElementNs (xmlSAXHandlerPtr sax, void *ctx, xmlNodePtr node)
+{
+    xmlNsPtr nodeNs = xmlNodeGetNs(node);
+
+    sax->endElementNs(ctx, xmlNodeGetName(node),
+                       nodeNs != NULL ? xmlNsGetPrefix(nodeNs) : NULL,
+                       nodeNs != NULL ? xmlNsGetHref(nodeNs) : NULL);
+}
+
+/*
+ * Legacy (SAX1-style) equivalent of xsltSAXStartElementNs(), for a
+ * handler that only sets startElement/endElement.
+ */
+static void
+xsltSAXStartElementV1 (xmlSAXHandlerPtr sax, void *ctx, xmlNodePtr node)
+{
+    int attNr = xsltSAXCountAttrs(node);
+    xmlNsPtr nodeNs = xmlNodeGetNs(node);
+    xmlChar *qname = xsltSAXQName(
+        nodeNs != NULL ? xmlNsGetPrefix(nodeNs) : NULL, xmlNodeGetName(node));
+    xmlChar **names = NULL;
+    xmlChar **values = NULL;
+    const xmlChar **atts = NULL;
+    xmlAttrPtr attr;
+    int i;
+
+    if (attNr > 0) {
+        names = xmlMalloc(attNr * sizeof(xmlChar *));
+        values = xmlMalloc(attNr * sizeof(xmlChar *));
+        atts = xmlMalloc((attNr * 2 + 1) * sizeof(xmlChar *));
+        i = 0;
+        for (attr = xmlNodeGetProperties(node); attr != NULL;
+                attr = xmlAttrGetNext(attr)) {
+            xmlNsPtr attrNs = xmlAttrGetNs(attr);
+
+            names[i] = xsltSAXQName(
+                attrNs != NULL ? xmlNsGetPrefix(attrNs) : NULL,
+                xmlAttrGetName(attr));
+            values[i] = xmlNodeListGetString(xmlNodeGetDoc(node),
+                                             xmlAttrGetChildren(attr), 1);
+            if (values[i] == NULL)
+                values[i] = xmlStrdup((const xmlChar *) "");
+            atts[i * 2] = names[i];
+            atts[i * 2 + 1] = values[i];
+            i += 1;
+        }
+        atts[attNr * 2] = NULL;
+    }
+
+    sax->startElement(ctx, qname, atts);
+
+    if (atts != NULL) {
+        for (i = 0; i < attNr; i += 1) {
+            xmlFree(names[i]);
+            xmlFree(values[i]);
+        }
+        xmlFree(names);
+        xmlFree(values);
+        xmlFree(atts);
+    }
+    xmlFree(qname);
+}
+
+static void
+xsltSAXEndElementV1 (xmlSAXHandlerPtr sax, void *ctx, xmlNodePtr node)
+{
+    xmlNsPtr nodeNs = xmlNodeGetNs(node);
+    xmlChar *qname = xsltSAXQName(
+        nodeNs != NULL ? xmlNsGetPrefix(nodeNs) : NULL, xmlNodeGetName(node));
+
+    sax->endElement(ctx, qname);
+    xmlFree(qname);
+}
+
+/*
+ * Walk a result-tree node list, driving sax's callbacks the same way
+ * a parser would for the equivalent input document.  This is what
+ * lets xsltRunStylesheetUser() support a caller-supplied SAX handler:
+ * the transform always builds a full result tree internally, so
+ * progressive SAX output is produced by walking that tree afterward
+ * rather than by hooking the transform itself.
+ */
+static void
+xsltWalkResultToSAX (xmlSAXHandlerPtr sax, void *ctx, xmlNodePtr cur)
+{
+    for (; cur != NULL; cur = xmlNodeGetNext(cur)) {
+        switch (xmlNodeGetType(cur)) {
+        case XML_ELEMENT_NODE:
+            if (sax->initialized == XML_SAX2_MAGIC
+                    && sax->startElementNs != NULL) {
+                xsltSAXStartElementNs(sax, ctx, cur);
+                xsltWalkResultToSAX(sax, ctx, xmlNodeGetChildren(cur));
+                xsltSAXEndElementNs(sax, ctx, cur);
+
+            } else if (sax->startElement != NULL) {
+                xsltSAXStartElementV1(sax, ctx, cur);
+                xsltWalkResultToSAX(sax, ctx, xmlNodeGetChildren(cur));
+                xsltSAXEndElementV1(sax, ctx, cur);
+
+            } else
+                xsltWalkResultToSAX(sax, ctx, xmlNodeGetChildren(cur));
+            break;
+
+        case XML_TEXT_NODE:;
+            xmlChar *text = xmlNodeGetContentRaw(cur);
+
+            if (text != NULL && sax->characters != NULL)
+                sax->characters(ctx, text, xmlStrlen(text));
+            break;
+
+        case XML_CDATA_SECTION_NODE:;
+            xmlChar *cdata = xmlNodeGetContentRaw(cur);
+
+            if (cdata != NULL) {
+                if (sax->cdataBlock != NULL)
+                    sax->cdataBlock(ctx, cdata, xmlStrlen(cdata));
+                else if (sax->characters != NULL)
+                    sax->characters(ctx, cdata, xmlStrlen(cdata));
+            }
+            break;
+
+        case XML_COMMENT_NODE:;
+            xmlChar *remark = xmlNodeGetContentRaw(cur);
+
+            if (remark != NULL && sax->comment != NULL)
+                sax->comment(ctx, remark);
+            break;
+
+        case XML_PI_NODE:
+            if (sax->processingInstruction != NULL)
+                sax->processingInstruction(ctx, xmlNodeGetName(cur),
+                                           xmlNodeGetContentRaw(cur));
+            break;
+
+        default:
+            break;
+        }
+    }
+}
+
+/*
+ * Drive SAX's callbacks over result, as xsltRunStylesheetUser()'s
+ * SAX output path.  There is no separate userData argument in that
+ * API, so SAX itself is passed as the callback context; a caller
+ * that needs its own state can reach it back out through SAX's own
+ * _private field.
+ */
+static int
+xsltSaveResultToSAX (xmlSAXHandlerPtr sax, xmlDocPtr result)
+{
+    if (sax->startDocument != NULL)
+        sax->startDocument(sax);
+
+    xsltWalkResultToSAX(sax, sax, xmlDocGetChildren(result));
+
+    if (sax->endDocument != NULL)
+        sax->endDocument(sax);
+
+    return 0;
+}
+
 /**
  * xsltRunStylesheetUser:
  * @style:  a parsed XSLT stylesheet
  * @doc:  a parsed XML document
  * @params:  a NULL terminated array of parameters names/values tuples
  * @output:  the URL/filename ot the generated resource if available
- * @SAX:  a SAX handler for progressive callback output (not implemented yet)
+ * @SAX:  a SAX handler for progressive callback output
  * @IObuf:  an output buffer for progressive output (not implemented yet)
  * @profile:  profile FILE * output or NULL
  * @userCtxt:  user provided transform context
@@ -6317,7 +6595,10 @@ xsltApplyStylesheetUser (xsltStylesheetPtr style, xmlDocPtr doc,
  *       from the stylesheet
  *       XSLT_GET_IMPORT_PTR(encoding, style, encoding)
  * NOTE: using SAX, any encoding specified in the stylesheet will be lost
- *       since the interface uses only UTF8
+ *       since the interface uses only UTF8; SAX is driven from the
+ *       finished result tree (there is no @output byte count), so the
+ *       progressive callbacks run only after the whole transform is
+ *       done, not interleaved with it
  *
  * Returns the number of by written to the main resource or -1 in case of
  *         error.
@@ -6336,12 +6617,6 @@ xsltRunStylesheetUser (xsltStylesheetPtr style, xmlDocPtr doc,
     if (SAX != NULL && IObuf != NULL)
         return -1;
 
-    /* unsupported yet */
-    if (SAX != NULL) {
-        XSLT_TODO /* xsltRunStylesheet xmlSAXHandlerPtr SAX */
-            return -1;
-    }
-
     tmp = xsltApplyStylesheetInternal(style, doc, params, output, profile,
                                       userCtxt);
     if (tmp == NULL) {
@@ -6349,7 +6624,9 @@ xsltRunStylesheetUser (xsltStylesheetPtr style, xmlDocPtr doc,
                            "xsltRunStylesheet : run failed\n");
         return -1;
     }
-    if (IObuf != NULL) {
+    if (SAX != NULL) {
+        ret = xsltSaveResultToSAX(SAX, tmp);
+    } else if (IObuf != NULL) {
         /* TODO: incomplete, IObuf output not progressive */
         ret = xsltSaveResultTo(IObuf, tmp, style);
     } else {

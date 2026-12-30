@@ -774,6 +774,7 @@ typedef enum {
     XML_SCHEMAV_CVC_IDC,                  /* 1877 */
     XML_SCHEMAV_CVC_WILDCARD,             /* 1878 */
     XML_SCHEMAV_MISC,                     /* 1879 */
+    XML_SCHEMAV_CVC_ID,                   /* 1880 non-W3C: dangling IDREF */
     XML_XPTR_UNKNOWN_SCHEME = 1900,
     XML_XPTR_CHILDSEQ_START, /* 1901 */
     XML_XPTR_EVAL_FAILED,    /* 1902 */
@@ -888,6 +889,7 @@ typedef enum {
     XML_SCHEMAP_SRC_CT_2_2,                           /* 3093 */
     XML_SCHEMAP_WARN_XSI_TYPE_OVERRIDE,               /* 3094 non-W3C */
     XML_SCHEMAP_C_FIELD_XPATH,                        /* 3095 non-W3C */
+    XML_SCHEMAP_COS_ELEMENT_CONSISTENT,               /* 3096 non-W3C */
     XML_SCHEMATRONV_ASSERT = 4000,                    /* 4000 */
     XML_SCHEMATRONV_REPORT,
     XML_MODULE_OPEN = 4900, /* 4900 */

@@ -1233,6 +1233,19 @@ xmlCompileIDCXPathPath (xmlPatParserContextPtr ctxt)
         SKIP_BLANKS;
         if (CUR != '/')
             break;
+        if (XML_STREAM_XS_IDC_FIELD(ctxt->comp)
+                && ctxt->comp->steps[ctxt->comp->nbStep - 1].op
+                    == XML_OP_ATTR) {
+            /*
+             * c-field-xpath / Field Value OK: unlike a Selector,
+             * a Field may end in an attribute step, but only as
+             * its last step.
+             */
+            ERROR5(NULL, NULL, NULL,
+                   "Unexpected step after the attribute axis in '%s'.\n",
+                   ctxt->base);
+            goto error;
+        }
         PUSH(XML_OP_PARENT, NULL, NULL);
         NEXT;
         SKIP_BLANKS;

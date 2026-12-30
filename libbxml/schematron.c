@@ -40,9 +40,10 @@
 
 #define SCHEMATRON_PARSE_OPTIONS XML_PARSE_NOENT
 
-#define SCT_OLD_NS xmlCharConstFromChar("http://www.ascc.net/xml/schematron")
+#define SCT_OLD_NS ((const xmlChar *) "http://www.ascc.net/xml/schematron")
 
-#define XML_SCHEMATRON_NS xmlCharConstFromChar("http://purl.oclc.org/dsdl/schematron")
+#define XML_SCHEMATRON_NS \
+    ((const xmlChar *) "http://purl.oclc.org/dsdl/schematron")
 
 static const xmlChar *xmlSchematronNs = XML_SCHEMATRON_NS;
 static const xmlChar *xmlOldSchematronNs = SCT_OLD_NS;
@@ -1422,6 +1423,10 @@ xmlSchematronReportSuccess (xmlSchematronValidCtxtPtr ctxt,
                             xmlSchematronTestPtr test, xmlNodePtr cur,
                             xmlSchematronPatternPtr pattern, int success)
 {
+    xmlChar *path;
+    long line;
+    const xmlChar *report = NULL;
+
     if ((ctxt == NULL) || (cur == NULL) || (test == NULL))
         return;
     /* if quiet and not SVRL report only failures */
@@ -1429,30 +1434,51 @@ xmlSchematronReportSuccess (xmlSchematronValidCtxtPtr ctxt,
         && ((ctxt->flags & XML_SCHEMATRON_OUT_XML) == 0)
         && (test->type == XML_SCHEMATRON_REPORT))
         return;
-    if (ctxt->flags & XML_SCHEMATRON_OUT_XML) {
-        /* TODO */
-    } else {
-        xmlChar *path;
-        char msg[1000];
-        long line;
-        const xmlChar *report = NULL;
-
-        if (((test->type == XML_SCHEMATRON_REPORT) && (!success))
-            || ((test->type == XML_SCHEMATRON_ASSERT) && (success)))
-            return;
-        line = xmlGetLineNo(cur);
-        path = xmlGetNodePath(cur);
-        if (path == NULL)
-            path = (xmlChar *) cur->name;
-        if (test->node != NULL)
-            report = xmlSchematronFormatReport(ctxt, test->node, cur);
-        if (report == NULL) {
-            if (test->type == XML_SCHEMATRON_ASSERT) {
-                report = xmlStrdup((const xmlChar *) "node failed assert");
-            } else {
-                report = xmlStrdup((const xmlChar *) "node failed report");
-            }
+    /*
+     * A test only "fires" when an assert fails or a report
+     * succeeds; this holds for both the text and the SVRL-style
+     * XML output below.
+     */
+    if (((test->type == XML_SCHEMATRON_REPORT) && (!success))
+        || ((test->type == XML_SCHEMATRON_ASSERT) && (success)))
+        return;
+    line = xmlGetLineNo(cur);
+    path = xmlGetNodePath(cur);
+    if (path == NULL)
+        path = (xmlChar *) cur->name;
+    if (test->node != NULL)
+        report = xmlSchematronFormatReport(ctxt, test->node, cur);
+    if (report == NULL) {
+        if (test->type == XML_SCHEMATRON_ASSERT) {
+            report = xmlStrdup((const xmlChar *) "node failed assert");
+        } else {
+            report = xmlStrdup((const xmlChar *) "node failed report");
         }
+    }
+    if (ctxt->flags & XML_SCHEMATRON_OUT_XML) {
+        xmlChar *escPath, *escTest, *escText;
+        char msg[2000];
+        const char *elem = (test->type == XML_SCHEMATRON_ASSERT)
+            ? "failed-assert" : "successful-report";
+
+        escPath = xmlEncodeSpecialChars(NULL, path);
+        escTest = xmlEncodeSpecialChars(
+            NULL, (test->test != NULL) ? test->test
+                                        : (const xmlChar *) "");
+        escText = xmlEncodeSpecialChars(NULL, report);
+        snprintf(msg, sizeof(msg),
+                 "<svrl:%s test=\"%s\" location=\"%s\">\n"
+                 "  <svrl:text>%s</svrl:text>\n"
+                 "</svrl:%s>\n",
+                 elem, (const char *) escTest, (const char *) escPath,
+                 (const char *) escText, elem);
+        xmlFree(escPath);
+        xmlFree(escTest);
+        xmlFree(escText);
+        xmlSchematronReportOutput(ctxt, cur, &msg[0]);
+    } else {
+        char msg[1000];
+
         snprintf(msg, 999, "%s line %ld: %s\n", (const char *) path, line,
                  (const char *) report);
 
@@ -1483,12 +1509,12 @@ xmlSchematronReportSuccess (xmlSchematronValidCtxtPtr ctxt,
         } else {
             xmlSchematronReportOutput(ctxt, cur, &msg[0]);
         }
-
-        xmlFree((char *) report);
-
-        if ((path != NULL) && (path != (xmlChar *) cur->name))
-            xmlFree(path);
     }
+
+    xmlFree((char *) report);
+
+    if ((path != NULL) && (path != (xmlChar *) cur->name))
+        xmlFree(path);
 }
 
 /**
@@ -1507,13 +1533,20 @@ xmlSchematronReportPattern (xmlSchematronValidCtxtPtr ctxt,
         || (ctxt->flags
             & XML_SCHEMATRON_OUT_ERROR)) /* Error gives pattern name as part of error */
         return;
+    if (pattern->name == NULL)
+        return;
     if (ctxt->flags & XML_SCHEMATRON_OUT_XML) {
-        /* TODO */
+        xmlChar *escName;
+        char msg[1000];
+
+        escName = xmlEncodeSpecialChars(NULL, pattern->name);
+        snprintf(msg, 999, "<svrl:active-pattern name=\"%s\"/>\n",
+                 (const char *) escName);
+        xmlFree(escName);
+        xmlSchematronReportOutput(ctxt, NULL, &msg[0]);
     } else {
         char msg[1000];
 
-        if (pattern->name == NULL)
-            return;
         snprintf(msg, 999, "Pattern: %s\n", (const char *) pattern->name);
         xmlSchematronReportOutput(ctxt, NULL, &msg[0]);
     }

@@ -69,6 +69,7 @@
 #include <libxml/dict.h>
 #include <libxml/encoding.h>
 #include <libxml/xmlIO.h>
+#include <libxml/valid.h>
 #ifdef LIBXML_PATTERN_ENABLED
 #include <libxml/pattern.h>
 #endif
@@ -76,7 +77,7 @@
 #include "private/memory.h"
 #include "private/string.h"
 
-/* #define WXS_ELEM_DECL_CONS_ENABLED */
+#define WXS_ELEM_DECL_CONS_ENABLED
 
 #define ENABLE_REDEFINE
 
@@ -7292,8 +7293,17 @@ xmlSchemaParseAttributeGroupRef (xmlSchemaParserCtxtPtr pctxt,
         }
         pctxt->redefCounter++;
         /*
-	* URGENT TODO: How to ensure that the reference will not be
-	* handled by the normal component resolution mechanism?
+	* This reference is deliberately left off the pending list
+	* (WXS_ADD_PENDING, used in the else branch below), so the
+	* normal by-name component resolution never touches it: that
+	* mechanism would resolve "ref" against the schema's attribute
+	* group hash table, which after this redefinition ends up
+	* holding the *new*, redefining definition under that name, not
+	* the original one this self-reference must bind to. Instead
+	* xmlSchemaResolveRedefReferences() resolves it directly to the
+	* original ("prev") once it has located it, by setting this
+	* ref's "item" by hand; see its XML_SCHEMA_TYPE_ATTRIBUTEGROUP
+	* case.
 	*/
         ret = xmlSchemaNewQNameRef(pctxt, XML_SCHEMA_TYPE_ATTRIBUTEGROUP, ref,
                                    refNs);
@@ -7980,8 +7990,15 @@ xmlSchemaParseElement (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
     int min, max, isRef = 0;
     xmlChar *des = NULL;
 
-    /* 3.3.3 Constraints on XML Representations of Element Declarations */
-    /* TODO: Complete implementation of 3.3.6 */
+    /*
+     * 3.3.3 Constraints on XML Representations of Element Declarations
+     * is checked by this function as it parses the <element/> node.
+     * The 3.3.6 component-level constraints (e-props-correct,
+     * Substitution Group OK (Transitive), Element Default Valid
+     * (Immediate)) are checked later, once the whole schema graph is
+     * available, by xmlSchemaCheckElemPropsCorrect() and
+     * xmlSchemaCheckElemSubstGroup().
+     */
 
     if (ctxt == NULL || schema == NULL || node == NULL)
         return NULL;
@@ -9283,30 +9300,47 @@ xmlSchemaParseSchemaTopLevel (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
         child = child->next;
     }
     /*
-     * URGENT TODO: Change the functions to return int results.
-     * We need especially to catch internal errors.
+     * These parse functions return a pointer (NULL on error), not an
+     * int, so a per-call return check can't distinguish an ordinary
+     * validity error (expected, and meant to let the loop keep
+     * collecting the rest of the top-level declarations) from an
+     * internal/allocation failure (which leaves this and later
+     * declarations unreliable and must stop the loop). Use the same
+     * ctxt->err == XML_SCHEMAP_INTERNAL check xmlSchemaFixupComponents()
+     * uses for the same reason (its FIXHFAILURE macro).
      */
+#define TOPHFAILURE                         \
+    if (ctxt->err == XML_SCHEMAP_INTERNAL) \
+        goto exit;
+
     while (child != NULL) {
         if (IS_SCHEMA(child, "complexType")) {
             xmlSchemaParseComplexType(ctxt, schema, child, 1);
+            TOPHFAILURE;
             child = child->next;
         } else if (IS_SCHEMA(child, "simpleType")) {
             xmlSchemaParseSimpleType(ctxt, schema, child, 1);
+            TOPHFAILURE;
             child = child->next;
         } else if (IS_SCHEMA(child, "element")) {
             xmlSchemaParseElement(ctxt, schema, child, NULL, 1);
+            TOPHFAILURE;
             child = child->next;
         } else if (IS_SCHEMA(child, "attribute")) {
             xmlSchemaParseGlobalAttribute(ctxt, schema, child);
+            TOPHFAILURE;
             child = child->next;
         } else if (IS_SCHEMA(child, "attributeGroup")) {
             xmlSchemaParseAttributeGroupDefinition(ctxt, schema, child);
+            TOPHFAILURE;
             child = child->next;
         } else if (IS_SCHEMA(child, "group")) {
             xmlSchemaParseModelGroupDefinition(ctxt, schema, child);
+            TOPHFAILURE;
             child = child->next;
         } else if (IS_SCHEMA(child, "notation")) {
             xmlSchemaParseNotation(ctxt, schema, child);
+            TOPHFAILURE;
             child = child->next;
         } else {
             xmlSchemaPContentErr(
@@ -11090,9 +11124,12 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
 	* Add the facets to the simple type ancestor.
 	*/
         /*
-	* TODO: Datatypes: 4.1.3 Constraints on XML Representation of
-	* Simple Type Definition Schema Representation Constraint:
-	* *Single Facet Value*
+	* Datatypes: 4.1.3 Constraints on XML Representation of Simple
+	* Type Definition Schema Representation Constraint:
+	* *Single Facet Value* - within one <restriction>, a facet kind
+	* must not occur more than once, except for "pattern" and
+	* "enumeration", which are cumulative (ORed) rather than
+	* restrictive and so are explicitly allowed to repeat.
 	*/
         while (IS_SCHEMA(child, "minInclusive")
                || IS_SCHEMA(child, "minExclusive")
@@ -11108,6 +11145,28 @@ xmlSchemaParseRestriction (xmlSchemaParserCtxtPtr ctxt, xmlSchemaPtr schema,
                || IS_SCHEMA(child, "minLength")) {
             facet = xmlSchemaParseFacet(ctxt, schema, child);
             if (facet != NULL) {
+                if (facet->type != XML_SCHEMA_FACET_PATTERN
+                    && facet->type != XML_SCHEMA_FACET_ENUMERATION) {
+                    xmlSchemaFacetPtr prev;
+
+                    for (prev = type->facets; prev != NULL;
+                            prev = prev->next) {
+                        if (prev->type == facet->type)
+                            break;
+                    }
+                    if (prev != NULL) {
+                        xmlSchemaPCustomErr(ctxt, XML_SCHEMAP_INVALID_FACET,
+                                            NULL, child,
+                                            "The facet '%s' must not be "
+                                            "specified more than once in "
+                                            "the same restriction",
+                                            xmlSchemaFacetTypeToString(
+                                                facet->type));
+                        xmlSchemaFreeFacet(facet);
+                        child = child->next;
+                        continue;
+                    }
+                }
                 if (lastfacet == NULL)
                     type->facets = facet;
                 else
@@ -18769,8 +18828,6 @@ xmlSchemaCheckSubstGroupCircular (xmlSchemaElementPtr elemDecl,
  * Schema Component Constraint:
  * Element Declaration Properties Correct (e-props-correct)
  *
- * STATUS:
- *   missing: (6)
  * @param pctxt  a schema parser context
  * @param elemDecl  the element declaration
  */
@@ -18803,7 +18860,7 @@ xmlSchemaCheckElemPropsCorrect (xmlSchemaParserCtxtPtr pctxt,
             ret = XML_SCHEMAP_E_PROPS_CORRECT_3;
         }
         /*
-	 * TODO: SPEC (6) "Circular substitution groups are disallowed.
+	 * SPEC (6) "Circular substitution groups are disallowed.
 	 * That is, it must not be possible to return to an element declaration
 	 * by repeatedly following the {substitution group affiliation}
 	 * property."
@@ -19069,10 +19126,9 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
                                      xmlSchemaParticlePtr curParticle,
                                      int search)
 {
-    return 0;
-
     int ret = 0;
     xmlSchemaParticlePtr cur = curParticle;
+
     if (curParticle == NULL) {
         return 0;
     }
@@ -19093,9 +19149,7 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
                     pctxt, ctxtComponent, ctxtParticle, cur, ctxtParticle, 1);
                 if (ret != 0)
                     return ret;
-            } else {
-                xmlSchemaElementPtr elem
-                    = WXS_ELEM_CAST(WXS_PARTICLE_TERM(cur));
+            } else if (cur != searchParticle) {
                 /*
 		 * SPEC Element Declarations Consistent:
 		 * "If the {particles} contains, either directly,
@@ -19105,19 +19159,27 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
 		 * the same {name} and {target namespace}, then
 		 * all their type definitions must be the same
 		 * top-level definition [...]"
+		 *
+		 * Particles sharing a name/namespace are only in
+		 * conflict if they resolve to different type
+		 * definitions; the same definition reused under the
+		 * same name is explicitly allowed by the spec.
 		 */
                 if (xmlStrEqual(WXS_PARTICLE_TERM_AS_ELEM(cur)->name,
                                 WXS_PARTICLE_TERM_AS_ELEM(searchParticle)->name)
                     && xmlStrEqual(
                         WXS_PARTICLE_TERM_AS_ELEM(cur)->targetNamespace,
                         WXS_PARTICLE_TERM_AS_ELEM(searchParticle)
-                            ->targetNamespace)) {
+                            ->targetNamespace)
+                    && (WXS_ELEM_TYPEDEF(WXS_PARTICLE_TERM_AS_ELEM(cur))
+                        != WXS_ELEM_TYPEDEF(
+                            WXS_PARTICLE_TERM_AS_ELEM(searchParticle)))) {
                     xmlChar *strA = NULL, *strB = NULL;
 
                     xmlSchemaCustomErr(
                         ACTXT_CAST pctxt,
-                        /* TODO: error code */
-                        XML_SCHEMAP_COS_NONAMBIG, WXS_ITEM_NODE(cur), NULL,
+                        XML_SCHEMAP_COS_ELEMENT_CONSISTENT,
+                        WXS_ITEM_NODE(cur), NULL,
                         "In the content model of %s, there are multiple "
                         "element declarations for '%s' with different "
                         "type definitions",
@@ -19128,29 +19190,29 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
                             WXS_PARTICLE_TERM_AS_ELEM(cur)->name));
                     FREE_AND_NULL(strA);
                     FREE_AND_NULL(strB);
-                    return XML_SCHEMAP_COS_NONAMBIG;
+                    return XML_SCHEMAP_COS_ELEMENT_CONSISTENT;
                 }
             }
             break;
-        case XML_SCHEMA_TYPE_SEQUENCE: {
-            break;
-        }
-        case XML_SCHEMA_TYPE_CHOICE: {
+        case XML_SCHEMA_TYPE_SEQUENCE:
+        case XML_SCHEMA_TYPE_CHOICE:
+        case XML_SCHEMA_TYPE_ALL:;
             /*
-                xmlSchemaTreeItemPtr sub;
+	     * Recurse into the nested model group's own particle
+	     * list to catch "indirect" duplicates (spec wording
+	     * above).  Group references have already been resolved
+	     * to their model group by this point (see
+	     * xmlSchemaModelGroupToModelGroupDefFixup()), so
+	     * XML_SCHEMA_TYPE_GROUP never occurs as a term here.
+	     */
+            xmlSchemaParticlePtr sub = (xmlSchemaParticlePtr)
+                WXS_MODELGROUP_PARTICLE(WXS_PARTICLE_MODEL(cur));
 
-                sub = WXS_PARTICLE_TERM(particle)->children;  (xmlSchemaParticlePtr)
-                while (sub != NULL) {
-                    ret = xmlSchemaCheckElementDeclConsistent(pctxt, ctxtComponent,
-                        ctxtParticle, ctxtElem);
-                    if (ret != 0)
-                        return(ret);
-                    sub = sub->next;
-                }
-	    */
-            break;
-        }
-        case XML_SCHEMA_TYPE_ALL:
+            ret = xmlSchemaCheckElementDeclConsistent(
+                pctxt, ctxtComponent, ctxtParticle, searchParticle, sub,
+                search);
+            if (ret != 0)
+                return ret;
             break;
         case XML_SCHEMA_TYPE_GROUP:
             break;
@@ -19164,7 +19226,6 @@ xmlSchemaCheckElementDeclConsistent (xmlSchemaParserCtxtPtr pctxt,
         cur = (xmlSchemaParticlePtr) cur->next;
     }
 
-exit:
     return ret;
 }
 #endif
@@ -20891,7 +20952,8 @@ xmlSchemaFixupComponents (xmlSchemaParserCtxtPtr pctxt,
                 && (WXS_TYPE_IS_LOCAL(WXS_ELEM_TYPEDEF(elemDecl)))) {
                 xmlSchemaCheckElementDeclConsistent(
                     pctxt, WXS_BASIC_CAST elemDecl,
-                    WXS_TYPE_PARTICLE(WXS_ELEM_TYPEDEF(elemDecl)), NULL, NULL,
+                    WXS_TYPE_PARTICLE(WXS_ELEM_TYPEDEF(elemDecl)),
+                    NULL, WXS_TYPE_PARTICLE(WXS_ELEM_TYPEDEF(elemDecl)),
                     0);
             }
 #endif
@@ -24364,15 +24426,18 @@ xmlSchemaVCheckCVCSimpleType (xmlSchemaAbstractCtxtPtr actxt, xmlNodePtr node,
     } else if (WXS_IS_UNION(type)) {
         xmlSchemaTypeLinkPtr memberLink;
         /*
-	 * TODO: For all datatypes `derived` by `union`  whiteSpace does
-	 * not apply directly; however, the normalization behavior of `union`
-	 * types is controlled by the value of whiteSpace on that one of the
-	 * `memberTypes` against which the `union` is successfully validated.
-        *
-        * This means that the value is normalized by the first validating
-        * member type, then the facets of the union type are applied. This
-        * needs changing of the value!
-        */
+	 * For all datatypes `derived` by `union` whiteSpace does not
+	 * apply directly; however, the normalization behavior of
+	 * `union` types is controlled by the value of whiteSpace on
+	 * that one of the `memberTypes` against which the `union` is
+	 * successfully validated.
+	 *
+	 * This is handled below: once memberLink has settled on the
+	 * member type the value validated against, NORMALIZE() is
+	 * called with that member type, re-normalizing "value" by its
+	 * whiteSpace facet before the union's own facets (enumeration,
+	 * pattern) are checked against it.
+	 */
 
         /*
 	 * 1.2.3 if {variety} is `union` then the string must `match` a
@@ -27531,6 +27596,35 @@ xmlSchemaValidateOneElement (xmlSchemaValidCtxt *ctxt, xmlNode *elem)
     return xmlSchemaVStart(ctxt);
 }
 
+/*
+ * Validation Root Valid (ID/IDREF) ($3.3.4): every xs:IDREF/IDREFS value
+ * collected during instance validation (via xmlAddRef(), in
+ * xmlschemastypes.c) must resolve to an xs:ID value registered on the
+ * same document (via xmlAddIDSafe()). Both tables are the same doc->ids/
+ * doc->refs tables DTD validation uses, so the check itself is
+ * xmlValidateDocumentFinal(); only its error reporting needs rerouting
+ * to the schema validation context's own error channel.
+ */
+static int
+xmlSchemaCheckIDRefs (xmlSchemaValidCtxtPtr vctxt, xmlDocPtr doc,
+                      xmlNodePtr root)
+{
+    xmlValidCtxt vctxt2;
+
+    memset(&vctxt2, 0, sizeof(vctxt2));
+    vctxt2.doc = doc;
+    vctxt2.error = (xmlValidityErrorFunc) vctxt->error;
+    vctxt2.warning = (xmlValidityWarningFunc) vctxt->warning;
+    vctxt2.userData = vctxt->errCtxt;
+
+    if (xmlValidateDocumentFinal(&vctxt2, doc))
+        return 0;
+
+    xmlSchemaCustomErr(ACTXT_CAST vctxt, XML_SCHEMAV_CVC_ID, root, NULL,
+                       "The document has a dangling IDREF", NULL, NULL);
+    return vctxt->err;
+}
+
 /**
  * Validate a document tree in memory.
  *
@@ -27542,20 +27636,32 @@ xmlSchemaValidateOneElement (xmlSchemaValidCtxt *ctxt, xmlNode *elem)
 int
 xmlSchemaValidateDoc (xmlSchemaValidCtxt *ctxt, xmlDoc *doc)
 {
+    xmlNodePtr root;
+    int ret;
+
     if (ctxt == NULL || doc == NULL)
         return -1;
 
     ctxt->doc = doc;
-    ctxt->node = xmlDocGetRootElement(doc);
-    if (ctxt->node == NULL) {
+    root = xmlDocGetRootElement(doc);
+    ctxt->node = root;
+    if (root == NULL) {
         xmlSchemaCustomErr(ACTXT_CAST ctxt,
                            XML_SCHEMAV_DOCUMENT_ELEMENT_MISSING,
                            xmlDocAsNode(doc), NULL,
                            "The document has no document element", NULL, NULL);
         return ctxt->err;
     }
-    ctxt->validationRoot = ctxt->node;
-    return xmlSchemaVStart(ctxt);
+    ctxt->validationRoot = root;
+    /*
+     * xmlSchemaVStart() clears ctxt->doc/validationRoot before
+     * returning (via xmlSchemaPostRun()), so doc/root are passed
+     * through explicitly rather than read back off ctxt.
+     */
+    ret = xmlSchemaVStart(ctxt);
+    if (ret == 0)
+        ret = xmlSchemaCheckIDRefs(ctxt, doc, root);
+    return ret;
 }
 
 /* Function and data for SAX streaming API */
@@ -27780,30 +27886,48 @@ commentSplit (void *ctx, const xmlChar *value)
  */
 
 static void
-warningSplit (void *ctx, const char *msg UNUSED, ...)
+warningSplit (void *ctx, const char *msg, ...)
 {
     xmlSchemaSAXPlugPtr ctxt = (xmlSchemaSAXPlugPtr) ctx;
     if (ctxt != NULL && ctxt->user_sax != NULL
         && ctxt->user_sax->warning != NULL) {
-        /* TODO */
+        char buf[1024];
+        va_list ap;
+
+        va_start(ap, msg);
+        vsnprintf(buf, sizeof(buf), msg, ap);
+        va_end(ap);
+        ctxt->user_sax->warning(ctxt->user_data, "%s", buf);
     }
 }
 static void
-errorSplit (void *ctx, const char *msg UNUSED, ...)
+errorSplit (void *ctx, const char *msg, ...)
 {
     xmlSchemaSAXPlugPtr ctxt = (xmlSchemaSAXPlugPtr) ctx;
     if (ctxt != NULL && ctxt->user_sax != NULL
         && ctxt->user_sax->error != NULL) {
-        /* TODO */
+        char buf[1024];
+        va_list ap;
+
+        va_start(ap, msg);
+        vsnprintf(buf, sizeof(buf), msg, ap);
+        va_end(ap);
+        ctxt->user_sax->error(ctxt->user_data, "%s", buf);
     }
 }
 static void
-fatalErrorSplit (void *ctx, const char *msg UNUSED, ...)
+fatalErrorSplit (void *ctx, const char *msg, ...)
 {
     xmlSchemaSAXPlugPtr ctxt = (xmlSchemaSAXPlugPtr) ctx;
     if (ctxt != NULL && ctxt->user_sax != NULL
         && ctxt->user_sax->fatalError != NULL) {
-        /* TODO */
+        char buf[1024];
+        va_list ap;
+
+        va_start(ap, msg);
+        vsnprintf(buf, sizeof(buf), msg, ap);
+        va_end(ap);
+        ctxt->user_sax->fatalError(ctxt->user_data, "%s", buf);
     }
 }
 

@@ -1400,19 +1400,15 @@ xsltEvalVariable (xsltTransformContextPtr ctxt, xsltStackElemPtr variable,
             && xmlNodeGetDoc(ctxt->node))
             xpctxt->doc = xmlNodeGetDoc(ctxt->node);
         /*
-	* BUG TODO: The proximity position and the context size will
-	*  potentially be wrong.
-	*  Example:
-	*  <xsl:template select="foo">
-	*    <xsl:variable name="pos" select="position()"/>
-	*    <xsl:for-each select="bar">
-	*      <xsl:value-of select="$pos"/>
-	*    </xsl:for-each>
-	*  </xsl:template>
-	*  Here the proximity position and context size are changed
-	*  to the context of <xsl:for-each select="bar">, but
-	*  the variable needs to be evaluated in the context of
-	*  <xsl:template select="foo">.
+	* xpctxt->proximityPosition/contextSize are deliberately left as
+	* whatever the caller currently has set, not reset here: a local
+	* xsl:variable/xsl:param is always evaluated eagerly, inline, at
+	* the point it occurs in the sequence constructor (see the
+	* "variable" case in xsltApplySequenceConstructor(), transform.c),
+	* strictly before any later sibling instruction (such as a
+	* sibling xsl:for-each) can change those fields. So the ambient
+	* value is already the one in effect where the variable was
+	* declared.
 	*/
         if (comp != NULL) {
             xpctxt->namespaces = comp->nsList;
