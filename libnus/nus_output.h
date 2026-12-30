@@ -50,8 +50,7 @@
 
 /*
  * Flags for the text callback.  Text is always decoded; writers
- * escape it.  UNESC marks text from the input document, which the
- * XML writer drops when it is whitespace-only.
+ * escape it.  UNESC marks text from the input document.
  *
  * The text's data type (BACK_DATA_TYPE_*) rides in the flags, for
  * sinks that keep it (the store, and so JSON).  Text written by
@@ -59,10 +58,15 @@
  * type on the element's first content text.  The store gives the
  * type to the open element if this is its first content, and
  * otherwise marks it BACK_DATA_TYPE_STRING, as xsltValueOf() does.
+ * The open callback's flags carry an element's own type in the same
+ * bits, so a copy of an empty typed element keeps its type.
+ * NUS_OUTPUT_TEXT_NOESC is disable-output-escaping: the XML writer
+ * writes the text as is, and the store keeps the mark for copies.
  */
 #define NUS_OUTPUT_TEXT_UNESC	(1<<0) /* Text is input document text */
 #define NUS_OUTPUT_TEXT_TYPE_SHIFT 1	/* Data type bits */
 #define NUS_OUTPUT_TEXT_TYPE_MASK (7<<NUS_OUTPUT_TEXT_TYPE_SHIFT)
+#define NUS_OUTPUT_TEXT_NOESC	(1<<4) /* Write without escaping */
 
 /* Make text flags carrying "_type", or get the type from "_flags" */
 #define NUS_OUTPUT_TEXT_TYPE(_type) \
@@ -106,8 +110,8 @@ typedef struct nus_output_loc_s {
 
 #define NUS_OUTPUT_OPEN_ARGS \
     void *opaque UNUSED, const char *prefix UNUSED, \
-    const char *uri UNUSED, const char *name UNUSED
-#define NUS_OUTPUT_OPEN_PASS , prefix, uri, name
+    const char *uri UNUSED, const char *name UNUSED, unsigned flags UNUSED
+#define NUS_OUTPUT_OPEN_PASS , prefix, uri, name, flags
 
 #define NUS_OUTPUT_NS_ARGS \
     void *opaque UNUSED, const char *prefix UNUSED, const char *uri UNUSED
@@ -263,7 +267,7 @@ nus_output_writer_cleanup (nus_output_writer_t *wrp);
 
 int nus_output_start(nus_output_writer_t *wrp);
 int nus_output_open(nus_output_writer_t *wrp, const char *prefix,
-		    const char *uri, const char *name);
+		    const char *uri, const char *name, unsigned flags);
 int nus_output_ns(nus_output_writer_t *wrp, const char *prefix,
 		  const char *uri);
 int nus_output_attrib(nus_output_writer_t *wrp, const char *prefix,

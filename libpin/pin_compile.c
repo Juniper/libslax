@@ -2640,7 +2640,8 @@ pin_compile_body_avt (pin_rulebook_t *rb, xmlNodePtr node,
  * xsl:text, xsl:value-of, xsl:if/choose on attributes, and the output
  * instructions around them.  AVTs and value-of selects must pass
  * pin_expr_body_avt().  Anything else (xsl:variable, copy-of, child
- * paths) returns false, and the template keeps buffering.
+ * paths, disable-output-escaping, which BIA_ text doesn't carry)
+ * returns false, and the template keeps buffering.
  */
 static bool
 pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
@@ -2654,16 +2655,16 @@ pin_subtree_attrs_only (pin_rulebook_t *rb, xmlNodePtr node, xmlNodePtr skip)
 		    || !pin_avts_ok(rb, child, pin_expr_body_avt))
 		return false;
 
+	} else if (pin_value_of_doe(child)) {
+	    return false;
+
 	} else if (pin_is_xsl(child, "value-of")) {
-	    /*
-	     * "@name" or a literal, or any expression an AVT may hold,
-	     * without disable-output-escaping
-	     */
+	    /* "@name" or a literal, or any expression an AVT may hold */
 	    xmlChar *sel = xmlGetProp(child, (const xmlChar *) "select");
 	    pin_xexpr_t *xexp = pin_xexpr_get(rb, sel ? (const char *) sel : "");
 	    pin_pxk_t kind = pin_xexpr_kind(xexp);
 	    bool ok = (kind == PXK_ATTR || kind == PXK_LITERAL);
-	    if (!ok && sel && !pin_value_of_doe(child))
+	    if (!ok && sel)
 		ok = pin_expr_body_avt(rb, (const char *) sel,
 				       strlen((const char *) sel));
 	    if (sel)
@@ -6494,6 +6495,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 	    if (emit == NULL)
 		return;
 	    emit->nop_type = PIN_OP_EMIT;
+	    if (pin_value_of_doe(child))
+		emit->nop_count = PIN_EMIT_NOESC;
 	    continue;
 	}
 
@@ -7429,6 +7432,8 @@ pin_compile_ops_r (xmlNodePtr body_node, pin_op_cursor_t *cur)
 		}
 		emit->nop_type = PIN_OP_EMIT;
 		emit->nop_count = PIN_EMIT_LITERAL;
+		if (pin_value_of_doe(child))
+		    emit->nop_count |= PIN_EMIT_NOESC;
 	    }
 	    xo_buf_cleanup(&tbuf);
 	    continue;

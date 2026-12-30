@@ -309,6 +309,10 @@ void
 pin_insert_open_uri (pin_parse_t *parsep, nus_name_id_t name_id,
 		     const char *prefix, const char *uri, const char *name,
 		     char *attribs, nus_action_type_t type);
+void
+pin_insert_open_typed (pin_parse_t *parsep, nus_name_id_t name_id,
+		       const char *prefix, const char *name, char *attribs,
+		       nus_action_type_t type, back_data_type_t data_type);
 
 /*
  * Capture helpers: redirect pin_insert_text to an internal buffer.
@@ -347,5 +351,11 @@ pin_insert_text (pin_parse_t *parsep, const char *data, size_t len,
 void
 pin_insert_text_typed (pin_parse_t *parsep, const char *data, size_t len,
 		       nus_node_type_t type, back_data_type_t data_type);
+
+/* pin_insert_text_typed(), written unescaped if "noesc" */
+void
+pin_insert_text_esc (pin_parse_t *parsep, const char *data, size_t len,
+		     nus_node_type_t type, back_data_type_t data_type,
+		     nus_boolean_t noesc);
 
 #endif /* LIBSLAX_PIN_PARSE_H */

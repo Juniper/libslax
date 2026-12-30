@@ -1170,6 +1170,7 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
 {
     nus_workspace_t *pwp = pin_parse_workspace(parsep);
     pin_value_t v = pin_exec_pop(esp);
+    nus_boolean_t noesc = (opp->nop_count & PIN_EMIT_NOESC) != 0;
 
     if (v.pv_type == PVT_NODESET) {
         /* Emit string value of first node in the nodeset */
@@ -1181,10 +1182,10 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
                 xo_buf_init(&buf);
                 const char *str = nus_nav_node_text(pwp, nid, &buf);
                 if (str)
-                    pin_insert_text_typed(parsep, str, strlen(str),
+                    pin_insert_text_esc(parsep, str, strlen(str),
                                           NUS_TYPE_TEXT, *str
                                           ? BACK_DATA_TYPE_STRING
-                                          : BACK_DATA_TYPE_NONE);
+                                          : BACK_DATA_TYPE_NONE, noesc);
                 xo_buf_cleanup(&buf);
             }
         }
@@ -1195,12 +1196,12 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
             : pin_exec_value_data_type(esp, pwp, v);
 
         if (*str)
-            pin_insert_text_typed(parsep, str, strlen(str), NUS_TYPE_TEXT,
-                                  data_type);
+            pin_insert_text_esc(parsep, str, strlen(str), NUS_TYPE_TEXT,
+                                  data_type, noesc);
     } else if (v.pv_type == PVT_BOOLEAN) {
         const char *str = (v.pv_flags & PVF_TRUE) ? "true" : "false";
-        pin_insert_text_typed(parsep, str, strlen(str), NUS_TYPE_TEXT,
-                              BACK_DATA_TYPE_BOOLEAN);
+        pin_insert_text_esc(parsep, str, strlen(str), NUS_TYPE_TEXT,
+                              BACK_DATA_TYPE_BOOLEAN, noesc);
     } else if (v.pv_type == PVT_NODE) {
         /* A node's string value is the text of its whole subtree */
         nus_node_t *nodep = nus_node_addr(pwp, nus_node_id(v.pv_atom));
@@ -1209,9 +1210,9 @@ pin_op_emit (PIN_OP_FUNC_ARGS)
             xo_buf_init(&buf);
             nus_nav_text_collect(pwp, nodep, &buf);
             if (xo_buf_offset(&buf) > 0)
-                pin_insert_text_typed(parsep, xo_buf_data(&buf, 0),
+                pin_insert_text_esc(parsep, xo_buf_data(&buf, 0),
                                       xo_buf_offset(&buf), NUS_TYPE_TEXT,
-                                      BACK_DATA_TYPE_STRING);
+                                      BACK_DATA_TYPE_STRING, noesc);
             xo_buf_cleanup(&buf);
         }
     }
@@ -2945,13 +2946,15 @@ pin_op_apply (PIN_OP_FUNC_ARGS)
  */
 static void
 pin_exec_sink_open (void *opaque, nus_name_id_t name_id, const char *prefix,
-                    const char *name, char *attribs)
+                    const char *name, char *attribs,
+                    back_data_type_t data_type)
 {
     pin_parse_t *parsep = opaque;
     nus_action_type_t act = attribs ? PIA_SAVE_ATTRIB
         : pin_insert_top_frame(parsep->pp_insert)->ps_action;
 
-    pin_insert_open(parsep, name_id, prefix, name, attribs, act);
+    pin_insert_open_typed(parsep, name_id, prefix, name, attribs, act,
+                          data_type);
 }
 
 static void
@@ -2969,9 +2972,10 @@ pin_exec_sink_attrib (void *opaque, const char *prefix, const char *uri,
 
 static void
 pin_exec_sink_text (void *opaque, const char *data, size_t len,
-                    nus_node_type_t type, back_data_type_t data_type)
+                    nus_node_type_t type, back_data_type_t data_type,
+                    nus_boolean_t noesc)
 {
-    pin_insert_text_typed(opaque, data, len, type, data_type);
+    pin_insert_text_esc(opaque, data, len, type, data_type, noesc);
 }
 
 static const nus_nav_sink_t pin_exec_sink = {

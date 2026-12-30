@@ -166,6 +166,11 @@ nus_output_store_open (NUS_OUTPUT_OPEN_ARGS)
     if (uri)
 	nus_node_set_ns_map(nodep, nus_ns_find(pwp, prefix, uri, TRUE));
 
+    /* An element's own type, as a copy of a typed element carries */
+    back_data_type_t data_type = NUS_OUTPUT_TEXT_TYPE_OF(flags);
+    if (data_type != BACK_DATA_TYPE_NONE)
+	nus_node_set_data_type(nodep, data_type);
+
     return nus_output_store_push(pstp, atom, nus_node_id_null_atom(), FALSE);
 }
 
@@ -255,9 +260,14 @@ nus_output_store_text (NUS_OUTPUT_TEXT_ARGS)
     pa_atom_t text = nus_output_store_text_atom(pwp, data, len);
     nus_node_id_t atom;
 
-    if (nus_output_store_add(pstp, type, nus_name_id_null_atom(),
-			     text, &atom) == NULL)
+    nus_node_t *nodep = nus_output_store_add(pstp, type,
+					     nus_name_id_null_atom(),
+					     text, &atom);
+    if (nodep == NULL)
 	return -1;
+
+    if (flags & NUS_OUTPUT_TEXT_NOESC)
+	nodep->nn_flags |= NNF_NOESC;
 
     if (data_type != BACK_DATA_TYPE_NONE) {
 	nus_node_t *eltp = nus_node_addr(pwp, frp->nsf_atom);

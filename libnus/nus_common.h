@@ -32,6 +32,8 @@ typedef uint16_t nus_node_flags_t; /* Flags for a node (PNF_*) */
 #define NNF_DATA_TYPE_MASK	(7<<NNF_DATA_TYPE_SHIFT)
 #define NNF_DROP		(1<<6) /* Kept only to be read; not part
 					* of the stored result */
+#define NNF_NOESC		(1<<7) /* Text written unescaped
+					* (disable-output-escaping) */
 
 typedef uint8_t nus_node_type_t;	/* Type of node (NUS_TYPE_*) */
 /* Type of XML nodes (for nus_node_type_t) */
@@ -43,8 +45,8 @@ typedef uint8_t nus_node_type_t;	/* Type of node (NUS_TYPE_*) */
 /*
  * Stored text and attribute values are decoded (entities and
  * character references resolved); writers escape them.  TEXT is
- * generated text; UNESC is text from the input document, which the
- * XML writer drops when whitespace-only.  As tokens, TEXT is raw
+ * generated text; UNESC is text from the input document.  As
+ * tokens, TEXT is raw
  * (undecoded) input text and CDATA is a CDATA section's content.
  */
 #define NUS_TYPE_TEXT	5	/* Text content (generated) */

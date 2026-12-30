@@ -857,7 +857,7 @@ nus_nav_emit_node_r (nus_workspace_t *pwp, nus_node_id_t nid,
 
         char *attribs = xo_buf_len(&abuf) > 0 ? xo_buf_data(&abuf, 0) : NULL;
         sinkp->nnvs_open(opaque, nodep->nn_name, uri ? prefix : NULL, tag,
-                         attribs);
+                         attribs, nus_node_data_type(nodep));
         xo_buf_cleanup(&abuf);
 
         for (nus_node_id_t cid = nus_node_child(nodep);
@@ -886,14 +886,15 @@ nus_nav_emit_node_r (nus_workspace_t *pwp, nus_node_id_t nid,
         const char *text = nus_nav_own_text(pwp, nodep);
         if (text)
             sinkp->nnvs_text(opaque, text, strlen(text), nodep->nn_type,
-                             nus_tree_text_data_type(pwp, nid));
+                             nus_tree_text_data_type(pwp, nid),
+                             (nodep->nn_flags & NNF_NOESC) != 0);
 
     } else if (nodep->nn_type == NUS_TYPE_COMMENT
             || nodep->nn_type == NUS_TYPE_PI) {
         const char *text = nus_textpool_string(pwp, nodep->nn_contents);
         if (text)
             sinkp->nnvs_text(opaque, text, strlen(text), nodep->nn_type,
-                             BACK_DATA_TYPE_NONE);
+                             BACK_DATA_TYPE_NONE, FALSE);
 
     } else if (nodep->nn_type == NUS_TYPE_ROOT) {
         /*

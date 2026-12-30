@@ -400,11 +400,12 @@ nus_output_start (nus_output_writer_t *wrp)
  * Open an element.  "uri" is its namespace: NULL when it isn't known
  * (it takes what is in scope), "" for no namespace.  The fixup
  * declares a known one that isn't in scope, so it's kept apart from
- * NULL here, as the held strings are.
+ * NULL here, as the held strings are.  "flags" carries the element's
+ * data type (NUS_OUTPUT_TEXT_TYPE), or zero.
  */
 int
 nus_output_open (nus_output_writer_t *wrp, const char *prefix,
-		 const char *uri, const char *name)
+		 const char *uri, const char *name, unsigned flags)
 {
     if (nus_output_content(wrp) < 0)
 	return -1;
@@ -432,7 +433,7 @@ nus_output_open (nus_output_writer_t *wrp, const char *prefix,
     wrp->nwr_attribs_open = 1;
 
     return nus_output_rc(wrp, NUS_OUTPUT_CALL(wrp, nof_open,
-					      prefix, uri, name));
+					      prefix, uri, name, flags));
 }
 
 /* Are two URIs the same?  NULL and "" are both no URI */

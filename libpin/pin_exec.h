@@ -156,6 +156,7 @@ typedef struct pin_exec_state_s pin_exec_state_t;
  */
 #define PIN_EMIT_DATA_TYPE_MASK 0x7 /* BACK_DATA_TYPE_* of literal text */
 #define PIN_EMIT_LITERAL (1<<3)	/* Literal text, not a computed value */
+#define PIN_EMIT_NOESC (1<<4)	/* disable-output-escaping="yes" */
 
 /*
  * PIN_OP_NUMBER's nop_count.  The level says what was pushed: for

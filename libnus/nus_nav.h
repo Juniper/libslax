@@ -241,20 +241,24 @@ nus_nav_scope_ns (nus_workspace_t *pwp, nus_node_t *nodep, xo_buffer_t *xbp);
  * subtree.  "open" gets the element's attributes and namespace
  * declarations as one string (see nus_nav_format_attrib), or NULL
  * for none, and "prefix" only when the element is in a namespace.
- * "attrib" gets an attribute node copied by itself, and "text" gets
- * text, comment and processing instruction contents, by node type,
- * with the data type the text carries (see NUS_OUTPUT_TEXT_TYPE).
+ * "open" also gets the element's own data type.  "attrib" gets an
+ * attribute node copied by itself, and "text" gets text, comment and
+ * processing instruction contents, by node type, with the data type
+ * the text carries (see NUS_OUTPUT_TEXT_TYPE), and "noesc" for text
+ * written unescaped (NNF_NOESC).
  */
 typedef void (*nus_nav_open_func_t)(void *opaque, nus_name_id_t name_id,
                                     const char *prefix, const char *name,
-                                    char *attribs);
+                                    char *attribs,
+                                    back_data_type_t data_type);
 typedef void (*nus_nav_close_func_t)(void *opaque, const char *name);
 typedef void (*nus_nav_attrib_func_t)(void *opaque, const char *prefix,
                                       const char *uri, const char *name,
                                       const char *value);
 typedef void (*nus_nav_text_func_t)(void *opaque, const char *data,
                                     size_t len, nus_node_type_t type,
-                                    back_data_type_t data_type);
+                                    back_data_type_t data_type,
+                                    nus_boolean_t noesc);
 
 typedef struct nus_nav_sink_s {
     nus_nav_open_func_t nnvs_open;	/* Open an element */

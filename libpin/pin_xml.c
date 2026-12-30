@@ -234,8 +234,11 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
     case NUS_TYPE_UNESC:
 	text = nus_textpool_string(pwp, pa_arb_atom_of(nus_node_text(np)));
 	nodep = xmlNewDocText(docp, (const xmlChar *) (text ?: ""));
-	if (nodep != NULL)
+	if (nodep != NULL) {
 	    xmlNodeSetDataType(nodep, nus_tree_text_data_type(pwp, id));
+	    if (np->nn_flags & NNF_NOESC)
+		nodep->name = xmlStringTextNoenc;
+	}
 	break;
 
     case NUS_TYPE_COMMENT:
@@ -649,7 +652,8 @@ pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
 	const char *prefix = nodep->ns ? (const char *) nodep->ns->prefix
 	    : NULL;
 	const char *uri = nodep->ns ? (const char *) nodep->ns->href : NULL;
-	rc = funcs->nof_open(opaque, prefix, uri, (const char *) nodep->name);
+	rc = funcs->nof_open(opaque, prefix, uri, (const char *) nodep->name,
+			     NUS_OUTPUT_TEXT_TYPE(xmlNodeGetDataType(nodep)));
 
 	for (xmlAttrPtr ap = nodep->properties; ap && rc == 0; ap = ap->next)
 	    rc = pin_xml_store_attrib(sinkp, ap);
@@ -670,7 +674,7 @@ pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
 	/* An element's type rides on its first child's text */
 	xmlNodePtr parent = nodep->parent;
 	unsigned flags = (nodep->name == xmlStringTextNoenc)
-	    ? NUS_OUTPUT_TEXT_UNESC : 0;
+	    ? NUS_OUTPUT_TEXT_NOESC : 0;
 
 	if (parent && parent->type == XML_ELEMENT_NODE
 		&& parent->children == nodep)
