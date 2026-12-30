@@ -98,7 +98,7 @@ typedef uint8_t pa_boolean_t;	/* Simple boolean */
 #define PA_TYPE_ISTR		4 /* Immutable string table (pa_istr_t) */
 #define PA_TYPE_PAT		5 /* Patricia tree (pa_pat_t) */
 #define PA_TYPE_OPAQUE		6 /* Opaque header (can't decode) */
-#define PA_TYPE_TREE		7 /* Tree (xi_tree_t) */
+#define PA_TYPE_TREE		7 /* Tree (nus_tree_t) */
 #define PA_TYPE_BITMAP		8 /* Bitmap (pa_bitmap_t) */
 
 #define PA_TYPE_MAX		9
