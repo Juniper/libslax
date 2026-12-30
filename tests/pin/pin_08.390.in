@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.390.xml
+# quiet dump clean xml pin_08.390.xml indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    The "json" method on values with no bare form and on a repeated
+    name that needs escapes.  An empty (or blank) "number" or "null"
+    value is written as null, an empty "true" or "false" as its type,
+    as jsonwriter.c does; the array's name is escaped like a single
+    member's.  Expected: "slaxproc -r" (and "-r -g") on this file,
+    converted with "slaxproc -s":
+    { "n": null, "w": null, "t": true, "f": false, "z": null,
+      "q\"x\\y": [ "1", "2" ], "m": [ null, true ] }
+  -->
+
+  <xsl:output method="json"/>
+
+  <xsl:template match="/">
+    <r>
+      <n type="number"/>
+      <w type="number"><xsl:text>  </xsl:text></w>
+      <t type="true"/>
+      <f type="false"/>
+      <z type="null"/>
+      <a name="q&quot;x\y">1</a>
+      <a name="q&quot;x\y">2</a>
+      <m type="array">
+        <member type="number"/>
+        <member type="true"/>
+      </m>
+    </r>
+  </xsl:template>
+</xsl:stylesheet>
