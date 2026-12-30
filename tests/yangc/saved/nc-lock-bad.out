@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-lock-bad.xml:2: error: /ietf-netconf:lock/target/config-target: mandatory choice has no case [data-missing, missing-choice]

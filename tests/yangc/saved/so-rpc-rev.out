@@ -1,0 +1,1 @@
+../../../tests/yangc/so-rpc-rev.xml:1: warning: /so:put/ent[a='1'][b='2']: list keys are not in schema order [bad-element]

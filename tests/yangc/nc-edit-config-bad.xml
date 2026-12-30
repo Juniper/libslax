@@ -1,0 +1,4 @@
+<rpc message-id="101" xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+<edit-config><target><running/></target>
+  <config><top xmlns="http://example.com/schema/1.2/config"><interface><name>Ethernet0/0</name><mtu>99999</mtu></interface></top></config></edit-config>
+</rpc>

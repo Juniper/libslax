@@ -1,0 +1,20 @@
+module big {
+    yang-version 1.1;
+    namespace "urn:test:big";
+    prefix big;
+
+    container cfg {
+        leaf max { type uint16; default 2000; }
+        list ent {
+            key id;
+            unique "name";
+            leaf id { type uint16; }
+            leaf name { type string; }
+            leaf val {
+                type uint16;
+                must ". <= ../../max";
+            }
+            leaf ref { type leafref { path "../../ent/id"; } }
+        }
+    }
+}

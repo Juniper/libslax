@@ -1,0 +1,7 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+  <cfg xmlns="urn:test:vr">
+    <limit>5</limit>
+    <user><name>amy</name></user>
+    <user><name>bob</name></user>
+  </cfg>
+</config>

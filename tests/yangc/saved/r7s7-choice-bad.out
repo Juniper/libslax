@@ -1,0 +1,1 @@
+../../../tests/yangc/r7s7-choice-bad.xml:2: error: /r7s7:protocol/udp: element is in a different case of the choice than other data [bad-element]

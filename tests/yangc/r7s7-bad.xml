@@ -1,0 +1,7 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:co="urn:example:config">
+<system xmlns="urn:example:config">
+  <services><ssh><port>70000</port></ssh></services>
+  <user><type>admin</type></user>
+</system>
+<server xmlns="urn:example:config"><name>a</name><ip>not-an-ip</ip></server>
+</config>

@@ -1,0 +1,4 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:co="urn:example:config">
+<server xmlns="urn:example:config"><name>smtp</name><ip>192.0.2.1</ip><port>25</port></server>
+<server xmlns="urn:example:config"><name>http</name><ip>192.0.2.1</ip><port>25</port></server>
+</config>

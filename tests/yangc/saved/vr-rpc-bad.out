@@ -1,0 +1,2 @@
+../../../tests/yangc/vr-rpc-bad.xml:1: error: /vr:grant/who: required instance does not exist [data-missing, instance-required]
+../../../tests/yangc/vr-rpc-bad.xml:1: error: /vr:grant/level: level exceeds configured limit [operation-failed, must-violation]

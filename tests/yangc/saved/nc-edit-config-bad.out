@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-edit-config-bad.xml:3: error: /nc:top/interface/mtu: value 99999 is out of range for uint16 [invalid-value]

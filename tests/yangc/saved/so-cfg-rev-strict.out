@@ -1,0 +1,1 @@
+../../../tests/yangc/so-cfg-rev-strict.xml:1: error: /so:cfg/ent[a='1'][b='2']: list keys are not in schema order [bad-element]

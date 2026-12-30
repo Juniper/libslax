@@ -1,0 +1,3 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:co="urn:example:config">
+<protocol xmlns="urn:example:config"><tcp/><udp/></protocol>
+</config>

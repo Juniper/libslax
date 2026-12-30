@@ -1,0 +1,15 @@
+<config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" xmlns:co="urn:example:config">
+<system xmlns="urn:example:config">
+  <services><ssh>
+    <port>2022</port>
+    <allow-user>alice</allow-user><allow-user>bob</allow-user>
+    <cipher>aes</cipher><cipher>3des</cipher>
+  </ssh></services>
+  <user><name>fred</name><type>admin</type><full-name>Fred Flintstone</full-name></user>
+</system>
+<server xmlns="urn:example:config"><name>smtp</name><ip>192.0.2.1</ip><port>25</port></server>
+<server xmlns="urn:example:config"><name>http</name><ip>192.0.2.1</ip></server>
+<server xmlns="urn:example:config"><name>ftp</name><ip>192.0.2.1</ip></server>
+<protocol xmlns="urn:example:config"><tcp/></protocol>
+<http-server xmlns="urn:example:config"><name>extern-web</name><ip>192.0.2.1</ip><port>80</port></http-server>
+</config>

@@ -1,0 +1,1 @@
+../../../tests/yangc/r7s7-uniq-bad.xml:3: error: /r7s7:server[name='http']: unique constraint violated [operation-failed, data-not-unique]

@@ -1,0 +1,1 @@
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="2"><grant xmlns="urn:test:vr"><who>zed</who><level>9</level></grant></rpc>

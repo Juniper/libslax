@@ -1,0 +1,27 @@
+module vr {
+    yang-version 1.1;
+    namespace "urn:test:vr";
+    prefix vr;
+
+    container cfg {
+        leaf limit { type uint8; }
+        list user {
+            key name;
+            leaf name { type string; }
+        }
+    }
+
+    rpc grant {
+        input {
+            leaf who {
+                type leafref { path "/vr:cfg/vr:user/vr:name"; }
+            }
+            leaf level {
+                type uint8;
+                must ". <= /vr:cfg/vr:limit" {
+                    error-message "level exceeds configured limit";
+                }
+            }
+        }
+    }
+}

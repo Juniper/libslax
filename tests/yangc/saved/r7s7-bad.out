@@ -1,0 +1,3 @@
+../../../tests/yangc/r7s7-bad.xml:3: error: /r7s7:system/services/ssh/port: value 70000 does not satisfy '0..65535' [invalid-value]
+../../../tests/yangc/r7s7-bad.xml:4: error: /r7s7:system/user/name: list key is missing [missing-element]
+../../../tests/yangc/r7s7-bad.xml:6: error: /r7s7:server[name='a']/ip: 'not-an-ip' matches no member of the union [invalid-value]

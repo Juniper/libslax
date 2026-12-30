@@ -1,0 +1,24 @@
+module so {
+    yang-version 1.1;
+    namespace "urn:test:so";
+    prefix so;
+
+    container cfg {
+        list ent {
+            key "a b";
+            leaf a { type string; }
+            leaf b { type string; }
+            leaf v { type string; }
+        }
+    }
+
+    rpc put {
+        input {
+            list ent {
+                key "a b";
+                leaf a { type string; }
+                leaf b { type string; }
+            }
+        }
+    }
+}

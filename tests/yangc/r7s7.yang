@@ -1,0 +1,56 @@
+// Data-bearing examples from RFC 7950 section 7, joined into one module
+module r7s7 {
+    yang-version 1.1;
+    namespace "urn:example:config";
+    prefix co;
+
+    import ietf-inet-types { prefix inet; }
+
+    grouping endpoint {                 // 7.12.2
+        leaf ip { type inet:ip-address; }
+        leaf port { type inet:port-number; }
+    }
+
+    container system {
+        container services {
+            container ssh {             // 7.5.9
+                presence "Enables SSH";
+                leaf port {             // 7.6.8
+                    type inet:port-number;
+                    default 22;
+                }
+                leaf-list allow-user { type string; }   // 7.7.10
+                leaf-list cipher {
+                    type string;
+                    ordered-by user;
+                }
+            }
+        }
+        list user {                     // 7.8.5
+            key name;
+            leaf name { type string; }
+            leaf type { type string; }
+            leaf full-name { type string; }
+        }
+    }
+
+    list server {                       // 7.8.3.1
+        key name;
+        unique "ip port";
+        leaf name { type string; }
+        leaf ip { type inet:ip-address; }
+        leaf port { type inet:port-number; }
+    }
+
+    container protocol {                // 7.9.6
+        choice name {
+            case a { leaf udp { type empty; } }
+            case b { leaf tcp { type empty; } }
+        }
+    }
+
+    container http-server {             // 7.13.4
+        leaf name { type string; }
+        uses endpoint;
+    }
+}

@@ -1,0 +1,25 @@
+// Schema for the RFC 6241 request examples.  The ietf-netconf
+// operations come from the bundled module (-i ietf-netconf).
+module nc {
+    yang-version 1.1;
+    namespace "http://example.com/schema/1.2/config";
+    prefix nc;
+
+    import ietf-netconf { prefix m; }
+
+    container top {
+        container users {
+            list user {
+                key name;
+                leaf name { type string; }
+                leaf type { type string; }
+                leaf full-name { type string; }
+            }
+        }
+        container interface {
+            presence "interfaces";
+            leaf name { type string; }
+            leaf mtu { type uint16; }
+        }
+    }
+}

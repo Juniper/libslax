@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-kill-session-bad.xml:2: error: /ietf-netconf:kill-session/session-id: 'abc' is not a valid uint32 [invalid-value]
