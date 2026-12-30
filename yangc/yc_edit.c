@@ -681,6 +681,10 @@ ed_apply_one (yc_ed_t *ed, yc_dnode_t tparent, uint32_t sparent,
                 ed_make_keys(ed, nd, snum, edn);
             if (next)
                 ed->ye_ops->ydo_move_before(ed->ye_oc, nd, next);
+            if (user && ed_position(ed, tparent, snum, nd, edn) < 0) {
+                ed->ye_ops->ydo_remove(ed->ye_oc, nd);
+                return NULL;
+            }
             ed_touch(ed, nd);
             if (!any)
                 ed_apply_children(ed, nd, snum, edn, ED_REPLACE);

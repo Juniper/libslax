@@ -223,6 +223,17 @@ yc_xml_copy_child (void *ctx UNUSED, yc_dnode_t parent, yc_dnode_t src)
 
     if (np == NULL)
         return NULL;
+
+    /* The edit's own attributes (operation, insert, ...) are not data */
+    for (xmlAttrPtr ap = np->properties, next; ap; ap = next) {
+        next = ap->next;
+        if (ap->ns && ap->ns->href
+                && (strcmp((const char *) ap->ns->href,
+                           "urn:ietf:params:xml:ns:netconf:base:1.0") == 0
+                    || strcmp((const char *) ap->ns->href,
+                              "urn:ietf:params:xml:ns:yang:1") == 0))
+            xmlRemoveProp(ap);
+    }
     return xmlAddChild(pp, np);
 }
 

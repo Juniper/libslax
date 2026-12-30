@@ -86,6 +86,7 @@ yangc_dump_db (const char *filename)
 static const char *yangc_defop;
 static const char *yangc_testopt;
 static const char *yangc_erropt;
+static int yangc_strict;
 
 /*
  * Apply an edit-config request to a copy of the running datastore and
@@ -108,6 +109,8 @@ yangc_edit_file (yc_valid_t *vh, xmlDocPtr running, const char *name,
     }
 
     yc_edit_opts_init(&eo);
+    if (yangc_strict)
+        eo.yeo_flags |= YC_VF_STRICT_ORDER;
     if (yangc_defop)
         eo.yeo_defop = strcmp(yangc_defop, "replace") == 0 ? YC_DO_REPLACE
             : strcmp(yangc_defop, "none") == 0 ? YC_DO_NONE : YC_DO_MERGE;
@@ -641,6 +644,7 @@ main (int argc, char **argv)
 
         case 1006:
             vopts.yvo_strict = 1;
+            yangc_strict = 1;
             break;
 
         case 1007:
