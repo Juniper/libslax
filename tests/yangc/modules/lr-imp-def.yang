@@ -1,0 +1,7 @@
+module lr-imp-def {
+  yang-version 1.1;
+  namespace "urn:lr-imp-def";
+  prefix d;
+  typedef r { type leafref { path "/d:c/d:n"; } }
+  container c { leaf n { type string; } }
+}

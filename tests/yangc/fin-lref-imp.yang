@@ -1,0 +1,7 @@
+module fin-lref-imp {
+  yang-version 1.1;
+  namespace "urn:fin-lref-imp";
+  prefix u;
+  import lr-imp-def { prefix a; }
+  leaf x { type a:r; }
+}
