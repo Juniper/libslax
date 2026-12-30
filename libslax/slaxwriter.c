@@ -1081,11 +1081,78 @@ fail:
 }
 
 /*
- * Turn an XPath expression into a SLAX one.  Returns a freshly
- * allocated buffer, or NULL.
+ * Return TRUE if an expression needs parens to be written as the
+ * value of an attribute on a literal element.  The attribute grammar
+ * (the "xpl_" rules) has no relational operators, since ">" ends the
+ * tag, and refuses "/" alone.  The lexer takes "div", "mod", "and"
+ * and "or" there as names, since they can be attribute names.
+ * Inside parens or brackets anything goes.
+ */
+static int
+slaxAttribNeedsParens (slax_string_t *ssp)
+{
+    int depth = 0;
+
+    if (ssp->ss_ttype == L_SLASH && ssp->ss_next == NULL)
+	return TRUE;
+
+    for ( ; ssp; ssp = ssp->ss_next) {
+	switch (ssp->ss_ttype) {
+	case L_OPAREN:
+	case L_OBRACK:
+	    depth += 1;
+	    break;
+
+	case L_CPAREN:
+	case L_CBRACK:
+	    depth -= 1;
+	    break;
+
+	case K_AND:
+	case K_DIV:
+	case K_MOD:
+	case K_OR:
+	case L_GRTR:
+	case L_GRTREQ:
+	case L_LESS:
+	case L_LESSEQ:
+	    if (depth == 0)
+		return TRUE;
+	    break;
+	}
+    }
+
+    return FALSE;
+}
+
+/*
+ * Return a freshly allocated copy of a string, wrapped in parens.
  */
 static char *
-slaxMakeExpression (slax_writer_t *swp, xmlNodePtr nodep, const char *xpath)
+slaxParenDup (const char *str)
+{
+    size_t len = strlen(str);
+    char *res = xmlMalloc(len + 3);
+    if (res == NULL)
+	return NULL;
+
+    res[0] = '(';
+    memcpy(res + 1, str, len);
+    res[len + 1] = ')';
+    res[len + 2] = '\0';
+
+    return res;
+}
+
+/*
+ * Turn an XPath expression into a SLAX one.  Returns a freshly
+ * allocated buffer, or NULL.  If "attrib" is set, the result is
+ * the value of an attribute on a literal element, so it gets parens
+ * when it needs them (see slaxAttribNeedsParens()).
+ */
+static char *
+slaxDoMakeExpression (slax_writer_t *swp, xmlNodePtr nodep,
+		      const char *xpath, int attrib)
 {
     slax_string_t *ssp;
     char *buf;
@@ -1097,8 +1164,11 @@ fail:
 	 * SLAX XPath expressions are completely backwards compatible
 	 * with XSLT, so we can make an ugly version of the expression
 	 * by simply returning a copy of our input.  You get "and" instead
-	 * of "&&", but it's safe enough.
+	 * of "&&", but it's safe enough.  An attribute value can't
+	 * be checked, so it always gets parens.
 	 */
+	if (attrib)
+	    return slaxParenDup(xpath);
 	return (char *) xmlCharStrdup(xpath);
     }
 
@@ -1110,9 +1180,23 @@ fail:
     }
 
     slaxLog("slax: xpath conversion: %s", buf);
+
+    if (attrib && slaxAttribNeedsParens(ssp)) {
+	char *res = slaxParenDup(buf);
+
+	xmlFree(buf);
+	buf = res;
+    }
+
     slaxStringFree(ssp);
 
     return buf;
+}
+
+static char *
+slaxMakeExpression (slax_writer_t *swp, xmlNodePtr nodep, const char *xpath)
+{
+    return slaxDoMakeExpression(swp, nodep, xpath, FALSE);
 }
 
 /*
@@ -1330,10 +1414,13 @@ slaxConvertExpression (const char *opt_expression, int is_slax)
  *    XPath expressions in curly braces:  "{$foo+one}"
  *    Escaped braces: "{{" == "{", "}}" = "}"
  * Put this together and you get: "one{$two}{three[four = five]}{'six'}{{}}"
+ *
+ * If "attrib" is set, the result is the value of an attribute on a
+ * literal element (see slaxDoMakeExpression()).
  */
 static char *
-slaxMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
-			     const char *value)
+slaxDoMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
+			       const char *value, int attrib)
 {
     slax_string_t *first = NULL, **tail = &first;
 
@@ -1422,7 +1509,7 @@ slaxMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
 	memcpy(sbuf, start, slen);
 	sbuf[slen] = '\0';
 
-	char *mbuf = slaxMakeExpression(swp, nodep, sbuf);
+	char *mbuf = slaxDoMakeExpression(swp, nodep, sbuf, attrib);
 
 	if (mbuf == NULL
 	    || slaxStringAddTail(&tail, first, mbuf, strlen(mbuf), M_XPATH))
@@ -1452,6 +1539,13 @@ slaxMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
 	slaxStringFree(first);
 
     return NULL;
+}
+
+static char *
+slaxMakeAttribValueTemplate (slax_writer_t *swp, xmlNodePtr nodep,
+			     const char *value)
+{
+    return slaxDoMakeAttribValueTemplate(swp, nodep, value, FALSE);
 }
 
 /*
@@ -1750,7 +1844,7 @@ slaxWriteAttributes (slax_writer_t *swp, xmlNodePtr nodep, int *must_bracesp)
 	     * interpretation mechanism.  We need to recode it
 	     * according to SLAX syntax.
 	     */
-	    content = slaxMakeAttribValueTemplate(swp, nodep, content);
+	    content = slaxDoMakeAttribValueTemplate(swp, nodep, content, TRUE);
 
 	    xmlNsPtr attrns = xmlAttrGetNs(attrp);
 	    pref = (attrns && xmlNsGetPrefix(attrns))

@@ -78,6 +78,7 @@ struct slax_data_s {
     uint32_t sd_snapshot_stack_count;	/* Entries in sd_snapshot_stack[] */
     uint32_t sd_snapshot_stack_max;	/* Size of sd_snapshot_stack[] */
     struct slax_pending_ns_s *sd_pending_ns; /* Deferred prefix checks */
+    int sd_attrib_depth;	/* Paren/bracket depth in an attribute value */
 };
 
 /* Flags for sd_flags */

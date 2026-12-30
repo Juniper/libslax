@@ -1937,6 +1937,7 @@ attribute :
 		{
 		    ALL_KEYWORDS_OFF();
 		    slax_data->sd_flags |= SDF_HANDLING_ATTRIB;
+		    slax_data->sd_attrib_depth = 0;
 		    $$ = NULL;
 		}
 	    xpath_lite_value
@@ -1944,6 +1945,7 @@ attribute :
 		    if ($4)
 			slaxAttribAddValue(slax_data, $1->ss_token, $4);
 		    slax_data->sd_flags &= ~SDF_HANDLING_ATTRIB;
+		    slax_data->sd_attrib_depth = 0;
 		    $$ = STACK_CLEAR($1);
 		    STACK_UNUSED($3);
 		}

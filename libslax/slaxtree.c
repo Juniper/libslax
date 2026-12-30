@@ -482,6 +482,17 @@ slaxIsSlaxNs (const char *prefix, int len)
     return TRUE;
 }
 
+static int
+slaxIsExtNs (const char *prefix, int len)
+{
+    static char ep[] = EXT_PREFIX;
+    if (len != sizeof(ep) - 1)
+	return FALSE;
+    if (strncmp(ep, prefix, len) != 0)
+	return FALSE;
+    return TRUE;
+}
+
 void
 slaxSetExtNs (slax_data_t *sdp, xmlNodePtr nodep, int local)
 {
@@ -610,10 +621,19 @@ slaxCheckPendingNs (slax_data_t *sdp)
 	sdp->sd_pending_ns = pnp->pns_next;
 
 	if (slaxFindNs(sdp, nodep, pnp->pns_name, pnp->pns_plen) == NULL) {
-	    sdp->sd_errors += 1;
-	    xmlParserError(sdp->sd_ctxt, "%s:%d: unknown prefix '%.*s' in %s",
-			   sdp->sd_filename, pnp->pns_line,
-			   pnp->pns_plen, pnp->pns_name, pnp->pns_name);
+	    /*
+	     * "slax-ext" is reserved, like "slax", and the SLAX writer
+	     * leaves out its "ns" statement, so supply it.
+	     */
+	    if (slaxIsExtNs(pnp->pns_name, pnp->pns_plen))
+		slaxSetExtNs(sdp, NULL, FALSE);
+	    else {
+		sdp->sd_errors += 1;
+		xmlParserError(sdp->sd_ctxt,
+			       "%s:%d: unknown prefix '%.*s' in %s",
+			       sdp->sd_filename, pnp->pns_line,
+			       pnp->pns_plen, pnp->pns_name, pnp->pns_name);
+	    }
 	}
 
 	xmlFree(pnp->pns_name);
@@ -877,6 +897,13 @@ slaxAttribAddValue (slax_data_t *sdp, const char *name, slax_string_t *value)
 	}
 	return;
     }
+
+    /*
+     * If we need the "slax" namespace (for a ternary's slax:value()),
+     * declare it on the stylesheet, not on this literal element.
+     */
+    if (slaxNeedsSlaxNs(value))
+	slaxSetSlaxNs(sdp, NULL, FALSE);
 
     slaxTernaryExpand(sdp, value, 0);
     buf = slaxStringAsValueTemplate(value, SSF_BRACES);

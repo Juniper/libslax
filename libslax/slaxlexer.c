@@ -462,6 +462,14 @@ slaxKeyword (slax_data_t *sdp)
 {
     int slax_kwa = SLAX_KEYWORDS_ALLOWED(sdp);
     int xpath_kwa = XPATH_KEYWORDS_ALLOWED(sdp);
+
+    /*
+     * An attribute value turns all keywords off, since "<a b=1 div=2>"
+     * has "div" as an attribute name.  Inside parens or brackets
+     * there are no attribute names, so XPath operators are allowed.
+     */
+    if ((sdp->sd_flags & SDF_HANDLING_ATTRIB) && sdp->sd_attrib_depth > 0)
+	xpath_kwa = TRUE;
     int json_kwa = JSON_KEYWORDS_ALLOWED(sdp);
     keyword_mapping_t *kmp;
     int ch;
@@ -1557,6 +1565,15 @@ slaxYylex (slax_data_t *sdp, YYSTYPE *yylvalp)
      * hacks next time thru
      */
     sdp->sd_last = rc;
+
+    /* Track nesting in an attribute value; see slaxKeyword() */
+    if (sdp->sd_flags & SDF_HANDLING_ATTRIB) {
+	if (rc == L_OPAREN || rc == L_OBRACK)
+	    sdp->sd_attrib_depth += 1;
+	else if ((rc == L_CPAREN || rc == L_CBRACK)
+		 && sdp->sd_attrib_depth > 0)
+	    sdp->sd_attrib_depth -= 1;
+    }
 
     if (rc > 0 && sdp->sd_start == sdp->sd_cur) {
 	if (slaxLogIsEnabled)

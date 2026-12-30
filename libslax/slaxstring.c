@@ -660,10 +660,18 @@ slaxStringCopyMarked (char *buf, int bufsiz, char *marks,
 	     */
 	    const char *dqp = strchr(str, '"');
 	    const char *sqp = strchr(str, '\'');
+	    int escape_dq = FALSE;
 
 	    if (dqp && sqp) {
-		/* Bad news */
-		slaxLog("warning: both quotes used in string: %s", str);
+		/*
+		 * No quote is safe, so escape the double quotes, which
+		 * slaxStringLengthCheck() made room for.  Without
+		 * SSF_ESCAPE, the output can't escape anything.
+		 */
+		if (flags & SSF_ESCAPE)
+		    escape_dq = TRUE;
+		else
+		    slaxLog("warning: both quotes used in string: %s", str);
 		*bp++ = '"';
 
 	    } else if (dqp) {
@@ -688,6 +696,14 @@ slaxStringCopyMarked (char *buf, int bufsiz, char *marks,
 			    *bp++ = slaxEscapedTo[cp - slaxEscapedFrom];
 			    mp = slaxStringMark(mp, 0, 2, 0);
 			}
+
+		    } else if (escape_dq && str[i] == '"') {
+			if (++len < bufsiz) {
+			    *bp++ = '\\';
+			    *bp++ = '"';
+			    mp = slaxStringMark(mp, 0, 2, 0);
+			}
+
 		    } else {
 			*bp++ = str[i];
 			mp = slaxStringMark(mp, 0, 1, 0);
