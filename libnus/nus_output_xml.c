@@ -113,6 +113,39 @@ nus_output_xml_escape (nus_output_xml_t *xp, const char *data, size_t len,
 	nus_output_xml_write(xp, run, endp - run);
 }
 
+/*
+ * Markup is written inline (no newline or indent) when the output is
+ * flat (an indent of 0) or inside an element with text, since
+ * indenting there would add text.
+ */
+static int
+nus_output_xml_inline (nus_output_xml_t *xp)
+{
+    return xp->nox_incr == 0 || xp->nox_mixed;
+}
+
+/*
+ * Start a line at the current indent.  After a close, comment or PI
+ * (or at the start) we're already at a line's start.
+ */
+static void
+nus_output_xml_newline (nus_output_xml_t *xp)
+{
+    switch (xp->nox_last) {
+    case NUS_TYPE_ROOT:
+    case NUS_TYPE_CLOSE:
+    case NUS_TYPE_EMPTY:
+    case NUS_TYPE_COMMENT:
+    case NUS_TYPE_PI:
+	break;
+
+    default:
+	nus_output_xml_puts(xp, "\n");
+    }
+
+    nus_output_xml_printf(xp, "%*s", xp->nox_indent, "");
+}
+
 static int
 nus_output_xml_start (NUS_OUTPUT_START_ARGS)
 {
@@ -137,20 +170,10 @@ nus_output_xml_open (NUS_OUTPUT_OPEN_ARGS)
 
     nus_output_xml_debug(xp, NUS_TYPE_OPEN, name);
 
-    /*
-     * Indenting inside mixed content would add text, so an element
-     * with text has its children written inline.
-     */
-    if (xp->nox_mixed) {
-	nus_output_xml_printf(xp, "<%s%s%s", prefix ?: "", prefix ? ":" : "", name);
-    } else {
-	if (xp->nox_last != NUS_TYPE_ROOT && xp->nox_last != NUS_TYPE_CLOSE
-		&& xp->nox_last != NUS_TYPE_EMPTY)
-	    nus_output_xml_puts(xp, "\n");
+    if (!nus_output_xml_inline(xp))
+	nus_output_xml_newline(xp);
 
-	nus_output_xml_printf(xp, "%*s<%s%s%s", xp->nox_indent, "",
-		prefix ?: "", prefix ? ":" : "", name);
-    }
+    nus_output_xml_printf(xp, "<%s%s%s", prefix ?: "", prefix ? ":" : "", name);
     xp->nox_indent += xp->nox_incr;
     xp->nox_depth += 1;
     xp->nox_empty = 1;
@@ -254,8 +277,14 @@ nus_output_xml_comment (NUS_OUTPUT_COMMENT_ARGS)
     nus_output_xml_t *xp = opaque;
 
     nus_output_xml_debug(xp, NUS_TYPE_COMMENT, data);
-    if (data)
-	nus_output_xml_printf(xp, "\n<!--%s-->", data);
+    if (data == NULL)
+	return 0;
+
+    int inl = nus_output_xml_inline(xp);
+    if (!inl)
+	nus_output_xml_newline(xp);
+
+    nus_output_xml_printf(xp, "<!--%s-->%s", data, inl ? "" : "\n");
     xp->nox_last = NUS_TYPE_COMMENT;
     return 0;
 }
@@ -266,12 +295,15 @@ nus_output_xml_pi (NUS_OUTPUT_PI_ARGS)
     nus_output_xml_t *xp = opaque;
 
     nus_output_xml_debug(xp, NUS_TYPE_PI, target);
-    if (target) {
-	if (data)
-	    nus_output_xml_printf(xp, "\n<?%s %s?>", target, data);
-	else
-	    nus_output_xml_printf(xp, "\n<?%s?>", target);
-    }
+    if (target == NULL)
+	return 0;
+
+    int inl = nus_output_xml_inline(xp);
+    if (!inl)
+	nus_output_xml_newline(xp);
+
+    nus_output_xml_printf(xp, "<?%s%s%s?>%s", target, data ? " " : "",
+			  data ?: "", inl ? "" : "\n");
     xp->nox_last = NUS_TYPE_PI;
     return 0;
 }
@@ -281,8 +313,12 @@ nus_output_xml_close (NUS_OUTPUT_CLOSE_ARGS)
 {
     nus_output_xml_t *xp = opaque;
 
-    /* A child inside mixed content ends inline, with no newline */
-    int in_mixed = xp->nox_mixed && xp->nox_depth > xp->nox_mixed;
+    /*
+     * Flat output, and a child inside mixed content, end inline, with
+     * no newline
+     */
+    int in_mixed = xp->nox_incr == 0
+	|| (xp->nox_mixed && xp->nox_depth > xp->nox_mixed);
 
     if (xp->nox_empty) {
 	/* No children: write it as an empty element */
@@ -395,7 +431,7 @@ nus_output_xml_init_stream (nus_output_t *sinkp,
 	return -1;
 
     xp->nox_stream = *streamp;
-    xp->nox_incr = 3;
+    xp->nox_incr = NUS_OUTPUT_XML_INDENT;
     if (optsp) {
 	xp->nox_encoding = optsp->noxo_encoding;
 	xp->nox_incr = optsp->noxo_indent;

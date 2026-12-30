@@ -4902,6 +4902,8 @@ pin_parse_select_flags (pin_parse_t *parsep, unsigned flags)
 {
     if (pin_parse_flags_isset(parsep, PIN_PF_DEBUG))
         flags |= PIN_OUTPUT_SELECT_F_DEBUG;
+    if (PIN_OUTPUT_SELECT_WIDTH(flags) == 0)
+        flags |= PIN_OUTPUT_SELECT_F_WIDTH(parsep->pp_indent_width);
 
     return flags;
 }
@@ -5492,6 +5494,12 @@ void
 pin_parse_set_mode (pin_parse_t *parsep, const char *mode)
 {
     parsep->pp_context.pctx_mode = mode;
+}
+
+void
+pin_parse_set_indent_width (pin_parse_t *parsep, unsigned width)
+{
+    parsep->pp_indent_width = (width > 0xff) ? 0xff : width;
 }
 
 int

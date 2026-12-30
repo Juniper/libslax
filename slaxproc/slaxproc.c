@@ -161,7 +161,7 @@ static const char slaxproc_help[] =
 "\t--ignore-arguments: Do not process any further arguments\n"
 "\t--include <dir> OR -I <dir>: search directory for includes/imports\n"
 "\t--indent OR -g: indent output ala output-method/indent\n"
-"\t--indent-width <num>: Number of spaces to indent (for --format)\n"
+"\t--indent-width <num>: Number of spaces to indent (for --format, JSON, --pin)\n"
 "\t--input <file> OR -i <file>: take input from the given file\n"
 "\t--json: make json output, similar to  'output-method json'\n"
 "\t--json-tagging: tag json-style input with the 'json' attribute\n"
@@ -894,6 +894,9 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     nus_output_stream_t stream;
     if (nus_output_stream_file_init(&stream, outfile) < 0)
         errx(1, "nus_output_stream_file_init failed");
+
+    if (opt_indent_width > 0)
+        pin_parse_set_indent_width(parsep, opt_indent_width);
 
     if (pin_parse_add_output_method(parsep, opt_json ? "json" : NULL,
                                     &stream, opt_indent

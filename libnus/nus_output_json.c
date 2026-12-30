@@ -51,8 +51,6 @@
 #include <libnus/nus_output_store.h>
 #include <libnus/nus_output_stream.h>
 
-#define NUS_OUTPUT_JSON_INDENT	4 /* Spaces per level, as jsonwriter.c */
-
 /* Flags for the writing functions, as JWF_* in jsonwriter.c */
 #define NOJF_ARRAY	(1<<0)	/* Inside an array: members have no names */
 #define NOJF_NOCOMMA	(1<<1)	/* Last of its list: no trailing comma */
@@ -66,7 +64,7 @@ typedef struct nus_output_json_s {
     nus_node_id_t nojs_root;	/* The fragment: the whole result */
     nus_output_t nojs_store;	/* Store sink building nojs_root */
     xo_buffer_t nojs_line;	/* The line being built */
-    unsigned nojs_pretty;	/* Newlines and indentation */
+    unsigned nojs_pretty;	/* Spaces per level (0 = one line) */
     int nojs_level;		/* Indent level of the next line */
     unsigned nojs_failed;	/* A write to nojs_stream has failed */
 } nus_output_json_t;
@@ -163,7 +161,7 @@ nus_output_json_newline (nus_output_json_t *jsp, int change)
 	jsp->nojs_level += change;
 
     unsigned width = jsp->nojs_level > 0
-	? jsp->nojs_level * NUS_OUTPUT_JSON_INDENT : 0;
+	? jsp->nojs_level * jsp->nojs_pretty : 0;
     if (nus_output_stream_printf(&jsp->nojs_stream, "%*s", width, "") < 0
 	    || nus_output_stream_write(&jsp->nojs_stream, xbp->xb_bufp,
 				       xo_buf_len(xbp)) < 0
@@ -778,7 +776,7 @@ static const nus_output_funcs_t nus_output_json_funcs = {
 int
 nus_output_json_init_stream (nus_output_t *sinkp,
 			     const nus_output_stream_t *streamp,
-			     nus_workspace_t *pwp, unsigned pretty)
+			     nus_workspace_t *pwp, unsigned indent)
 {
     if (pwp == NULL)
 	return -1;
@@ -789,7 +787,7 @@ nus_output_json_init_stream (nus_output_t *sinkp,
 
     jsp->nojs_stream = *streamp;
     jsp->nojs_workp = pwp;
-    jsp->nojs_pretty = pretty;
+    jsp->nojs_pretty = indent;
     xo_buf_init(&jsp->nojs_line);
 
     jsp->nojs_root = nus_output_store_root(pwp);

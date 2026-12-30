@@ -33,7 +33,8 @@ nus_output_method_xml_init (nus_output_t *sinkp,
     nus_output_xml_opts_t opts = {
         .noxo_encoding = argsp->noma_decl
             ? (argsp->noma_encoding ?: "UTF-8") : NULL,
-        .noxo_indent = argsp->noma_indent,
+        .noxo_indent = argsp->noma_indent
+            ? (argsp->noma_indent_width ?: NUS_OUTPUT_XML_INDENT) : 0,
         .noxo_debug = argsp->noma_debug,
     };
 
@@ -53,7 +54,7 @@ nus_output_method_text_init (nus_output_t *sinkp,
 
 /*
  * The "json" provider: it buffers the result in the workspace, and
- * writes pretty output when any indent is asked for.
+ * writes pretty output when an indent is asked for.
  */
 static int
 nus_output_method_json_init (nus_output_t *sinkp,
@@ -61,7 +62,9 @@ nus_output_method_json_init (nus_output_t *sinkp,
 {
     return nus_output_json_init_stream(sinkp, argsp->noma_streamp,
                                        argsp->noma_workp,
-                                       argsp->noma_indent ? 1 : 0);
+                                       argsp->noma_indent
+                                       ? (argsp->noma_indent_width
+                                          ?: NUS_OUTPUT_JSON_INDENT) : 0);
 }
 
 static const nus_output_method_t nus_output_method_builtins[] = {

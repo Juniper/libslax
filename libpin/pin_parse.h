@@ -76,6 +76,8 @@ typedef struct pin_parse_s {
     int pp_output_state;	/* PIN_OUTPUT_STATE_* */
     char *pp_input_url;		/* The input's name, a base for
 				 * document(); NULL for stdin */
+    unsigned pp_indent_width;	/* Output indent per level (0 = the
+				 * method's own) */
 } pin_parse_t;
 
 /* Values for pp_output_state */
@@ -246,6 +248,14 @@ pin_parse_set_filter (pin_parse_t *parsep, xo_filter_t *xfp);
  */
 void
 pin_parse_set_mode (pin_parse_t *parsep, const char *mode);
+
+/*
+ * Set the spaces per level for indented output (0, the default, is
+ * each method's own).  It applies to sinks added after it, and to
+ * redirects.
+ */
+void
+pin_parse_set_indent_width (pin_parse_t *parsep, unsigned width);
 
 /*
  * Override a top-level parameter by name=value strings.

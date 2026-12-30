@@ -2707,7 +2707,8 @@ pin_op_redirect_open (PIN_OP_FUNC_ARGS)
     if (fp) {
         const char *method = nus_name_id_is_null(opp->nop_name)
             ? NULL : nus_namepool_string(pwp, opp->nop_name);
-        unsigned sflags = PIN_OUTPUT_SELECT_F_FLAT;
+        unsigned sflags = PIN_OUTPUT_SELECT_F_FLAT
+            | PIN_OUTPUT_SELECT_F_WIDTH(parsep->pp_indent_width);
         nus_output_stream_t stream;
         nus_output_t sink;
 

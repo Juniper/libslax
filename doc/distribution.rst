@@ -65,7 +65,7 @@ check syntax.
         --ignore-arguments: Do not process any further arguments
         --include <dir> OR -I <dir>: search directory for includes/imports
         --indent OR -g: indent output ala output-method/indent
-        --indent-width <num>: Number of spaces to indent (for --format)
+        --indent-width <num>: Number of spaces to indent (for --format, JSON, --pin)
         --input <file> OR -i <file>: take input from the given file
         --json: make json output, similar to  'output-method json'
         --json-tagging: tag json-style input with the 'json' attribute
@@ -465,8 +465,10 @@ Behavioral Options
 
 .. option:: --indent-width
 
-  Change the default indent level from the default value of 4.  This
-  only affects :option:`--format` mode.
+  Change the number of spaces per indent level from the default
+  value of 4.  This affects :option:`--format` mode and indented JSON
+  output.  With ``--pin``, it also affects indented XML output,
+  which otherwise indents by 3.
 
 .. option:: --input <file>
 .. option:: -i <file>

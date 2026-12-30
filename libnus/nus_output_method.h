@@ -41,7 +41,8 @@ typedef struct nus_output_method_args_s {
     struct nus_workspace_s *noma_workp; /* For a method that buffers */
     const char *noma_encoding;  /* Encoding name (NULL = "UTF-8") */
     unsigned noma_decl;         /* Write a declaration */
-    unsigned noma_indent;       /* Indent per level (0 = none) */
+    unsigned noma_indent;       /* Indent (0 = no) */
+    unsigned noma_indent_width; /* Spaces per level (0 = method's own) */
     unsigned noma_debug;        /* Write debug notes */
 } nus_output_method_args_t;
 

@@ -33,6 +33,13 @@ struct pin_rulebook_s;
 #define PIN_OUTPUT_SELECT_F_DECL   (1<<2) /* Write the XML declaration */
 #define PIN_OUTPUT_SELECT_F_FLAT   (1<<3) /* Indent only for F_INDENT */
 
+/* An indent width (spaces per level, 1-255; 0 = the method's own) */
+#define PIN_OUTPUT_SELECT_WIDTH_SHIFT 8
+#define PIN_OUTPUT_SELECT_F_WIDTH(_n) \
+    (((unsigned) (_n) & 0xff) << PIN_OUTPUT_SELECT_WIDTH_SHIFT)
+#define PIN_OUTPUT_SELECT_WIDTH(_flags) \
+    (((_flags) >> PIN_OUTPUT_SELECT_WIDTH_SHIFT) & 0xff)
+
 /*
  * Fill "argsp" for "methodp" from the rulebook's output settings
  * (NULL rulebook = defaults).  Strings in "argsp" point into the

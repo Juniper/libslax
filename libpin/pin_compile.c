@@ -1465,12 +1465,12 @@ pin_lre_ns_used (xmlNodePtr node, xmlNsPtr ns)
 
 /*
  * Add to "xbp" the namespace declarations that the literal result
- * element "node" puts on its copy, as xsltproc does: its own, then for
- * one directly in an xsl:template, those in scope there, each less the
- * excluded ones (pin_ns_excluded) and, with "remove_unused", those
- * nothing in its subtree uses (pin_lre_ns_used); then any its name or
- * its attributes' names use, which can't be left out.  The output
- * drops one already in scope there.
+ * element "node" puts on its copy, in xsltproc's order: its own, less
+ * the excluded ones (pin_ns_excluded) and, with "remove_unused", those
+ * nothing in its subtree uses (pin_lre_ns_used); then the one its name
+ * uses, which can't be left out; then for one directly in an
+ * xsl:template, those in scope there, less the same ones; then any its
+ * attributes' names use.  The output drops one already in scope there.
  */
 static void
 pin_compile_lre_ns (pin_rulebook_t *rb, xmlNodePtr node, xo_buffer_t *xbp)
@@ -1484,6 +1484,8 @@ pin_compile_lre_ns (pin_rulebook_t *rb, xmlNodePtr node, xo_buffer_t *xbp)
 		&& (!remove_unused || pin_lre_ns_used(node, ns)))
 	    count = pin_compile_lre_ns_add(rb, xbp, seen, count, ns);
 
+    count = pin_compile_lre_ns_add(rb, xbp, seen, count, node->ns);
+
     if (pin_is_xsl(node->parent, "template")) {
 	xmlNsPtr *list = xmlGetNsList(node->doc, node->parent);
 	for (unsigned i = 0; list && list[i]; i++)
@@ -1493,7 +1495,6 @@ pin_compile_lre_ns (pin_rulebook_t *rb, xmlNodePtr node, xo_buffer_t *xbp)
 	xmlFree(list);
     }
 
-    count = pin_compile_lre_ns_add(rb, xbp, seen, count, node->ns);
     for (xmlAttrPtr ap = node->properties; ap; ap = ap->next)
 	if (ap->ns && ap->ns->prefix && !pin_is_xsl_attrib(ap))
 	    count = pin_compile_lre_ns_add(rb, xbp, seen, count, ap->ns);

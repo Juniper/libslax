@@ -352,11 +352,14 @@ nus_output_stack_top (nus_output_stack_t *stackp)
 /*
  * The XML sink writes to a stream, which it doesn't close or free;
  * nus_output_xml_init() is the same over a FILE stream.  With no
- * options, it indents by 3 and writes no XML declaration.
+ * options, it indents by 3 and writes no XML declaration.  An indent
+ * of 0 is flat: no newlines or indentation.
  */
+#define NUS_OUTPUT_XML_INDENT 3	/* Spaces per level, by default */
+
 typedef struct nus_output_xml_opts_s {
     const char *noxo_encoding;	/* Write an XML declaration (NULL = don't) */
-    unsigned noxo_indent;	/* Indent per level (3 is the usual) */
+    unsigned noxo_indent;	/* Spaces per level (0 = flat) */
     unsigned noxo_debug;	/* Write debug comments */
 } nus_output_xml_opts_t;
 
@@ -380,14 +383,17 @@ nus_output_text_init_stream (nus_output_t *sinkp,
 /*
  * The JSON sink keeps the whole result in a fragment in "pwp", then
  * writes it as JSON to a stream, which it doesn't close or free.
- * "pretty" asks for newlines and indentation; else it is one line.
+ * "indent" is the spaces per level for newlines and indentation, or
+ * 0 for one line.
  */
+#define NUS_OUTPUT_JSON_INDENT 4 /* Spaces per level, as jsonwriter.c */
+
 struct nus_workspace_s;
 
 int
 nus_output_json_init_stream (nus_output_t *sinkp,
                              const nus_output_stream_t *streamp,
-                             struct nus_workspace_s *pwp, unsigned pretty);
+                             struct nus_workspace_s *pwp, unsigned indent);
 
 /*
  * An error callback for sinks whose output isn't the place for
