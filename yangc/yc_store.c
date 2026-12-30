@@ -740,6 +740,105 @@ yc_dump_type (yc_db_t *dbp, FILE *fp, yc_type_id_t tid)
 }
 
 static void
+yc_dump_num (FILE *fp, uint64_t mag, int neg)
+{
+    fprintf(fp, "%s%llu", neg ? "-" : "", (unsigned long long) mag);
+}
+
+/* Print the restrictions of a type, all read from the db */
+static void
+yc_dump_type_detail (yc_db_t *dbp, FILE *fp, yc_type_id_t tid)
+{
+    if (yc_type_id_is_null(tid))
+        return;
+
+    yc_type_rec_t *trp = yc_type_rec_addr(dbp, tid);
+    unsigned count = yc_list_count(dbp, trp->yt_ranges);
+    const uint32_t *items = yc_list_items(dbp, trp->yt_ranges);
+
+    if (trp->yt_fdigits)
+        fprintf(fp, " fraction-digits=%u", trp->yt_fdigits);
+
+    /* A lone 0..max segment is the implicit length of a string */
+    if (count == 1 && trp->yt_bt == YC_BT_STRING) {
+        yc_range_t *rp = yc_range_addr(dbp, yc_range_id(items[0]));
+
+        if (rp->yr_lo == 0 && rp->yr_hi == UINT64_MAX)
+            count = 0;
+    }
+
+    for (unsigned i = 0; i < count; i++) {
+        yc_range_t *rp = yc_range_addr(dbp, yc_range_id(items[i]));
+
+        fprintf(fp, "%s", i ? "|" : " range=");
+        yc_dump_num(fp, rp->yr_lo, rp->yr_lo_neg);
+        if (rp->yr_lo != rp->yr_hi || rp->yr_lo_neg != rp->yr_hi_neg) {
+            fprintf(fp, "..");
+            yc_dump_num(fp, rp->yr_hi, rp->yr_hi_neg);
+        }
+    }
+
+    if (yc_db_text(dbp, trp->yt_lim_text))
+        fprintf(fp, " limit=\"%s\"", yc_db_text(dbp, trp->yt_lim_text));
+
+    count = yc_list_count(dbp, trp->yt_patterns);
+    items = yc_list_items(dbp, trp->yt_patterns);
+    for (unsigned i = 0; i < count; i++) {
+        yc_pattern_t *pp = yc_pattern_addr(dbp, yc_pattern_id(items[i]));
+
+        fprintf(fp, " pattern%s=\"%s\"", pp->ypt_invert ? "!" : "",
+                yc_db_text(dbp, pp->ypt_text));
+    }
+
+    count = yc_list_count(dbp, trp->yt_enums);
+    items = yc_list_items(dbp, trp->yt_enums);
+    for (unsigned i = 0; i < count; i++) {
+        yc_enum_rec_t *erp = yc_enum_rec_addr(dbp, yc_enum_id(items[i]));
+
+        fprintf(fp, " %s=%lld%s", yc_db_name(dbp, erp->yen_name),
+                (long long) erp->yen_value,
+                erp->yen_disabled ? "(disabled)" : "");
+    }
+
+    count = yc_list_count(dbp, trp->yt_bases);
+    items = yc_list_items(dbp, trp->yt_bases);
+    for (unsigned i = 0; i < count; i++) {
+        yc_ident_t *ip = yc_ident_addr(dbp, yc_ident_id(items[i]));
+
+        fprintf(fp, "%s%s:%s", i ? "," : " base=",
+                yc_dump_module_name(dbp, ip->yii_module),
+                yc_db_name(dbp, ip->yii_name));
+    }
+
+    if (yc_db_text(dbp, trp->yt_path))
+        fprintf(fp, " path=\"%s\"", yc_db_text(dbp, trp->yt_path));
+}
+
+static void
+yc_dump_exprs (yc_db_t *dbp, FILE *fp, yc_list_id_t list, const char *tag,
+               int depth)
+{
+    unsigned count = yc_list_count(dbp, list);
+    const uint32_t *items = yc_list_items(dbp, list);
+
+    for (unsigned i = 0; i < count; i++) {
+        yc_expr_t *xp = yc_expr_addr(dbp, yc_expr_id(items[i]));
+        const char *text = yc_db_text(dbp, xp->yx_text);
+
+        fprintf(fp, "  %*s  %s \"%s\"", depth * 2, "", tag, text ? text : "");
+        if (yc_db_text(dbp, xp->yx_canon))
+            fprintf(fp, " canon=\"%s\"", yc_db_text(dbp, xp->yx_canon));
+        if (yc_db_text(dbp, xp->yx_msg))
+            fprintf(fp, " message=\"%s\"", yc_db_text(dbp, xp->yx_msg));
+        if (yc_db_text(dbp, xp->yx_tag))
+            fprintf(fp, " app-tag=\"%s\"", yc_db_text(dbp, xp->yx_tag));
+        if (xp->yx_bad)
+            fprintf(fp, " bad");
+        fprintf(fp, "\n");
+    }
+}
+
+static void
 yc_dump_snode (yc_db_t *dbp, FILE *fp, yc_snode_id_t id, int depth)
 {
     for ( ; !yc_snode_id_is_null(id); ) {
@@ -755,6 +854,7 @@ yc_dump_snode (yc_db_t *dbp, FILE *fp, yc_snode_id_t id, int depth)
         if (!yc_type_id_is_null(srp->ysn_type)) {
             fprintf(fp, " type=");
             yc_dump_type(dbp, fp, srp->ysn_type);
+            yc_dump_type_detail(dbp, fp, srp->ysn_type);
         }
 
         unsigned count = yc_list_count(dbp, srp->ysn_keys);
@@ -787,11 +887,15 @@ yc_dump_snode (yc_db_t *dbp, FILE *fp, yc_snode_id_t id, int depth)
             yc_lref_rec_t *lrp = yc_lref_rec_addr(dbp, yc_lref_id(items[i]));
             yc_snode_rec_t *trp = yc_snode_rec_addr(dbp, lrp->ylr_target);
 
-            fprintf(fp, " leafref->%s", trp ? yc_db_name(dbp, trp->ysn_name)
-                                            : "?");
+            fprintf(fp, " leafref->%s%s", trp ? yc_db_name(dbp, trp->ysn_name)
+                                            : "?",
+                    lrp->ylr_require ? "" : "(no-require)");
         }
 
         fprintf(fp, "\n");
+
+        yc_dump_exprs(dbp, fp, srp->ysn_musts, "must", depth);
+        yc_dump_exprs(dbp, fp, srp->ysn_whens, "when", depth);
 
         yc_dump_snode(dbp, fp, srp->ysn_child, depth + 1);
         id = srp->ysn_next;
