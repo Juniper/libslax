@@ -477,9 +477,19 @@ slaxMvarAppend (xsltTransformContextPtr ctxt, const xmlChar *name,
 		continue;
 
 	    if (xsltIsResultTreeFragment(cur)) {
+		/*
+		 * "append $m += $m" hands us the container itself, so
+		 * stop at its last child as of now; the copies we add
+		 * would otherwise keep the walk going forever.
+		 */
+		xmlNodePtr lastp = xmlGetLastChild(cur);
+
 		for (cur = xmlNodeGetChildren(cur); cur;
-		     cur = xmlNodeGetNext(cur))
+		     cur = xmlNodeGetNext(cur)) {
 		    slaxMvarAddChild(container, cur);
+		    if (cur == lastp)
+			break;
+		}
 
 	    } else {
 		slaxMvarAddChild(container, cur);

@@ -154,7 +154,7 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
 
 /*
  * Copy the children of an element or root.  Namespace nodes aren't
- * copied; an element keeps its name, prefix and all, as one string.
+ * copied; pin_xml_copy_ns() declares what the copies use.
  */
 static void
 pin_xml_copy_children (pin_xml_copy_t *pxcp, nus_node_t *np,
@@ -191,6 +191,38 @@ pin_xml_pi (nus_workspace_t *pwp, nus_node_t *np, xmlDocPtr docp)
 		       (const xmlChar *) (nl ? nl + 1 : NULL));
 }
 
+/*
+ * Give a copied element or attribute the namespace of its store node.
+ * The mapping is reused when 'eltp' (the element, or the attribute's
+ * element) already sees the prefix bound to the URI, and is declared
+ * on 'eltp' otherwise.  A prefix that 'eltp' itself binds to another
+ * URI can't be declared again, so that copy stays in no namespace.
+ */
+static void
+pin_xml_copy_ns (nus_workspace_t *pwp, nus_node_t *np, xmlNodePtr eltp,
+		 xmlNodePtr nodep)
+{
+    const char *prefix;
+    const char *uri;
+
+    nus_nav_node_ns(pwp, np, &prefix, &uri);
+    if (uri == NULL || *uri == '\0')
+	return;
+
+    if (prefix != NULL && *prefix == '\0')
+	prefix = NULL;
+
+    if (prefix == NULL && nodep->type == XML_ATTRIBUTE_NODE)
+	return;			/* Attributes don't take a default ns */
+
+    xmlNsPtr nsp = xmlSearchNs(eltp->doc, eltp, (const xmlChar *) prefix);
+    if (nsp == NULL || !xmlStrEqual(nsp->href, (const xmlChar *) uri))
+	nsp = xmlNewNs(eltp, (const xmlChar *) uri, (const xmlChar *) prefix);
+
+    if (nsp != NULL)
+	xmlSetNs(nodep, nsp);
+}
+
 static xmlNodePtr
 pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
 		     xmlNodePtr parent)
@@ -217,6 +249,7 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
 	xmlNodeSetDataType(nodep, nus_node_data_type(np));
 	pin_xml_copy_record(pxcp, id, nodep);
 	pin_xml_link(parent, nodep);
+	pin_xml_copy_ns(pwp, np, nodep, nodep);
 	pin_xml_copy_children(pxcp, np, nodep);
 	return nodep;
 
@@ -226,8 +259,11 @@ pin_xml_copy (pin_xml_copy_t *pxcp, nus_node_id_t id,
 	nodep = xmlAttrAsNode(xmlNewProp(parent,
 					(const xmlChar *) (name ?: ""),
 					(const xmlChar *) (text ?: "")));
-	if (nodep != NULL)
+	if (nodep != NULL) {
+	    if (parent->type == XML_ELEMENT_NODE)
+		pin_xml_copy_ns(pwp, np, parent, nodep);
 	    pin_xml_copy_record(pxcp, id, nodep);
+	}
 	return nodep;
 
     case NUS_TYPE_TEXT:
@@ -630,7 +666,8 @@ pin_xml_store_attrib (nus_output_t *sinkp, xmlAttrPtr attrp)
 
 /*
  * Copy a libxml2 node into the store through a store sink.  Namespace
- * declarations and DTD nodes have no store form and are left out.
+ * nodes and DTD nodes have no store form and are left out; an
+ * element's own declarations are copied with it.
  */
 static int
 pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
@@ -654,6 +691,15 @@ pin_xml_store_copy (nus_output_t *sinkp, xmlNodePtr nodep)
 	const char *uri = nodep->ns ? (const char *) nodep->ns->href : NULL;
 	rc = funcs->nof_open(opaque, prefix, uri, (const char *) nodep->name,
 			     NUS_OUTPUT_TEXT_TYPE(xmlNodeGetDataType(nodep)));
+
+	/*
+	 * The node's own declarations go too: a copy of it is written
+	 * where the libxml2 doc's ancestors aren't, so its prefixes
+	 * need the mappings in the copy itself.
+	 */
+	for (xmlNsPtr nsp = nodep->nsDef; nsp && rc == 0; nsp = nsp->next)
+	    rc = funcs->nof_ns(opaque, (const char *) nsp->prefix,
+			       (const char *) nsp->href);
 
 	for (xmlAttrPtr ap = nodep->properties; ap && rc == 0; ap = ap->next)
 	    rc = pin_xml_store_attrib(sinkp, ap);

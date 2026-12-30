@@ -409,10 +409,27 @@ xsltMvarDocsRelease (xsltStackElemPtr elem, int nr)
         int refs = xmlDocGetMvarRefcount(doc) - 1;
 
         xmlDocSetMvarRefcount(doc, refs);
-        if (refs <= 0) {
-            xsltMvarUnlinkPersistRVT(elem->context, doc);
-            xsltReleaseRVT(elem->context, doc);
+        if (refs > 0)
+            continue;
+
+        if (xmlDocGetCompression(doc) == XSLT_RVT_FUNC_RESULT
+                && elem->context != NULL) {
+            /*
+             * The doc is (part of) a func:result value, and its last
+             * mvar reference is the function's own local, dropped as
+             * the function's scope is popped.  The caller still needs
+             * it, so hand it to the local RVT list, which frees it once
+             * the caller's xsltFlagRVTs(XSLT_RVT_LOCAL) and scope exit
+             * say it's done.  An mvar-owned doc is on no list while
+             * counted, so registering it here can't link it twice.
+             */
+            xsltRegisterLocalRVT(elem->context, doc);
+            xmlDocSetCompression(doc, XSLT_RVT_FUNC_RESULT);
+            continue;
         }
+
+        xsltMvarUnlinkPersistRVT(elem->context, doc);
+        xsltReleaseRVT(elem->context, doc);
     }
 }
 

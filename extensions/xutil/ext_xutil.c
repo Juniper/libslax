@@ -738,6 +738,64 @@ extXutilSkipWs (xmlNodePtr nop, int ignore_ws)
 }
 
 static int
+extXutilSetsCheckOneNode (xmlNodePtr n1, xmlNodePtr n2, int ignore_ws);
+
+/*
+ * Return the attribute of @nop that matches @attrp's name and
+ * namespace, or NULL.
+ */
+static xmlAttrPtr
+extXutilFindAttr (xmlNodePtr nop, xmlAttrPtr attrp)
+{
+    xmlNsPtr nsp = xmlAttrGetNs(attrp);
+    xmlAttrPtr ap;
+
+    for (ap = xmlNodeGetProperties(nop); ap; ap = xmlAttrGetNext(ap)) {
+	if (!extXutilEqual(xmlAttrGetName(ap), xmlAttrGetName(attrp)))
+	    continue;
+
+	if ((xmlAttrGetNs(ap) == NULL) != (nsp == NULL))
+	    continue;
+
+	if (nsp && !extXutilEqual(xmlNsGetHref(xmlAttrGetNs(ap)),
+				  xmlNsGetHref(nsp)))
+	    continue;
+
+	return ap;
+    }
+
+    return NULL;
+}
+
+/*
+ * Return TRUE if elements @n1 and @n2 have the same attributes, in
+ * any order.  An element can't repeat an attribute, so equal counts
+ * plus a match in @n2 for each of @n1's attributes means equal sets.
+ */
+static int
+extXutilSetsCheckAttrs (xmlNodePtr n1, xmlNodePtr n2)
+{
+    xmlAttrPtr a1, a2;
+    int count = 0;
+
+    for (a2 = xmlNodeGetProperties(n2); a2; a2 = xmlAttrGetNext(a2))
+	count += 1;
+
+    for (a1 = xmlNodeGetProperties(n1); a1; a1 = xmlAttrGetNext(a1)) {
+	a2 = extXutilFindAttr(n2, a1);
+	if (a2 == NULL)
+	    return FALSE;
+
+	if (!extXutilSetsCheckOneNode((xmlNodePtr) a1, (xmlNodePtr) a2, FALSE))
+	    return FALSE;
+
+	count -= 1;
+    }
+
+    return (count == 0);
+}
+
+static int
 extXutilSetsCheckOneNode (xmlNodePtr n1, xmlNodePtr n2, int ignore_ws)
 {
     slaxLog("extXutilSetsCheckOneNode: %p %p %d", n1, n2, ignore_ws);
@@ -770,6 +828,10 @@ extXutilSetsCheckOneNode (xmlNodePtr n1, xmlNodePtr n2, int ignore_ws)
 	    || xmlNodeGetType(n1) == XML_ATTRIBUTE_NODE) {
 	if (xmlNodeGetNs(n1)
 	    && !extXutilEqual(xmlNsGetHref(xmlNodeGetNs(n1)), xmlNsGetHref(xmlNodeGetNs(n2))))
+	    return FALSE;
+
+	if (xmlNodeGetType(n1) == XML_ELEMENT_NODE
+		&& !extXutilSetsCheckAttrs(n1, n2))
 	    return FALSE;
 
 	if ((xmlNodeGetChildren(n1) == NULL) != (xmlNodeGetChildren(n2) == NULL))
