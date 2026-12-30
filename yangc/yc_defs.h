@@ -16,14 +16,13 @@
 #ifndef LIBSLAX_YC_DEFS_H
 #define LIBSLAX_YC_DEFS_H
 
-typedef enum yc_dk_e {
-    YDK_TYPEDEF,
-    YDK_GROUPING,
-    YDK_IDENTITY,
-    YDK_FEATURE,
-    YDK_EXTENSION,
-    YDK_COUNT
-} yc_dk_t;
+typedef uint8_t yc_dk_t;
+#define YDK_TYPEDEF     0
+#define YDK_GROUPING    1
+#define YDK_IDENTITY    2
+#define YDK_FEATURE     3
+#define YDK_EXTENSION   4
+#define YDK_COUNT       5
 
 struct yc_def_s;
 

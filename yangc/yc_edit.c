@@ -18,14 +18,13 @@
 
 #include "yc_vint.h"
 
-typedef enum yc_edop_e {
-    ED_NONE,
-    ED_MERGE,
-    ED_REPLACE,
-    ED_CREATE,
-    ED_DELETE,
-    ED_REMOVE
-} yc_edop_t;
+typedef uint8_t yc_edop_t;
+#define ED_NONE         0
+#define ED_MERGE        1
+#define ED_REPLACE      2
+#define ED_CREATE       3
+#define ED_DELETE       4
+#define ED_REMOVE       5
 
 typedef struct yc_ed_s {
     yc_valid_t *ye_vh;

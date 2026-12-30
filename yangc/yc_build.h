@@ -19,28 +19,27 @@
 #include "yc_type.h"
 
 /* The kinds of schema node */
-typedef enum yc_sn_e {
-    YC_SN_NONE = 0,
-    YC_SN_CONTAINER,
-    YC_SN_LEAF,
-    YC_SN_LEAF_LIST,
-    YC_SN_LIST,
-    YC_SN_CHOICE,
-    YC_SN_CASE,
-    YC_SN_ANYDATA,
-    YC_SN_ANYXML,
-    YC_SN_RPC,
-    YC_SN_ACTION,
-    YC_SN_INPUT,
-    YC_SN_OUTPUT,
-    YC_SN_NOTIFICATION,
-    YC_SN_ROOT_DATA,		/* Parent of top-level data nodes */
-    YC_SN_ROOT_RPC,		/* Parent of rpc nodes */
-    YC_SN_ROOT_NOTIF,		/* Parent of top-level notifications */
-    YC_SN_ROOT_YANGDATA,	/* Parent of rc:yang-data structures */
-    YC_SN_ROOT_STRUCT,		/* Parent of sx:structure structures */
-    YC_SN_MAX			/* Count of kinds; keep last */
-} yc_sn_t;
+typedef uint8_t yc_sn_t;
+#define YC_SN_NONE      0
+#define YC_SN_CONTAINER 1
+#define YC_SN_LEAF      2
+#define YC_SN_LEAF_LIST 3
+#define YC_SN_LIST      4
+#define YC_SN_CHOICE    5
+#define YC_SN_CASE      6
+#define YC_SN_ANYDATA   7
+#define YC_SN_ANYXML    8
+#define YC_SN_RPC       9
+#define YC_SN_ACTION    10
+#define YC_SN_INPUT     11
+#define YC_SN_OUTPUT    12
+#define YC_SN_NOTIFICATION 13
+#define YC_SN_ROOT_DATA 14	/* Parent of top-level data nodes */
+#define YC_SN_ROOT_RPC  15	/* Parent of rpc nodes */
+#define YC_SN_ROOT_NOTIF 16	/* Parent of top-level notifications */
+#define YC_SN_ROOT_YANGDATA 17	/* Parent of rc:yang-data structures */
+#define YC_SN_ROOT_STRUCT 18	/* Parent of sx:structure structures */
+#define YC_SN_MAX       19	/* Count of kinds; keep last */
 
 typedef uint32_t yc_snode_flags_t;
 #define YSNF_CONFIG	(1<<0)	/* Effective config is true */

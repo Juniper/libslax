@@ -20,13 +20,12 @@
  * provide information to the user based on the return code received from
  * driver callback
  */
-typedef enum db_ret_e {
-    DB_DATA,    /* DB engine returned data to the user */
-    DB_DONE,    /* No more data */
-    DB_ERROR,   /* Error occured. See message in *out */
-    DB_FAIL,    /* Unknown failure */
-    DB_OK       /* Operation succeded with no return data */
-} db_ret_t;
+typedef uint8_t db_ret_t;
+#define DB_DATA         0	/* DB engine returned data to the user */
+#define DB_DONE         1	/* No more data */
+#define DB_ERROR        2	/* Error occured. See message in *out */
+#define DB_FAIL         3	/* Unknown failure */
+#define DB_OK           4	/* Operation succeded with no return data */
 
 /*
  * Structure that holds input from user

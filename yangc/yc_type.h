@@ -19,29 +19,28 @@
 #include "yc_defs.h"
 
 /* The built-in types, in alphabetical order of their names */
-typedef enum yc_bt_e {
-    YC_BT_NONE = 0,
-    YC_BT_BINARY,
-    YC_BT_BITS,
-    YC_BT_BOOLEAN,
-    YC_BT_DECIMAL64,
-    YC_BT_EMPTY,
-    YC_BT_ENUMERATION,
-    YC_BT_IDENTITYREF,
-    YC_BT_INSTANCE_ID,
-    YC_BT_INT16,
-    YC_BT_INT32,
-    YC_BT_INT64,
-    YC_BT_INT8,
-    YC_BT_LEAFREF,
-    YC_BT_STRING,
-    YC_BT_UINT16,
-    YC_BT_UINT32,
-    YC_BT_UINT64,
-    YC_BT_UINT8,
-    YC_BT_UNION,
-    YC_BT_MAX			/* Count of types; keep last */
-} yc_bt_t;
+typedef uint8_t yc_bt_t;
+#define YC_BT_NONE      0
+#define YC_BT_BINARY    1
+#define YC_BT_BITS      2
+#define YC_BT_BOOLEAN   3
+#define YC_BT_DECIMAL64 4
+#define YC_BT_EMPTY     5
+#define YC_BT_ENUMERATION 6
+#define YC_BT_IDENTITYREF 7
+#define YC_BT_INSTANCE_ID 8
+#define YC_BT_INT16     9
+#define YC_BT_INT32     10
+#define YC_BT_INT64     11
+#define YC_BT_INT8      12
+#define YC_BT_LEAFREF   13
+#define YC_BT_STRING    14
+#define YC_BT_UINT16    15
+#define YC_BT_UINT32    16
+#define YC_BT_UINT64    17
+#define YC_BT_UINT8     18
+#define YC_BT_UNION     19
+#define YC_BT_MAX       20	/* Count of types; keep last */
 
 /* A signed 65-bit number: a sign and a magnitude (zero is never negative) */
 typedef struct yc_num_s {

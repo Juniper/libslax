@@ -24,22 +24,20 @@
 typedef struct yc_valid_s yc_valid_t;
 
 /* Content classes */
-typedef enum yc_vclass_e {
-    YC_VC_CONFIG,		/* A configuration datastore */
-    YC_VC_DATA,			/* Configuration and state */
-    YC_VC_RPC_INPUT,
-    YC_VC_RPC_OUTPUT,
-    YC_VC_ACTION_INPUT,
-    YC_VC_ACTION_OUTPUT,
-    YC_VC_NOTIFICATION
-} yc_vclass_t;
+typedef uint8_t yc_vclass_t;
+#define YC_VC_CONFIG    0	/* A configuration datastore */
+#define YC_VC_DATA      1	/* Configuration and state */
+#define YC_VC_RPC_INPUT 2
+#define YC_VC_RPC_OUTPUT 3
+#define YC_VC_ACTION_INPUT 4
+#define YC_VC_ACTION_OUTPUT 5
+#define YC_VC_NOTIFICATION 6
 
 /* Rule sets */
-typedef enum yc_vrules_e {
-    YC_VR_FULL,			/* A valid data tree (RFC 7950 8.1) */
-    YC_VR_PARTIAL,		/* The properties of all data trees only */
-    YC_VR_EDIT			/* PARTIAL plus the edit-config rules */
-} yc_vrules_t;
+typedef uint8_t yc_vrules_t;
+#define YC_VR_FULL      0	/* A valid data tree (RFC 7950 8.1) */
+#define YC_VR_PARTIAL   1	/* The properties of all data trees only */
+#define YC_VR_EDIT      2	/* PARTIAL plus the edit-config rules */
 
 typedef unsigned yc_vflags_t;
 #define YC_VF_STRICT_ORDER	(1<<0)	/* Misordered keys/parameters are errors */
@@ -182,23 +180,20 @@ yc_data_add_defaults (yc_valid_t *vh);
  * Applying edit-config (yc_edit.c).  The target is changed in place,
  * so pass a copy of the datastore.
  */
-typedef enum yc_defop_e {
-    YC_DO_MERGE,
-    YC_DO_REPLACE,
-    YC_DO_NONE
-} yc_defop_t;
+typedef uint8_t yc_defop_t;
+#define YC_DO_MERGE     0
+#define YC_DO_REPLACE   1
+#define YC_DO_NONE      2
 
-typedef enum yc_testopt_e {
-    YC_TO_TEST_THEN_SET,	/* Validate the result, set only if valid */
-    YC_TO_SET,			/* Set without validating the result */
-    YC_TO_TEST_ONLY		/* Validate, never set */
-} yc_testopt_t;
+typedef uint8_t yc_testopt_t;
+#define YC_TO_TEST_THEN_SET 0	/* Validate the result, set only if valid */
+#define YC_TO_SET       1	/* Set without validating the result */
+#define YC_TO_TEST_ONLY 2	/* Validate, never set */
 
-typedef enum yc_erropt_e {
-    YC_EO_STOP,			/* Stop at the first error */
-    YC_EO_CONTINUE,		/* Report errors and continue */
-    YC_EO_ROLLBACK		/* Any error discards the result */
-} yc_erropt_t;
+typedef uint8_t yc_erropt_t;
+#define YC_EO_STOP      0	/* Stop at the first error */
+#define YC_EO_CONTINUE  1	/* Report errors and continue */
+#define YC_EO_ROLLBACK  2	/* Any error discards the result */
 
 typedef struct yc_edit_opts_s {
     yc_defop_t yeo_defop;
@@ -232,11 +227,10 @@ int
 yc_edit_request (yc_valid_t *vh, yc_dnode_t target, yc_dnode_t req,
                  const yc_edit_opts_t *opts, int *commitp);
 
-typedef enum yc_eformat_e {
-    YC_EF_TEXT,
-    YC_EF_XML,			/* NETCONF rpc-error */
-    YC_EF_JSON			/* RFC 8040 errors */
-} yc_eformat_t;
+typedef uint8_t yc_eformat_t;
+#define YC_EF_TEXT      0
+#define YC_EF_XML       1	/* NETCONF rpc-error */
+#define YC_EF_JSON      2	/* RFC 8040 errors */
 
 /* Print the errors and warnings; "source" names the file for text */
 void

@@ -40,82 +40,81 @@
  * The statement tree.  The grammar check classifies each statement
  * into ys_kw; until then it is YC_KW_NONE.
  */
-typedef enum yc_kw_e {
-    YC_KW_NONE = 0,		/* Not yet classified */
-    YC_KW_UNKNOWN,		/* Unprefixed keyword inside an extension */
-    YC_KW_EXT,			/* Extension statement ("prefix:name") */
+typedef uint8_t yc_kw_t;
+#define YC_KW_NONE      0	/* Not yet classified */
+#define YC_KW_UNKNOWN   1	/* Unprefixed keyword inside an extension */
+#define YC_KW_EXT       2	/* Extension statement ("prefix:name") */
 
     /* In the order of RFC 7950 section 14 */
-    YC_KW_MODULE,
-    YC_KW_SUBMODULE,
-    YC_KW_YANG_VERSION,
-    YC_KW_IMPORT,
-    YC_KW_INCLUDE,
-    YC_KW_NAMESPACE,
-    YC_KW_PREFIX,
-    YC_KW_BELONGS_TO,
-    YC_KW_ORGANIZATION,
-    YC_KW_CONTACT,
-    YC_KW_DESCRIPTION,
-    YC_KW_REFERENCE,
-    YC_KW_UNITS,
-    YC_KW_REVISION,
-    YC_KW_REVISION_DATE,
-    YC_KW_EXTENSION,
-    YC_KW_ARGUMENT,
-    YC_KW_YIN_ELEMENT,
-    YC_KW_IDENTITY,
-    YC_KW_BASE,
-    YC_KW_FEATURE,
-    YC_KW_IF_FEATURE,
-    YC_KW_TYPEDEF,
-    YC_KW_TYPE,
-    YC_KW_RANGE,
-    YC_KW_FRACTION_DIGITS,
-    YC_KW_LENGTH,
-    YC_KW_PATTERN,
-    YC_KW_MODIFIER,
-    YC_KW_DEFAULT,
-    YC_KW_ENUM,
-    YC_KW_BIT,
-    YC_KW_POSITION,
-    YC_KW_VALUE,
-    YC_KW_PATH,
-    YC_KW_REQUIRE_INSTANCE,
-    YC_KW_STATUS,
-    YC_KW_CONFIG,
-    YC_KW_MANDATORY,
-    YC_KW_PRESENCE,
-    YC_KW_ORDERED_BY,
-    YC_KW_MUST,
-    YC_KW_ERROR_MESSAGE,
-    YC_KW_ERROR_APP_TAG,
-    YC_KW_MIN_ELEMENTS,
-    YC_KW_MAX_ELEMENTS,
-    YC_KW_GROUPING,
-    YC_KW_CONTAINER,
-    YC_KW_LEAF,
-    YC_KW_LEAF_LIST,
-    YC_KW_LIST,
-    YC_KW_KEY,
-    YC_KW_UNIQUE,
-    YC_KW_CHOICE,
-    YC_KW_CASE,
-    YC_KW_ANYDATA,
-    YC_KW_ANYXML,
-    YC_KW_USES,
-    YC_KW_REFINE,
-    YC_KW_AUGMENT,
-    YC_KW_WHEN,
-    YC_KW_RPC,
-    YC_KW_ACTION,
-    YC_KW_INPUT,
-    YC_KW_OUTPUT,
-    YC_KW_NOTIFICATION,
-    YC_KW_DEVIATION,
-    YC_KW_DEVIATE,
-    YC_KW_MAX			/* Count of keywords; keep last */
-} yc_kw_t;
+#define YC_KW_MODULE    3
+#define YC_KW_SUBMODULE 4
+#define YC_KW_YANG_VERSION 5
+#define YC_KW_IMPORT    6
+#define YC_KW_INCLUDE   7
+#define YC_KW_NAMESPACE 8
+#define YC_KW_PREFIX    9
+#define YC_KW_BELONGS_TO 10
+#define YC_KW_ORGANIZATION 11
+#define YC_KW_CONTACT   12
+#define YC_KW_DESCRIPTION 13
+#define YC_KW_REFERENCE 14
+#define YC_KW_UNITS     15
+#define YC_KW_REVISION  16
+#define YC_KW_REVISION_DATE 17
+#define YC_KW_EXTENSION 18
+#define YC_KW_ARGUMENT  19
+#define YC_KW_YIN_ELEMENT 20
+#define YC_KW_IDENTITY  21
+#define YC_KW_BASE      22
+#define YC_KW_FEATURE   23
+#define YC_KW_IF_FEATURE 24
+#define YC_KW_TYPEDEF   25
+#define YC_KW_TYPE      26
+#define YC_KW_RANGE     27
+#define YC_KW_FRACTION_DIGITS 28
+#define YC_KW_LENGTH    29
+#define YC_KW_PATTERN   30
+#define YC_KW_MODIFIER  31
+#define YC_KW_DEFAULT   32
+#define YC_KW_ENUM      33
+#define YC_KW_BIT       34
+#define YC_KW_POSITION  35
+#define YC_KW_VALUE     36
+#define YC_KW_PATH      37
+#define YC_KW_REQUIRE_INSTANCE 38
+#define YC_KW_STATUS    39
+#define YC_KW_CONFIG    40
+#define YC_KW_MANDATORY 41
+#define YC_KW_PRESENCE  42
+#define YC_KW_ORDERED_BY 43
+#define YC_KW_MUST      44
+#define YC_KW_ERROR_MESSAGE 45
+#define YC_KW_ERROR_APP_TAG 46
+#define YC_KW_MIN_ELEMENTS 47
+#define YC_KW_MAX_ELEMENTS 48
+#define YC_KW_GROUPING  49
+#define YC_KW_CONTAINER 50
+#define YC_KW_LEAF      51
+#define YC_KW_LEAF_LIST 52
+#define YC_KW_LIST      53
+#define YC_KW_KEY       54
+#define YC_KW_UNIQUE    55
+#define YC_KW_CHOICE    56
+#define YC_KW_CASE      57
+#define YC_KW_ANYDATA   58
+#define YC_KW_ANYXML    59
+#define YC_KW_USES      60
+#define YC_KW_REFINE    61
+#define YC_KW_AUGMENT   62
+#define YC_KW_WHEN      63
+#define YC_KW_RPC       64
+#define YC_KW_ACTION    65
+#define YC_KW_INPUT     66
+#define YC_KW_OUTPUT    67
+#define YC_KW_NOTIFICATION 68
+#define YC_KW_DEVIATION 69
+#define YC_KW_DEVIATE   70
+#define YC_KW_MAX       71	/* Count of keywords; keep last */
 
 typedef uint8_t yc_stmt_flags_t;
 #define YSF_EXT		(1<<0)	/* Extension keyword ("prefix:name") */
@@ -216,10 +215,9 @@ yc_stmt_keyword (yc_db_t *dbp, const yc_stmt_t *ysp)
  * order, so the lexer can report version-dependent problems after
  * the parser has found the yang-version statement.
  */
-typedef enum yc_diag_level_e {
-    YC_DIAG_ERROR,
-    YC_DIAG_WARNING,
-} yc_diag_level_t;
+typedef uint8_t yc_diag_level_t;
+#define YC_DIAG_ERROR   0
+#define YC_DIAG_WARNING 1
 
 /*
  * Stable message ids, used by "-W no-<id>" and shown by "--msg-ids".
@@ -285,22 +283,20 @@ yc_diag_clean (yc_diag_t *ydgp);
  * module's yang-version are noted as issues and reported by
  * yc_lex_apply_version().
  */
-typedef enum yc_tok_type_e {
-    YCT_EOF,
-    YCT_LBRACE,
-    YCT_RBRACE,
-    YCT_SEMI,
-    YCT_PLUS,
-    YCT_STRING,
-} yc_tok_type_t;
+typedef uint8_t yc_tok_type_t;
+#define YCT_EOF         0
+#define YCT_LBRACE      1
+#define YCT_RBRACE      2
+#define YCT_SEMI        3
+#define YCT_PLUS        4
+#define YCT_STRING      5
 
 typedef uint32_t yc_lex_tflags_t;
 #define YLTF_QUOTED	(1<<0)	/* String was quoted */
 
-typedef enum yc_issue_kind_e {
-    YLI_BAD_ESCAPE,		/* Backslash not followed by n t " \ */
-    YLI_QUOTE_IN_WORD,		/* Quote character in an unquoted string */
-} yc_issue_kind_t;
+typedef uint8_t yc_issue_kind_t;
+#define YLI_BAD_ESCAPE  0	/* Backslash not followed by n t " \ */
+#define YLI_QUOTE_IN_WORD 1	/* Quote character in an unquoted string */
 
 typedef struct yc_lex_issue_s {
     yc_issue_kind_t yli_kind;
@@ -372,36 +368,35 @@ yc_stmt_version (yc_db_t *dbp, yc_stmt_id_t root);
  * The keyword table (yc_kw.c).  Each keyword has an argument kind
  * and a list of the substatements it may hold.
  */
-typedef enum yc_arg_kind_e {
-    YC_AK_NONE,			/* Takes no argument */
-    YC_AK_STRING,		/* Any string */
-    YC_AK_IDENT,		/* identifier */
-    YC_AK_PREFIX,		/* prefix-arg: an identifier */
-    YC_AK_IDREF,		/* [prefix ":"] identifier */
-    YC_AK_URI,			/* uri (loose) */
-    YC_AK_DATE,			/* date-arg */
-    YC_AK_VERSION,		/* yang-version-arg */
-    YC_AK_BOOL,			/* "true" or "false" */
-    YC_AK_STATUS,		/* current, deprecated, obsolete */
-    YC_AK_MIN_VALUE,		/* non-negative integer (32 bits) */
-    YC_AK_MAX_VALUE,		/* "unbounded" or positive integer */
-    YC_AK_ORDERED_BY,		/* user or system */
-    YC_AK_KEY,			/* key-arg */
-    YC_AK_UNIQUE,		/* unique-arg */
-    YC_AK_RANGE,		/* range-arg */
-    YC_AK_LENGTH,		/* length-arg */
-    YC_AK_FRACTION,		/* fraction-digits-arg */
-    YC_AK_POSITION,		/* position-value-arg */
-    YC_AK_INTEGER,		/* integer-value-arg (32 bits) */
-    YC_AK_ENUM_NAME,		/* enum name: not empty, no edge space */
-    YC_AK_DEVIATE,		/* deviate-arg */
-    YC_AK_IF_FEATURE,		/* identifier-ref (1.0) or expression */
-    YC_AK_PATH,			/* path-arg (leafref) */
-    YC_AK_ABS_NODEID,		/* absolute-schema-nodeid */
-    YC_AK_DESC_NODEID,		/* descendant-schema-nodeid */
-    YC_AK_AUGMENT,		/* absolute, or descendant inside uses */
-    YC_AK_MODIFIER,		/* "invert-match" */
-} yc_arg_kind_t;
+typedef uint8_t yc_arg_kind_t;
+#define YC_AK_NONE      0	/* Takes no argument */
+#define YC_AK_STRING    1	/* Any string */
+#define YC_AK_IDENT     2	/* identifier */
+#define YC_AK_PREFIX    3	/* prefix-arg: an identifier */
+#define YC_AK_IDREF     4	/* [prefix ":"] identifier */
+#define YC_AK_URI       5	/* uri (loose) */
+#define YC_AK_DATE      6	/* date-arg */
+#define YC_AK_VERSION   7	/* yang-version-arg */
+#define YC_AK_BOOL      8	/* "true" or "false" */
+#define YC_AK_STATUS    9	/* current, deprecated, obsolete */
+#define YC_AK_MIN_VALUE 10	/* non-negative integer (32 bits) */
+#define YC_AK_MAX_VALUE 11	/* "unbounded" or positive integer */
+#define YC_AK_ORDERED_BY 12	/* user or system */
+#define YC_AK_KEY       13	/* key-arg */
+#define YC_AK_UNIQUE    14	/* unique-arg */
+#define YC_AK_RANGE     15	/* range-arg */
+#define YC_AK_LENGTH    16	/* length-arg */
+#define YC_AK_FRACTION  17	/* fraction-digits-arg */
+#define YC_AK_POSITION  18	/* position-value-arg */
+#define YC_AK_INTEGER   19	/* integer-value-arg (32 bits) */
+#define YC_AK_ENUM_NAME 20	/* enum name: not empty, no edge space */
+#define YC_AK_DEVIATE   21	/* deviate-arg */
+#define YC_AK_IF_FEATURE 22	/* identifier-ref (1.0) or expression */
+#define YC_AK_PATH      23	/* path-arg (leafref) */
+#define YC_AK_ABS_NODEID 24	/* absolute-schema-nodeid */
+#define YC_AK_DESC_NODEID 25	/* descendant-schema-nodeid */
+#define YC_AK_AUGMENT   26	/* absolute, or descendant inside uses */
+#define YC_AK_MODIFIER  27	/* "invert-match" */
 
 /* Substatement cardinality */
 #define YC_CARD_OPT	0	/* Zero or one */

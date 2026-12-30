@@ -72,12 +72,11 @@
     (((_flags) & NUS_OUTPUT_TEXT_TYPE_MASK) >> NUS_OUTPUT_TEXT_TYPE_SHIFT)
 
 /* Severity for the error callback */
-typedef enum nus_output_severity_e {
-    NUS_OUTPUT_SEV_MESSAGE = 0,	/* xsl:message (not an error) */
-    NUS_OUTPUT_SEV_WARNING,	/* Keep going */
-    NUS_OUTPUT_SEV_ERROR,	/* Something failed; keep going if we can */
-    NUS_OUTPUT_SEV_FATAL,	/* The run stops */
-} nus_output_severity_t;
+typedef uint8_t nus_output_severity_t;
+#define NUS_OUTPUT_SEV_MESSAGE 0	/* xsl:message (not an error) */
+#define NUS_OUTPUT_SEV_WARNING 1	/* Keep going */
+#define NUS_OUTPUT_SEV_ERROR 2	/* Something failed; keep going if we can */
+#define NUS_OUTPUT_SEV_FATAL 3	/* The run stops */
 
 /* Where an error happened; any field can be zero/NULL */
 typedef struct nus_output_loc_s {
