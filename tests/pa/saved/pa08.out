@@ -1,0 +1,17 @@
+fixed: data after reopen: ok
+fixed: old and new data after more allocs: ok
+fixed: no duplicate atoms: ok
+arb: data after reopen: ok
+arb: old and new data after more allocs: ok
+istr: strings after reopen: ok
+istr: old and new strings after more adds: ok
+istr-intern: strings after reopen: ok
+istr-intern: intern finds old strings after reopen: ok
+istr-intern: old and new strings after more adds: ok
+pat: keys before close: ok
+pat: keys after reopen: ok
+pat: old and new keys after more adds: ok
+bitmap: bits after reopen: ok
+bitmap: new bitmap is distinct: ok
+bitmap: old and new bits after more sets: ok
+failures: 0

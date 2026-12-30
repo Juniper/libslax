@@ -1,4 +1,4 @@
 ../../../tests/yangc/fin-xpath.yang:35:36: error: xpath 'zz:a = 1': unknown prefix 'zz' (line 1, column 1)
 ../../../tests/yangc/fin-xpath.yang:36:35: error: xpath 'frob(.) = 1': unknown function 'frob' (line 1, column 1)
-../../../tests/yangc/fin-xpath.yang:37:36: error: xpath '../a = = 1': unexpected input: equal sign ('=') (line 1, column 7)
+../../../tests/yangc/fin-xpath.yang:37:36: error: xpath '../a = = 1': unexpected input: equal sign ('=') (line 1, column 8)
 ../../../tests/yangc/fin-xpath.yang:38:37: error: xpath '(../a = 1': unexpected input: end of expression (line 1, column 10)
