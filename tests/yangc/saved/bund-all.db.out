@@ -18,16 +18,17 @@ modules: 14
 data:
   container restconf-state [ietf-restconf-monitoring] flags=0x8
     container capabilities [ietf-restconf-monitoring] flags=0x8
-      leaf-list capability [ietf-restconf-monitoring] flags=0 type=ietf-inet-types:uri/string
+      leaf-list capability [ietf-restconf-monitoring] flags=0 type=ietf-inet-types:uri/string pattern="[a-z][a-z0-9+.-]*:.*"
     container streams [ietf-restconf-monitoring] flags=0x8
       list stream [ietf-restconf-monitoring] flags=0 key=name
         leaf name [ietf-restconf-monitoring] flags=0x800 type=string
         leaf description [ietf-restconf-monitoring] flags=0 type=string
         leaf replay-support [ietf-restconf-monitoring] flags=0 type=boolean default="false"
-        leaf replay-log-creation-time [ietf-restconf-monitoring] flags=0x80 type=ietf-yang-types:date-and-time/string whens=1
+        leaf replay-log-creation-time [ietf-restconf-monitoring] flags=0x80 type=ietf-yang-types:date-and-time/string pattern="[0-9]{4}-(1[0-2]|0[1-9])-(0[1-9]|[1-2][0-9]|3[0-1])T(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?(Z|[\+\-]((1[0-3]|0[0-9]):([0-5][0-9])|14:00))?" whens=1
+          when "../replay-support" canon="../ietf-restconf-monitoring:replay-support"
         list access [ietf-restconf-monitoring] flags=0 key=encoding elements=1..0
           leaf encoding [ietf-restconf-monitoring] flags=0x800 type=string
-          leaf location [ietf-restconf-monitoring] flags=0x10 type=ietf-inet-types:uri/string
+          leaf location [ietf-restconf-monitoring] flags=0x10 type=ietf-inet-types:uri/string pattern="[a-z][a-z0-9+.-]*:.*"
 rpc:
   rpc get-config [ietf-netconf] flags=0x2
     input input [ietf-netconf] flags=0x2
@@ -40,17 +41,17 @@ rpc:
           case startup [ietf-netconf] flags=0x402
             leaf startup [ietf-netconf] flags=0x2 type=empty
       anyxml filter [ietf-netconf] flags=0x2
-      leaf with-defaults [ietf-netconf-with-defaults] flags=0x202 type=ietf-netconf-with-defaults:with-defaults-mode/enumeration
+      leaf with-defaults [ietf-netconf-with-defaults] flags=0x202 type=ietf-netconf-with-defaults:with-defaults-mode/enumeration report-all=0 report-all-tagged=1 trim=2 explicit=3
     output output [ietf-netconf] flags=0x2
       anyxml data [ietf-netconf] flags=0x2
 notification:
   notification yang-library-update [ietf-yang-library] flags=0x2
-    leaf content-id [ietf-yang-library] flags=0x2012 type=leafref leafref->content-id
+    leaf content-id [ietf-yang-library] flags=0x2012 type=leafref path="/yanglib:yang-library/yanglib:content-id" leafref->content-id
 yang-data:
   container yang-errors [ietf-restconf] flags=0x2
     container errors [ietf-restconf] flags=0xa
       list error [ietf-restconf] flags=0x2
-        leaf error-type [ietf-restconf] flags=0x12 type=enumeration
+        leaf error-type [ietf-restconf] flags=0x12 type=enumeration transport=0 rpc=1 protocol=2 application=3
         leaf error-tag [ietf-restconf] flags=0x12 type=string
         leaf error-app-tag [ietf-restconf] flags=0x2 type=string
         leaf error-path [ietf-restconf] flags=0x2 type=instance-identifier

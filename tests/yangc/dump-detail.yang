@@ -1,0 +1,47 @@
+module dump-detail {
+  yang-version 1.1;
+  namespace "urn:example:dump-detail";
+  prefix dd;
+
+  identity base-id;
+  identity sub-id { base base-id; }
+
+  container c {
+    leaf num {
+      type uint8 { range "1..10 | 20..30"; }
+    }
+    leaf neg {
+      type int16 { range "-5..5"; }
+    }
+    leaf name {
+      type string {
+        length "1..32";
+        pattern "[a-z]+" { error-message "lower case"; }
+        pattern "x.*" { modifier invert-match; }
+      }
+    }
+    leaf color {
+      type enumeration { enum red; enum green { value 5; } }
+    }
+    leaf flags {
+      type bits { bit a; bit b { position 3; } }
+    }
+    leaf kind {
+      type identityref { base base-id; }
+    }
+    leaf price {
+      type decimal64 { fraction-digits 2; }
+    }
+    leaf peer {
+      type leafref { path "../name"; require-instance false; }
+    }
+    leaf checked {
+      type string;
+      must "string-length(.) > 2" {
+        error-message "too short";
+        error-app-tag "short";
+      }
+      when "../num > 5";
+    }
+  }
+}

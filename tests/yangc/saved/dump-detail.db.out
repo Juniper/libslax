@@ -1,0 +1,25 @@
+yangc db: version 1, flags 0, nodes 15
+feature digest: cbf29ce484222325
+modules: 1
+  dump-detail implemented
+data:
+  container c [dump-detail] flags=0x9
+    leaf num [dump-detail] flags=0x1 type=uint8 range=1..10|20..30 limit="1..10 | 20..30"
+    leaf neg [dump-detail] flags=0x1 type=int16 range=-5..5 limit="-5..5"
+    leaf name [dump-detail] flags=0x1 type=string range=1..32 limit="1..32" pattern="[a-z]+" pattern!="x.*"
+    leaf color [dump-detail] flags=0x1 type=enumeration red=0 green=5
+    leaf flags [dump-detail] flags=0x1 type=bits a=0 b=3
+    leaf kind [dump-detail] flags=0x1 type=identityref base=dump-detail:base-id
+    leaf price [dump-detail] flags=0x1 type=decimal64 fraction-digits=2 range=-9223372036854775808..9223372036854775807
+    leaf peer [dump-detail] flags=0x2001 type=leafref path="../name" leafref->name(no-require)
+    leaf checked [dump-detail] flags=0x181 type=string musts=1 whens=1
+      must "string-length(.) > 2" canon="string-length(.) > 2" message="too short" app-tag="short"
+      when "../num > 5" canon="../dump-detail:num > 5"
+rpc:
+notification:
+yang-data:
+structure:
+identities:
+  dump-detail:base-id sub-id
+  dump-detail:sub-id
+features:
