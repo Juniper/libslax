@@ -31,7 +31,8 @@ pa03.c \
 pa04.c \
 pa05.c \
 pa06.c \
-pa07.c
+pa07.c \
+pa08.c
 
 pa01_test_SOURCES = pa01.c
 pa02_test_SOURCES = pa02.c
@@ -40,6 +41,7 @@ pa04_test_SOURCES = pa04.c
 pa05_test_SOURCES = pa05.c
 pa06_test_SOURCES = pa06.c
 pa07_test_SOURCES = pa07.c
+pa08_test_SOURCES = pa08.c
 
 # TEST_CASES := $(shell cd ${srcdir} ; echo *.c )
 SAVEDDATA := $(shell cd ${srcdir}; echo saved/pa*.out saved/pa*.err)
