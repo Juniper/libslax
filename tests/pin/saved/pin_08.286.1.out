@@ -1,15 +1,8 @@
 compiled 5 patterns
 <out>
-   <cp>a
-<!-- one -->
-<?tgt some data?>b<i>
-<!--two--></i></cp>
+   <cp>a<!-- one --><?tgt some data?>b<i><!--two--></i></cp>
    <o>
-      <ops>c
-<!-- three -->
-<?t2?>d</ops>
-      <ops>c
-<!-- three -->
-<?t2?>d</ops>
+      <ops>c<!-- three --><?t2?>d</ops>
+      <ops>c<!-- three --><?t2?>d</ops>
    </o>
 [ef]gh(1,3)</out>

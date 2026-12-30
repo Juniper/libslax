@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.392.xml width 2
+# quiet dump clean xml pin_08.392.xml width 2 method json indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    An indent width (V69), as slaxproc's "indent-width" sets it: run 1
+    indents XML by 2, run 2 JSON.  Expected, run 1 (xsltproc on this
+    file with indent="yes", less its declaration):
+    <r>
+      <a>
+        <b>1</b>
+        <c/>
+      </a>
+    </r>
+    Expected, run 2 ("slaxproc -r -g -indent-width 2" with
+    method "json"):
+    {
+      "a": {
+        "b": "1",
+        "c": ""
+      }
+    }
+  -->
+
+  <xsl:template match="/">
+    <r>
+      <a>
+        <b>1</b>
+        <c/>
+      </a>
+    </r>
+  </xsl:template>
+</xsl:stylesheet>

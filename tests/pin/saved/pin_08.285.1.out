@@ -1,8 +1,6 @@
 compiled 4 patterns
 <out>
-   <na>t1
-<!-- c1 --><item xmlns:p="urn:p" n="1">x<p:z/></item>t2
-<?pi d?><other xmlns:p="urn:p"/></na>
+   <na>t1<!-- c1 --><item xmlns:p="urn:p" n="1">x<p:z/></item>t2<?pi d?><other xmlns:p="urn:p"/></na>
    <nb>
       <item xmlns:p="urn:p" n="2"/>
       <other xmlns:p="urn:p">o</other>

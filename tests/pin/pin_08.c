@@ -271,6 +271,7 @@ main (int argc, char **argv)
     int opt_once = 0;
     int opt_store = 0;
     unsigned opt_out_flags = 0;
+    unsigned opt_width = 0;
     const char *opt_method = NULL;
     const char *opt_also = NULL;
     int opt_buf = 0;
@@ -311,6 +312,8 @@ main (int argc, char **argv)
 	    opt_debug = 1;
 	} else if (strcmp(cp, "indent") == 0) {
 	    opt_out_flags |= PIN_OUTPUT_SELECT_F_INDENT;
+	} else if (strcmp(cp, "width") == 0) {
+	    opt_width = atoi(check_arg(argv[++i], "indent width"));
 	} else if (strcmp(cp, "method") == 0) {
 	    opt_method = check_arg(argv[++i], "method name");
 	} else if (strcmp(cp, "also") == 0) {
@@ -438,6 +441,9 @@ main (int argc, char **argv)
 
     for (int i = 0; i < opt_param_count; i++)
 	pin_parse_set_param(parsep, opt_param_names[i], opt_param_values[i]);
+
+    if (opt_width)
+	pin_parse_set_indent_width(parsep, opt_width);
 
     /*
      * Output is written as it is made, in the stylesheet's method

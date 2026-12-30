@@ -1,0 +1,13 @@
+compiled 1 pattern
+<a>
+   <b>one</b>
+   <c/>
+   <x>
+      <!--c-->
+      <?pi d?>
+      <y/>
+   </x>
+   <!--c2-->
+   <?pi d?>
+   <d>x<e>y</e></d>
+</a>

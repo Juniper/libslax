@@ -1,10 +1,7 @@
 compiled 2 patterns
 <out>
    <file name="select">&lt;?xml version="1.0" encoding="UTF-8"?&gt;
-&lt;sel&gt;
-&lt;a&gt;one&lt;/a&gt;
-&lt;/sel&gt;
-</file>
+&lt;sel&gt;&lt;a&gt;one&lt;/a&gt;&lt;/sel&gt;</file>
    <file name="append">line one
 line two
 </file>

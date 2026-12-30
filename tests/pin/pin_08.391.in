@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.391.xml
+# quiet dump clean xml pin_08.391.xml indent
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    XML sink layout (T104, V72).  With indent="no" the output is
+    flat: no newlines or indent between elements, comments and PIs.
+    With indent on (run 2), a comment or PI is written on its own
+    line at its element's level, with no blank line before it.
+    Expected, run 1 ("xsltproc" on this file, less its declaration,
+    and with no newline at the end; "~~" stands for two dashes,
+    which a comment can't hold):
+    <a><b>one</b><c/><x><!~~c~~><?pi d?><y/></x><!~~c2~~><?pi d?><d>x<e>y</e></d></a>
+    Expected, run 2 (xsltproc's indent="yes", but by 3):
+    <a>
+       <b>one</b>
+       <c/>
+       <x>
+          <!~~c~~>
+          <?pi d?>
+          <y/>
+       </x>
+       <!~~c2~~>
+       <?pi d?>
+       <d>x<e>y</e></d>
+    </a>
+  -->
+
+  <xsl:output indent="no"/>
+
+  <xsl:template match="/">
+    <a>
+      <b>one</b>
+      <c/>
+      <x>
+        <xsl:comment>c</xsl:comment>
+        <xsl:processing-instruction name="pi">d</xsl:processing-instruction>
+        <y/>
+      </x>
+      <xsl:comment>c2</xsl:comment>
+      <xsl:processing-instruction name="pi">d</xsl:processing-instruction>
+      <d>x<e>y</e></d>
+    </a>
+  </xsl:template>
+</xsl:stylesheet>

@@ -2,302 +2,182 @@ compiled 3 patterns
 <out>
    <i n="1" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="2" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="3" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="4" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="5" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="6" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="7" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="8" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="9" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="10" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="11" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="12" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="13" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="14" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="15" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="16" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="17" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="18" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="19" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
    <i n="20" c="c" s="one">
       <a>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </a>
       <b>
-         <x a="1">one
-<!--c-->
-<?p q?></x>
+         <x a="1">one<!--c--><?p q?></x>
       </b>
-      <d>one
-<!--c-->
-<?p q?></d>
+      <d>one<!--c--><?p q?></d>
    </i>
 </out>

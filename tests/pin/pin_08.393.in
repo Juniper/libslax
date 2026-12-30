@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.393.xml
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+    xmlns:a="urn:u1" xmlns="urn:ug" xmlns:b="urn:u2" xmlns:d="urn:u5">
+
+  <!--
+    The order of a literal result element's namespace declarations
+    (T113), as xsltproc's: its own, then its name's, then those in
+    scope at the template, inner ones first.  Expected (xsltproc on
+    this file, less its declaration and with no newline at the end):
+    <b:top xmlns:a="urn:u4" xmlns:e="urn:u6" xmlns:b="urn:u2" xmlns:c="urn:u3" xmlns="urn:ug" xmlns:d="urn:u5"><inner xmlns:f="urn:u7"><b:x/><d:y/></inner></b:top>
+  -->
+
+  <xsl:output indent="no"/>
+
+  <xsl:template match="/" xmlns:c="urn:u3">
+    <b:top xmlns:a="urn:u4" xmlns:e="urn:u6">
+      <inner xmlns:f="urn:u7"><b:x/><d:y/></inner>
+    </b:top>
+  </xsl:template>
+</xsl:stylesheet>
