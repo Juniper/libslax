@@ -1,0 +1,58 @@
+version 1.3;
+
+/*
+# quiet dump clean slax xml pin_09.34.xml
+ */
+
+/*
+ * A copy of a node from an extension function's result keeps the
+ * namespace declarations the result's own document made (V45):
+ * slax-to-xml declares "xsl" on xsl:stylesheet, string-to-xml
+ * declares "g" on g:a.  Expected (slaxproc -r -g, less its
+ * declaration, indent 3):
+ * <out>
+ *    <two>
+ *       <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+ *          <hmmm>
+ *             <xsl:value-of select="10"/>
+ *          </hmmm>
+ *          <max>c</max>
+ *       </xsl:stylesheet>
+ *    </two>
+ *    <three>
+ *       <hmmm xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+ *          <xsl:value-of select="10"/>
+ *       </hmmm>
+ *       <max xmlns:xsl="http://www.w3.org/1999/XSL/Transform">c</max>
+ *    </three>
+ *    <four>
+ *       <g:a xmlns:g="urn:g">
+ *          <g:b/>
+ *       </g:a>
+ *    </four>
+ *    <five>
+ *       <xsl:value-of xmlns:xsl="http://www.w3.org/1999/XSL/Transform" select="10"/>
+ *    </five>
+ * </out>
+ */
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+match / {
+    var $s = xutil:slax-to-xml("<hmmm> 10; <max> 'c';");
+
+    <out> {
+        <two> {
+            copy-of $s;
+        }
+        <three> {
+            copy-of $s/*;
+        }
+        <four> {
+            copy-of xutil:string-to-xml("<g:a xmlns:g='urn:g'><g:b/></g:a>");
+        }
+        <five> {
+            copy-of $s/*/*;
+        }
+    }
+}

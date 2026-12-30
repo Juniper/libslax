@@ -1,0 +1,25 @@
+compiled 1 pattern
+<out>
+   <two>
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+         <hmmm>
+            <xsl:value-of select="10"/>
+         </hmmm>
+         <max>c</max>
+      </xsl:stylesheet>
+   </two>
+   <three>
+      <hmmm xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+         <xsl:value-of select="10"/>
+      </hmmm>
+      <max xmlns:xsl="http://www.w3.org/1999/XSL/Transform">c</max>
+   </three>
+   <four>
+      <g:a xmlns:g="urn:g">
+         <g:b/>
+      </g:a>
+   </four>
+   <five>
+      <xsl:value-of xmlns:xsl="http://www.w3.org/1999/XSL/Transform" select="10"/>
+   </five>
+</out>

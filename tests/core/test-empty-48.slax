@@ -1,0 +1,54 @@
+version 1.2;
+
+ns f = "urn:f";
+
+/*
+ * A function's result is a local mvar it appended to; the mvar's
+ * content must outlive the function's scope (todo T98).  Expected
+ * output:
+ *
+ *   <out xmlns:f="urn:f"><x n="1"/><fq/><fr/><fq/><t>ab</t>
+ *     <m><x n="3"/><fq/><fr/></m><x n="1"/><fq/><fr/>
+ *     <x n="2"/><fq/><fr/></out>
+ */
+function f:one($n) {
+    mvar $q := {
+        <x n=$n>;
+    }
+    append $q += <fq>;
+    append $q += <fr>;
+    result $q;
+}
+
+function f:two() {
+    mvar $s := {
+        <s>;
+    }
+    append $s += f:one(2);
+    result $s/fq;
+}
+
+function f:three() {
+    mvar $t = "a";
+    append $t += "b";
+    result $t;
+}
+
+match / {
+    var $v = f:one(1);
+    mvar $m := {
+        <a>;
+    }
+    set $m = f:one(3);
+    <out> {
+        copy-of $v;
+        copy-of f:two();
+        <t> f:three();
+        <m> {
+            copy-of $m;
+        }
+        for $i (1 ... 2) {
+            copy-of f:one($i);
+        }
+    }
+}

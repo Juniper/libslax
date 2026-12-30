@@ -1,0 +1,19 @@
+version 1.2;
+
+/*
+ * Appending an mvar to itself copies its content once, rather than
+ * chasing the copies it is adding (todo T99).  Expected output:
+ *
+ *   <out><a/><b/><a/><b/><a/><a/></out>
+ */
+match / {
+    mvar $m := {
+        <a>;
+    }
+    append $m += <b>;
+    append $m += $m;
+    append $m += $m/a;
+    <out> {
+        copy-of $m;
+    }
+}
