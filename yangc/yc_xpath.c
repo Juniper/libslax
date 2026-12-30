@@ -36,8 +36,7 @@
 
 /*
  * The functions that may be called: those of XPath 1.0 (7950 6.4.1),
- * then those of YANG.  libxo supplies all of the core functions but
- * id() and lang(), which are known here (todo.rst).
+ * then those of YANG.  libxo supplies all of the core functions.
  */
 #define YC_FN_CORE	0
 #define YC_FN_YANG10	1
@@ -87,9 +86,6 @@ typedef struct yc_xp_s {
     char *yx_out;		/* Canonical text */
     size_t yx_len;
     size_t yx_max;
-    size_t *yx_ends;		/* End of each token in the text */
-    unsigned yx_nends;
-    unsigned yx_maxends;
     int yx_errors;
     struct {
         char name[40];		/* Function whose arguments these are */
@@ -159,22 +155,6 @@ yc_xp_add (yc_xp_t *xp, const char *str, size_t len)
     memcpy(xp->yx_out + xp->yx_len, str, len);
     xp->yx_len += len;
     xp->yx_out[xp->yx_len] = '\0';
-}
-
-static void
-yc_xp_end (yc_xp_t *xp, size_t off)
-{
-    if (xp->yx_nends == xp->yx_maxends) {
-        unsigned max = xp->yx_maxends ? xp->yx_maxends * 2 : 32;
-        size_t *np = realloc(xp->yx_ends, max * sizeof(*np));
-
-        if (np == NULL)
-            return;
-        xp->yx_ends = np;
-        xp->yx_maxends = max;
-    }
-
-    xp->yx_ends[xp->yx_nends++] = off;
 }
 
 static int
@@ -591,7 +571,6 @@ yc_xp_scan (yc_xp_t *xp)
             }
         }
 
-        yc_xp_end(xp, p - text);
         prev_operand = next_operand;
         after_at = next_at;
     }
@@ -641,49 +620,6 @@ yc_xp_trim (char *msg)
         *semi = '\0';
 }
 
-/*
- * The parse failed.  Find the first token that breaks it: a prefix of
- * the text that fails for any reason but its end is where it went wrong.
- */
-static size_t
-yc_xp_locate (yc_xp_t *xp, size_t *offp)
-{
-    unsigned i;
-    size_t len = strlen(xp->yx_text);
-
-    for (i = 0; i < xp->yx_nends; i++) {
-        yc_xp_catch_t cc;
-        xo_filter_t *xfp;
-        char *copy;
-        ssize_t root;
-
-        if (xp->yx_ends[i] >= len)
-            break;
-
-        cc.ycc_msg[0] = '\0';
-        xfp = yc_xp_filter_open(&cc);
-        copy = strndup(xp->yx_text, xp->yx_ends[i]);
-        if (xfp == NULL || copy == NULL) {
-            free(copy);
-            if (xfp)
-                xo_filter_destroy_standalone(xfp);
-            break;
-        }
-
-        root = xo_filter_parse_expr(NULL, xfp, copy);
-        xo_filter_destroy_standalone(xfp);
-        free(copy);
-
-        if (root < 0 && strstr(cc.ycc_msg, "end of expression") == NULL) {
-            *offp = i > 0 ? xp->yx_ends[i - 1] : 0;
-            return 1;
-        }
-    }
-
-    *offp = len;
-    return 0;
-}
-
 static xo_eval_reach_t
 yc_xp_parse (yc_xp_t *xp, int *failp)
 {
@@ -702,11 +638,12 @@ yc_xp_parse (yc_xp_t *xp, int *failp)
 
     root = xo_filter_parse_expr(NULL, xfp, xp->yx_text);
     if (root < 0) {
-        size_t off;
+        ssize_t off = xo_filter_parse_error_offset(xfp);
 
-        (void) yc_xp_locate(xp, &off);
+        if (off < 0)
+            off = strlen(xp->yx_text);
         yc_xp_trim(cc.ycc_msg);
-        yc_xp_error(xp, off, "%s", cc.ycc_msg[0] ? cc.ycc_msg
+        yc_xp_error(xp, (size_t) off, "%s", cc.ycc_msg[0] ? cc.ycc_msg
                     : "syntax error");
         *failp = 1;
     } else {
@@ -756,7 +693,6 @@ yc_xp_compile (yc_finish_t *fin, yc_snode_t *snp, yc_sexpr_t *ep, int is_when)
     ep->yse_bad = fail ? 1 : 0;
     free(ep->yse_canon);
     ep->yse_canon = xp.yx_out;
-    free(xp.yx_ends);
 }
 
 static void
