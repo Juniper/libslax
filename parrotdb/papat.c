@@ -237,8 +237,11 @@ pa_pat_root_init (pa_pat_t *root, pa_pat_info_t *ppip, pa_mmap_t *pmp,
 
     if (root) {
 	root->pp_infop = ppip;
-	root->pp_root = pa_pat_null_atom();
-	root->pp_key_bytes = klen;
+	/* A header with no key length is new; otherwise keep the stored root */
+	if (root->pp_key_bytes == 0) {
+	    root->pp_root = pa_pat_null_atom();
+	    root->pp_key_bytes = klen;
+	}
 
 	root->pp_mmap = pmp;
 	root->pp_nodes = nodes;
