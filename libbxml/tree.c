@@ -2763,13 +2763,30 @@ xmlNodeSetDoc (xmlNodePtr node, xmlDocPtr doc)
         xmlAttrPtr attr = xmlNodeAsAttr(node);
 
         /*
-             * Handle IDs
-             *
-             * TODO: ID attributes should also be added to the new
-             * document, but it's not clear how to handle clashes.
-             */
-        if (attr->id != NULL)
+         * Handle IDs: move the ID from the old document's ID
+         * table to the new one.  If the new document already
+         * has an attribute with the same ID value, drop ours,
+         * matching the "first one wins" rule normal parsing
+         * applies to a duplicate ID.  xmlAddIDSafe() keys off
+         * attr->doc, so doc has to be in place before it's
+         * called; the other cases below rely on node->doc and
+         * oldDoc still reading as the old document for the rest
+         * of the switch, so this can't just be hoisted to the
+         * top of the function.
+         */
+        if (attr->id != NULL) {
+            xmlChar *idValue = xmlStrdup(attr->id->value);
+
             xmlRemoveID(oldDoc, attr);
+            if (idValue == NULL) {
+                ret = -1;
+            } else {
+                node->doc = doc;
+                if (doc != NULL && xmlAddIDSafe(attr, idValue) < 0)
+                    ret = -1;
+                xmlFree(idValue);
+            }
+        }
 
         break;
     }
@@ -2823,7 +2840,10 @@ xmlNodeSetDoc (xmlNodePtr node, xmlDocPtr doc)
     }
 
     /*
-     * Set new document
+     * Set new document.  Deferred to here (rather than the top of
+     * the function) because XML_DTD_NODE, XML_ENTITY_DECL,
+     * XML_ELEMENT_DECL and XML_ATTRIBUTE_DECL above all need
+     * node->doc/oldDoc to still read as the old document.
      */
     node->doc = doc;
 

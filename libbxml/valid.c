@@ -202,10 +202,12 @@ typedef struct _xmlValidState {
     xmlElementPtr elemDecl; /* pointer to the content model */
     xmlNodePtr node;        /* pointer to the current node */
     xmlRegExecCtxtPtr exec; /* regexp runtime */
+    int extsubset;          /* elemDecl came from the external subset */
 } _xmlValidState;
 
 static int
-vstateVPush (xmlValidCtxtPtr ctxt, xmlElementPtr elemDecl, xmlNodePtr node)
+vstateVPush (xmlValidCtxtPtr ctxt, xmlElementPtr elemDecl, xmlNodePtr node,
+            int extsubset)
 {
     if (ctxt->vstateNr >= ctxt->vstateMax) {
         xmlValidState *tmp;
@@ -228,6 +230,7 @@ vstateVPush (xmlValidCtxtPtr ctxt, xmlElementPtr elemDecl, xmlNodePtr node)
     ctxt->vstate = &ctxt->vstateTab[ctxt->vstateNr];
     ctxt->vstateTab[ctxt->vstateNr].elemDecl = elemDecl;
     ctxt->vstateTab[ctxt->vstateNr].node = node;
+    ctxt->vstateTab[ctxt->vstateNr].extsubset = extsubset;
     if (elemDecl != NULL && elemDecl->etype == XML_ELEMENT_TYPE_ELEMENT) {
         if (elemDecl->contModel == NULL)
             xmlValidBuildContentModel(ctxt, elemDecl);
@@ -407,7 +410,11 @@ nodeVPop (xmlValidCtxtPtr ctxt)
     return ret;
 }
 
-/* TODO: use hash table for accesses to elem and attribute definitions */
+/*
+ * Element and attribute definitions are looked up via
+ * xmlGetDtdElementDesc()/xmlGetDtdAttrDesc(), which already go
+ * through dtd->elements/dtd->attributes hash tables.
+ */
 
 #define CHECK_DTD                                                  \
     if (doc == NULL)                                               \
@@ -5378,6 +5385,8 @@ xmlValidatePushElement (xmlValidCtxt *ctxt, xmlDoc *doc, xmlNode *elem,
     if (ctxt == NULL)
         return 0;
 
+    ctxt->doc = doc;
+
     if (ctxt->vstateNr > 0 && ctxt->vstate != NULL) {
         xmlValidStatePtr state = ctxt->vstate;
         xmlElementPtr elemDecl;
@@ -5424,12 +5433,6 @@ xmlValidatePushElement (xmlValidCtxt *ctxt, xmlDoc *doc, xmlNode *elem,
                 }
                 break;
             case XML_ELEMENT_TYPE_ELEMENT:
-                /*
-		     * TODO:
-		     * VC: Standalone Document Declaration
-		     *     - element types with element content, if white space
-		     *       occurs directly within any instance of those types.
-		     */
                 if (state->exec != NULL) {
                     ret = xmlRegExecPushString(state->exec, qname, NULL);
                     if (ret == XML_REGEXP_OUT_OF_MEMORY) {
@@ -5452,7 +5455,7 @@ xmlValidatePushElement (xmlValidCtxt *ctxt, xmlDoc *doc, xmlNode *elem,
         }
     }
     eDecl = xmlValidGetElemDecl(ctxt, doc, elem, &extsubset);
-    vstateVPush(ctxt, eDecl, elem);
+    vstateVPush(ctxt, eDecl, elem, extsubset);
     return ret;
 }
 
@@ -5515,11 +5518,20 @@ xmlValidatePushCData (xmlValidCtxt *ctxt, const xmlChar *data, int len)
                     }
                 }
                 /*
-                     * TODO:
-                     * VC: Standalone Document Declaration
-                     *  element types with element content, if white space
-                     *  occurs directly within any instance of those types.
-                     */
+                 * VC: Standalone Document Declaration - element types
+                 * with element content, declared in the external
+                 * subset, may not have white space occurring directly
+                 * within an instance when the document is standalone.
+                 */
+                if (state->extsubset && ctxt->doc != NULL
+                    && ctxt->doc->standalone == 1) {
+                    xmlErrValidNode(ctxt, state->node,
+                                    XML_DTD_STANDALONE_WHITE_SPACE,
+                                    "standalone: %s declared in the external "
+                                    "subset contains white spaces nodes\n",
+                                    state->node->name, NULL, NULL);
+                    ret = 0;
+                }
                 break;
             }
             }

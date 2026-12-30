@@ -5907,19 +5907,19 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
         unsigned long mon, day, hour = 0, min = 0;
         double sec = 0, left;
 
-        /* TODO: Unclear in XML Schema 1.0 */
         /*
-		* TODO: This results in a normalized output of the value
-		* - which is NOT conformant to the spec -
-		* since the exact values of each property are not
-		* recoverable. Think about extending the structure to
-		* provide a field for every property.
-		*/
+         * XML Schema 1.0 does not define a canonical representation
+         * for duration (fixed in 1.1).  This emits a normalized
+         * form; the literal fields of the original lexical value
+         * (e.g. "P1Y" vs "P12M") are not recoverable from mon/day/sec
+         * without extending xmlSchemaValDuration to carry each
+         * field separately.
+         */
         year = (unsigned long) FQUOTIENT(labs(val->value.dur.mon), 12);
         mon = labs(val->value.dur.mon) - 12 * year;
+        day = (unsigned long) labs(val->value.dur.day);
 
-        day = (unsigned long) FQUOTIENT(fabs(val->value.dur.sec), 86400);
-        left = fabs(val->value.dur.sec) - day * 86400;
+        left = fabs(val->value.dur.sec);
         if (left > 0) {
             hour = (unsigned long) FQUOTIENT(left, 3600);
             left = left - (hour * 3600);
@@ -5928,11 +5928,12 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
                 sec = left - (min * 60);
             }
         }
-        if (val->value.dur.mon < 0 || val->value.dur.sec < 0)
-            snprintf(buf, 100, "P%luY%luM%luDT%luH%luM%.14gS", year, mon, day,
-                     hour, min, sec);
+        if (val->value.dur.mon < 0 || val->value.dur.day < 0
+            || val->value.dur.sec < 0)
+            snprintf(buf, 100, "-P%luY%luM%luDT%luH%luM%.14gS", year, mon,
+                     day, hour, min, sec);
         else
-            snprintf(buf, 100, "-P%luY%luM%luDT%luH%luM%.14gS", year, mon, day,
+            snprintf(buf, 100, "P%luY%luM%luDT%luH%luM%.14gS", year, mon, day,
                      hour, min, sec);
         *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;

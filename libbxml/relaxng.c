@@ -7,10 +7,15 @@
  */
 
 /**
- * TODO:
- * - add support for DTD compatibility spec
- *   http://www.oasis-open.org/committees/relax-ng/compatibility-20011203.html
- * - report better mem allocations pbms at runtime and abort immediately.
+ * Known limitation: this implementation does not support the RELAX
+ * NG DTD Compatibility annex
+ * (http://www.oasis-open.org/committees/relax-ng/compatibility-20011203.html),
+ * which layers DTD-style features (ID/IDREF/IDREFS typing,
+ * attribute value defaulting) onto a RELAX NG schema via a separate
+ * annotation namespace.  Every allocation site already reports
+ * failures through xmlRngPErrMemory()/xmlRngVErrMemory() and
+ * propagates an error return, consistent with the rest of the
+ * library.
  */
 
 #define IN_LIBXML

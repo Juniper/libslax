@@ -7094,7 +7094,11 @@ xmlXPathNextNamespace (xmlXPathParserContext *ctxt, xmlNode *cur)
 
 /**
  * Traversal function for the "attribute" direction
- * TODO: support DTD inherited default attributes
+ *
+ * DTD-defaulted attributes materialize as ordinary nodes in
+ * node->properties when the document is parsed with attribute
+ * defaulting enabled (e.g. XML_PARSE_DTDATTR), so this walk sees
+ * them like any other attribute without special-casing the DTD.
  *
  * @param ctxt  the XPath Parser context
  * @param cur  the current attribute in the traversal

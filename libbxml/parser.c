@@ -6377,15 +6377,12 @@ mem_error:
  *     [50] seq ::= '(' S? cp ( S? ',' S? cp )* S? ')'
  *
  * [ VC: Proper Group/PE Nesting ] applies to [49] and [50]
- * TODO Parameter-entity replacement text must be properly nested
- *	with parenthesized groups. That is to say, if either of the
- *	opening or closing parentheses in a choice, seq, or Mixed
- *	construct is contained in the replacement text for a parameter
- *	entity, both must be contained in the same replacement text. For
- *	interoperability, if a parameter-entity reference appears in a
- *	choice, seq, or Mixed construct, its replacement text should not
- *	be empty, and neither the first nor last non-blank character of
- *	the replacement text should be a connector (| or ,).
+ * Parameter-entity replacement text must be properly nested with
+ * parenthesized groups: if either of the opening or closing
+ * parentheses in a choice, seq, or Mixed construct is contained in
+ * the replacement text for a parameter entity, both must be
+ * contained in the same replacement text.  Enforced below via
+ * `openInputNr`/`ctxt->inputNr` entity-boundary checks.
  *
  * @param ctxt  an XML parser context
  * @param openInputNr  the input used for the current entity, needed for
@@ -6691,15 +6688,12 @@ xmlParseElementChildrenContentDeclPriv (xmlParserCtxtPtr ctxt, int openInputNr,
  *     [50] seq ::= '(' S? cp ( S? ',' S? cp )* S? ')'
  *
  * [ VC: Proper Group/PE Nesting ] applies to [49] and [50]
- * TODO Parameter-entity replacement text must be properly nested
- *	with parenthesized groups. That is to say, if either of the
- *	opening or closing parentheses in a choice, seq, or Mixed
- *	construct is contained in the replacement text for a parameter
- *	entity, both must be contained in the same replacement text. For
- *	interoperability, if a parameter-entity reference appears in a
- *	choice, seq, or Mixed construct, its replacement text should not
- *	be empty, and neither the first nor last non-blank character of
- *	the replacement text should be a connector (| or ,).
+ * Parameter-entity replacement text must be properly nested with
+ * parenthesized groups: if either of the opening or closing
+ * parentheses in a choice, seq, or Mixed construct is contained in
+ * the replacement text for a parameter entity, both must be
+ * contained in the same replacement text.  Enforced below via
+ * `openInputNr`/`ctxt->inputNr` entity-boundary checks.
  *
  * @param ctxt  an XML parser context
  * @param inputchk  the input used for the current entity, needed for boundary checks
@@ -10345,18 +10339,22 @@ xmlParseEncodingDecl (xmlParserCtxt *ctxt)
  *                     (("'" ('yes' | 'no') "'") | ('"' ('yes' | 'no')'"'))
  *
  * [ VC: Standalone Document Declaration ]
- * TODO The standalone document declaration must have the value "no"
+ * The standalone document declaration must have the value "no"
  * if any external markup declarations contain declarations of:
  *  - attributes with default values, if elements to which these
  *    attributes apply appear in the document without specifications
- *    of values for these attributes, or
+ *    of values for these attributes (checked in SAX2.c/parser.c via
+ *    XML_DTD_STANDALONE_DEFAULTED), or
  *  - entities (other than amp, lt, gt, apos, quot), if references
- *    to those entities appear in the document, or
+ *    to those entities appear in the document (checked in SAX2.c via
+ *    XML_ERR_NOT_STANDALONE), or
  *  - attributes with values subject to normalization, where the
  *    attribute appears in the document with a value which will change
- *    as a result of normalization, or
+ *    as a result of normalization (checked in parser.c/valid.c via
+ *    XML_DTD_NOT_STANDALONE), or
  *  - element types with element content, if white space occurs directly
- *    within any instance of those types.
+ *    within any instance of those types (checked in valid.c via
+ *    XML_DTD_STANDALONE_WHITE_SPACE).
  *
  * @param ctxt  an XML parser context
  * @returns
