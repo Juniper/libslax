@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- leading comment -->
+<?pi-before data?>
+<config>
+  <!-- comment in config -->
+  <c xmlns="urn:test:tags">
+    <?pi-in-c some data?>
+    <i8>1<!-- split -->2</i8>
+    <str>a<?pi-in-text x?>b</str>
+    <flag><!-- first -->true</flag>
+    <l><!-- c --><k>x</k><?p?><n>9</n><!-- tail --></l>
+  </c>
+  <!-- trailing -->
+</config>

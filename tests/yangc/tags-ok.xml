@@ -1,0 +1,25 @@
+<config>
+<c xmlns="urn:test:tags">
+  <i8>-8</i8>
+  <i16>16</i16>
+  <i32>-32</i32>
+  <i64>-9223372036854775808</i64>
+  <u8>8</u8>
+  <u16>16</u16>
+  <u32>4294967295</u32>
+  <u64-small>5</u64-small>
+  <u64-big>18446744073709551615</u64-big>
+  <u64-edge>9223372036854775807</u64-edge>
+  <dec>3.14</dec>
+  <flag>true</flag>
+  <str>12</str>
+  <en>a</en>
+  <typed>7</typed>
+  <un-int>42</un-int>
+  <un-str>hello</un-str>
+  <un-bool>false</un-bool>
+  <ll>1</ll>
+  <ll>2</ll>
+  <l><k>x</k><n>9</n></l>
+</c>
+</config>
