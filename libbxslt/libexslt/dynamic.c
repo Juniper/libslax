@@ -13,15 +13,13 @@
  * TODO:
  * elements:
  * functions:
- *    min
- *    max
- *    sum
- *    map
  *    closure
  */
 
 #define IN_LIBEXSLT
 #include "libexslt/libexslt.h"
+
+#include <math.h>
 
 #include <libxml/tree.h>
 #include <libxml/xpath.h>
@@ -327,6 +325,197 @@ cleanup:
 }
 
 /**
+ * exsltDynMinMaxSumFunction:
+ * @ctxt:  an XPath parser context
+ * @nargs:  the number of arguments
+ * @op:  'n' for dyn:min(), 'x' for dyn:max(), 's' for dyn:sum()
+ *
+ * Common worker for dyn:min(), dyn:max() and dyn:sum(): evaluates the
+ * expression (default ".") against each node of the node-set in turn,
+ * casts each result to a number, and reduces those numbers with @op.
+ * Returns NaN for an empty node-set, per the EXSLT spec.
+ */
+static void
+exsltDynMinMaxSumFunction (xmlXPathParserContextPtr ctxt, int nargs, int op)
+{
+    xmlChar *str = NULL;
+    xmlNodeSetPtr nodeset = NULL;
+    xsltTransformContextPtr tctxt;
+    xmlXPathCompExprPtr comp = NULL;
+    xmlDocPtr oldDoc;
+    xmlNodePtr oldNode;
+    int oldContextSize, oldProximityPosition;
+    int i, nr;
+    double result = 0;
+
+    if (nargs != 1 && nargs != 2) {
+        xmlXPathSetArityError(ctxt);
+        return;
+    }
+    if (nargs == 2) {
+        str = xmlXPathPopString(ctxt);
+        if (xmlXPathCheckError(ctxt))
+            goto cleanup;
+    }
+    nodeset = xmlXPathPopNodeSet(ctxt);
+    if (xmlXPathCheckError(ctxt))
+        goto cleanup;
+
+    nr = (nodeset != NULL) ? xmlNodeSetGetNodeNr(nodeset) : 0;
+    if (nr == 0) {
+        xmlXPathReturnNumber(ctxt, NAN);
+        goto cleanup;
+    }
+
+    tctxt = xsltXPathGetTransformContext(ctxt);
+    if (tctxt == NULL) {
+        xsltTransformError(xsltXPathGetTransformContext(ctxt), NULL, NULL,
+                           "dyn:min/max/sum : internal error tctxt == NULL\n");
+        xmlXPathReturnNumber(ctxt, NAN);
+        goto cleanup;
+    }
+
+    comp = xmlXPathCtxtCompile(
+        tctxt->xpathCtxt,
+        (str != NULL) ? str : xmlCharConstFromChar("."));
+    if (comp == NULL) {
+        xmlXPathReturnNumber(ctxt, NAN);
+        goto cleanup;
+    }
+
+    oldDoc = xmlXPathContextGetDoc(xmlXPathParserContextGetContext(ctxt));
+    oldNode = xmlXPathContextGetNode(xmlXPathParserContextGetContext(ctxt));
+    oldContextSize
+        = xmlXPathContextGetContextSize(xmlXPathParserContextGetContext(ctxt));
+    oldProximityPosition = xmlXPathContextGetProximityPosition(
+        xmlXPathParserContextGetContext(ctxt));
+
+    xmlXPathNodeSetSort(nodeset);
+    xmlXPathContextSetContextSize(xmlXPathParserContextGetContext(ctxt), nr);
+    xmlXPathContextSetProximityPosition(xmlXPathParserContextGetContext(ctxt),
+                                        0);
+
+    for (i = 0; i < nr; i++) {
+        xmlNodePtr cur = xmlNodeSetGetNodeEntry(nodeset, i);
+        xmlXPathObjectPtr subResult;
+        double val;
+
+        xmlXPathContextSetProximityPosition(
+            xmlXPathParserContextGetContext(ctxt),
+            xmlXPathContextGetProximityPosition(
+                xmlXPathParserContextGetContext(ctxt))
+                + 1);
+
+        if (xmlNodeGetType(cur) == XML_NAMESPACE_DECL) {
+            /*
+            * The XPath module sets the owner element of a ns-node on
+            * the ns->next field.
+            */
+            cur = (xmlNodePtr) xmlNsGetNext(xmlNodeAsNs(cur));
+            if (cur == NULL || xmlNodeGetType(cur) != XML_ELEMENT_NODE)
+                continue;
+        }
+        xmlXPathContextSetNode(xmlXPathParserContextGetContext(ctxt), cur);
+        xmlXPathContextSetDoc(xmlXPathParserContextGetContext(ctxt),
+                              xmlNodeGetDoc(cur));
+
+        xmlResetLastError();
+        subResult
+            = xmlXPathCompiledEval(comp, xmlXPathParserContextGetContext(ctxt));
+        if (subResult == NULL) {
+            const char *note = xsltLastXPathErrorMessage();
+            char errbuf[256];
+
+            snprintf(errbuf, sizeof(errbuf),
+                     "dyn:%s(): unable to evaluate expression '%s'",
+                     (op == 'n') ? "min" : (op == 'x') ? "max" : "sum",
+                     (str != NULL) ? (const char *) str : ".");
+
+            /*
+             * Degrade gracefully (skip this node) on a sub-expression
+             * failure, matching dyn:map()'s handling just above.
+             */
+            xslRuntimeError(tctxt->inst, tctxt, errbuf, note);
+            continue;
+        }
+        val = xmlXPathCastToNumber(subResult);
+        xmlXPathFreeObject(subResult);
+
+        if (i == 0)
+            result = val;
+        else if (op == 'n' && val < result)
+            result = val;
+        else if (op == 'x' && val > result)
+            result = val;
+        else if (op == 's')
+            result += val;
+    }
+
+    xmlXPathContextSetDoc(xmlXPathParserContextGetContext(ctxt), oldDoc);
+    xmlXPathContextSetNode(xmlXPathParserContextGetContext(ctxt), oldNode);
+    xmlXPathContextSetContextSize(xmlXPathParserContextGetContext(ctxt),
+                                  oldContextSize);
+    xmlXPathContextSetProximityPosition(xmlXPathParserContextGetContext(ctxt),
+                                        oldProximityPosition);
+
+    xmlXPathReturnNumber(ctxt, result);
+
+cleanup:
+    if (comp != NULL)
+        xmlXPathFreeCompExpr(comp);
+    if (nodeset != NULL)
+        xmlXPathFreeNodeSet(nodeset);
+    if (str != NULL)
+        xmlFree(str);
+    return;
+}
+
+/**
+ * exsltDynMinFunction:
+ * @ctxt:  an XPath parser context
+ * @nargs:  the number of arguments
+ *
+ * Implements dyn:min(node-set, expression?): the lowest number that
+ * results from evaluating the expression (default ".") against each
+ * node of the node-set.
+ */
+static void
+exsltDynMinFunction (xmlXPathParserContextPtr ctxt, int nargs)
+{
+    exsltDynMinMaxSumFunction(ctxt, nargs, 'n');
+}
+
+/**
+ * exsltDynMaxFunction:
+ * @ctxt:  an XPath parser context
+ * @nargs:  the number of arguments
+ *
+ * Implements dyn:max(node-set, expression?): the highest number that
+ * results from evaluating the expression (default ".") against each
+ * node of the node-set.
+ */
+static void
+exsltDynMaxFunction (xmlXPathParserContextPtr ctxt, int nargs)
+{
+    exsltDynMinMaxSumFunction(ctxt, nargs, 'x');
+}
+
+/**
+ * exsltDynSumFunction:
+ * @ctxt:  an XPath parser context
+ * @nargs:  the number of arguments
+ *
+ * Implements dyn:sum(node-set, expression?): the sum of the numbers
+ * that result from evaluating the expression (default ".") against
+ * each node of the node-set.
+ */
+static void
+exsltDynSumFunction (xmlXPathParserContextPtr ctxt, int nargs)
+{
+    exsltDynMinMaxSumFunction(ctxt, nargs, 's');
+}
+
+/**
  * exsltDynRegister:
  *
  * Registers the EXSLT - Dynamic module
@@ -340,4 +529,10 @@ exsltDynRegister (void)
                                   exsltDynEvaluateFunction);
     xsltRegisterExtModuleFunction((const xmlChar *) "map",
                                   EXSLT_DYNAMIC_NAMESPACE, exsltDynMapFunction);
+    xsltRegisterExtModuleFunction((const xmlChar *) "min",
+                                  EXSLT_DYNAMIC_NAMESPACE, exsltDynMinFunction);
+    xsltRegisterExtModuleFunction((const xmlChar *) "max",
+                                  EXSLT_DYNAMIC_NAMESPACE, exsltDynMaxFunction);
+    xsltRegisterExtModuleFunction((const xmlChar *) "sum",
+                                  EXSLT_DYNAMIC_NAMESPACE, exsltDynSumFunction);
 }

@@ -847,10 +847,8 @@ xsltInitCtxtKey (xsltTransformContextPtr ctxt, xsltDocumentPtr idoc,
                     goto error;
                 }
             } else {
-                /*
-		* TODO: How do we know if this function failed?
-		*/
-                xmlXPathNodeSetAdd(keylist, cur);
+                if (xmlXPathNodeSetAdd(keylist, cur) < 0)
+                    goto error;
             }
             xsltSetSourceNodeFlags(ctxt, cur, XSLT_SOURCE_NODE_HAS_KEY);
             xmlFree(str);

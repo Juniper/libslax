@@ -6044,7 +6044,7 @@ xsltApplyStylesheetInternal (xsltStylesheetPtr style, xmlDocPtr doc,
     xsltLocalVariablePop(ctxt, 0, -2);
     xsltShutdownCtxtExts(ctxt);
 
-    xsltCleanupTemplates(style); /* TODO: <- style should be read only */
+    xsltCleanupTemplates(style); /* no-op: style stays read-only here */
 
     /*
      * Now cleanup our variables so stylesheet can be re-used

@@ -1090,6 +1090,17 @@ xsltFreeStackElem (xsltStackElemPtr elem)
                 xsltRegisterLocalRVT(elem->context, cur);
                 xmlDocSetCompression(cur, XSLT_RVT_FUNC_RESULT);
             } else {
+                /*
+                 * XSLT_RVT_GLOBAL can't land here: xsltFlagRVTs() only
+                 * promotes a doc to GLOBAL from inside
+                 * xsltEvalGlobalVariable(), which forces
+                 * ctxt->contextVariable to NULL for its whole call tree,
+                 * so no doc evaluated there is ever linked onto an
+                 * elem->fragment list (that linkage requires a non-NULL
+                 * contextVariable). Reaching this branch means the flag
+                 * is neither 0, LOCAL nor FUNC_RESULT -- i.e. memory
+                 * corruption, not a normal RVT lifecycle state.
+                 */
                 xmlGenericError(xmlGenericErrorContext,
                                 "xsltFreeStackElem: Unexpected RVT flag %d\n",
                                 xmlDocGetCompression(cur));
