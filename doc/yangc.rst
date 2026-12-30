@@ -180,6 +180,26 @@ edit touched whose ``when`` is false is an error.
 ``--format text|xml|json``
     Error format, as for ``validate``.
 
+Limits
+------
+
+- ``anydata`` and ``anyxml`` content is not checked.
+- Subtree filters in ``get`` and ``get-config`` are not checked; only
+  the ``select`` of an xpath filter is.
+- An ``action`` is checked like an ``rpc`` input: ``must`` and ``when``
+  cannot see the enclosing list entry, and error paths start at
+  ``/module:action``.
+- A ``when`` on a ``choice`` or ``case`` is not evaluated while
+  defaults are added.
+- ``mandatory`` is not checked for edit payloads.
+- In ``edit``, ``delete`` and ``remove`` ignore the children of the
+  node, and the ``yang:key`` of ``insert`` accepts only
+  ``[name='value']`` predicates.
+- With ``rollback-on-error`` or ``test-then-set`` the edit is applied
+  to a copy that is simply discarded; nothing is undone.
+- The XPath functions ``id()`` and ``lang()`` are accepted but not
+  evaluated.
+
 Message ids
 -----------
 
