@@ -629,10 +629,10 @@ do_accept_reuse () {
 }
 
 #
-# pa and xi tests do not work on linux yet
+# pa and pin tests do not work on linux yet
 #
 case `uname`-`basename $PWD` in
-    Linux-pa|Linux-xi) exit 0;;
+    Linux-pa|Linux-pin) exit 0;;
 esac
 
 while [ $# -gt 0 ]
