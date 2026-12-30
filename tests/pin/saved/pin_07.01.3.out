@@ -1,2 +1,9 @@
 compiled 6 patterns (mode: html)
-keep meskip me (default mode)ignore me (default mode)binary data (text mode)encoded data (text mode)
+
+    keep me
+    skip me (default mode)
+    ignore me (default mode)
+    
+    binary data (text mode)
+    encoded data (text mode)
+

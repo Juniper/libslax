@@ -1,12 +1,10 @@
 compiled 2 patterns
 <show>
    <a/>
-</show>
-<show>
+</show><show>
    <a/>
    <b/>
-</show>
-<out>
+</show><out>
    <a/>
    <b/>
 </out>

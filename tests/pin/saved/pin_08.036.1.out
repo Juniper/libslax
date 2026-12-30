@@ -1,9 +1,11 @@
 compiled 3 patterns
-<field>
+
+  <field>
    <name>alpha</name>
    <value>first</value>
 </field>
-<field>
+  <field>
    <name>item</name>
    <value>second</value>
 </field>
+

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.395.xml width 2
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    disable-output-escaping (V44): text from value-of or xsl:text
+    with it is written as is, and a copy of it keeps the mark ("c").
+    Text without it is escaped ("e").  The doc template streams its
+    apply-templates; doe keeps it off the body-instruction path.
+    Expected (xsltproc on this file, less its declaration):
+    <out><z/><l/><e>&lt;l/&gt;</e><c><r><p/></r></c><s><p/>&</s><s><q/>&</s></out>
+  -->
+  <xsl:output indent="yes"/>
+
+  <xsl:template match="doc">
+    <xsl:variable name="r">
+      <r><xsl:value-of select="i[1]/@a" disable-output-escaping="yes"/></r>
+    </xsl:variable>
+    <out>
+      <xsl:text disable-output-escaping="yes">&lt;z/&gt;</xsl:text>
+      <xsl:value-of select="'&lt;l/&gt;'" disable-output-escaping="yes"/>
+      <e><xsl:value-of select="'&lt;l/&gt;'"/></e>
+      <c><xsl:copy-of select="$r"/></c>
+      <xsl:apply-templates/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="i">
+    <s><xsl:value-of select="concat(@a, '&amp;')" disable-output-escaping="yes"/></s>
+  </xsl:template>
+</xsl:stylesheet>

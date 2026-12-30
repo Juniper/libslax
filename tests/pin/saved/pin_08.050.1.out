@@ -1,2 +1,4 @@
 compiled 1 pattern
-<out>alpha</out><out>beta</out>
+
+  <out>alpha</out>
+  <out>beta</out>

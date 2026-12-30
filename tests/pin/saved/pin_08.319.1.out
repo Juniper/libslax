@@ -1,8 +1,7 @@
 compiled 3 patterns
 <out>
    <A v="one">
-      <i f="one">0</i>
-onetwo<i f="one">1</i></A>
+      <i f="one">0</i>onetwo<i f="one">1</i></A>
    <i f="one">1</i>
    <i f="one">2</i>
    <i f="one">3</i>

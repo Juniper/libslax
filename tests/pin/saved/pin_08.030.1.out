@@ -1,39 +1,40 @@
 compiled 3 patterns
-<item>
+
+  <item>
    <id>p01</id>
    <n>Widget Alpha</n>
    <v>Acme</v>
    <flag>available</flag>
 </item>
-<item>
+  <item>
    <id>p02</id>
    <n>Widget Beta</n>
    <v>Globex</v>
 </item>
-<item>
+  <item>
    <id>p03</id>
    <n>Gadget Gamma</n>
    <v>Initech</v>
    <flag>available</flag>
 </item>
-<rec>
+  <rec>
    <label>ORDER</label>
    <ref>O-1001</ref>
    <state>pending</state>
    <flag>urgent</flag>
 </rec>
-<rec>
+  <rec>
    <label>ORDER</label>
    <ref>O-1002</ref>
    <state>pending</state>
 </rec>
-<rec>
+  <rec>
    <label>ORDER</label>
    <ref>O-1003</ref>
    <state>pending</state>
    <flag>urgent</flag>
 </rec>
-<list>
+  <list>
    <row>
       <k>color</k>
       <v>blue</v>
@@ -58,3 +59,4 @@ compiled 3 patterns
       <flag>active</flag>
    </row>
 </list>
+

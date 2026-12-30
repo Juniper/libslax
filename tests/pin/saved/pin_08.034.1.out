@@ -1,10 +1,12 @@
 compiled 2 patterns
-<out>
+
+  <out>
    <field>alpha</field>
 </out>
-<out>
+  <out>
    <field>beta</field>
 </out>
-<out>
+  <out>
    <field>gamma</field>
 </out>
+

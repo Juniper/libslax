@@ -1,5 +1,6 @@
 compiled 1 pattern
-<r n="1">
+
+  <r n="1">
    <goo/>
    <goo-g1/>
    <neg/>
@@ -10,11 +11,11 @@ compiled 1 pattern
    <sum/>
    <len/>
 </r>
-<r n="2">
+  <r n="2">
    <not-a/>
    <len/>
 </r>
-<r n="3">
+  <r n="3">
    <goo/>
    <goo-bar/>
    <neg/>
@@ -25,10 +26,11 @@ compiled 1 pattern
    <sum/>
    <len/>
 </r>
-<r n="4">
+  <r n="4">
    <goo/>
    <starts/>
    <not-a/>
    <num/>
    <len/>
 </r>
+

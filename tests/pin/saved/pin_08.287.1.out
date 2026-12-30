@@ -3,6 +3,4 @@ compiled 4 patterns
    <sec>
       <item n="1">one</item>
    </sec>
-</s>
-[two]
-<l>two</l>
+</s>[two]<l>two</l>

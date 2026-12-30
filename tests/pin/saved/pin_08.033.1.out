@@ -1,15 +1,17 @@
 compiled 2 patterns
-<out>
+
+  <out>
    <node id="n1">
       <value>apple</value>
-   </node>
+    </node>
    <node id="n2">
       <value>banana</value>
       <tag>fruit</tag>
-   </node>
+    </node>
 </out>
-<result>
+  <result>
    <member role="lead">Alice</member>
    <member role="support">Bob</member>
    <member role="support">Carol</member>
 </result>
+

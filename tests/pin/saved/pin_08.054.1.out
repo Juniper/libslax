@@ -1,5 +1,7 @@
 compiled 5 patterns
-<count>0</count>
-<count>3.14</count>
-<literal>42</literal>
-<var>-2</var>
+
+  <count>0</count>
+  <count>3.14</count>
+  <literal>42</literal>
+  <var>-2</var>
+

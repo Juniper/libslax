@@ -1,0 +1,43 @@
+version 1.3;
+
+/*
+# quiet dump clean slax xml pin_09.33.xml
+ */
+
+/*
+ * A copy of an element keeps the data type set-node-type gave it,
+ * empty or not (V82): copy-of into a variable, a node-set of it, and
+ * a copy to the output.  Expected (slaxproc -r -g, less its
+ * declaration, indent 3):
+ * <out>
+ *    <c-type>boolean</c-type>
+ *    <copy-c-type>boolean</copy-c-type>
+ *    <copy-d-type>int64</copy-d-type>
+ *    <copy-e-type>string</copy-e-type>
+ *    <ns-c-type>boolean</ns-c-type>
+ *    <out-copy>
+ *       <c/>
+ *    </out-copy>
+ * </out>
+ */
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+ns exsl extension = "http://exslt.org/common";
+
+match / {
+    var $foo := { <a> { <c>; <d> "7"; <e> { <f>; } } }
+    var $t1 = xutil:set-node-type($foo/a/c, "boolean");
+    var $t2 = xutil:set-node-type($foo/a/d, "int64");
+    var $t3 = xutil:set-node-type($foo/a/e, "string");
+    var $bar := { copy-of $foo/a; }
+    var $baz = exsl:node-set($bar);
+
+    <out> {
+        <c-type> xutil:node-type($foo/a/c);
+        <copy-c-type> xutil:node-type($bar/a/c);
+        <copy-d-type> xutil:node-type($bar/a/d);
+        <copy-e-type> xutil:node-type($bar/a/e);
+        <ns-c-type> xutil:node-type($baz/a/c);
+        <out-copy> { copy-of $foo/a/c; }
+    }
+}

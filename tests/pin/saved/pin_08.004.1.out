@@ -1,5 +1,6 @@
 compiled 1 pattern
-<name>Normal</name>
-<special/>
-<name>Featured</name>
-<name>Another</name>
+
+  <name>Normal</name>
+  <special/><name>Featured</name>
+  <name>Another</name>
+

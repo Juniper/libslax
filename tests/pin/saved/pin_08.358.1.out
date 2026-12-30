@@ -3,8 +3,7 @@ compiled 5 patterns
    <t>
       <imp-a n="1"/>
    </t>
-</main-a>
-<imp-b>
+</main-a><imp-b>
    <t>
       <imp0-b/>
    </t>

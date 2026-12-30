@@ -1,5 +1,6 @@
 compiled 1 pattern
-<r n="1">
+
+  <r n="1">
    <plus>3</plus>
    <minus>1</minus>
    <times>4</times>
@@ -15,7 +16,7 @@ compiled 1 pattern
    <substr>bcd</substr>
    <contains>true</contains>
 </r>
-<r n="2">
+  <r n="2">
    <plus>-2</plus>
    <minus>-4</minus>
    <times>-6</times>
@@ -31,7 +32,7 @@ compiled 1 pattern
    <substr>bcd</substr>
    <contains>false</contains>
 </r>
-<r n="3">
+  <r n="3">
    <plus>6</plus>
    <minus>4</minus>
    <times>10</times>
@@ -47,7 +48,7 @@ compiled 1 pattern
    <substr>bcd</substr>
    <contains>true</contains>
 </r>
-<r n="4">
+  <r n="4">
    <len>1</len>
    <concat>[c]</concat>
    <number>5</number>
@@ -56,3 +57,4 @@ compiled 1 pattern
    <substr>bcd</substr>
    <contains>false</contains>
 </r>
+

@@ -1,10 +1,12 @@
 compiled 3 patterns
-<row>
+
+  <row>
    <label>first</label>
 </row>
-<row>
+  <row>
    <label>second</label>
 </row>
-<row>
+  <row>
    <label>third</label>
 </row>
+

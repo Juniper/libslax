@@ -1,6 +1,3 @@
 compiled 3 patterns
 <ra>
-   <a>one<i>1</i></a>
-one1</ra>
-<rb>&lt;two/&gt;</rb>
-<rc v="three3"/>
+   <a>one<i>1</i></a>one1</ra><rb><two/></rb><rc v="three3"/>

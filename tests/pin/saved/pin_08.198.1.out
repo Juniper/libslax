@@ -4,8 +4,7 @@ compiled 4 patterns
       <nm>T1</nm>
       <p n="a" c="1"/>
       <p n="b" c="0"/>
-      <p n="c" c="2"/>
-o</t>
+      <p n="c" c="2"/>o</t>
    <t id="2">
       <p n="d" c="0"/>
    </t>

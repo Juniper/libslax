@@ -1,5 +1,7 @@
 compiled 1 pattern
-<!--name=alpha-->
+
+  <!--name=alpha-->
 <out>alpha</out>
-<!--name=beta-->
+  <!--name=beta-->
 <out>beta</out>
+

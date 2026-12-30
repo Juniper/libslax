@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean xml pin_08.394.xml width 2
+-->
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    Whitespace in content (V48, T109, V51).  Text, whitespace-only
+    text too, makes its element mixed: its content is written as is.
+    A copy keeps the input's whitespace-only text.  A comment or PI
+    in mixed content stays inline.  At the top level, nodes get no
+    layout whitespace, except a newline after a comment; indented
+    output ends with a newline.  V48 is a known difference: pin
+    streams, so text that comes after a child element ("x" in
+    small) doesn't undo the indent already written before that
+    child; pin writes "<small>", newline, two spaces, "<bb/>x</small>".
+    Expected (xsltproc on this file, less its declaration; "~~"
+    stands for two dashes, which a comment can't hold):
+    <!~~top~~>
+    <out>
+      <w>
+     <b/>
+    </w>
+      <cw>
+     <b/>
+    </cw>
+      <m>a<!~~ c ~~>b<?p d?></m>
+      <small><bb/>x</small>
+    </out><t>1</t>
+    <t>5</t>
+    (and an empty line at the end)
+  -->
+
+  <xsl:output indent="yes"/>
+
+  <xsl:template match="/">
+    <xsl:comment>top</xsl:comment>
+    <out>
+      <xsl:copy-of select="doc/w"/>
+      <cw><xsl:copy-of select="doc/w/node()"/></cw>
+      <xsl:copy-of select="doc/m"/>
+      <xsl:apply-templates select="doc/item"/>
+    </out>
+    <xsl:apply-templates select="doc/top"/>
+  </xsl:template>
+
+  <xsl:template match="item">
+    <small><xsl:apply-templates/></small>
+  </xsl:template>
+
+  <xsl:template match="b">
+    <bb/>
+  </xsl:template>
+
+  <xsl:template match="top">
+    <t><xsl:value-of select="."/></t>
+    <xsl:text>&#10;</xsl:text>
+  </xsl:template>
+</xsl:stylesheet>

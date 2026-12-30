@@ -1,2 +1,6 @@
 compiled 5 patterns
-<m-root>cx<i-y/><m-z><m-c>cz</m-c></m-z></m-root>
+<m-root>
+  cx
+  <i-y/>
+  <m-z><m-c>cz</m-c></m-z>
+</m-root>

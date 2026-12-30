@@ -1,16 +1,18 @@
 compiled 3 patterns
-<copy>
+
+  <copy>
    <record id="r1">
-      <field name="x">hello</field>
-      <field name="y">world</field>
-   </record>
+    <field name="x">hello</field>
+    <field name="y">world</field>
+  </record>
 </copy>
-<wrapped>
+  <wrapped>
    <body>
       <p>first paragraph</p>
       <p>second paragraph</p>
-   </body>
+    </body>
 </wrapped>
-<result>
+  <result>
    <title>Annual Summary</title>
 </result>
+

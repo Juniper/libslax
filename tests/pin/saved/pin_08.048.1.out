@@ -1,4 +1,6 @@
 compiled 3 patterns
-<main-entry>e1</main-entry>
-<imp-item>i1</imp-item>
-<main-entry>e2</main-entry>
+
+  <main-entry>e1</main-entry>
+  <imp-item>i1</imp-item>
+  <main-entry>e2</main-entry>
+

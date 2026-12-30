@@ -1,10 +1,11 @@
 compiled 3 patterns
-alpha
+
+alpha<nx>beta</nx>
 <nx>beta</nx>
-<nx>beta</nx>
-15
+1
+5
 <two>
    <item n="2">
-      <b>2</b>
-x</item>
+      <b>2</b>x</item>
 </two>
+

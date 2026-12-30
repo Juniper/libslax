@@ -6,8 +6,8 @@
 
   <!--
     A body's value-of with disable-output-escaping="yes" still makes
-    the template run as ops (high-water 66, the whole data element).
-    pin escapes the value anyway ("K&lt;"; todo.rst V44).
+    the template run as ops (high-water 66, the whole data element),
+    and its value is written unescaped.
 
     xsltproc:
     <out>K<<i>1</i>...<i>30</i></out>

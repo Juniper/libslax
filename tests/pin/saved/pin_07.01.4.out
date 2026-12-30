@@ -1,2 +1,9 @@
 compiled 6 patterns (mode: text)
-keep meskip me (default mode)ignore me (default mode)raw content (html mode)
+
+    keep me
+    skip me (default mode)
+    ignore me (default mode)
+    raw content (html mode)
+    
+    
+

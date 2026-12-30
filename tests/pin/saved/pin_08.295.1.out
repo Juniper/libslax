@@ -1,7 +1,4 @@
 compiled 2 patterns
-<i>x<c> a </c>y<c> s </c><c> s </c><c> s </c><c> s </c><c> s </c><c> s </c><c> s </c><c> s </c></i>
-<j>xy</j>
-<i>
+<i>x<c> a </c>y<c> s </c><c> s </c><c> s </c><c> s </c><c> s </c><c> s </c><c> s </c><c> s </c></i><j>xy</j><i>
    <c> b </c>
-</i>
-<j/>
+</i><j/>

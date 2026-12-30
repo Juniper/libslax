@@ -4,10 +4,6 @@ compiled 1 pattern
       <n>one</n>
       <m k="v">two<z/>&lt;three&gt;</m>
    </item>
-   <after/>
-1</wrap>
-<wrap>
+   <after/>1</wrap><wrap>
    <item a="2"/>
-   <after/>
-2</wrap>
-left
+   <after/>2</wrap>left

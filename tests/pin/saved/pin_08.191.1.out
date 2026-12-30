@@ -1,12 +1,8 @@
 compiled 2 patterns
-h
-<l>
+h<l>
    <b>
       <i>a</i>
-      <i>b</i>
-w<i>c</i></b>
-</l>
-tail
-<l>
+      <i>b</i>w<i>c</i></b>
+</l>tail<l>
    <b/>
 </l>
