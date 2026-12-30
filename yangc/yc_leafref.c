@@ -65,6 +65,7 @@ typedef struct yc_lr_s {
     const char *ylr_text;	/* The whole path */
     const char *ylr_p;		/* Cursor */
     int ylr_failed;
+    int ylr_skip;		/* Path is in an unbuilt module */
 } yc_lr_t;
 
 static void
@@ -378,6 +379,16 @@ yc_lr_resolve (yc_lr_t *lrp)
             for (i = 0; i < YC_FIN_ROOTS && cur == NULL; i++)
                 if (fp->yf_roots[i])
                     cur = yc_lr_child(fp->yf_roots[i], mod, name);
+
+            /*
+             * A module that is only imported has no data tree, so a
+             * typedef of its that names its own nodes cannot be
+             * checked; the path is left unresolved.
+             */
+            if (cur == NULL && !(mod->ymi_flags & YMF_IMPLEMENTED)) {
+                lrp->ylr_skip = 1;
+                return NULL;
+            }
         } else {
             cur = yc_lr_child(cur, mod, name);
         }
