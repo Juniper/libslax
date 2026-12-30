@@ -182,10 +182,10 @@ yc_snode_free (yc_snode_t *snp)
     free(snp->ysn_units);
     free(snp->ysn_key);
     free(snp->ysn_uniques);
+    yc_finish_snode_free(snp);	/* Reads ysn_musts and ysn_whens */
     free(snp->ysn_musts);
     free(snp->ysn_whens);
     free(snp->ysn_iffs);
-    yc_finish_snode_free(snp);
     free(snp->ysn_name);
     free(snp);
 }

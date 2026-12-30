@@ -489,7 +489,8 @@ yangc_schema_of () {
 
 yangc_read_opts () {
     if [ -f "$1" ]; then
-        cat "$1"
+        # One line, so the options survive eval in leak_check
+        tr '\n' ' ' < "$1"
     fi
 }
 

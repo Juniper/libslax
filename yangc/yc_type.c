@@ -1116,6 +1116,7 @@ yc_type_build (yc_typeset_t *tsp, yc_modinfo_t *mip, yc_stmt_id_t id)
                                              parent->yt_enums[i].yen_name);
 
                 if (yep) {
+                    free(yep->yen_name);
                     *yep = parent->yt_enums[i];
                     yep->yen_name = strdup(parent->yt_enums[i].yen_name);
                 }

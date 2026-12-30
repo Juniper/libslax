@@ -686,14 +686,21 @@ main (int argc, char **argv)
         return 1;
     }
 
+    int rc;
+
     if (validate) {
         slaxEnable(SLAX_ENABLE);
-        return yangc_validate(&vopts, is_edit, argc - optind, argv + optind);
+        rc = yangc_validate(&vopts, is_edit, argc - optind, argv + optind);
+    } else {
+        rc = yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,
+                           dump_types, tree, dump_finish, dump_xpath,
+                           values_file, &features,
+                           out_form, gflags, parse_only, &paths, &implemented,
+                           argc - optind, argv + optind) ? 1 : 0;
     }
 
-    return yangc_compile(outfile, dump_stmts, dump_modules, dump_defs,
-                         dump_types, tree, dump_finish, dump_xpath,
-                         values_file, &features,
-                         out_form, gflags, parse_only, &paths, &implemented,
-                         argc - optind, argv + optind) ? 1 : 0;
+    free(features.ys_items);
+    free(implemented.ys_items);
+    free(paths.ys_items);
+    return rc;
 }
