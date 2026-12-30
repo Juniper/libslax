@@ -1,0 +1,48 @@
+version 1.2;
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+/*
+ * JSON output of values with no bare form, names that need escapes,
+ * and control characters.  An empty "number" or "null" value is
+ * written as null, an empty "true" or "false" as its type; a name
+ * repeated into an array is escaped like a single one; a control
+ * character with no short escape becomes \u00XX.  Expected:
+ * 
+ * {
+ * "n": null,
+ * "t": true,
+ * "f": false,
+ * "z": null,
+ * "w": null,
+ * "q\"x": [
+ * "1",
+ * "2"
+ * ],
+ * "c": "a\fb\u0001c\u001fd\te",
+ * "good-as-json": "{ \"good\": null, \"x\": \"1\" }\n"
+ * }
+ */
+output-method xml;
+
+main <top> {
+    <n type="number">;
+    <t type="true">;
+    <f type="false">;
+    <z type="null">;
+    <w type="number"> ;
+    <a name='q"x'> "1";
+    <a name='q"x'> "2";
+    <c> "a�b�c�d	e";
+    
+    /* A bare data type on an empty element, from set-node-type() */
+    var $good = <gc> {
+        <good>;
+    }
+    expr xutil:set-node-type($good/gc/good, "boolean");
+    var $w = <gw> {
+        copy-of $good/gc/good;
+        <x> "1";
+    }
+    <good-as-json> xutil:xml-to-json($w/gw);
+}

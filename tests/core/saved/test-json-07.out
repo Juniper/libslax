@@ -1,0 +1,13 @@
+{
+    "n": null,
+    "t": true,
+    "f": false,
+    "z": null,
+    "w": null,
+    "q\"x": [
+        "1",
+        "2"
+    ],
+    "c": "a\fb\u0001c\u001fd\te",
+    "good-as-json": "{ \"good\": null, \"x\": \"1\" }\n"
+}

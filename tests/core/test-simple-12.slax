@@ -1,0 +1,14 @@
+version 1.2;
+
+/*
+ * Attribute values holding both quote characters (todo V43).  The
+ * SLAX writer escapes the double quotes, so the .slax2 output parses
+ * back.  Expected output:
+ *
+ *   <out v="x&amp;y&quot;q'" w="a\b&quot;c'hand" s="one&quot;two"
+ *        t="three'four">p"q'r</out>
+ */
+match / {
+    <out v="x&y\"q'" w="a\\b\"c'" _ doc/thing s="one\"two"
+         t="three'four"> "p\"q'r";
+}

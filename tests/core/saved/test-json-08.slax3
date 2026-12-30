@@ -1,0 +1,26 @@
+version 1.2;
+
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+/*
+ * A long single-line JSON value: 300 members of two-character
+ * values, so that one write ends exactly at the end of the writer's
+ * buffer.  Expected: <length>4093</length> (4092 characters and the
+ * newline), and <json> holding '{ "k0": "xx", "k1": "xx", ...
+ * "k299": "xx" }', with no member missing.
+ */
+main {
+    var $w := <w> {
+        for $i (0 ... 299) {
+            <element name="k" _ $i> "xx";
+        }
+        
+    }
+    
+    <top> {
+        var $json = xutil:xml-to-json($w/w);
+        
+        <length> string-length($json);
+        <json> $json;
+    }
+}

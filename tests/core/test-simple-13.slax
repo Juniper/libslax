@@ -1,0 +1,19 @@
+version 1.2;
+
+/*
+ * The "slax-ext" prefix is reserved, like "slax": the SLAX writer
+ * leaves out its "ns" statement, so the parser supplies it for an
+ * unbound function call (todo V61).  Expected output:
+ *
+ *   <out><a>10</a><n>1</n><s>str</s></out>
+ */
+match / {
+    var $v = {
+        <x> doc/a;
+    }
+    <out> {
+        <a> slax-ext:no-rtf($v)/x;
+        <n> count(slax-ext:no-rtf($v)/x);
+        <s> slax-ext:no-rtf("str");
+    }
+}
