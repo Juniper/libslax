@@ -356,8 +356,8 @@ already expect to be reached as `<libxml/...>`.
 
 `libbxml` must build before `libbxslt`, which must build before any new
 consumer -- the top-level `Makefile.am`'s `SUBDIRS` already enforces this
-(`libpsu, parrotdb, libbxml, libbxslt, libslax, libxi, extensions,
-slaxproc, ...`). A new module's directory needs:
+(`libpsu, parrotdb, libnus, libbxml, libback, libbxslt, libpin, libslax,
+extensions, slaxproc, ...`). A new module's directory needs:
 
 - An entry in `SUBDIRS`, positioned after `libbxslt` (or after `libbxml`
   alone, if it only touches libxml and never libxslt).
