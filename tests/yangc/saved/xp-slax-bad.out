@@ -1,0 +1,4 @@
+../../../tests/yangc/xp-slax-bad.xml:3: error: /xp-slax:top/eq: node is not allowed: its when condition is false [unknown-element]
+../../../tests/yangc/xp-slax-bad.xml:3: error: /xp-slax:top/pf: must condition 'slax:printf('%s-%s', string(../a), string(../b)) = '1-x'' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/xp-slax-bad.xml:3: error: /xp-slax:top/jn: must condition 'slax:join('-', string(../a), string(../b)) = '1-x'' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/xp-slax-bad.xml:3: warning: /xp-slax:top/nofn: cannot evaluate must 'slax:nosuch(../b) = 'x'': unknown function 'slax:nosuch' [operation-failed]

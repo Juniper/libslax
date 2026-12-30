@@ -1,0 +1,1 @@
+../../../tests/yangc/xp-def-bad.xml:3: error: /xp-def:top/val: must condition 'current() <= ../lim' not satisfied [operation-failed, must-violation]

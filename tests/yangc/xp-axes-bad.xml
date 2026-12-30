@@ -1,0 +1,7 @@
+<config>
+  <top xmlns="urn:test:xp-axes">
+    <a>9</a><b>20</b><c>8</c>
+    <sub><d>7</d></sub>
+    <e>6</e>
+  </top>
+</config>

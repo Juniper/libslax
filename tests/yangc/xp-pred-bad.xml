@@ -1,0 +1,11 @@
+<config>
+  <top xmlns="urn:test:xp-pred">
+    <item><k>zero</k><v>1</v><on>true</on></item>
+    <item><k>three</k><v>1</v><on>false</on></item>
+    <item><k>two</k><v>1</v><on>false</on></item>
+    <deep><inner><tag>y</tag></inner></deep>
+    <n>5</n>
+    <desc>d</desc><num>d</num><lastk>d</lastk><pos>d</pos><bool>d</bool>
+    <cmp>d</cmp><nest>d</nest><nested2>d</nested2><cnt>d</cnt>
+  </top>
+</config>

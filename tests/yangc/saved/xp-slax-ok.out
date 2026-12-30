@@ -1,0 +1,1 @@
+../../../tests/yangc/xp-slax-ok.xml:3: warning: /xp-slax:top/nofn: cannot evaluate must 'slax:nosuch(../b) = 'x'': unknown function 'slax:nosuch' [operation-failed]

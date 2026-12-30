@@ -1,0 +1,6 @@
+<config>
+  <top xmlns="urn:test:xp-func" xmlns:xf="urn:test:xp-func">
+    <c>xf:dark-red</c><mode>fast</mode>
+    <fromdf>d</fromdf><self>d</self><ev>d</ev><evcmp>d</evcmp>
+  </top>
+</config>

@@ -1,0 +1,3 @@
+../../../tests/yangc/xp-func-bad.xml:4: error: /xp-func:top/fromdf: must condition 'derived-from(../c, 'xf:red')' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/xp-func-bad.xml:4: error: /xp-func:top/ev: must condition 'enum-value(../mode) = 10' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/xp-func-bad.xml:4: error: /xp-func:top/evcmp: must condition 'enum-value(../mode) < 15' not satisfied [operation-failed, must-violation]

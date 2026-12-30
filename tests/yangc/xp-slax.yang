@@ -1,0 +1,17 @@
+module xp-slax {
+    yang-version 1.1;
+    namespace "urn:test:xp-slax";
+    prefix xs;
+
+    import slax { prefix slax; }
+
+    container top {
+        leaf a { type uint8; }
+        leaf b { type string; }
+        leaf eq { type string; when "../a == 1"; }
+        leaf lit { type string; must "slax:printf('%s-%s', 'a', 'b') = 'a-b'"; }
+        leaf pf { type string; must "slax:printf('%s-%s', string(../a), string(../b)) = '1-x'"; }
+        leaf jn { type string; must "slax:join('-', string(../a), string(../b)) = '1-x'"; }
+        leaf nofn { type string; must "slax:nosuch(../b) = 'x'"; }
+    }
+}

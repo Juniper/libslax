@@ -1,0 +1,30 @@
+module xp-pred {
+    yang-version 1.1;
+    namespace "urn:test:xp-pred";
+    prefix xp;
+
+    container top {
+        list item {
+            key k;
+            leaf k { type string; }
+            leaf v { type uint8; }
+            leaf on { type boolean; }
+        }
+        container deep {
+            container inner {
+                leaf tag { type string; }
+            }
+        }
+        leaf-list n { type uint8; }
+
+        leaf desc { type string; must "//tag = 'x'"; }
+        leaf num { type string; must "../item[2]/k = 'two'"; }
+        leaf lastk { type string; must "../item[last()]/k = 'three'"; }
+        leaf pos { type string; must "../item[position() = 1]/k = 'one'"; }
+        leaf bool { type string; must "../item[on = 'true']/k = 'two'"; }
+        leaf cmp { type string; must "count(../item[v > 1]) = 2"; }
+        leaf nest { type string; must "../item[v = ../item[k = 'one']/v + 1]/k = 'two'"; }
+        leaf nested2 { type string; must "../item[../n[. = 7]][1]/k = 'one'"; }
+        leaf cnt { type string; must "count(../n[position() > 1]) = 2"; }
+    }
+}

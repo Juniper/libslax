@@ -1,0 +1,21 @@
+module xp-def {
+    yang-version 1.1;
+    namespace "urn:test:xp-def";
+    prefix xd;
+
+    container top {
+        leaf lim { type uint8; default 5; }
+        leaf val {
+            type uint8;
+            must "current() <= ../lim";
+        }
+        container sub {
+            leaf flag { type boolean; default true; }
+        }
+        leaf dep {
+            type string;
+            when "../sub/flag = 'true'";
+        }
+        leaf tag { type string; must "../lim = 5"; }
+    }
+}

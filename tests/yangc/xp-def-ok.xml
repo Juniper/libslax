@@ -1,0 +1,5 @@
+<config>
+  <top xmlns="urn:test:xp-def">
+    <val>5</val><dep>x</dep><tag>t</tag>
+  </top>
+</config>

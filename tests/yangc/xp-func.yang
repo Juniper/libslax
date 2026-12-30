@@ -1,0 +1,32 @@
+module xp-func {
+    yang-version 1.1;
+    namespace "urn:test:xp-func";
+    prefix xf;
+
+    identity color;
+    identity red { base color; }
+    identity dark-red { base red; }
+    identity blue { base color; }
+
+    container top {
+        leaf c { type identityref { base color; } }
+        leaf mode { type enumeration { enum fast { value 10; } enum slow { value 20; } } }
+        leaf fromdf {
+            type string;
+            must "derived-from(../c, 'xf:color')";
+            must "derived-from(../c, 'xf:red')";
+        }
+        leaf self {
+            type string;
+            must "not(derived-from(../c, 'xf:dark-red'))";
+        }
+        leaf ev {
+            type string;
+            must "enum-value(../mode) = 10";
+        }
+        leaf evcmp {
+            type string;
+            must "enum-value(../mode) < 15";
+        }
+    }
+}

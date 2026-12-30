@@ -1,0 +1,35 @@
+module xp-axes {
+    yang-version 1.1;
+    namespace "urn:test:xp-axes";
+    prefix xa;
+
+    container top {
+        leaf a {
+            type uint8;
+            must "following-sibling::b = 2";
+        }
+        leaf b {
+            type uint8;
+            must "preceding-sibling::a = 1";
+            must "self::b < 10";
+        }
+        leaf c {
+            type uint8;
+            must "parent::top/a = 1";
+            must "ancestor::top/b = 2";
+        }
+        container sub {
+            leaf d {
+                type uint8;
+                must "ancestor::top/a = 1";
+                must "ancestor-or-self::top/c = 3";
+                must "../../a = 1";
+            }
+        }
+        leaf e {
+            type uint8;
+            must "descendant-or-self::e = 5";
+        }
+        must "descendant::d = 4";
+    }
+}

@@ -1,0 +1,5 @@
+<config>
+  <top xmlns="urn:test:xp-slax">
+    <a>1</a><b>x</b><eq>e</eq><lit>l</lit><pf>p</pf><jn>j</jn><nofn>f</nofn>
+  </top>
+</config>
