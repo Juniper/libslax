@@ -2,7 +2,64 @@ Compiling YANG with yangc
 =========================
 
 yangc compiles YANG (or YIN) modules into a schema database, a single
-file that other tools open read-only.
+file that other tools open read-only.  The same program then checks
+NETCONF data against that database and applies edit-config requests.
+
+Use it to:
+
+- check that a YANG module is correct, with file and line numbers;
+- see a module's tree, or convert it between YANG and YIN;
+- check a configuration, rpc or notification before it is sent to a
+  device, or a device's reply after;
+- test what an edit-config would do, without touching the device.
+
+For how it works inside, see ``yangc-internals.rst``.
+
+Quick start
+-----------
+
+Given ``example-if.yang``::
+
+    module example-if {
+      yang-version 1.1;
+      namespace "urn:example:if";
+      prefix ex;
+
+      container interfaces {
+        list interface {
+          key name;
+          leaf name { type string; }
+          leaf mtu { type uint16 { range "68..9000"; } default 1500; }
+          leaf enabled { type boolean; default true; }
+          leaf speed { type uint32; must ". >= 10"; }
+        }
+      }
+    }
+
+Compile it.  No output means no problems::
+
+    % yangc -o example-if.ydb example-if.yang
+
+Look at it::
+
+    % yangc --tree example-if.yang
+    module: example-if
+      +--rw interfaces
+         +--rw interface* [name]
+            +--rw name  string
+            +--rw mtu?  uint16
+            +--rw enabled?  boolean
+            +--rw speed?  uint32
+
+Check some data against it::
+
+    % yangc validate -s example-if.ydb bad.xml
+    bad.xml:3: error: /example-if:interfaces/interface[name='ge-0']/mtu: value 50 does not satisfy '68..9000' [invalid-value]
+    bad.xml:4: error: /example-if:interfaces/interface[name='ge-1']/bogus: unknown element [unknown-element]
+    bad.xml:3: error: /example-if:interfaces/interface[name='ge-0']/speed: must condition '. >= 10' not satisfied [operation-failed, must-violation]
+
+The exit status is 0 if all is well and 1 if there were errors, so
+yangc can be used in scripts and build rules.
 
 Usage
 -----
@@ -54,6 +111,29 @@ Options
 ``--msg-ids``
     Append ``[id]`` to each message.
 
+Compiling
+---------
+
+Imported modules are found on the search path, so name only the
+modules you want::
+
+    % yangc -p yang/ietf -o router.ydb router.yang
+
+Several modules, with one only imported and a feature turned off::
+
+    % yangc -p yang -i ietf-interfaces -F router:bgp -o all.ydb \
+          router.yang router-bgp.yang
+
+Warnings do not stop the compile.  To make a build fail on them, or to
+accept one you know about::
+
+    % yangc -W error -W no-stmt-order -o router.ydb router.yang
+
+Find the id to use with ``--msg-ids``; it is shown in brackets::
+
+    % yangc --msg-ids broken.yang
+    broken.yang:1:1: error: expected 'module' or 'submodule', not 'leaf' [error]
+
 Inspection
 ----------
 
@@ -82,6 +162,13 @@ Inspection
     data, rpc and notification trees, identities and features.  A
     file that is damaged, incomplete or from another version is
     refused with a message and exit status 1.
+
+Examples::
+
+    % yangc --yin router.yang > router.yin     # YANG to YIN
+    % yangc --yang router.yin                  # and back
+    % yangc --tree-detail router.yang          # add types, defaults, keys
+    % yangc --dump-db router.ydb               # what was stored
 
 Validation
 ----------
@@ -139,6 +226,32 @@ error or warning.  The exit status is 1 if any file has errors.
 The checks follow RFC 7950 section 15 and the error tags of RFC 6241
 Appendix A.  Data is never modified, except by ``--defaults``.
 
+Examples:
+
+Check a candidate configuration before loading it::
+
+    % yangc validate -s router.ydb candidate.xml
+
+Check only structure and values, for a fragment that is not a whole
+configuration::
+
+    % yangc validate -s router.ydb --rules partial fragment.xml
+
+Give errors as NETCONF ``<rpc-error>`` elements or as RFC 8040 JSON,
+for a tool that reads them::
+
+    % yangc validate -s router.ydb --format json candidate.xml
+
+Fill in the defaults::
+
+    % yangc validate -s router.ydb --defaults good.xml
+    <config>
+      <interfaces xmlns="urn:example:if">
+        <interface><name>ge-0</name><mtu>9000</mtu><enabled>true</enabled></interface>
+      </interfaces>
+    </config>
+
+
 Applying edits
 --------------
 
@@ -179,6 +292,39 @@ edit touched whose ``when`` is false is an error.
 
 ``--format text|xml|json``
     Error format, as for ``validate``.
+
+Example.  ``edit.xml`` merges a new MTU into ``ge-0`` and creates
+``ge-9``::
+
+    <edit-config xmlns="urn:ietf:params:xml:ns:netconf:base:1.0">
+      <target><running/></target>
+      <config>
+        <interfaces xmlns="urn:example:if">
+          <interface><name>ge-0</name><mtu>1400</mtu></interface>
+          <interface xmlns:nc="urn:ietf:params:xml:ns:netconf:base:1.0"
+                     nc:operation="create"><name>ge-9</name></interface>
+        </interfaces>
+      </config>
+    </edit-config>
+
+::
+
+    % yangc edit -s example-if.ydb --running good.xml edit.xml
+    <config>
+      <interfaces xmlns="urn:example:if">
+        <interface><name>ge-0</name><mtu>1400</mtu></interface>
+        <interface><name>ge-9</name></interface>
+      </interfaces>
+    </config>
+
+To see only whether it would work::
+
+    % yangc edit -s example-if.ydb --running good.xml \
+          --test-option test-only edit.xml
+    ok (not applied)
+
+Nothing is written to ``good.xml``; redirect the output to keep the
+result.
 
 Limits
 ------

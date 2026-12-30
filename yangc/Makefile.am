@@ -87,7 +87,7 @@ libyangc_la_LIBADD = \
 
 bin_PROGRAMS = yangc
 
-yangc_SOURCES = yangc_main.c
+yangc_SOURCES = yangc.c
 
 # yangc also links libslax, for the stylesheet-side extensions used
 # by later phases.
