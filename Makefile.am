@@ -21,6 +21,7 @@ SUBDIRS = \
     libslax \
     extensions \
     slaxproc \
+    libyangc \
     yangc \
     tests \
     doc \

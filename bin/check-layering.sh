@@ -270,8 +270,8 @@ fi
 # Check 6: yangc.  No other library includes a yangc header, and
 # libyangc includes no libslax header (yangc the program may).
 #
-if [ $# -eq 0 ] && [ -d "$SRCDIR/yangc" ]; then
-    ls "$SRCDIR/yangc"/*.h 2>/dev/null | sed 's,.*/,,' \
+if [ $# -eq 0 ] && [ -d "$SRCDIR/libyangc" ]; then
+    ls "$SRCDIR/libyangc"/*.h 2>/dev/null | sed 's,.*/,,' \
         > "$WORKDIR/yangc-headers"
 
     for dir in libpsu parrotdb libnus libback libbxml libbxslt libpin \
@@ -287,7 +287,7 @@ if [ $# -eq 0 ] && [ -d "$SRCDIR/yangc" ]; then
             done
     done > "$WORKDIR/out-yangc"
 
-    for path in "$SRCDIR"/yangc/yc_*.[ch] "$SRCDIR"/yangc/yangc.h; do
+    for path in "$SRCDIR"/libyangc/yc_*.[ch] "$SRCDIR"/libyangc/yangc.h; do
         [ -f "$path" ] || continue
         perl -ne 'print "$.: $_" if /^\s*#\s*include\s*[<"](?:libslax\/|slax(?!config\.h))[^>"]*[>"]/' \
             "$path" | sed "s,^,$path:," | sed 's/$/ (libyangc includes libslax)/'

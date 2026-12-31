@@ -2265,6 +2265,7 @@ AC_CONFIG_FILES([
   extensions/db/sqlite/Makefile
   extensions/xutil/Makefile
   slaxproc/Makefile
+  libyangc/Makefile
   yangc/Makefile
   tests/Makefile
   tests/base/Makefile
