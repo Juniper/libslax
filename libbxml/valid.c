@@ -2727,7 +2727,14 @@ xmlIsRef (xmlDoc *doc, xmlNode *elem, xmlAttr *attr)
     if (doc->intSubset == NULL && doc->extSubset == NULL) {
         return 0;
     } else if (doc->type == XML_HTML_DOCUMENT_NODE) {
-        /* TODO @@@ */
+        /*
+         * The doc comment above promises a name-based heuristic for
+         * an HTML document without a DTD, but no such branch exists
+         * anywhere in this function; it just returns 0.  This
+         * function is itself deprecated and slated for removal, so a
+         * real heuristic here would be new feature work sunk into
+         * dead-end API.  Left as-is.
+         */
         return 0;
     } else {
         xmlAttributePtr attrDecl;

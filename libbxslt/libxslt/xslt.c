@@ -1841,11 +1841,18 @@ xsltParseTemplateContent (xsltStylesheetPtr style, xmlNodePtr templ)
 
             if (IS_XSLT_NAME(cur, "text")) {
                 /*
-		* TODO: Processing of xsl:text should be moved to
-		*   xsltPreprocessStylesheet(), since otherwise this
-		*   will be performed for every multiply included
-		*   stylesheet; i.e. this here is not skipped with
-		*   the use of the style->nopreproc flag.
+		* This xsl:text handling runs here, per template, rather
+		* than once in xsltPreprocessStylesheet() under the
+		* style->nopreproc gate, so it re-runs for every module
+		* included from more than one place.  That is wasted
+		* traversal time, not wrong output: the effect below is
+		* replacing each xsl:text element with its child text
+		* nodes, which is idempotent, so a second pass over an
+		* already-processed shared tree finds nothing left to do.
+		* Moving it means relocating this block out of per-template
+		* parsing into the one-time preprocessing pass, which would
+		* touch every xsl:text instruction in every stylesheet for
+		* a performance-only gain; left as-is.
 		*/
                 if (xmlNodeGetChildren(cur) != NULL) {
                     xmlChar *prop;

@@ -5025,14 +5025,18 @@ xmlGetNodePath (const xmlNode *node)
             }
 
             /*
-             * Thumbler index computation
-	     * TODO: the occurrence test seems bogus for namespaced names
+             * Thumbler index computation.  A generic (rendered "*")
+             * element only collides with a sibling that would also
+             * render as "*"; it cannot collide with one that has its
+             * own distinct name/namespace, so the occurrence test
+             * must not short-circuit unconditionally on "generic".
              */
             tmp = cur->prev;
             while (tmp != NULL) {
                 if (tmp->type == XML_ELEMENT_NODE
                     && (generic
-                        || (xmlStrEqual(cur->name, tmp->name)
+                        ? (tmp->ns != NULL && tmp->ns->prefix == NULL)
+                        : (xmlStrEqual(cur->name, tmp->name)
                             && ((tmp->ns == cur->ns)
                                 || ((tmp->ns != NULL) && (cur->ns != NULL)
                                     && (xmlStrEqual(cur->ns->prefix,
@@ -5045,7 +5049,8 @@ xmlGetNodePath (const xmlNode *node)
                 while (tmp != NULL && occur == 0) {
                     if (tmp->type == XML_ELEMENT_NODE
                         && (generic
-                            || (xmlStrEqual(cur->name, tmp->name)
+                            ? (tmp->ns != NULL && tmp->ns->prefix == NULL)
+                            : (xmlStrEqual(cur->name, tmp->name)
                                 && ((tmp->ns == cur->ns)
                                     || ((tmp->ns != NULL) && (cur->ns != NULL)
                                         && (xmlStrEqual(cur->ns->prefix,

@@ -5939,30 +5939,35 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
     } break;
     case XML_SCHEMAS_GYEAR: {
         char buf[30];
-        /* TODO: Unclear in XML Schema 1.0 */
-        /* TODO: What to do with the timezone? */
+        /*
+         * Canonical form for a gregorian-fragment type is undefined
+         * in XML Schema 1.0 (see the doc comment above), and this
+         * drops any timezone instead of normalizing to UTC as the
+         * TIME/DATE/DATETIME cases below do, so two values differing
+         * only in timezone can canonicalize to the same string.
+         * Left as-is: normalizing a partial value to UTC can shift
+         * the visible year/month/day across a boundary, which is
+         * exactly the ambiguity 1.0 avoids by leaving this undefined.
+         */
         snprintf(buf, 30, "%04ld", val->value.date.year);
         *retValue = xmlStrdup(xmlCharConstFromChar(buf));
     } break;
     case XML_SCHEMAS_GMONTH: {
-        /* TODO: Unclear in XML Schema 1.0 */
-        /* TODO: What to do with the timezone? */
+        /* Same gap as XML_SCHEMAS_GYEAR above: timezone dropped. */
         *retValue = xmlMalloc(6);
         if (*retValue == NULL)
             return -1;
         snprintf(const_drop(*retValue), 6, "--%02u", val->value.date.mon);
     } break;
     case XML_SCHEMAS_GDAY: {
-        /* TODO: Unclear in XML Schema 1.0 */
-        /* TODO: What to do with the timezone? */
+        /* Same gap as XML_SCHEMAS_GYEAR above: timezone dropped. */
         *retValue = xmlMalloc(6);
         if (*retValue == NULL)
             return -1;
         snprintf(const_drop(*retValue), 6, "---%02u", val->value.date.day);
     } break;
     case XML_SCHEMAS_GMONTHDAY: {
-        /* TODO: Unclear in XML Schema 1.0 */
-        /* TODO: What to do with the timezone? */
+        /* Same gap as XML_SCHEMAS_GYEAR above: timezone dropped. */
         *retValue = xmlMalloc(8);
         if (*retValue == NULL)
             return -1;
@@ -5971,8 +5976,7 @@ xmlSchemaGetCanonValue (xmlSchemaVal *val, const xmlChar **retValue)
     } break;
     case XML_SCHEMAS_GYEARMONTH: {
         char buf[35];
-        /* TODO: Unclear in XML Schema 1.0 */
-        /* TODO: What to do with the timezone? */
+        /* Same gap as XML_SCHEMAS_GYEAR above: timezone dropped. */
         if (val->value.date.year < 0)
             snprintf(buf, 35, "-%04ld-%02u", labs(val->value.date.year),
                      val->value.date.mon);
