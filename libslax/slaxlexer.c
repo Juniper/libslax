@@ -1847,7 +1847,7 @@ slaxComplainConsider (slax_data_t *sdp UNUSED, const char *fmt, ...)
  * echo silently vanishing.
  */
 static void
-slaxComplainAtv (slax_data_t *sdp, int iserr, int lineno, int col,
+slaxComplainAtv (slax_data_t *sdp, int iserr, int count, int lineno, int col,
 		 const char *fmt, va_list vap)
 {
     const char *fn = sdp->sd_filename[0] ? sdp->sd_filename : NULL;
@@ -1857,7 +1857,7 @@ slaxComplainAtv (slax_data_t *sdp, int iserr, int lineno, int col,
     if (source_line != NULL && line != lineno)
 	col = strlen(source_line) + 1; /* Point just past the last char */
 
-    if (iserr)
+    if (count)
 	sdp->sd_errors += 1;
 
     psu_complainv(fn, line, col, !iserr, source_line, fmt, vap);
@@ -1872,7 +1872,7 @@ slaxComplain (slax_data_t *sdp, int iserr, const char *fmt, ...)
     va_list vap;
 
     va_start(vap, fmt);
-    slaxComplainAtv(sdp, iserr, sdp->sd_line, sdp->sd_col, fmt, vap);
+    slaxComplainAtv(sdp, iserr, iserr, sdp->sd_line, sdp->sd_col, fmt, vap);
     va_end(vap);
 
     return 0;
@@ -1881,16 +1881,16 @@ slaxComplain (slax_data_t *sdp, int iserr, const char *fmt, ...)
 /*
  * Like slaxComplain(), but report against an explicit line and column
  * instead of the current token, e.g. the start of an unterminated
- * comment.
+ * comment.  'count' says whether the report bumps sd_errors.
  */
 static void
-slaxComplainAt (slax_data_t *sdp, int iserr, int lineno, int col,
+slaxComplainAt (slax_data_t *sdp, int iserr, int count, int lineno, int col,
 		const char *fmt, ...)
 {
     va_list vap;
 
     va_start(vap, fmt);
-    slaxComplainAtv(sdp, iserr, lineno, col, fmt, vap);
+    slaxComplainAtv(sdp, iserr, count, lineno, col, fmt, vap);
     va_end(vap);
 }
 
@@ -1916,8 +1916,8 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
     int line = open_comment ? sdp->sd_comment_line : sdp->sd_line;
     int col = open_comment ? sdp->sd_comment_col : sdp->sd_col;
 
-    if (strncmp(str, leader2, sizeof(leader2) - 1) != 0)
-	sdp->sd_errors += 1;
+    /* The recovery note follows an error that was already counted */
+    int counted = (strncmp(str, leader2, sizeof(leader2) - 1) != 0);
 
     if (token == NULL)
 	token = slaxTokenNameFancy[slaxTokenTranslate(sdp->sd_last)];
@@ -1998,7 +1998,7 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
 	if (msg) {
 	    if (buf[0])
 		slaxComplainConsider(sdp, "%s", buf);
-	    slaxComplainAt(sdp, 1, line, col, "%s", msg);
+	    slaxComplainAt(sdp, 1, counted, line, col, "%s", msg);
 	    xmlFree(msg);
 	    return 0;
 	}
@@ -2007,7 +2007,7 @@ slaxYyerror (slax_data_t *sdp, const char *str, slax_string_t *value,
     if (buf[0])
 	slaxComplainConsider(sdp, "%s", buf);
 
-    slaxComplainAt(sdp, 1, line, col, "%s%s%s%s%s",
+    slaxComplainAt(sdp, 1, counted, line, col, "%s%s%s%s%s",
 		   str,
 		   token ? " before " : "", token ?: "",
 		   token && trunc ? "... " : "",

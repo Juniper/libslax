@@ -148,7 +148,7 @@ slaxExpectingError (slax_data_t *sdp, const char *token,
  * echoed source line, caret, optional "consider" hint) against sdp's
  * current position (sd_filename/sd_line/sd_col, i.e. the most recently
  * lexed token).  'iserr' selects "error" (non-zero) vs "warning" (zero)
- * and, for an error, increments sd_errors the same way slaxYyerror does.
+ * and, for an error, increments sd_errors.
  */
 int
 #ifdef HAVE_PRINTFLIKE

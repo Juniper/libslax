@@ -3079,8 +3079,17 @@ xsltReportFatalError (xmlNodePtr cur, const char *message, const char *note,
         for ( ; *sep != '\0' && n < (int) sizeof(caret) - 1; sep++)
             caret[n++] = *sep;
 
-        for (i = 1; i < col && n < (int) sizeof(caret) - 1; i++)
-            caret[n++] = ' ';
+        /*
+         * Copy tabs from the source line into the padding, so the
+         * caret lands under its column however tabs are expanded.
+         */
+        const char *sp = srcline;
+
+        for (i = 1; i < col && n < (int) sizeof(caret) - 1; i++) {
+            caret[n++] = (*sp == '\t') ? '\t' : ' ';
+            if (*sp != '\0')
+                sp += 1;
+        }
 
         if (n < (int) sizeof(caret) - 1)
             caret[n++] = '^';

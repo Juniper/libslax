@@ -177,8 +177,22 @@ psu_complainv (const char *filename, int line, int col, int is_warning,
 
 	fprintf(stderr, "%*s | %s\n", gutter, linebuf, source_line);
 
-	if (col > 0)
-	    fprintf(stderr, "%*s | %*s^\n", gutter, "", col - 1, "");
+	if (col > 0) {
+	    /*
+	     * Copy tabs from the source line into the padding, so the
+	     * caret lands under its column however tabs are expanded.
+	     */
+	    const char *sp = source_line;
+	    int i;
+
+	    fprintf(stderr, "%*s | ", gutter, "");
+	    for (i = 1; i < col; i++) {
+		fputc((*sp == '\t') ? '\t' : ' ', stderr);
+		if (*sp != '\0')
+		    sp += 1;
+	    }
+	    fputs("^\n", stderr);
+	}
     }
 
     /* A note sits under the gutter's bar, as xsltReportFatalError's */
