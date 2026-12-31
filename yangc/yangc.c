@@ -20,11 +20,7 @@
 #include <getopt.h>
 
 #include "slaxconfig.h"
-#include "yc_int.h"
-#include "yc_defs.h"
-#include "yc_type.h"
-#include "yc_build.h"
-#include "yc_store.h"
+#include "yangc.h"
 #include "yc_valid.h"
 #include "yc_data.h"
 #include <libxml/parser.h>
@@ -77,7 +73,7 @@ yangc_dump_db (const char *filename)
         return 1;
     }
 
-    yc_store_dump(dbp, stdout);
+    yc_db_dump(dbp, stdout);
     yc_db_close(dbp);
     return 0;
 }
@@ -100,7 +96,7 @@ yangc_edit_file (yc_valid_t *vh, xmlDocPtr running, const char *name,
     xmlDocPtr tdoc = xmlCopyDoc(running, 1);
     yc_edit_opts_t eo;
     yc_eformat_t fmt = YC_EF_TEXT;
-    int commit = FALSE, count;
+    int commit = 0, count;
 
     if (rdoc == NULL) {
         fprintf(stderr, "yangc: cannot parse '%s'\n", name);
@@ -163,8 +159,10 @@ typedef struct yangc_vopts_s {
 } yangc_vopts_t;
 
 static void
-yangc_verror (void *ctx UNUSED, const yc_error_t *ep UNUSED)
+yangc_verror (void *ctx, const yc_error_t *ep)
 {
+    (void) ctx;
+    (void) ep;
 }
 
 /* Print the path and data type tag of each leaf, for tests */
@@ -206,7 +204,7 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
     int count = 0;
 
     if (ynp)
-        top = yc_nus_load_file(ynp, name, FALSE);
+        top = yc_nus_load_file(ynp, name, 0);
     else
         top = docp ? xmlDocGetRootElement(docp) : NULL;
     if (top == NULL) {
@@ -236,7 +234,7 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
         yc_dnode_t rtop = NULL;
 
         if (vop->yvo_request && ynp)
-            rtop = yc_nus_load_file(ynp, vop->yvo_request, FALSE);
+            rtop = yc_nus_load_file(ynp, vop->yvo_request, 0);
         else if (vop->yvo_request) {
             rdoc = xmlReadFile(vop->yvo_request, NULL, XML_PARSE_NONET);
             rtop = rdoc ? xmlDocGetRootElement(rdoc) : NULL;
@@ -341,7 +339,7 @@ yangc_validate (yangc_vopts_t *vop, int is_edit, int argc, char **argv)
     yc_valid_set_error_func(vh, yangc_verror, NULL);
 
     if (vop->yvo_running && vop->yvo_nus) {
-        nrunning = yc_nus_load_file(vop->yvo_nus, vop->yvo_running, TRUE);
+        nrunning = yc_nus_load_file(vop->yvo_nus, vop->yvo_running, 1);
         if (nrunning == NULL) {
             fprintf(stderr, "yangc: cannot parse '%s'\n", vop->yvo_running);
             rc = 1;
@@ -398,20 +396,9 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
     }
 
     if (parse_only) {
-        for (i = 0; i < argc; i++) {
-            yc_diag_t diag;
-
-            yc_diag_init(&diag, argv[i]);
-            yc_stmt_id_t root = yc_parse_file(dbp, argv[i], &diag);
-
-            yc_diag_flush(&diag, stderr);
-            if (diag.ydg_errors)
+        for (i = 0; i < argc; i++)
+            if (yc_parse_check(dbp, argv[i], dump_stmts ? stdout : NULL))
                 failures += 1;
-            else if (dump_stmts && !yc_stmt_id_is_null(root))
-                yc_stmt_dump(dbp, root, stdout);
-
-            yc_diag_clean(&diag);
-        }
 
         yc_db_close(dbp);
         return failures;
@@ -419,6 +406,7 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
 
     yc_modset_t *msp = yc_modset_open(dbp, gflags);
     yc_modinfo_t **named = calloc(argc, sizeof(*named));
+    unsigned dump = 0;
 
     for (i = 0; i < pathsp->ys_count; i++)
         yc_modset_add_path(msp, pathsp->ys_items[i]);
@@ -440,33 +428,31 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
     }
 
     for (i = 0; i < argc; i++) {
-        if (dump_stmts && named[i] && yc_modinfo_errors(named[i]) == 0)
-            yc_stmt_dump(dbp, yc_modinfo_root(named[i]), stdout);
+        if (named[i] == NULL || yc_modinfo_errors(named[i]) != 0)
+            continue;
 
-        if (out_form == 'y' && named[i] && yc_modinfo_errors(named[i]) == 0)
-            yc_yang_write(dbp, yc_modinfo_root(named[i]), stdout);
-
-        if (out_form == 'x' && named[i] && yc_modinfo_errors(named[i]) == 0) {
-            yc_modset_ops_t ctx;
-            yc_yin_ops_t ops;
-
-            yc_modset_yin_ops(msp, named[i], &ctx, &ops);
-            yc_yin_write(dbp, yc_modinfo_root(named[i]), stdout, &ops);
-        }
+        if (dump_stmts)
+            yc_modinfo_show(msp, named[i], YC_SHOW_STMTS, stdout);
+        if (out_form == 'y')
+            yc_modinfo_show(msp, named[i], YC_SHOW_YANG, stdout);
+        if (out_form == 'x')
+            yc_modinfo_show(msp, named[i], YC_SHOW_YIN, stdout);
     }
 
     if (dump_modules)
-        yc_modset_dump(msp, stdout);
+        dump |= YC_DUMP_MODULES;
     if (dump_defs)
-        yc_defs_dump(msp, stdout);
+        dump |= YC_DUMP_DEFS;
     if (dump_types)
-        yc_types_dump(msp, stdout);
+        dump |= YC_DUMP_TYPES;
     if (tree)
-        yc_build_tree(msp, stdout, tree == 2);
+        dump |= tree == 2 ? YC_DUMP_TREE_DETAIL : YC_DUMP_TREE;
     if (dump_finish)
-        yc_finish_dump(msp, stdout);
+        dump |= YC_DUMP_FINISH;
     if (dump_xpath)
-        yc_finish_dump_xpath(msp, stdout);
+        dump |= YC_DUMP_XPATH;
+    yc_modset_dump_parts(msp, dump, stdout);
+
     if (values_file) {
         FILE *vfp = fopen(values_file, "r");
 
@@ -474,7 +460,7 @@ yangc_compile (const char *outfile, int dump_stmts, int dump_modules,
             fprintf(stderr, "yangc: cannot open '%s'\n", values_file);
             failures += 1;
         } else {
-            yc_types_check_file(msp, vfp, stdout);
+            yc_modset_check_values(msp, vfp, stdout);
             fclose(vfp);
         }
     }
@@ -574,7 +560,7 @@ main (int argc, char **argv)
             break;
 
         case 'I':               /* --msg-ids */
-            yc_diag_set_show_ids(TRUE);
+            yc_diag_set_show_ids(1);
             break;
 
         case 'B':               /* --dump-db */

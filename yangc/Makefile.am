@@ -18,10 +18,6 @@ AM_CFLAGS = \
     -DLIBSLAX_XMLSOFT_NEED_PRIVATE \
     -I${top_builddir} \
     -I${top_srcdir}/libyangc \
-    -I${top_builddir}/libyangc \
-    -I${top_builddir}/parrotdb \
-    -I${top_builddir}/libnus \
-    -I${top_builddir}/libpin \
     -I${top_srcdir} \
     ${LIBXML_CFLAGS} \
     ${LIBXO_CFLAGS} \

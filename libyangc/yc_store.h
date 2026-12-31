@@ -266,24 +266,9 @@ yc_db_name (yc_db_t *dbp, nus_name_id_t id)
     return nus_namepool_string(dbp->yd_work, id);
 }
 
-/*
- * Open an existing db for reading.  It is refused (NULL, with the
- * reason in *whyp) if it is damaged, from another version of yangc,
- * or was never finished.
- */
-yc_db_t *
-yc_db_open_ro (const char *filename, const char **whyp);
-
 /* Return the info header of a db */
 yc_info_t *
 yc_db_info (yc_db_t *dbp);
-
-/*
- * Write the compiled schema of a module set to its db.  The header
- * is finished last.  Return 0 on success.
- */
-int
-yc_store_write (yc_modset_t *msp);
 
 /* Find the data child of a node by namespace owner and name */
 yc_snode_id_t

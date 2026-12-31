@@ -130,10 +130,6 @@ yc_defs_dump (yc_modset_t *msp, FILE *fp);
 void
 yc_defs_free (yc_modset_t *msp);
 
-/* Record a "-F module:feat,..." selection */
-void
-yc_modset_add_features (yc_modset_t *msp, const char *spec);
-
 /*
  * Resolve a reference ("name" or "prefix:name") made by statement
  * "from" of file "mip".  Problems are reported at "from"; NULL is

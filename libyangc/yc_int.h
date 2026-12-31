@@ -188,12 +188,6 @@ typedef struct yc_module_s {
 #include "gen/yc_stmt_funcs_gen.h"
 #include "gen/yc_module_funcs_gen.h"
 
-yc_db_t *
-yc_db_open (const char *filename);
-
-void
-yc_db_close (yc_db_t *dbp);
-
 /* Return the argument text of a statement, or NULL if it has none */
 static inline const char *
 yc_stmt_arg (yc_db_t *dbp, const yc_stmt_t *ysp)
@@ -261,15 +255,6 @@ yc_diag_add (yc_diag_t *ydgp, yc_diag_level_t level, unsigned line,
 void
 yc_diag_add_id (yc_diag_t *ydgp, yc_diag_level_t level, const char *id,
                 unsigned line, unsigned col, const char *fmt, ...);
-
-int
-yc_diag_option (const char *arg);
-
-void
-yc_diag_set_max_errors (unsigned max);
-
-void
-yc_diag_set_show_ids (int show);
 
 void
 yc_diag_flush (yc_diag_t *ydgp, FILE *fp);
@@ -448,9 +433,6 @@ yc_arg_check (yc_arg_kind_t kind, const char *arg, int version);
  * keywords, their substatements and their arguments.  Problems go to
  * ydgp.  Return the number of errors found.
  */
-#define YC_GF_IETF_ORDER (1<<0)	/* Out-of-order statements are errors */
-#define YC_GF_STRICT_XPATH (1<<1) /* Reject SLAX syntax in XPath */
-
 unsigned
 yc_grammar_check (yc_db_t *dbp, yc_stmt_id_t root, unsigned flags,
                   yc_diag_t *ydgp);
@@ -461,39 +443,6 @@ yc_grammar_check (yc_db_t *dbp, yc_stmt_id_t root, unsigned flags,
  * include.  Each module is a yc_module_t in the db; the references
  * between them are kept in yc_modinfo_t, in the process.
  */
-typedef struct yc_modset_s yc_modset_t;
-typedef struct yc_modinfo_s yc_modinfo_t;
-
-yc_modset_t *
-yc_modset_open (yc_db_t *dbp, unsigned gflags);
-
-void
-yc_modset_close (yc_modset_t *msp);
-
-/* Add a "-p" directory to the module search path */
-void
-yc_modset_add_path (yc_modset_t *msp, const char *dir);
-
-/* Request that "name" or "name@revision" be implemented ("-i") */
-void
-yc_modset_add_implemented (yc_modset_t *msp, const char *name);
-
-/*
- * Parse and check a named file; it is implemented.  Returns NULL if
- * the file could not be parsed at all.  Imports and includes are
- * followed by yc_modset_run().
- */
-yc_modinfo_t *
-yc_modset_load_file (yc_modset_t *msp, const char *path);
-
-/* Load everything the named files need, then check the whole set */
-void
-yc_modset_run (yc_modset_t *msp);
-
-/* Print the messages of every file, in load order; return error count */
-unsigned
-yc_modset_flush (yc_modset_t *msp, FILE *fp);
-
 /* Print one description of each module, for --dump-modules */
 void
 yc_modset_dump (yc_modset_t *msp, FILE *fp);
@@ -504,9 +453,6 @@ yc_modset_sees (yc_modset_t *msp, yc_modinfo_t *from, yc_modinfo_t *to);
 
 yc_stmt_id_t
 yc_modinfo_root (yc_modinfo_t *mip);
-
-unsigned
-yc_modinfo_errors (yc_modinfo_t *mip);
 
 /*
  * Loader data (yc_load.c).  Shared with the definition resolver

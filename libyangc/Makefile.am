@@ -48,6 +48,7 @@ noinst_HEADERS = \
     yc_vint.h
 
 libyangc_la_SOURCES = \
+    yc_api.c \
     yc_augment.c \
     yc_build.c \
     yc_data_nus.c \

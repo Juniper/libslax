@@ -15,6 +15,21 @@ Pipeline
 5. ``yc_finish.c``, ``yc_leafref.c``, ``yc_xpath.c``: checks.
 6. ``yc_store.c``: flatten the result into the db tables.
 
+Public API
+----------
+
+The installed headers are the whole API; ``yangc`` uses only these:
+
+- ``yangc.h``: diagnostics options, the schema db, and compiling
+  (``yc_modset_*``, ``yc_store_write``, ``yc_modinfo_show``,
+  ``yc_modset_dump_parts``).
+- ``yc_valid.h``: validating and editing data against a db.
+- ``yc_data.h``: the data access callbacks, with XML and libnus
+  implementations.
+
+Everything else (``yc_int.h``, ``yc_store.h``, ...) is internal.
+Wrappers over internals live in ``yc_api.c``.
+
 Diagnostics
 -----------
 
