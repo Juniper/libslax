@@ -5025,11 +5025,12 @@ xmlGetNodePath (const xmlNode *node)
             }
 
             /*
-             * Thumbler index computation.  A generic (rendered "*")
-             * element only collides with a sibling that would also
-             * render as "*"; it cannot collide with one that has its
-             * own distinct name/namespace, so the occurrence test
-             * must not short-circuit unconditionally on "generic".
+             * Sibling/positional index computation.  A generic
+             * (rendered "*") element only collides with a sibling
+             * that would also render as "*"; it cannot collide with
+             * one that has its own distinct name/namespace, so the
+             * occurrence test must not short-circuit unconditionally
+             * on "generic".
              */
             tmp = cur->prev;
             while (tmp != NULL) {
@@ -5066,7 +5067,7 @@ xmlGetNodePath (const xmlNode *node)
             xmlBufCat(buf, xmlCharConstFromChar("/comment()"));
 
             /*
-             * Thumbler index computation
+             * Sibling/positional index computation
              */
             tmp = cur->prev;
             while (tmp != NULL) {
@@ -5090,7 +5091,7 @@ xmlGetNodePath (const xmlNode *node)
             xmlBufCat(buf, xmlCharConstFromChar("/text()"));
 
             /*
-             * Thumbler index computation
+             * Sibling/positional index computation
              */
             tmp = cur->prev;
             while (tmp != NULL) {
@@ -5121,7 +5122,7 @@ xmlGetNodePath (const xmlNode *node)
             xmlBufCat(buf, xmlCharConstFromChar("')"));
 
             /*
-             * Thumbler index computation
+             * Sibling/positional index computation
              */
             tmp = cur->prev;
             while (tmp != NULL) {
