@@ -1,0 +1,9 @@
+version 1.3;
+
+/*
+ * Module included by url-escape.slax
+ */
+
+template report-inc () {
+    <inc> "url-escape-a";
+}

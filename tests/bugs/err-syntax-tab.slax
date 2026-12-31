@@ -1,0 +1,18 @@
+version 1.3;
+
+/*
+ * One syntax error, on a line indented with tabs.  --run and --pin
+ * both report it once ("1 error detected during parsing"), and the
+ * caret line copies the source line's two tabs, so the caret sits
+ * under the "{" at column 8:
+ *
+ *     out/err-syntax-tab.slax:15:8: error: unexpected input: '{'; ...
+ *     15 | <tab><tab>if ( {
+ *        | <tab><tab>     ^
+ */
+main <top> {
+	<a> {
+		if ( {
+		}
+	}
+}

@@ -1,0 +1,45 @@
+version 1.2;
+
+ns p = "urn:p";
+ns q = "urn:q";
+ns xutil extension = "http://xml.libslax.org/xutil";
+
+/*
+ * The set functions compare an element's attributes, in any order,
+ * by name, namespace and value (todo V46), and an element's own
+ * namespace.  Expected output:
+ * 
+ * <top xmlns:p="urn:p" xmlns:q="urn:q">
+ * <common><x k="2" j="3"/><y j="3" k="2"/><w p:k="1"/><p:e/></common>
+ * <distinct><x k="1"/><z/><v p:k="1"/><p:f/></distinct>
+ * </top>
+ */
+var $a = {
+    <x k="1">;
+    <x k="2" j="3">;
+    <y j="3" k="2">;
+    <z>;
+    <w p:k="1">;
+    <v p:k="1">;
+    <p:e>;
+    <p:f>;
+}
+var $b = {
+    <x k="2">;
+    <x j="3" k="2">;
+    <y k="2" j="3">;
+    <z q="1">;
+    <w p:k="1">;
+    <v q:k="1">;
+    <p:e>;
+    <q:f>;
+}
+
+main <top> {
+    <common> {
+        copy-of xutil:common($a/*, $b/*);
+    }
+    <distinct> {
+        copy-of xutil:distinct($a/*, $b/*);
+    }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<top xmlns:p="urn:p" xmlns:q="urn:q">
+  <common>
+    <x k="2" j="3"/>
+    <y j="3" k="2"/>
+    <w p:k="1"/>
+    <p:e/>
+  </common>
+  <distinct>
+    <x k="1"/>
+    <z/>
+    <v p:k="1"/>
+    <p:f/>
+  </distinct>
+</top>

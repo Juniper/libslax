@@ -20,20 +20,24 @@ OTHER_TEST_CASES = \
 NOSUFFIX_TEST_CASES = \
     doc-self.slax \
     doc-import.slax \
-    doc-include.slax
+    doc-include.slax \
+    url-escape.slax
 
 # Scripts whose run-time errors --run and --pin both report, run
 # from a copy in out/ so the file name in the report is stable
 ERROR_TEST_CASES = \
     pin-err-global.slax \
-    pin-err-set.slax
+    pin-err-set.slax \
+    err-syntax-tab.slax \
+    err-undef-tab.slax
 
 # Modules imported or included by NOSUFFIX_TEST_CASES, copied (suffix intact)
 # next to them
 NOSUFFIX_MODULES = \
     doc-import-a.slax \
     doc-import-b.slax \
-    doc-include-a.slax
+    doc-include-a.slax \
+    url-escape-a.slax
 
 EXTRA_DIST = \
     ${TEST_CASES} \

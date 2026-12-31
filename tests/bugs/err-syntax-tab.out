@@ -1,0 +1,14 @@
+== run
+out/err-syntax-tab.slax:15:8: error: unexpected input: '{'; expected valid XPath expression
+15 | 		if ( {
+   | 		     ^
+out/err-syntax-tab.slax: 1 error detected during parsing (1)
+slaxproc: cannot parse: 'out/err-syntax-tab.slax'
+
+== pin
+out/err-syntax-tab.slax:15:8: error: unexpected input: '{'; expected valid XPath expression
+15 | 		if ( {
+   | 		     ^
+out/err-syntax-tab.slax: 1 error detected during parsing (1)
+slaxproc: xmlReadFile failed for 'out/err-syntax-tab.slax'
+

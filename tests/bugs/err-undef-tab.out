@@ -1,0 +1,12 @@
+== run
+err-undef-tab.slax:14:7: fatal error: the variable '$undef' is undefined
+14 | 		<b> $undef;
+   | 		    ^
+
+== pin
+<top>
+   <a>
+      <berr-undef-tab.slax:14:7: fatal error: the variable '$undef' is undefined
+14 | 		<b> $undef;
+   | 		    ^
+
