@@ -23,7 +23,7 @@ TEST_OPTS := $(shell cd ${srcdir} ; echo *.opts *.dump *.corrupt )
 SAVEDDATA := $(shell cd ${srcdir} ; echo saved/*.out saved/*.err )
 
 YANGC = ${top_builddir}/yangc/yangc
-YANGC_OPTS = -p ${top_builddir}/yangc/modules -p ${srcdir}/modules
+YANGC_OPTS = -p ${top_builddir}/libyangc/modules -p ${srcdir}/modules
 RUN_TESTS = YANGC_OPTS="${YANGC_OPTS}" ${BASH} ${srcdir}/../run-tests.sh \
     $(if ${TEST_LEAKS},-L) $(if ${CHECKER},-C "${CHECKER}") \
     -d ${srcdir} -y ${YANGC}
@@ -31,7 +31,7 @@ RUN_TESTS = YANGC_OPTS="${YANGC_OPTS}" ${BASH} ${srcdir}/../run-tests.sh \
 # The RFC 6991 revisions of the common types, for revision-selection
 # tests.  Built here, in the build directory.
 EXTRACT = ${top_srcdir}/bin/rfc-extract-yang.sh
-RFC6991 = ${top_srcdir}/yangc/RFC/rfc6991.txt
+RFC6991 = ${top_srcdir}/libyangc/RFC/rfc6991.txt
 MODULES_6991 = modules-6991
 MODULES_6991_STAMP = ${MODULES_6991}/.stamp
 
