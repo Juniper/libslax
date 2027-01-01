@@ -9366,10 +9366,8 @@ xmlDOMWrapAdoptNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     case XML_ENTITY_REF_NODE:
     case XML_PI_NODE:
     case XML_COMMENT_NODE:
-        break;
     case XML_DOCUMENT_FRAG_NODE:
-        /* TODO: Support document-fragment-nodes. */
-        return 2;
+        break;
     default:
         return 1;
     }
@@ -9385,6 +9383,19 @@ xmlDOMWrapAdoptNode (xmlDOMWrapCtxt *ctxt, xmlDoc *sourceDoc, xmlNode *node,
     } else if (node->type == XML_ATTRIBUTE_NODE) {
         return xmlDOMWrapAdoptAttr(ctxt, sourceDoc, xmlNodeAsAttr(node),
                                    destDoc, destParent, options);
+    } else if (node->type == XML_DOCUMENT_FRAG_NODE) {
+        xmlNodePtr child, next;
+
+        for (child = node->children; child != NULL; child = next) {
+            next = child->next;
+            if (xmlDOMWrapAdoptNode(ctxt, sourceDoc, child, destDoc,
+                                     destParent, options) < 0)
+                ret = -1;
+        }
+        if (node->doc != destDoc) {
+            if (xmlNodeSetDoc(node, destDoc) < 0)
+                ret = -1;
+        }
     } else {
         if (node->doc != destDoc) {
             if (xmlNodeSetDoc(node, destDoc) < 0)
