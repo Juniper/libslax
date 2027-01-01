@@ -343,8 +343,8 @@ Limits
   ``[name='value']`` predicates.
 - With ``rollback-on-error`` or ``test-then-set`` the edit is applied
   to a copy that is simply discarded; nothing is undone.
-- The XPath functions ``id()`` and ``lang()`` are accepted but not
-  evaluated.
+- ``id()`` always returns the empty node-set, and ``lang()`` is always
+  false, since data attributes are not visible to XPath.
 
 Message ids
 -----------
