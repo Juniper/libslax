@@ -43,6 +43,17 @@
  *                        store is the result; write it as XML after
  *                        the parse
  *   db <file>            override mmap backing file (default: one per run)
+ *   base <path>          the stylesheet's base URI, for document(), in
+ *                        place of its file name
+ *   step                 act on "pin08-step" PIs in the output, as the
+ *                        "step" method below does
+ *
+ * A test-only output method, "step", changes files in the middle of a
+ * run, between input items.  Each <?pin08-step op args?> it sees does
+ * one of these, when it's output, and logs it on stderr:
+ *   write <path> <text>  replace <path> with <text> and a newline
+ *   rename <from> <to>   rename <from> over <to>
+ *   remove <path>        remove <path>
  */
 
 #include <stdio.h>
@@ -219,6 +230,120 @@ static const nus_output_method_t pin08_count_method = {
 };
 
 /* Print the bytes of a memory stream, then free it */
+/*
+ * The "step" method: one file operation per "pin08-step" PI, done as
+ * the PI is output, so a stylesheet can change a file that document()
+ * reads between two items of a streamed input.
+ */
+#define PIN08_STEP_TARGET "pin08-step"
+
+typedef struct {
+    nus_output_stream_t p8s_stream; /* Where the log goes (not ours) */
+} pin08_step_t;
+
+/* Split off the next space-separated word; returns NULL if none */
+static char *
+pin08_step_word (char **cpp)
+{
+    char *cp = *cpp + strspn(*cpp, " \t\n");
+    if (*cp == '\0')
+	return NULL;
+
+    char *ep = cp + strcspn(cp, " \t\n");
+    if (*ep != '\0') {
+	*ep = '\0';
+	ep += 1;
+    }
+    *cpp = ep;
+    return cp;
+}
+
+static int
+pin08_step_write (const char *path, const char *text)
+{
+    FILE *fp = fopen(path, "w");
+    if (fp == NULL)
+	return -1;
+
+    int rc = fprintf(fp, "%s\n", text);
+    if (fclose(fp) != 0)
+	rc = -1;
+    return (rc < 0) ? -1 : 0;
+}
+
+static int
+pin08_step_pi (NUS_OUTPUT_PI_ARGS)
+{
+    pin08_step_t *sp = opaque;
+
+    if (strcmp(target, PIN08_STEP_TARGET) != 0)
+	return 0;
+
+    char *copy = strdup(data ?: "");
+    if (copy == NULL)
+	return -1;
+
+    char *rest = copy;
+    char *op = pin08_step_word(&rest);
+    char *a1 = pin08_step_word(&rest);
+    int rc = -1;
+
+    if (op == NULL || a1 == NULL) {
+	/* Bad step; reported below */
+    } else if (strcmp(op, "write") == 0) {
+	rc = pin08_step_write(a1, rest + strspn(rest, " \t\n"));
+    } else if (strcmp(op, "rename") == 0) {
+	char *a2 = pin08_step_word(&rest);
+	if (a2 != NULL)
+	    rc = rename(a1, a2);
+    } else if (strcmp(op, "remove") == 0) {
+	rc = unlink(a1);
+    }
+
+    if (rc < 0)
+	nus_output_stream_printf(&sp->p8s_stream, "step: failed: %s\n",
+				 data ?: "");
+    else
+	nus_output_stream_printf(&sp->p8s_stream, "step: %s %s\n", op, a1);
+    nus_output_stream_flush(&sp->p8s_stream);
+
+    free(copy);
+    return 0;
+}
+
+static void
+pin08_step_free (NUS_OUTPUT_FREE_ARGS)
+{
+    free(opaque);
+}
+
+static const nus_output_funcs_t pin08_step_funcs = {
+    .nof_version     = NUS_OUTPUT_FUNCS_VERSION,
+    .nof_name        = "step",
+    .nof_pi          = pin08_step_pi,
+    .nof_error       = nus_output_error_stderr,
+    .nof_free        = pin08_step_free,
+};
+
+static int
+pin08_step_init (nus_output_t *sinkp, const nus_output_method_args_t *argsp)
+{
+    pin08_step_t *sp = calloc(1, sizeof(*sp));
+    if (sp == NULL)
+	return -1;
+
+    sp->p8s_stream = *argsp->noma_streamp;
+    sinkp->no_funcs = &pin08_step_funcs;
+    sinkp->no_opaque = sp;
+    return 0;
+}
+
+static const nus_output_method_t pin08_step_method = {
+    .nom_version = NUS_OUTPUT_METHOD_VERSION,
+    .nom_name = "step",
+    .nom_init = pin08_step_init,
+};
+
 static void
 pin08_print_buf (nus_output_stream_t *streamp)
 {
@@ -275,6 +400,8 @@ main (int argc, char **argv)
     const char *opt_method = NULL;
     const char *opt_also = NULL;
     int opt_buf = 0;
+    int opt_step = 0;
+    const char *opt_base = NULL;
 
     /* Collected param name=value overrides */
     char *opt_param_names[64];
@@ -338,6 +465,10 @@ main (int argc, char **argv)
 	    opt_passthru = 0;
 	} else if (strcmp(cp, "db") == 0) {
 	    opt_db = check_arg(argv[++i], "db filename");
+	} else if (strcmp(cp, "base") == 0) {
+	    opt_base = check_arg(argv[++i], "base path");
+	} else if (strcmp(cp, "step") == 0) {
+	    opt_step = 1;
 	} else if (strcmp(cp, "param") == 0) {
 	    const char *nv = check_arg(argv[++i], "param name=value");
 	    const char *eq = strchr(nv, '=');
@@ -359,6 +490,8 @@ main (int argc, char **argv)
 
     if (nus_output_method_register(&pin08_count_method) < 0)
 	errx(1, "nus_output_method_register failed");
+    if (nus_output_method_register(&pin08_step_method) < 0)
+	errx(1, "nus_output_method_register failed for 'step'");
 
     if (!opt_quiet)
 	psu_log_enable(1);
@@ -372,6 +505,11 @@ main (int argc, char **argv)
     xmlDocPtr docp = xmlReadFile(opt_xslt, NULL, 0);
     if (docp == NULL)
 	errx(1, "xmlReadFile failed for '%s'", opt_xslt);
+
+    if (opt_base) {
+	xmlFree((xmlChar *) docp->URL);
+	docp->URL = xmlStrdup((const xmlChar *) opt_base);
+    }
 
     if (opt_modes) {
 	pin08_modes_ctx_t ctx = { 0 };
@@ -450,7 +588,7 @@ main (int argc, char **argv)
      * (or "method"), to stdout (or, with "buf", to memory).  "also"
      * adds a second output, to memory.
      */
-    nus_output_stream_t stream, also_stream;
+    nus_output_stream_t stream, also_stream, step_stream;
     if (opt_dump && !opt_store) {
 	int rc = opt_buf ? nus_output_stream_buf_init(&stream)
 	    : nus_output_stream_file_init(&stream, stdout);
@@ -462,6 +600,11 @@ main (int argc, char **argv)
 		|| pin_parse_add_output_method(parsep, opt_also, &also_stream,
 					       opt_out_flags) < 0))
 	    errx(1, "pin_parse_add_output_method failed for 'also'");
+
+	if (opt_step && (nus_output_stream_file_init(&step_stream, stderr) < 0
+		|| pin_parse_add_output_method(parsep, "step", &step_stream,
+					       0) < 0))
+	    errx(1, "pin_parse_add_output_method failed for 'step'");
     }
 
     pin_parse(parsep);

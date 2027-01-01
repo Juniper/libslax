@@ -1,0 +1,9 @@
+step: write out/pin_08.399.f.xml
+step: write out/pin_08.399.f.xml
+step: write out/pin_08.399.g.xml
+step: rename out/pin_08.399.g.xml
+step: remove out/pin_08.399.f.xml
+out/pin_08.399.xsl:52:1: warning: document(): failed to load 'out/pin_08.399.f.xml'
+52 | document($f)/f
+   | ^
+step: write out/pin_08.399.f.xml

@@ -1,0 +1,45 @@
+compiled 2 patterns
+<out>
+   <?pin08-step write out/pin_08.399.f.xml <f>v1</f>?>
+   <item n="1">
+      <before>v1</before>
+      <after>v1</after>
+      <copies>1</copies>
+      <old>v1</old>
+   </item>
+   <item n="2">
+      <before>v1</before>
+      <?pin08-step write out/pin_08.399.f.xml <f>v22</f>?>
+      <after>v22</after>
+      <copies>2</copies>
+      <old>v1</old>
+   </item>
+   <item n="3">
+      <before>v22</before>
+      <?pin08-step write out/pin_08.399.g.xml <f>v333</f>?>
+      <?pin08-step rename out/pin_08.399.g.xml out/pin_08.399.f.xml?>
+      <after>v333</after>
+      <copies>2</copies>
+      <old>v22</old>
+   </item>
+   <item n="4">
+      <before>v333</before>
+      <?pin08-step remove out/pin_08.399.f.xml?>
+      <after/>
+      <copies>1</copies>
+      <old>v333</old>
+   </item>
+   <item n="5">
+      <before/>
+      <after/>
+      <copies>0</copies>
+      <old/>
+   </item>
+   <item n="6">
+      <before/>
+      <?pin08-step write out/pin_08.399.f.xml <f>v666666</f>?>
+      <after>v666666</after>
+      <copies>1</copies>
+      <old/>
+   </item>
+</out>

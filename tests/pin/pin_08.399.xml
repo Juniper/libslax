@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doc>
+  <item n="1"/>
+  <item n="2">
+    <step>write out/pin_08.399.f.xml &lt;f>v22&lt;/f></step>
+  </item>
+  <item n="3">
+    <step>write out/pin_08.399.g.xml &lt;f>v333&lt;/f></step>
+    <step>rename out/pin_08.399.g.xml out/pin_08.399.f.xml</step>
+  </item>
+  <item n="4">
+    <step>remove out/pin_08.399.f.xml</step>
+  </item>
+  <item n="5"/>
+  <item n="6">
+    <step>write out/pin_08.399.f.xml &lt;f>v666666&lt;/f></step>
+  </item>
+</doc>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean step base out/pin_08.399.xsl xml pin_08.399.xml
+-->
+<xsl:stylesheet version="1.0"
+    xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+
+  <!--
+    document() on a file that changes during the run.  pin_08's
+    "step" option changes out/pin_08.399.f.xml as each pin08-step PI
+    is output, and "base" makes document() resolve against out/.  Each
+    item reads the file, runs its steps, and reads it again: "before"
+    and "after" are the two reads, "copies" counts the union of the
+    two documents (1: the same copy; 2: a new one), and "old" is the
+    first read's nodes, which keep their content.
+
+    Items: 1 unchanged; 2 rewritten in place (a new size); 3 renamed
+    over; 4 removed (one warning); 5 still missing (no second
+    warning); 6 recreated.  xsltproc can't run this (the steps are
+    pin_08's), and it never rechecks a document.  Expected:
+
+      <out><item n="1"><before>v1</before><after>v1</after><copies>1</copies><old>v1</old></item>
+      <item n="2"><before>v1</before><after>v22</after><copies>2</copies><old>v1</old></item>
+      <item n="3"><before>v22</before><after>v333</after><copies>2</copies><old>v22</old></item>
+      <item n="4"><before>v333</before><after/><copies>1</copies><old>v333</old></item>
+      <item n="5"><before/><after/><copies>0</copies><old/></item>
+      <item n="6"><before/><after>v666666</after><copies>1</copies><old/></item></out>
+
+    (The pin08-step PIs appear in the output too.)
+  -->
+
+  <xsl:variable name="f" select="'pin_08.399.f.xml'"/>
+
+  <xsl:template match="/">
+    <out>
+      <xsl:processing-instruction name="pin08-step">
+        <xsl:text>write out/pin_08.399.f.xml &lt;f>v1&lt;/f></xsl:text>
+      </xsl:processing-instruction>
+      <xsl:apply-templates select="doc/item"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="item">
+    <xsl:variable name="d" select="document($f)"/>
+    <item n="{@n}">
+      <before><xsl:value-of select="$d/f"/></before>
+      <xsl:for-each select="step">
+        <xsl:processing-instruction name="pin08-step">
+          <xsl:value-of select="."/>
+        </xsl:processing-instruction>
+      </xsl:for-each>
+      <after><xsl:value-of select="document($f)/f"/></after>
+      <copies><xsl:value-of select="count($d | document($f))"/></copies>
+      <old><xsl:value-of select="$d/f"/></old>
+    </item>
+  </xsl:template>
+</xsl:stylesheet>
