@@ -78,6 +78,14 @@ typedef struct yc_vwalk_s {
     int yvw_quiet;		/* Reference data: no errors */
 } yc_vwalk_t;
 
+/* The classes that hold data, not an operation */
+#define YC_VC_IS_TREE(c) ((c) == YC_VC_CONFIG || (c) == YC_VC_DATA \
+                          || (c) == YC_VC_YANGDATA || (c) == YC_VC_STRUCTURE)
+
+/* The index in yi_roots of the schema root that a tree class validates */
+#define YC_VC_ROOT_INDEX(c) ((c) == YC_VC_YANGDATA ? 3 : \
+                             (c) == YC_VC_STRUCTURE ? 4 : 0)
+
 struct yc_xrun_s;
 
 struct yc_valid_s {
@@ -90,6 +98,7 @@ struct yc_valid_s {
     yc_error_func_t yv_func;
     void *yv_func_ctx;
 
+    uint32_t yv_sroot;		/* Schema root of the tree being validated */
     yc_vmod_t *yv_mods;		/* Modules with namespaces */
     unsigned yv_mod_count;
 

@@ -32,6 +32,8 @@ typedef uint8_t yc_vclass_t;
 #define YC_VC_ACTION_INPUT 4
 #define YC_VC_ACTION_OUTPUT 5
 #define YC_VC_NOTIFICATION 6
+#define YC_VC_YANGDATA  7	/* Instances of rc:yang-data structures */
+#define YC_VC_STRUCTURE 8	/* Instances of sx:structure structures */
 
 /* Rule sets */
 typedef uint8_t yc_vrules_t;
@@ -133,7 +135,10 @@ yc_validate_set_reference (yc_valid_t *vh, yc_dnode_t running);
  * calls are discarded first.
  *
  * "top" holds the content: for CONFIG and DATA it is the element
- * (config, data) whose children are the top-level nodes; for the other
+ * (config, data) whose children are the top-level nodes; for YANGDATA
+ * and STRUCTURE it is an element whose children are instances of the
+ * yang-data or structure (and "/" in their must and when is that element);
+ * for the other
  * classes it is the rpc, action or notification element itself.
  */
 int

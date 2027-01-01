@@ -252,6 +252,10 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
 
         if (strcmp(cls, "data") == 0)
             vc = YC_VC_DATA;
+        else if (strcmp(cls, "yang-data") == 0)
+            vc = YC_VC_YANGDATA;
+        else if (strcmp(cls, "structure") == 0)
+            vc = YC_VC_STRUCTURE;
         else if (strcmp(cls, "edit") == 0)
             vr = YC_VR_EDIT;
         else if (strcmp(cls, "config") != 0) {

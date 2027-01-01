@@ -1376,6 +1376,35 @@ yc_vfull (yc_valid_t *vh, uint32_t vroot, uint32_t sroot)
     yc_vf_uniques(vh, vroot);
 }
 
+/*
+ * The schema node that an instance of yang-data "top" is validated
+ * against: the yang-data whose container matches the first element
+ * below "top".  The yang-data name is not part of the instance.  For
+ * a structure, the structure root itself is used (its name is the
+ * element).  Return 0 if nothing matches.
+ */
+static uint32_t
+yc_vyangdata_root (yc_valid_t *vh, yc_dnode_t top, uint32_t root)
+{
+    yc_snode_rec_t *rp = yc_vh_snode(vh, root);
+    yc_dnode_t first = vh->yv_ops->ydo_first_child(vh->yv_octx, top);
+    const yc_vmod_t *vmp;
+    yc_snode_id_t id;
+
+    if (rp == NULL || first == NULL)
+        return 0;
+    vmp = yc_vmod_by_ns(vh, vh->yv_ops->ydo_namespace(vh->yv_octx, first));
+    if (vmp == NULL)
+        return 0;
+
+    for (id = rp->ysn_child; !yc_snode_id_is_null(id);
+            id = yc_snode_rec_addr(vh->yv_db, id)->ysn_next)
+        if (yc_vfind_child(vh, yc_sn_num(id), vmp->yvm_num,
+                           vh->yv_ops->ydo_name(vh->yv_octx, first)))
+            return yc_sn_num(id);
+    return 0;
+}
+
 /* Entry points */
 
 /* Validate without discarding earlier errors */
@@ -1384,14 +1413,31 @@ yc_validate_in (yc_valid_t *vh, yc_dnode_t top, yc_vclass_t cls,
                 yc_vrules_t rules, yc_vflags_t flags)
 {
     yc_info_t *ip = yc_db_info(vh->yv_db);
-    uint32_t sroot = yc_sn_num(ip->yi_roots[0]);
+    uint32_t sroot = yc_sn_num(ip->yi_roots[YC_VC_ROOT_INDEX(cls)]);
     yc_vwalk_t walk = { .yvw_class = cls, .yvw_rules = rules };
 
     yc_view_reset(vh);
     vh->yv_flags = flags;
     vh->yv_walk = walk;
 
-    if (cls != YC_VC_CONFIG && cls != YC_VC_DATA)
+    if (cls == YC_VC_YANGDATA) {
+        yc_dnode_t first = vh->yv_ops->ydo_first_child(vh->yv_octx, top);
+
+        sroot = yc_vyangdata_root(vh, top, sroot);
+        if (sroot == 0) {
+            if (first)
+                yc_vw_err(vh, YC_ETAG_UNKNOWN_ELEMENT, NULL, YC_VN_ROOT,
+                          vh->yv_ops->ydo_name(vh->yv_octx, first),
+                          vh->yv_ops->ydo_namespace(vh->yv_octx, first),
+                          first, "bad-element",
+                          vh->yv_ops->ydo_name(vh->yv_octx, first),
+                          "no yang-data has this container");
+            return vh->yv_nerrors ? -1 : 0;
+        }
+    }
+
+    vh->yv_sroot = sroot;
+    if (!YC_VC_IS_TREE(cls))
         return yc_valid_content(vh, top, cls, rules, flags, 0, YC_VN_ROOT);
 
     vh->yv_nodes[YC_VN_ROOT].yvn_dnode = top;

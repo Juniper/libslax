@@ -15,8 +15,10 @@
 #define LIBSLAX_YC_FINISH_H
 
 #include "yc_build.h"
+#include "yc_store.h"
 
-#define YC_FIN_ROOTS 3		/* data, rpcs, notifications */
+/* Every schema root: data, rpcs, notifications, yang-data, structure */
+#define YC_FIN_ROOTS YC_STORE_ROOTS
 
 typedef struct yc_finish_s {
     yc_modset_t *yf_msp;

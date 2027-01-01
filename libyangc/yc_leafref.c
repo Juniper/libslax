@@ -374,9 +374,31 @@ yc_lr_resolve (yc_lr_t *lrp)
             return NULL;
 
         if (cur == NULL) {
-            unsigned i;
+            /*
+             * A yang-data or structure tree is its own root; other
+             * nodes see the data, rpc and notification roots.
+             * The loop below is skipped when the tree was searched.
+             */
+            yc_snode_t *top = lrp->ylr_node;
+            unsigned i, last = 3;
 
-            for (i = 0; i < YC_FIN_ROOTS && cur == NULL; i++)
+            while (top->ysn_parent && top->ysn_kind < YC_SN_ROOT_DATA)
+                top = top->ysn_parent;
+
+            if (top->ysn_kind == YC_SN_ROOT_STRUCT) {
+                cur = yc_lr_child(top, mod, name);
+                last = 0;
+            } else if (top->ysn_kind == YC_SN_ROOT_YANGDATA) {
+                /* The yang-data name is not part of the path */
+                yc_snode_t *wrap = lrp->ylr_node;
+
+                while (wrap->ysn_parent != top)
+                    wrap = wrap->ysn_parent;
+                cur = yc_lr_child(wrap, mod, name);
+                last = 0;
+            }
+
+            for (i = 0; i < last && cur == NULL; i++)
                 if (fp->yf_roots[i])
                     cur = yc_lr_child(fp->yf_roots[i], mod, name);
 

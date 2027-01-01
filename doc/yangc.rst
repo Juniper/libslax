@@ -180,9 +180,14 @@ Validation
 checks XML data against a schema database, printing one line per
 error or warning.  The exit status is 1 if any file has errors.
 
-``--class config|data|edit|rpc|reply|notification``
+``--class config|data|edit|yang-data|structure|rpc|reply|notification``
     What the file holds (default ``config``).  ``config`` and
     ``data`` expect the top element to hold the top-level nodes.
+    ``yang-data`` and ``structure`` expect the top element to hold
+    one instance of a ``rc:yang-data`` container or ``sx:structure``;
+    key, unique, leafref, default, must and when are checked as for
+    data.  The yang-data name is not part of the instance or of
+    absolute paths.
     ``edit`` is ``config`` with the edit-config rules (``nc:operation``
     and ``yang:insert`` attributes).  ``rpc`` is a NETCONF ``<rpc>``
     request, including ``yang:action``; ``reply`` is an

@@ -514,15 +514,13 @@ yc_vi_schema (yc_valid_t *vh, uint32_t vindex, uint32_t sparent)
 int
 yc_view_instantiate (yc_valid_t *vh)
 {
-    yc_info_t *ip = yc_db_info(vh->yv_db);
-    uint32_t top = yc_sn_num(ip->yi_roots[0]);
+    uint32_t top = vh->yv_sroot;
 
     if (vh->yv_inst_done)
         return 0;
     vh->yv_inst_done = TRUE;
 
-    if (vh->yv_walk.yvw_class == YC_VC_CONFIG
-            || vh->yv_walk.yvw_class == YC_VC_DATA)
+    if (YC_VC_IS_TREE(vh->yv_walk.yvw_class))
         yc_vi_schema(vh, YC_VN_ROOT, top);
 
     /* Operations and notifications hold their own schema */
