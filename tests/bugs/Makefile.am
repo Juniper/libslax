@@ -23,7 +23,7 @@ NOSUFFIX_TEST_CASES = \
     doc-include.slax \
     url-escape.slax
 
-# Scripts run under both --run and --pin, from a copy in out/ so the
+# Scripts run under both --run and --stream, from a copy in out/ so the
 # file name in an error report is stable
 ERROR_TEST_CASES = \
     pin-err-global.slax \
@@ -68,7 +68,7 @@ SPDEBUG=
 S2X = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --slax-to-xslt
 X2S = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --xslt-to-slax ${VERSION_ARG12}
 SRUN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --run
-SRUN_PIN = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --pin
+SRUN_STREAM = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --stream
 SDUMP = ${CHECKER} ${SLAXPROC} ${SPDEBUG} --format --dump-tree ${VERSION_ARG12}
 
 all:
@@ -120,7 +120,7 @@ nosuffix-tests: ${SLAXPROC}
 	  (echo "== run" ; \
 	   ${SRUN} out/$$name ${srcdir}/$$name.xml ; \
 	   echo "" ; echo "== pin" ; \
-	   ${SRUN_PIN} out/$$name ${srcdir}/$$name.xml ; \
+	   ${SRUN_STREAM} out/$$name ${srcdir}/$$name.xml ; \
 	   echo "") > out/$$name.out 2>&1 ; \
 	  ${CHECK_DIFF} ${srcdir}/$$name.out out/$$name.out ; \
 	done)
@@ -134,7 +134,7 @@ error-tests: ${SLAXPROC}
 	  (echo "== run" ; \
 	   ${SRUN} out/$$test ${srcdir}/$$name.xml ; \
 	   echo "" ; echo "== pin" ; \
-	   ${SRUN_PIN} out/$$test ${srcdir}/$$name.xml ; \
+	   ${SRUN_STREAM} out/$$test ${srcdir}/$$name.xml ; \
 	   echo "") > out/$$name.out 2>&1 ; \
 	  ${CHECK_DIFF} ${srcdir}/$$name.out out/$$name.out ; \
 	done)

@@ -1,0 +1,741 @@
+<doc>
+   <author-dead christie="Christie">
+        <first source="copy-node">Agatha</first>
+        <last source="copy-node">Christie</last>
+      </author-dead>
+   <author-alive gordon="Gordon">
+        <first source="copy-node">Alan</first>
+        <last source="copy-node">Gordon</last>
+      </author-alive>
+   <author-dead cross="Cross">
+        <first source="copy-node">Amanda</first>
+        <last source="copy-node">Cross</last>
+      </author-dead>
+   <author-unknown klavan="Klavan">
+        <first source="copy-node">Andrew</first>
+        <last source="copy-node">Klavan</last>
+      </author-unknown>
+   <author-alive vachss="Vachss">
+        <first source="copy-node">Andrew</first>
+        <last source="copy-node">Vachss</last>
+      </author-alive>
+   <author-dead doyle="Doyle">
+        <first source="copy-node">Arthur Conan</first>
+        <last source="copy-node">Doyle</last>
+      </author-dead>
+   <author-unknown vine="Vine">
+        <first source="copy-node">Barbara</first>
+        <last source="copy-node">Vine</last>
+      </author-unknown>
+   <author-unknown hughart="Hughart">
+        <first source="copy-node">Barry</first>
+        <last source="copy-node">Hughart</last>
+      </author-unknown>
+   <author-dead cleeve="Cleeve">
+        <first source="copy-node">Brian</first>
+        <last source="copy-node">Cleeve</last>
+      <born-match/></author-dead>
+   <author-alive albrect="Albrect">
+        <first source="copy-node">C.M.</first>
+        <last source="copy-node">Albrect</last>
+      </author-alive>
+   <author-alive albrecht="Albrecht">
+        <first source="copy-node">C.M.</first>
+        <last source="copy-node">Albrecht</last>
+      </author-alive>
+   <author-alive finch="Finch">
+        <first source="copy-node">Charles</first>
+        <last source="copy-node">Finch</last>
+      </author-alive>
+   <author-unknown tardif="Tardif">
+        <first source="copy-node">Cheryl Kaye</first>
+        <last source="copy-node">Tardif</last>
+      </author-unknown>
+   <author-dead gould="Gould">
+        <first source="copy-node">Chester</first>
+        <last source="copy-node">Gould</last>
+      </author-dead>
+   <author-alive moore="Moore">
+        <first source="copy-node">Christopher G.</first>
+        <last source="copy-node">Moore</last>
+      </author-alive>
+   <author-alive dexter="Dexter">
+        <first source="copy-node">Colin</first>
+        <last source="copy-node">Dexter</last>
+      <born-match/></author-alive>
+   <author-dead brooks="Brooks">
+        <first source="copy-node">Collin</first>
+        <last source="copy-node">Brooks</last>
+      <born-match/></author-dead>
+   <author-alive brown="Brown">
+        <first source="copy-node">Dan</first>
+        <last source="copy-node">Brown</last>
+      </author-alive>
+   <author-dead hammett="Hammett">
+        <first source="copy-node">Dashiell</first>
+        <last source="copy-node">Hammett</last>
+      <born-match/><born-match/></author-dead>
+   <author-dead dodge="Dodge">
+        <first source="copy-node">David</first>
+        <last source="copy-node">Dodge</last>
+      </author-dead>
+   <author-unknown lehane="Lehane">
+        <first source="copy-node">Dennis</first>
+        <last source="copy-node">Lehane</last>
+      </author-unknown>
+   <author-dead lynds="Lynds">
+        <first source="copy-node">Dennis</first>
+        <last source="copy-node">Lynds</last>
+      <born-match/></author-dead>
+   <author-dead sayers="Sayers">
+        <first source="copy-node">Dorothy L.</first>
+        <last source="copy-node">Sayers</last>
+      <born-match/></author-dead>
+   <author-dead bentley="Bentley">
+        <first source="copy-node">E.C.</first>
+        <last source="copy-node">Bentley</last>
+      </author-dead>
+   <author-dead biggers="Biggers">
+        <first source="copy-node">Earl Derr</first>
+        <last source="copy-node">Biggers</last>
+      </author-dead>
+   <author-dead poe="Poe">
+        <first source="copy-node">Edgar Allan</first>
+        <last source="copy-node">Poe</last>
+      </author-dead>
+   <author-dead crispin="Crispin">
+        <first source="copy-node">Edmund</first>
+        <last source="copy-node">Crispin</last>
+      <born-match/></author-dead>
+   <author-dead hildick="Hildick">
+        <first source="copy-node">Edmund Wallace</first>
+        <last source="copy-node">Hildick</last>
+      </author-dead>
+   <author-unknown pattison="Pattison">
+        <first source="copy-node">Eliot</first>
+        <last source="copy-node">Pattison</last>
+      </author-unknown>
+   <author-unknown queen="Queen">
+        <first source="copy-node">Ellery</first>
+        <last source="copy-node">Queen</last>
+      </author-unknown>
+   <author-dead peters="Peters">
+        <first source="copy-node">Ellis</first>
+        <last source="copy-node">Peters</last>
+      </author-dead>
+   <author-unknown bonett="Bonett">
+        <first source="copy-node">Emery</first>
+        <last source="copy-node">Bonett</last>
+      </author-unknown>
+   <author-dead gardner="Gardner">
+        <first source="copy-node">Erle Stanley</first>
+        <last source="copy-node">Gardner</last>
+      </author-dead>
+   <author-unknown fyfield="Fyfield">
+        <first source="copy-node">Frances</first>
+        <last source="copy-node">Fyfield</last>
+      </author-unknown>
+   <author-unknown durbridge="Durbridge">
+        <first source="copy-node">Francis</first>
+        <last source="copy-node">Durbridge</last>
+      </author-unknown>
+   <author-dead arnau="Arnau">
+        <first source="copy-node">Frank</first>
+        <last source="copy-node">Arnau</last>
+      <born-match/><born-match/></author-dead>
+   <author-unknown neznansky="Neznansky">
+        <first source="copy-node">Friedrich</first>
+        <last source="copy-node">Neznansky</last>
+      </author-unknown>
+   <author-dead chesterton="Chesterton">
+        <first source="copy-node">G. K.</first>
+        <last source="copy-node">Chesterton</last>
+      </author-dead>
+   <author-alive froese="Froese">
+        <first source="copy-node">Gayleen</first>
+        <last source="copy-node">Froese</last>
+      </author-alive>
+   <author-dead simenon="Simenon">
+        <first source="copy-node">Georges</first>
+        <last source="copy-node">Simenon</last>
+      </author-dead>
+   <author-dead mitchell="Mitchell">
+        <first source="copy-node">Gladys</first>
+        <last source="copy-node">Mitchell</last>
+      </author-dead>
+   <author-alive aoyama="Aoyama">
+        <first source="copy-node">Gosho</first>
+        <last source="copy-node">Aoyama</last>
+      </author-alive>
+   <author-unknown diamond="Diamond">
+        <first source="copy-node">Graham</first>
+        <last source="copy-node">Diamond</last>
+      </author-unknown>
+   <author-dead wakefield="Wakefield">
+        <first source="copy-node">H. Russell</first>
+        <last source="copy-node">Wakefield</last>
+      <born-match/></author-dead>
+   <author-alive mankell="Mankell">
+        <first source="copy-node">Henning</first>
+        <last source="copy-node">Mankell</last>
+      </author-alive>
+   <author-alive rankin="Rankin">
+        <first source="copy-node">Ian</first>
+        <last source="copy-node">Rankin</last>
+      </author-alive>
+   <author-unknown jance="Jance">
+        <first source="copy-node">J. A.</first>
+        <last source="copy-node">Jance</last>
+      </author-unknown>
+   <author-unknown robb="Robb">
+        <first source="copy-node">J. D.</first>
+        <last source="copy-node">Robb</last>
+      </author-unknown>
+   <author-alive vance="Vance">
+        <first source="copy-node">Jack</first>
+        <last source="copy-node">Vance</last>
+      <born-match/></author-alive>
+   <author-unknown futrelle="Futrelle">
+        <first source="copy-node">Jacques</first>
+        <last source="copy-node">Futrelle</last>
+      </author-unknown>
+   <author-alive mcclure="McClure">
+        <first source="copy-node">James</first>
+        <last source="copy-node">McClure</last>
+      </author-alive>
+   <author-alive burke="Burke">
+        <first source="copy-node">James Lee</first>
+        <last source="copy-node">Burke</last>
+      </author-alive>
+   <author-alive wetering="Wetering">
+        <first source="copy-node">Janwillem van de</first>
+        <last source="copy-node">Wetering</last>
+      </author-alive>
+   <author-alive deaver="Deaver">
+        <first source="copy-node">Jeffery</first>
+        <last source="copy-node">Deaver</last>
+      </author-alive>
+   <author-unknown mcgovern="McGovern">
+        <first source="copy-node">Jimmy</first>
+        <last source="copy-node">McGovern</last>
+      </author-unknown>
+   <author-unknown bonett="Bonett">
+        <first source="copy-node">John</first>
+        <last source="copy-node">Bonett</last>
+      </author-unknown>
+   <author-unknown harvey="Harvey">
+        <first source="copy-node">John</first>
+        <last source="copy-node">Harvey</last>
+      </author-unknown>
+   <author-dead macdonald="MacDonald">
+        <first source="copy-node">John D.</first>
+        <last source="copy-node">MacDonald</last>
+      <born-match/></author-dead>
+   <author-dead carr="Carr">
+        <first source="copy-node">John Dickson</first>
+        <last source="copy-node">Carr</last>
+      </author-dead>
+   <author-unknown dane="Dane">
+        <first source="copy-node">Jordan</first>
+        <last source="copy-node">Dane</last>
+      </author-unknown>
+   <author-dead tey="Tey">
+        <first source="copy-node">Josephine</first>
+        <last source="copy-node">Tey</last>
+      </author-dead>
+   <author-unknown oates="Oates">
+        <first source="copy-node">Joyce Carol</first>
+        <last source="copy-node">Oates</last>
+      </author-unknown>
+   <author-unknown reichs="Reichs">
+        <first source="copy-node">Kathy</first>
+        <last source="copy-node">Reichs</last>
+      </author-unknown>
+   <author-alive friedman="Friedman">
+        <first source="copy-node">Kinky</first>
+        <last source="copy-node">Friedman</last>
+      </author-alive>
+   <author-dead brackett="Brackett">
+        <first source="copy-node">Leigh</first>
+        <last source="copy-node">Brackett</last>
+      <born-match/></author-dead>
+   <author-unknown swann="Swann">
+        <first source="copy-node">Leonie</first>
+        <last source="copy-node">Swann</last>
+      </author-unknown>
+   <author-unknown roberts="Roberts">
+        <first source="copy-node">Les</first>
+        <last source="copy-node">Roberts</last>
+      </author-unknown>
+   <author-dead charteris="Charteris">
+        <first source="copy-node">Leslie</first>
+        <last source="copy-node">Charteris</last>
+      </author-dead>
+   <author-unknown braun="Braun">
+        <first source="copy-node">Lilian Jackson</first>
+        <last source="copy-node">Braun</last>
+      </author-unknown>
+   <author-unknown davis="Davis">
+        <first source="copy-node">Lindsey</first>
+        <last source="copy-node">Davis</last>
+      </author-unknown>
+   <author-unknown estleman="Estleman">
+        <first source="copy-node">Loren D.</first>
+        <last source="copy-node">Estleman</last>
+      </author-unknown>
+   <author-unknown murphy="Murphy">
+        <first source="copy-node">Margaret</first>
+        <last source="copy-node">Murphy</last>
+      </author-unknown>
+   <author-dead allingham="Allingham">
+        <first source="copy-node">Margery</first>
+        <last source="copy-node">Allingham</last>
+      </author-dead>
+   <author-alive edwards="Edwards">
+        <first source="copy-node">Martin</first>
+        <last source="copy-node">Edwards</last>
+      </author-alive>
+   <author-dead collins="Collins">
+        <first source="copy-node">Michael</first>
+        <last source="copy-node">Collins</last>
+      <born-match/></author-dead>
+   <author-alive connelly="Connelly">
+        <first source="copy-node">Michael</first>
+        <last source="copy-node">Connelly</last>
+      <born-match/><born-match/></author-alive>
+   <author-dead innes="Innes">
+        <first source="copy-node">Michael</first>
+        <last source="copy-node">Innes</last>
+      </author-dead>
+   <author-alive spillane="Spillane">
+        <first source="copy-node">Mickey</first>
+        <last source="copy-node">Spillane</last>
+      </author-alive>
+   <author-alive kirino="Kirino">
+        <first source="copy-node">Natsuo</first>
+        <last source="copy-node">Kirino</last>
+      </author-alive>
+   <author-dead marsh="Marsh">
+        <first source="copy-node">Ngaio</first>
+        <last source="copy-node">Marsh</last>
+      </author-dead>
+   <author-alive james="James">
+        <first source="copy-node">P. D.</first>
+        <last source="copy-node">James</last>
+      </author-alive>
+   <author-alive cornwell="Cornwell">
+        <first source="copy-node">Patricia</first>
+        <last source="copy-node">Cornwell</last>
+      <born-match/><born-match/></author-alive>
+   <author-dead wentworth="Wentworth">
+        <first source="copy-node">Patricia</first>
+        <last source="copy-node">Wentworth</last>
+      </author-dead>
+   <author-alive levinson="Levinson">
+        <first source="copy-node">Paul</first>
+        <last source="copy-node">Levinson</last>
+      </author-alive>
+   <author-unknown freeman="Freeman">
+        <first source="copy-node">R. Austin</first>
+        <last source="copy-node">Freeman</last>
+      </author-unknown>
+   <author-dead edogawa="Edogawa">
+        <first source="copy-node">Rampo</first>
+        <last source="copy-node">Edogawa</last>
+      <born-match/><born-match/></author-dead>
+   <author-dead chandler="Chandler">
+        <first source="copy-node">Raymond</first>
+        <last source="copy-node">Chandler</last>
+      <born-match/></author-dead>
+   <author-unknown nadelson="Nadelson">
+        <first source="copy-node">Reggie</first>
+        <last source="copy-node">Nadelson</last>
+      </author-unknown>
+   <author-dead stout="Stout">
+        <first source="copy-node">Rex</first>
+        <last source="copy-node">Stout</last>
+      </author-dead>
+   <author-unknown crais="Crais">
+        <first source="copy-node">Robert</first>
+        <last source="copy-node">Crais</last>
+      </author-unknown>
+   <author-alive parker="Parker">
+        <first source="copy-node">Robert B.</first>
+        <last source="copy-node">Parker</last>
+      </author-alive>
+   <author-unknown gulik="Gulik">
+        <first source="copy-node">Robert van</first>
+        <last source="copy-node">Gulik</last>
+      </author-unknown>
+   <author-dead macdonald="MacDonald">
+        <first source="copy-node">Ross</first>
+        <last source="copy-node">MacDonald</last>
+      <born-match/></author-dead>
+   <author-alive rendell="Rendell">
+        <first source="copy-node">Ruth</first>
+        <last source="copy-node">Rendell</last>
+      <born-match/></author-alive>
+   <author-alive saylor="Saylor">
+        <first source="copy-node">Steven</first>
+        <last source="copy-node">Saylor</last>
+      <born-match/><born-match/></author-alive>
+   <author-dead larsson="Larsson">
+        <first source="copy-node">Stieg</first>
+        <last source="copy-node">Larsson</last>
+      </author-dead>
+   <author-alive grafton="Grafton">
+        <first source="copy-node">Sue</first>
+        <last source="copy-node">Grafton</last>
+      </author-alive>
+   <life-span age="40" born="1809" died="1849">
+      <name/>
+   </life-span>
+   <life-span age="71" born="1859" died="1930">
+      <name/>
+   </life-span>
+   <life-span age="62" born="1874" died="1936">
+      <name/>
+   </life-span>
+   <life-span age="81" born="1875" died="1956">
+      <name/>
+   </life-span>
+   <life-span age="83" born="1878" died="1961">
+      <name/>
+   </life-span>
+   <life-span age="49" born="1884" died="1933">
+      <name/>
+   </life-span>
+   <life-span age="89" born="1886" died="1975">
+      <name/>
+   </life-span>
+   <life-span age="71" born="1888" died="1959">
+      <name/>
+   </life-span>
+   <life-span age="76" born="1888" died="1964">
+      <name/>
+   </life-span>
+   <life-span age="81" born="1889" died="1970">
+      <name/>
+   </life-span>
+   <life-span age="86" born="1890" died="1976">
+      <name/>
+   </life-span>
+   <life-span age="64" born="1893" died="1957">
+      <name/>
+   </life-span>
+   <life-span age="66" born="1893" died="1959">
+      <name/>
+   </life-span>
+   <life-span age="67" born="1894" died="1961">
+      <name/>
+   </life-span>
+   <life-span age="71" born="1894" died="1965">
+      <name/>
+   </life-span>
+   <life-span age="82" born="1894" died="1976">
+      <name/>
+   </life-span>
+   <life-span age="87" born="1895" died="1982">
+      <name/>
+   </life-span>
+   <life-span age="56" born="1896" died="1952">
+      <name/>
+   </life-span>
+   <life-span age="85" born="1900" died="1985">
+      <name/>
+   </life-span>
+   <life-span age="82" born="1901" died="1983">
+      <name/>
+   </life-span>
+   <life-span age="86" born="1903" died="1989">
+      <name/>
+   </life-span>
+   <life-span age="62" born="1904" died="1966">
+      <name/>
+   </life-span>
+   <life-span age="72" born="1905" died="1977">
+      <name/>
+   </life-span>
+   <life-span age="88" born="1906" died="1994">
+      <name/>
+   </life-span>
+   <life-span age="86" born="1907" died="1993">
+      <name/>
+   </life-span>
+   <life-span age="64" born="1910" died="1974">
+      <name/>
+   </life-span>
+   <life-span age="82" born="1913" died="1995">
+      <name/>
+   </life-span>
+   <life-span age="63" born="1915" died="1978">
+      <name/>
+   </life-span>
+   <life-span age="68" born="1915" died="1983">
+      <name/>
+   </life-span>
+   <life-span age="94" born="1916">
+      <name/>
+   </life-span>
+   <life-span age="70" born="1916" died="1986">
+      <name/>
+   </life-span>
+   <life-span age="92" born="1918">
+      <name/>
+   </life-span>
+   <life-span age="90" born="1920">
+      <name/>
+   </life-span>
+   <life-span age="57" born="1921" died="1978">
+      <name/>
+   </life-span>
+   <life-span age="82" born="1921" died="2003">
+      <name/>
+   </life-span>
+   <life-span age="81" born="1924" died="2005">
+      <name/>
+   </life-span>
+   <life-span age="81" born="1924" died="2005">
+      <name/>
+   </life-span>
+   <life-span age="76" born="1925" died="2001">
+      <name/>
+   </life-span>
+   <life-span age="77" born="1926" died="2003">
+      <name/>
+   </life-span>
+   <life-span age="83" born="1927">
+      <name/>
+   </life-span>
+   <life-span age="83" born="1927">
+      <name/>
+   </life-span>
+   <life-span age="80" born="1930">
+      <name/>
+   </life-span>
+   <life-span age="80" born="1930">
+      <name/>
+   </life-span>
+   <life-span age="79" born="1931">
+      <name/>
+   </life-span>
+   <life-span age="78" born="1932">
+      <name/>
+   </life-span>
+   <life-span age="74" born="1936">
+      <name/>
+   </life-span>
+   <life-span age="71" born="1939">
+      <name/>
+   </life-span>
+   <life-span age="70" born="1940">
+      <name/>
+   </life-span>
+   <life-span age="68" born="1942">
+      <name/>
+   </life-span>
+   <life-span age="66" born="1944">
+      <name/>
+   </life-span>
+   <life-span age="63" born="1947">
+      <name/>
+   </life-span>
+   <life-span age="62" born="1948">
+      <name/>
+   </life-span>
+   <life-span age="60" born="1950">
+      <name/>
+   </life-span>
+   <life-span age="59" born="1951">
+      <name/>
+   </life-span>
+   <life-span age="58" born="1952">
+      <name/>
+   </life-span>
+   <life-span age="50" born="1954" died="2004">
+      <name/>
+   </life-span>
+   <life-span age="55" born="1955">
+      <name/>
+   </life-span>
+   <life-span age="54" born="1956">
+      <name/>
+   </life-span>
+   <life-span age="54" born="1956">
+      <name/>
+   </life-span>
+   <life-span age="54" born="1956">
+      <name/>
+   </life-span>
+   <life-span age="51" born="1959">
+      <name/>
+   </life-span>
+   <life-span age="50" born="1960">
+      <name/>
+   </life-span>
+   <life-span age="47" born="1963">
+      <name/>
+   </life-span>
+   <life-span age="46" born="1964">
+      <name/>
+   </life-span>
+   <life-span age="38" born="1972">
+      <name/>
+   </life-span>
+   <life-span age="30" born="1980">
+      <name/>
+   </life-span>
+   <oldest gsize="1" age="8.9" age2="8.9" born="mdccclxxxvi" died="MCMLXXV"/>
+   <oldest gsize="1" age="8.8" age2="8.8" born="mcmvi" died="MCMXCIV"/>
+   <oldest gsize="1" age="8.7" age2="8.7" born="mdcccxcv" died="MCMLXXXII"/>
+   <oldest gsize="1" age="8.6" age2="8.6" born="mdcccxc" died="MCMLXXVI"/>
+   <oldest gsize="1" age="8.6" age2="8.6" born="mcmiii" died="MCMLXXXIX"/>
+   <author>
+        Stieg
+        Larsson
+      </author>
+   <author>
+        Ross
+        MacDonald
+      </author>
+   <author>
+        Rex
+        Stout
+      </author>
+   <author>
+        Raymond
+        Chandler
+      </author>
+   <author>
+        Rampo
+        Edogawa
+      </author>
+   <author>
+        Patricia
+        Wentworth
+      </author>
+   <author>
+        Ngaio
+        Marsh
+      </author>
+   <author>
+        Michael
+        Innes
+      </author>
+   <author>
+        Michael
+        Collins
+      </author>
+   <author>
+        Margery
+        Allingham
+      </author>
+   <author>
+        Leslie
+        Charteris
+      </author>
+   <author>
+        Leigh
+        Brackett
+      </author>
+   <author>
+        Josephine
+        Tey
+      </author>
+   <author>
+        John Dickson
+        Carr
+      </author>
+   <author>
+        John D.
+        MacDonald
+      </author>
+   <author>
+        H. Russell
+        Wakefield
+      </author>
+   <author>
+        Gladys
+        Mitchell
+      </author>
+   <author>
+        Georges
+        Simenon
+      </author>
+   <author>
+        G. K.
+        Chesterton
+      </author>
+   <author>
+        Frank
+        Arnau
+      </author>
+   <author>
+        Erle Stanley
+        Gardner
+      </author>
+   <author>
+        Ellis
+        Peters
+      </author>
+   <author>
+        Edmund Wallace
+        Hildick
+      </author>
+   <author>
+        Edmund
+        Crispin
+      </author>
+   <author>
+        Edgar Allan
+        Poe
+      </author>
+   <author>
+        Earl Derr
+        Biggers
+      </author>
+   <author>
+        E.C.
+        Bentley
+      </author>
+   <author>
+        Dorothy L.
+        Sayers
+      </author>
+   <author>
+        Dennis
+        Lynds
+      </author>
+   <author>
+        David
+        Dodge
+      </author>
+   <author>
+        Dashiell
+        Hammett
+      </author>
+   <author>
+        Collin
+        Brooks
+      </author>
+   <author>
+        Chester
+        Gould
+      </author>
+   <author>
+        Brian
+        Cleeve
+      </author>
+   <author>
+        Arthur Conan
+        Doyle
+      </author>
+   <author>
+        Amanda
+        Cross
+      </author>
+   <author>
+        Agatha
+        Christie
+      </author>
+</doc>

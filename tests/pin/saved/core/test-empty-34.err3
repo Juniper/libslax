@@ -1,0 +1,1 @@
+../../../tests/core/test-empty-34.slax:12: fatal error: variable '$xml' holds a result tree fragment, which a path can't step into; use ext:node-set($xml) or an mvar

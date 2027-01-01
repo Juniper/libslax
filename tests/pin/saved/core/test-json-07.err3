@@ -1,0 +1,1 @@
+../../../tests/core/test-json-07.slax:41: fatal error: variable '$good' holds a result tree fragment, which a path can't step into; use ext:node-set($good) or an mvar

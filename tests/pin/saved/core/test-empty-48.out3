@@ -1,0 +1,18 @@
+<out xmlns:f="urn:f">
+   <x n="1"/>
+   <fq/>
+   <fr/>
+   <fq/>
+   <t>ab</t>
+   <m>
+      <x n="3"/>
+      <fq/>
+      <fr/>
+   </m>
+   <x n="1"/>
+   <fq/>
+   <fr/>
+   <x n="2"/>
+   <fq/>
+   <fr/>
+</out>

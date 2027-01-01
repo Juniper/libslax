@@ -1,0 +1,3 @@
+../../../tests/core/test-empty-08.slax:10:5: warning: xsl:some-new-feature: element not supported
+10 |     <xsl:some-new-feature select="nothing"> {
+   |     ^

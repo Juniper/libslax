@@ -1,0 +1,3 @@
+../../../tests/core/test-anyns-01.slax:25:1: warning: xsl:template match "@*:tag": templates for attributes aren't supported; apply-templates in a retained subtree won't find it
+25 | match @*:tag {
+   | ^

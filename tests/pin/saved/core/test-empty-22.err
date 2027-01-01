@@ -1,0 +1,7 @@
+../../../tests/core/test-empty-22.slax:24:2: warning: XPath expression reaches outside the context node's subtree and ancestors (slax:evaluate); the whole input will be buffered: slax:evaluate("$y + 1")
+24 | 	var $z = slax:evaluate("$y + 1");
+   | 	^
+../../../tests/core/test-empty-22.slax:26:2: warning: XPath expression reaches outside the context node's subtree and ancestors (slax:evaluate); the whole input will be buffered: slax:evaluate("!$x")
+26 | 	<answer> slax:evaluate("!$x");
+   | 	^
+test-empty-22.slax:11: fatal error: goo:this: extension element not found

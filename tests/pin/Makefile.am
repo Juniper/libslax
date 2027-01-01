@@ -112,6 +112,7 @@ pin_09_test_LDADD = \
 
 # TEST_CASES := $(shell cd ${srcdir} ; echo *.c )
 SAVEDDATA := $(shell cd ${srcdir} ; echo saved/pin_*.out saved/pin_*.err)
+SAVEDCORE := $(shell cd ${srcdir} ; ls saved/core/* 2> /dev/null)
 
 TEST_FILES = ${TEST_CASES:.c=.test}
 noinst_PROGRAMS = ${TEST_FILES}
@@ -131,7 +132,7 @@ EXTRA_DIST = \
     pin_04.01.in \
     pin_04.02.in \
     pin_04.03.in \
-    gen-data-xi04.py \
+    gen-data-pin04.py \
     pin_05.01.in \
     pin_05.02.in \
     pin_05.03.in \
@@ -968,7 +969,8 @@ EXTRA_DIST = \
     pin_09.34.xml \
     pin_09.35.in \
     pin_09.35.xml \
-    ${SAVEDDATA}
+    ${SAVEDDATA} \
+    ${SAVEDCORE}
 
 S2O = | ${SED} '1,/@@/d'
 
@@ -994,15 +996,28 @@ leaks:
 
 RUN_TESTS = ${srcdir}/../run-tests.sh $(if ${TEST_LEAKS},-L) -d ${srcdir}
 
-tests-run: ${bin_PROGRAMS}
+# The tests/core scripts, run through "slaxproc --stream"; saved
+# output is in saved/core/
+SLAXPROC = ${top_builddir}/slaxproc/slaxproc
+BASEDIR = ${top_srcdir}/tests/core
+RUN_CORE_PIN = ${RUN_TESTS} -b ${BASEDIR} -s ${SLAXPROC} \
+    $(if $(CHECKER),-C "$(CHECKER)")
+
+tests-run: ${bin_PROGRAMS} ${SLAXPROC}
 	@${MKDIR} -p out
 	@${BASH} ${RUN_TESTS} $(if $(CHECKER),-C "$(CHECKER)") run ${TEST_FILES}
+	@${BASH} ${RUN_CORE_PIN} run-core-pin
+
+## make -C tests/pin one-core TEST_CASE=test-list-01.slax
+one-core: ${SLAXPROC}
+	@${BASH} ${RUN_CORE_PIN} run-one-core-pin $(TEST_CASE)
 
 one:
 
 accept:
 	@${MKDIR} -p ${srcdir}/saved
 	@${BASH} ${RUN_TESTS} accept ${TEST_FILES}
+	@${BASH} ${RUN_CORE_PIN} accept-core-pin
 
 .c.test:
 	$(AM_V_CC)$(LTCOMPILE) -MT $@ -MD -MP -MF $(DEPDIR)/$*.Tpo -o $@ $<
@@ -1014,32 +1029,3 @@ CLEANDIRS = out
 
 clean-local:
 	rm -rf ${CLEANDIRS}
-
-SLAXPROC=${top_builddir}/slaxproc/slaxproc
-BASEDIR=${top_srcdir}/tests/core
-
-SKIP_FILES = \
-test-authors-02.slax \
-test-count-02.slax \
-test-count-05.slax \
-test-empty-11.slax \
-test-empty-12.slax \
-test-empty-13.slax \
-test-empty-15.slax \
-test-empty-16.slax \
-test-empty-29.slax \
-test-empty-31.slax
-
-slax-convert:
-	-echo "... converting slax files to xsl ..."
-	-mkdir -p out/core
-	-(cd ${BASEDIR}; ls *.slax) > out/core/all.files
-	-comm -13 ${srcdir}/skip-slax-files.txt out/core/all.files > out/core/work.files
-	-for i in `cat out/core/work.files` ; do \
-		base=`basename $$i .slax` ; \
-		${SLAXPROC} -x ${BASEDIR}/$$i > out/core/$$base.xsl ; \
-		done
-
-slax-test: slax-convert
-	BASEDIR=${BASEDIR} ${BASH} ${RUN_TESTS} \
-		run-slax out/core/*.xsl

@@ -2,7 +2,7 @@ version 1.3;
 
 /*
  * A "%xx" escape in an include's URL is decoded as hex: "%2d" is
- * "-", so this includes url-escape-a.slax.  --run and --pin both
+ * "-", so this includes url-escape-a.slax.  --run and --stream both
  * give:
  *
  *     <top><inc>url-escape-a</inc></top>

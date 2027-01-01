@@ -1,0 +1,6 @@
+../../../tests/core/test-count-03.slax:29:9: warning: XPath expression reaches outside the context node's subtree and ancestors (slax:evaluate); the whole input will be buffered: slax:evaluate("$variable == ('th' _ 'is')")
+29 |         <output> slax:evaluate( "$variable == ('th' _ 'is')" );
+   |         ^
+../../../tests/core/test-count-03.slax:41:2: warning: XPath expression reaches outside the context node's subtree and ancestors (slax:evaluate); the whole input will be buffered: slax:evaluate(concat("$sp_", name()))
+41 | 	expr slax:evaluate("$sp_" _ name());
+   | 	^

@@ -3,8 +3,8 @@ version 1.3;
 /*
  * XPath numbers are IEEE doubles, so a zero can be -0, which shows
  * only through "1 div": -Infinity rather than Infinity.  libxo's
- * evaluator keeps integers as int64, which has no -0, so --pin
- * returns a float -0 where IEEE gives one.  --run and --pin both
+ * evaluator keeps integers as int64, which has no -0, so --stream
+ * returns a float -0 where IEEE gives one.  --run and --stream both
  * give these values (the output writes "<" as "&lt;"):
  *
  *     <n e="1 div -0">-Infinity</n>

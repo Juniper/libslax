@@ -1,0 +1,1 @@
+../../../tests/core/test-empty-16.slax:93: fatal error: variable '$e2' holds a result tree fragment, which a path can't step into; use ext:node-set($e2) or an mvar

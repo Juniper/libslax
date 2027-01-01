@@ -1,0 +1,8 @@
+<out>
+   <a-text>second</a-text>
+   <a-id>id3</a-id>
+   <b-text>second</b-text>
+   <b-id>id3</b-id>
+   <same-id>true</same-id>
+   <same-text>true</same-text>
+</out>

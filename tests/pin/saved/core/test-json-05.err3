@@ -1,0 +1,8 @@
+../../../tests/core/test-json-05.slax:12: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: xutil:node-type($foo/two)
+../../../tests/core/test-json-05.slax:13: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: xutil:node-type($foo/pi)
+../../../tests/core/test-json-05.slax:14: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: xutil:node-type($foo/b)
+../../../tests/core/test-json-05.slax:15: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: xutil:node-type($foo/f)
+../../../tests/core/test-json-05.slax:16: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: xutil:node-type($foo/n)
+../../../tests/core/test-json-05.slax:17: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: xutil:node-type($foo/s)
+../../../tests/core/test-json-05.slax:41: error: variable '$foo' holds a result tree fragment, which a path can't step into; use ext:node-set($foo) or an mvar: $foo/two
+slaxproc: pin_compile failed for '../../../tests/core/test-json-05.slax'

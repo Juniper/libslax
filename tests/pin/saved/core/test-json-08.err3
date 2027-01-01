@@ -1,0 +1,1 @@
+../../../tests/core/test-json-08.slax:19: fatal error: variable '$w' holds a result tree fragment, which a path can't step into; use ext:node-set($w) or an mvar

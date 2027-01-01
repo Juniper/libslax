@@ -1,0 +1,53 @@
+<doc xmlns:axsl="http://www.w3.org/1999/XSL/Transform">
+   <mumble>
+      <two>002</two>
+      <three>0</three>
+   </mumble>
+   <doc>
+  fish
+  This is 'one'
+  This is 'two'
+  10
+  12
+  hand
+  yup
+  fish
+  trout
+  this thing
+  that thing
+  10000
+
+  
+    phil
+    45
+    It worked!!
+  
+
+  
+    raleigh
+    nc
+    27614
+    1312
+  
+
+  7.1R1.4
+
+  yes
+
+</doc>
+   <name/>
+   <one/>
+   <two/>
+   <a/>
+   <b/>
+   <thing/>
+   <test/>
+   <fish/>
+   <trout/>
+   <this/>
+   <that/>
+   <mtu/>
+   <results/>
+   <location/>
+   <version/>
+   <_name/>

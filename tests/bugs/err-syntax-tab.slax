@@ -1,7 +1,7 @@
 version 1.3;
 
 /*
- * One syntax error, on a line indented with tabs.  --run and --pin
+ * One syntax error, on a line indented with tabs.  --run and --stream
  * both report it once ("1 error detected during parsing"), and the
  * caret line copies the source line's two tabs, so the caret sits
  * under the "{" at column 8:

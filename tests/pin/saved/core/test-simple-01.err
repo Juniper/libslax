@@ -1,0 +1,12 @@
+../../../tests/core/test-simple-01.slax:81:3: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+81 | 		number {
+   | 		^
+../../../tests/core/test-simple-01.slax:81:3: warning: xsl:number reaches outside the context node's subtree and ancestors (the preceding-sibling axis); the whole input will be buffered
+81 | 		number {
+   | 		^
+../../../tests/core/test-simple-01.slax:95:6: warning: xsl:sort: lang is ignored; text keys sort as bytes
+95 | 	    sort size {
+   | 	    ^
+warning: output method 'html' is not supported; using 'xml'
+before
+This is 'one' is  good

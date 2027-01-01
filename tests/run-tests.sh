@@ -308,58 +308,6 @@ do_accept () {
     done
 }
 
-#
-# Run a set of pre-converted .xsl files against their matching .xml inputs.
-#
-# Each .xsl is named test-{base}-{NN}.xsl; the XML input is
-# ${BASEDIR}/test-{base}.xml (the trailing -NN is stripped to find it).
-# We use pin_08.test as the runner since it accepts an XSLT file directly
-# via "input <xsl>" and an XML document via "xml <xml>".
-#
-# Output lands in out/core/; saved references live in ${SRCDIR}/saved/core/.
-#
-do_run_slax () {
-    mkdir -p out/core
-    absbasedir=`cd "${BASEDIR}" && pwd`
-
-    for file in ${TESTS}; do
-	EXT=`echo $file | sed -E 's:.*\.([^\./]*)$:\1:'`
-
-	base=`basename $file .$EXT`
-
-	basedata=`echo $base | sed 's/-[0-9]*$//'`
-	xmlfile=${absbasedir}/${basedata}.xml
-
-	if [ ! -f "$xmlfile" ]; then
-	    info "... skipping $base (no xml: $xmlfile)"
-	    continue
-	fi
-
-	oname=core/${base}
-	out=out/${oname}
-
-	${ECHO} -n "... ${base} ..."
-	run_binary "./pin_08.test" "input ${file} xml ${xmlfile} quiet dump clean \
-	    > ${out}.out 2> ${out}.err"
-	${ECHO} "    done"
-
-	check_diff ${SRCDIR}/saved/${oname}.out ${out}.out
-	check_diff ${SRCDIR}/saved/${oname}.err ${out}.err
-    done
-}
-
-do_accept_slax () {
-    mkdir -p ${SRCDIR}/saved/core
-
-    for file in ${TESTS}; do
-	base=`basename $file .xsl`
-	oname=core/${base}
-
-	accept_file out/${oname}.out ${SRCDIR}/saved/${oname}.out
-	accept_file out/${oname}.err ${SRCDIR}/saved/${oname}.err
-    done
-}
-
 # Run one core test case: the default pass (.xsl/.slax2/.out/.err)
 # and the "--rtfs" pass, whose files carry a "3" suffix
 # (.xsl3/.slax3/.out3/.err3).
@@ -422,47 +370,84 @@ do_accept_core () {
     done
 }
 
-do_run_pin () {
-    mkdir -p out
+# Run one tests/core script through "slaxproc --stream", as core_one
+# does with "--run": once as is and once with "--rtfs" (files with a
+# "3" suffix).  A "$base.pin-opts" file next to the script gives the
+# options for a third run.  Output lands in out/core/; saved
+# references live in ${SRCDIR}/saved/core/.
+core_pin_one () {
+    local slaxfile=$1 xmlfile=$2 base=$3
+    local out=out/core/$base good=${SRCDIR}/saved/core/$base
+    local sopts="${SLAXOPTS} --stream --indent --exslt"
+    local popts
 
-    for xmlfile in ${SRCDIR}/*.xml; do
+    run_binary "${SLAXPROC}" "$sopts $slaxfile $xmlfile > $out.out 2> $out.err"
+    check_diff $good.out $out.out
+    check_diff $good.err $out.err
+
+    run_binary "${SLAXPROC}" "--rtfs $sopts $slaxfile $xmlfile > $out.out3 2> $out.err3"
+    check_diff $good.out3 $out.out3
+    check_diff $good.err3 $out.err3
+
+    [ -f ${BASEDIR}/$base.pin-opts ] || return 0
+    popts=`cat ${BASEDIR}/$base.pin-opts`
+    info "... $base (stream $popts) ..."
+    run_binary "${SLAXPROC}" "$sopts $popts $slaxfile $xmlfile > $out.pin-opts.out 2> $out.pin-opts.err"
+    check_diff $good.pin-opts.out $out.pin-opts.out
+    check_diff $good.pin-opts.err $out.pin-opts.err
+}
+
+# The tests/core scripts and inputs, from ${BASEDIR}, under "--stream"
+do_run_core_pin () {
+    mkdir -p out/core
+
+    for xmlfile in ${BASEDIR}/*.xml; do
         [ -f "$xmlfile" ] || continue
         basedata=`basename "$xmlfile" .xml`
-        for slaxfile in ${SRCDIR}/${basedata}-*.slax; do
+        for slaxfile in ${BASEDIR}/${basedata}-*.slax; do
             [ -f "$slaxfile" ] || continue
             base=`basename "$slaxfile" .slax`
-            info "... $base (pin) ..."
-            run_binary "${SLAXPROC}" "${SLAXOPTS} --pin $slaxfile $xmlfile > out/$base.pin.out 2> out/$base.pin.err"
-            check_diff ${SRCDIR}/saved/$base.pin.out out/$base.pin.out
-            check_diff ${SRCDIR}/saved/$base.pin.err out/$base.pin.err
-
-            # A "$base.pin-opts" file gives options for a second run
-            [ -f ${SRCDIR}/$base.pin-opts ] || continue
-            popts=`cat ${SRCDIR}/$base.pin-opts`
-            info "... $base (pin $popts) ..."
-            run_binary "${SLAXPROC}" "${SLAXOPTS} --pin $popts $slaxfile $xmlfile > out/$base.pin-opts.out 2> out/$base.pin-opts.err"
-            check_diff ${SRCDIR}/saved/$base.pin-opts.out out/$base.pin-opts.out
-            check_diff ${SRCDIR}/saved/$base.pin-opts.err out/$base.pin-opts.err
+            info "... $base (stream) ..."
+            core_pin_one "$slaxfile" "$xmlfile" "$base"
         done
     done
 }
 
-do_accept_pin () {
-    mkdir -p ${SRCDIR}/saved
+do_accept_core_pin () {
+    local base good
 
-    for xmlfile in ${SRCDIR}/*.xml; do
+    mkdir -p ${SRCDIR}/saved/core
+
+    for xmlfile in ${BASEDIR}/*.xml; do
         [ -f "$xmlfile" ] || continue
         basedata=`basename "$xmlfile" .xml`
-        for slaxfile in ${SRCDIR}/${basedata}-*.slax; do
+        for slaxfile in ${BASEDIR}/${basedata}-*.slax; do
             [ -f "$slaxfile" ] || continue
             base=`basename "$slaxfile" .slax`
-            accept_file out/$base.pin.out ${SRCDIR}/saved/$base.pin.out
-            accept_file out/$base.pin.err ${SRCDIR}/saved/$base.pin.err
-            [ -f ${SRCDIR}/$base.pin-opts ] || continue
-            accept_file out/$base.pin-opts.out ${SRCDIR}/saved/$base.pin-opts.out
-            accept_file out/$base.pin-opts.err ${SRCDIR}/saved/$base.pin-opts.err
+            good=${SRCDIR}/saved/core/$base
+            accept_file out/core/$base.out $good.out
+            accept_file out/core/$base.err $good.err
+            accept_file out/core/$base.out3 $good.out3
+            accept_file out/core/$base.err3 $good.err3
+            [ -f ${BASEDIR}/$base.pin-opts ] || continue
+            accept_file out/core/$base.pin-opts.out $good.pin-opts.out
+            accept_file out/core/$base.pin-opts.err $good.pin-opts.err
         done
     done
+}
+
+# One tests/core script (a name in ${BASEDIR}, or a path) under
+# "--stream"
+do_run_one_core_pin () {
+    slaxfile=$1
+    [ -f "$slaxfile" ] || slaxfile=${BASEDIR}/$1
+    [ -f "$slaxfile" ] || { echo "not found: $1" >&2; return 1; }
+    base=`basename "$slaxfile" .slax`
+    basedata=`echo "$base" | sed 's/-[0-9]*$//'`
+    xmlfile=`dirname "$slaxfile"`/${basedata}.xml
+    mkdir -p out/core
+    info "... $base (stream) ..."
+    core_pin_one "$slaxfile" "$xmlfile" "$base"
 }
 
 do_run_one_core () {
@@ -475,35 +460,6 @@ do_run_one_core () {
     mkdir -p out
     info "... $base ..."
     core_one "$slaxfile" "$xmlfile" "$base"
-}
-
-do_run_one_slax () {
-    local slaxproc=${SLAXPROC:-../../slaxproc/slaxproc}
-    for file in "$@"; do
-	EXT=`echo $file | sed -E 's:.*\.([^\./]*)$:\1:'`
-
-	base=`basename $file .EXT`
-
-	basedata=`echo $base | sed 's/-[0-9]*$//'`
-	xmlfile=${BASEDIR}/${basedata}.xml
-
-	oname=core/${base}
-	out=${OUTDIR:-out}/${oname}
-	rfile=${file}
-
-	if [ "$EXT" = "slax" ]; then
-	    run_binary "$SLAXPROC}" "${SLAXOPTS} -x $file > $out.xsl"
-	    rfile=$out.xsl
-	fi
-
-	${ECHO} -n "... ${base} ..."
-	run "./pin_08.test input ${tfile} xml ${xmlfile} quiet dump clean \
-	    > ${out}.out 2> ${out}.err"
-	${ECHO} "    done"
-
-	check_diff ${SRCDIR}/saved/${oname}.out ${out}.out
-	check_diff ${SRCDIR}/saved/${oname}.err ${out}.err
-    done
 }
 
 #
@@ -704,30 +660,20 @@ case $verb in
         do_accept_core
     ;;
 
-    run-pin)
-        do_run_pin
+    run-core-pin)
+        do_run_core_pin
     ;;
 
-    accept-pin)
-        do_accept_pin
+    accept-core-pin)
+        do_accept_core_pin
+    ;;
+
+    run-one-core-pin)
+        do_run_one_core_pin "$1"
     ;;
 
     run-one-core)
         do_run_one_core "$1"
-    ;;
-
-    run-one-slax)
-        do_run_one_slax "$@"
-    ;;
-
-    run-slax)
-        TESTS="$@"
-        do_run_slax
-    ;;
-
-    accept-slax)
-        TESTS="$@"
-        do_accept_slax
     ;;
 
     run-reuse)

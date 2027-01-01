@@ -1,0 +1,3 @@
+../../../tests/core/test-empty-44.slax:8:1: warning: xsl:template match "doc/e:foo": a prefixed name test needs the node's namespace; the whole input will be buffered
+8 | match doc/e:foo {
+  | ^

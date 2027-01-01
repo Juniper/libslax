@@ -7,7 +7,7 @@ version 1.3;
 /*
  * A redirect whose file won't open is a run-time error: pin reports
  * it, drops that redirect's body, writes the rest of the output, and
- * counts the error ("run-time errors: 1"; slaxproc --pin exits 1).
+ * counts the error ("run-time errors: 1"; slaxproc --stream exits 1).
  * libxslt reports it and writes no main output ("slaxproc --run"
  * exits 0).  Expected: <out> with <before/> and <after/>, the
  * error for line 21, and the count.

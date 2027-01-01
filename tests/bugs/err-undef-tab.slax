@@ -1,7 +1,7 @@
 version 1.3;
 
 /*
- * A run-time error on a line indented with tabs.  --run and --pin
+ * A run-time error on a line indented with tabs.  --run and --stream
  * both report "the variable '$undef' is undefined" at 14:7, and the
  * caret line copies the source line's two tabs, so the caret sits
  * under the "$":

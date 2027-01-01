@@ -11,9 +11,13 @@
 TEST_XML := $(shell cd ${srcdir} ; echo *.xml )
 TEST_CASES := $(shell cd ${srcdir} ; echo *.slax )
 
+# Options for an extra run under tests/pin's run-core-pin
+PIN_OPTS := $(notdir $(wildcard ${srcdir}/*.pin-opts))
+
 EXTRA_DIST = \
     ${TEST_XML} \
     ${TEST_CASES} \
+    ${PIN_OPTS} \
     ${addprefix saved/, ${TEST_CASES:.slax=.xsl}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.slax2}} \
     ${addprefix saved/, ${TEST_CASES:.slax=.err}} \
@@ -67,9 +71,6 @@ CLEANDIRS = out
 SCRIBBLE=DYLD_INSERT_LIBRARIES=/usr/lib/libgmalloc.dylib MallocPreScribble=1
 
 all:
-
-${SLAXPROC}:
-	@(cd ${top_builddir}/slaxproc ; ${MAKE} slaxproc)
 
 valgrind:
 	@echo '## Running the regression tests under Valgrind'
@@ -150,11 +151,3 @@ one:
 accept:
 	@${MKDIR} -p ${srcdir}/saved
 	@${RUN_TESTS} accept-core
-
-test-pin: ${SLAXPROC}
-	@${MKDIR} -p out
-	@${RUN_TESTS} ${RUN_OPTS} run-pin
-
-accept-pin:
-	@${MKDIR} -p ${srcdir}/saved
-	@${RUN_TESTS} accept-pin

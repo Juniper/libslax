@@ -1,0 +1,4 @@
+../../../tests/core/test-count-04.slax:32:18: error: unknown function 'slax:debug' in namespace 'http://xml.libslax.org/slax'
+32 |     var $debug = slax:debug();
+   |                  ^
+slaxproc: pin_compile failed for '../../../tests/core/test-count-04.slax'

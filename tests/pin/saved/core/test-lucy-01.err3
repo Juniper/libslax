@@ -1,0 +1,1 @@
+../../../tests/core/test-lucy-01.slax:88: fatal error: variable '$miss-lucy' holds a result tree fragment, which a path can't step into; use ext:node-set($miss-lucy) or an mvar

@@ -1,0 +1,9 @@
+<out xmlns:a="urn:a">
+   <plain>1</plain>
+   <any>2</any>
+   <any>3</any>
+   <count-any>3</count-any>
+   <count-plain>1</count-plain>
+   <count-wild>4</count-wild>
+   <count-ns-wild>1</count-ns-wild>
+</out>
