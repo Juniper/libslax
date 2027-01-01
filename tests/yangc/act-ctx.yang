@@ -1,0 +1,28 @@
+module actctx {
+    yang-version 1.1;
+    namespace "urn:test:actctx";
+    prefix ac;
+
+    container top {
+        list srv {
+            key name;
+            leaf name { type string; }
+            leaf limit { type uint8; }
+            leaf mode { type string; }
+            action restart {
+                input {
+                    leaf delay {
+                        type uint8;
+                        must ". <= ../../limit" {
+                            error-message "delay exceeds the limit";
+                        }
+                    }
+                    leaf force {
+                        type boolean;
+                        when "../../mode = 'live'";
+                    }
+                }
+            }
+        }
+    }
+}

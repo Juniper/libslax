@@ -1,1 +1,1 @@
-../../../tests/yangc/vop-rpc-action.xml:1: error: /vop:reset/delay: value 999 is out of range for uint8 [invalid-value]
+../../../tests/yangc/vop-rpc-action.xml:1: error: /vop:dev[n='d1']/reset/delay: value 999 is out of range for uint8 [invalid-value]

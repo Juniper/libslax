@@ -1,0 +1,2 @@
+../../../tests/yangc/act-ctx-miss.xml:1: error: list entry does not exist [data-missing]
+../../../tests/yangc/act-ctx-miss.xml:1: error: /actctx:top/srv[name='zz']/restart/delay: delay exceeds the limit [operation-failed, must-violation]

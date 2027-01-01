@@ -1,0 +1,1 @@
+<rpc xmlns="urn:ietf:params:xml:ns:netconf:base:1.0" message-id="1"><action xmlns="urn:ietf:params:xml:ns:yang:1"><top xmlns="urn:test:actctx"><srv><name>a</name><limit>10</limit><mode>idle</mode><restart><delay>50</delay><force>true</force></restart></srv></top></action></rpc>

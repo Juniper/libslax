@@ -1,0 +1,2 @@
+../../../tests/yangc/act-ctx-bad.xml:1: error: /actctx:top/srv[name='a']/restart/delay: delay exceeds the limit [operation-failed, must-violation]
+../../../tests/yangc/act-ctx-bad.xml:1: error: /actctx:top/srv[name='a']/restart/force: node is not allowed: its when condition is false [unknown-element]

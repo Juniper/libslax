@@ -1,0 +1,1 @@
+../../../tests/yangc/act-ctx-ref.xml:1: error: /actctx:top/srv[name='a']/restart/delay: delay exceeds the limit [operation-failed, must-violation]
