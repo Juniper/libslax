@@ -24,6 +24,7 @@
 void
 yc_view_reset (yc_valid_t *vh)
 {
+    yc_vitab_free(vh);
     for (unsigned i = 1; i < vh->yv_node_count; i++)
         free(vh->yv_nodes[i].yvn_value);
 
@@ -107,14 +108,26 @@ yc_view_set_value (yc_valid_t *vh, uint32_t index, const char *value)
     vnp->yvn_value = value ? strdup(value) : NULL;
 }
 
-/* Number the nodes in document order */
+/*
+ * Number the nodes in document order, and mark the runs of siblings
+ * that share a schema node so a child step can skip a whole run.
+ */
 static uint32_t
 yc_view_number (yc_valid_t *vh, uint32_t index, uint32_t next)
 {
+    uint32_t head = 0;
+
     vh->yv_nodes[index].yvn_order = next++;
     for (uint32_t c = vh->yv_nodes[index].yvn_child; c;
-                c = vh->yv_nodes[c].yvn_next)
+                c = vh->yv_nodes[c].yvn_next) {
+        if (head && vh->yv_nodes[head].yvn_snode == vh->yv_nodes[c].yvn_snode)
+            vh->yv_nodes[head].yvn_run_end = c;
+        else {
+            head = c;
+            vh->yv_nodes[c].yvn_run_end = c;
+        }
         next = yc_view_number(vh, c, next);
+    }
     return next;
 }
 

@@ -305,8 +305,30 @@ yc_xo_step (xo_filter_data_t *dp, xo_eval_node_t node, xo_eval_axis_t axis,
         break;
 
     case XO_AXIS_CHILD:
-        for (uint32_t c = vnp->yvn_child; c; c = vh->yv_nodes[c].yvn_next)
-            YC_XO_ADD(c);
+        /*
+         * Siblings of one schema node match or fail together, so test
+         * a run once and skip it whole when it fails.
+         */
+        yc_view_order(vh);
+        for (uint32_t c = vnp->yvn_child; c; ) {
+            uint32_t runend = vh->yv_nodes[c].yvn_run_end;
+            int tested = FALSE, matched = FALSE;
+
+            for (uint32_t m = c; ; m = vh->yv_nodes[m].yvn_next) {
+                if (!(vh->yv_nodes[m].yvn_flags & YVN_PRUNED)) {
+                    if (!tested) {
+                        matched = yc_xo_match(vh, m, ntest, mod, local);
+                        tested = TRUE;
+                    }
+                    if (!matched)
+                        break;
+                    yc_xo_ns_append(dp, ns, m);
+                }
+                if (m == runend)
+                    break;
+            }
+            c = vh->yv_nodes[runend].yvn_next;
+        }
         break;
 
     case XO_AXIS_PARENT:

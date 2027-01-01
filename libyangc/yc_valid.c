@@ -874,10 +874,33 @@ yc_vf_iid_canon (yc_valid_t *vh, yc_dnode_t dn, const char *text)
     return out;
 }
 
-/* True if some node of the view has snode "snum" and value "value" */
+/* Sorted values of the unpruned nodes of one schema node */
+typedef struct yc_vitab_s {
+    uint32_t yvt_snum;		/* Schema node number */
+    unsigned yvt_count;
+    const char **yvt_vals;	/* Sorted; point into the view nodes */
+} yc_vitab_t;
+
 static int
-yc_vf_has_instance (yc_valid_t *vh, uint32_t vn, uint32_t snum,
-                    const char *value)
+yc_vitab_cmp (const void *a, const void *b)
+{
+    return strcmp(*(const char * const *) a, *(const char * const *) b);
+}
+
+/* Forget the leafref tables; the view is about to change */
+void
+yc_vitab_free (yc_valid_t *vh)
+{
+    for (unsigned i = 0; i < vh->yv_itab_count; i++)
+        free(vh->yv_itabs[i].yvt_vals);
+    free(vh->yv_itabs);
+    vh->yv_itabs = NULL;
+    vh->yv_itab_count = 0;
+}
+
+static int
+yc_vitab_collect (yc_valid_t *vh, uint32_t vn, uint32_t snum,
+                  yc_vitab_t *tp, unsigned *maxp)
 {
     for (uint32_t c = vh->yv_nodes[vn].yvn_child; c;
                 c = vh->yv_nodes[c].yvn_next) {
@@ -885,13 +908,64 @@ yc_vf_has_instance (yc_valid_t *vh, uint32_t vn, uint32_t snum,
 
         if (cp->yvn_flags & YVN_PRUNED)
             continue;
-        if (cp->yvn_snode == snum && cp->yvn_value
-                && strcmp(cp->yvn_value, value) == 0)
-            return TRUE;
-        if (yc_vf_has_instance(vh, c, snum, value))
-            return TRUE;
+        if (cp->yvn_snode == snum && cp->yvn_value) {
+            if (tp->yvt_count == *maxp) {
+                unsigned nmax = *maxp ? *maxp * 2 : 64;
+                const char **np = realloc(tp->yvt_vals, nmax * sizeof(*np));
+
+                if (np == NULL)
+                    return -1;
+                tp->yvt_vals = np;
+                *maxp = nmax;
+            }
+            tp->yvt_vals[tp->yvt_count++] = cp->yvn_value;
+        }
+        if (yc_vitab_collect(vh, c, snum, tp, maxp) < 0)
+            return -1;
     }
-    return FALSE;
+    return 0;
+}
+
+/* Find (or build) the value table for schema node "snum" */
+static yc_vitab_t *
+yc_vitab_get (yc_valid_t *vh, uint32_t snum)
+{
+    for (unsigned i = 0; i < vh->yv_itab_count; i++)
+        if (vh->yv_itabs[i].yvt_snum == snum)
+            return &vh->yv_itabs[i];
+
+    yc_vitab_t *np = realloc(vh->yv_itabs,
+                             (vh->yv_itab_count + 1) * sizeof(*np));
+    if (np == NULL)
+        return NULL;
+    vh->yv_itabs = np;
+
+    yc_vitab_t *tp = &np[vh->yv_itab_count];
+    unsigned max = 0;
+
+    memset(tp, 0, sizeof(*tp));
+    tp->yvt_snum = snum;
+    if (yc_vitab_collect(vh, YC_VN_ROOT, snum, tp, &max) < 0) {
+        free(tp->yvt_vals);
+        return NULL;
+    }
+    if (tp->yvt_count > 1)
+        qsort(tp->yvt_vals, tp->yvt_count, sizeof(*tp->yvt_vals),
+              yc_vitab_cmp);
+    vh->yv_itab_count += 1;
+    return tp;
+}
+
+/* True if some unpruned node of the view has snode "snum" and value "value" */
+static int
+yc_vf_has_instance (yc_valid_t *vh, uint32_t snum, const char *value)
+{
+    yc_vitab_t *tp = yc_vitab_get(vh, snum);
+
+    if (tp == NULL)
+        return FALSE;
+    return bsearch(&value, tp->yvt_vals, tp->yvt_count, sizeof(*tp->yvt_vals),
+                   yc_vitab_cmp) != NULL;
 }
 
 /* Does a non-leafref member of the leaf's union accept the value? */
@@ -937,7 +1011,7 @@ yc_vf_refs (yc_valid_t *vh, uint32_t vn, yc_snode_rec_t *srp)
         if (!lrp->ylr_require)
             continue;
         need = TRUE;
-        if (yc_vf_has_instance(vh, YC_VN_ROOT, yc_sn_num(lrp->ylr_target),
+        if (yc_vf_has_instance(vh, yc_sn_num(lrp->ylr_target),
                                vnp->yvn_value))
             found = TRUE;
     }
@@ -1297,6 +1371,7 @@ yc_vfull (yc_valid_t *vh, uint32_t vroot, uint32_t sroot)
     yc_view_order(vh);
 
     yc_vf_schema(vh, vroot, sroot);
+    yc_vitab_free(vh);
     yc_vf_walk(vh, vroot);
     yc_vf_uniques(vh, vroot);
 }

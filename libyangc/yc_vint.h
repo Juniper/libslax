@@ -65,6 +65,8 @@ typedef struct yc_vnode_s {
     uint32_t yvn_prev;
     uint32_t yvn_flags;		/* YVN_* */
     uint32_t yvn_order;		/* Document order, see yc_view_order */
+    uint32_t yvn_run_end;	/* Last sibling of this node's run of the
+				 * same schema node; valid after ordering */
     yc_dnode_t yvn_dnode;	/* The caller's node, or NULL */
     char *yvn_value;		/* The value of a leaf, or NULL */
 } yc_vnode_t;
@@ -105,6 +107,9 @@ struct yc_valid_s {
     unsigned yv_node_max;
     int yv_order_dirty;		/* Document order needs renumbering */
     int yv_inst_done;		/* Defaults and NP containers are in */
+
+    struct yc_vitab_s *yv_itabs; /* Leafref target value tables */
+    unsigned yv_itab_count;
 
     yc_vwalk_t yv_walk;
     struct yc_xrun_s *yv_xr;	/* XPath state, made when needed */
@@ -208,6 +213,9 @@ yc_vnode_is_config (yc_valid_t *vh, uint32_t vindex);
 /* yc_view.c */
 void
 yc_view_reset (yc_valid_t *vh);
+
+void
+yc_vitab_free (yc_valid_t *vh);
 
 uint32_t
 yc_view_add (yc_valid_t *vh, uint32_t parent, uint32_t snode, yc_dnode_t dn,
