@@ -1,0 +1,17 @@
+module xp-lang {
+    yang-version 1.1;
+    namespace "urn:test:xp-lang";
+    prefix xl;
+
+    container top {
+        // lang() is always false: attributes are not visible to XPath
+        leaf en {
+            type string;
+            must "not(lang('en'))";
+        }
+        leaf noid {
+            type string;
+            must "count(id('x')) = 0";
+        }
+    }
+}
