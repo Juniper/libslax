@@ -70,6 +70,7 @@
 #include <libxml/encoding.h>
 #include <libxml/xmlIO.h>
 #include <libxml/valid.h>
+#include <libxml/SAX2.h>
 #ifdef LIBXML_PATTERN_ENABLED
 #include <libxml/pattern.h>
 #endif
@@ -26706,6 +26707,54 @@ xmlSchemaSAXHandleReference (void *ctx UNUSED, const xmlChar *name UNUSED)
     /* SAX VAL TODO: What to do here? */
 }
 
+/*
+ * The handlers below stand in for internalSubset/getEntity/entityDecl
+ * when xmlSchemaSAXPlug() is plugged onto a parser context with no
+ * prior SAX handler of its own (xmlSchemaValidateStream()/File()):
+ * without them, ctxt->myDoc and its entity table never get built, so
+ * a general entity declared in the instance document's internal DTD
+ * subset is never found, and validation aborts with a fatal
+ * "Entity not defined" error regardless of replaceEntities. They
+ * reach through to vctxt->parserCtxt -- the real parser context --
+ * and forward to the standard SAX2 defaults, which expect that
+ * parser context as their `ctx`, not the schema validation context
+ * these handlers themselves receive.
+ */
+static void
+xmlSchemaSAXHandleInternalSubset (void *ctx, const xmlChar *name,
+                                  const xmlChar *publicId,
+                                  const xmlChar *systemId)
+{
+    xmlSchemaValidCtxtPtr vctxt = (xmlSchemaValidCtxtPtr) ctx;
+
+    if (vctxt->parserCtxt == NULL)
+        return;
+    xmlSAX2InternalSubset(vctxt->parserCtxt, name, publicId, systemId);
+}
+
+static xmlEntityPtr
+xmlSchemaSAXHandleGetEntity (void *ctx, const xmlChar *name)
+{
+    xmlSchemaValidCtxtPtr vctxt = (xmlSchemaValidCtxtPtr) ctx;
+
+    if (vctxt->parserCtxt == NULL)
+        return NULL;
+    return xmlSAX2GetEntity(vctxt->parserCtxt, name);
+}
+
+static void
+xmlSchemaSAXHandleEntityDecl (void *ctx, const xmlChar *name, int type,
+                              const xmlChar *publicId,
+                              const xmlChar *systemId, xmlChar *content)
+{
+    xmlSchemaValidCtxtPtr vctxt = (xmlSchemaValidCtxtPtr) ctx;
+
+    if (vctxt->parserCtxt == NULL)
+        return;
+    xmlSAX2EntityDecl(vctxt->parserCtxt, name, type, publicId, systemId,
+                      content);
+}
+
 static void
 xmlSchemaSAXHandleStartElementNs (void *ctx, const xmlChar *localname,
                                   const xmlChar *prefix UNUSED,
@@ -28077,6 +28126,9 @@ xmlSchemaSAXPlug (xmlSchemaValidCtxt *ctxt, xmlSAXHandler **sax,
 
         ret->schemas_sax.cdataBlock = xmlSchemaSAXHandleCDataSection;
         ret->schemas_sax.reference = xmlSchemaSAXHandleReference;
+        ret->schemas_sax.internalSubset = xmlSchemaSAXHandleInternalSubset;
+        ret->schemas_sax.getEntity = xmlSchemaSAXHandleGetEntity;
+        ret->schemas_sax.entityDecl = xmlSchemaSAXHandleEntityDecl;
 
         ret->user_data = ctxt;
         *user_data = ctxt;
@@ -28335,6 +28387,13 @@ xmlSchemaValidateStream (xmlSchemaValidCtxt *ctxt, xmlParserInputBuffer *input,
         pctxt->sax = NULL;
     }
 
+    /*
+     * Substitute general entities before xmlSchemaSAXHandleReference()
+     * ever sees a bare reference() callback, so SAX-path validation
+     * does not silently ignore entity content.
+     */
+    pctxt->replaceEntities = 1;
+
     inputStream = xmlNewIOInputStream(pctxt, input, enc);
     ;
     if (inputStream == NULL) {
@@ -28385,6 +28444,7 @@ xmlSchemaValidateFile (xmlSchemaValidCtxt *ctxt, const char *filename,
     /* We really want pctxt->sax to be NULL here. */
     xmlFree(pctxt->sax);
     pctxt->sax = NULL;
+    pctxt->replaceEntities = 1;
     ret = xmlSchemaValidateStreamInternal(ctxt, pctxt);
     xmlFreeParserCtxt(pctxt);
     return ret;

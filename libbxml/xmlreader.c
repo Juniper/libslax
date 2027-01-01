@@ -4326,6 +4326,15 @@ xmlTextReaderSchemaValidateInternal (xmlTextReaderPtr reader, const char *xsd,
         return 0;
     }
 
+    /*
+     * XSD validation is plugged onto reader->ctxt->sax, so without
+     * entity substitution a general entity reference reaches
+     * xmlSchemaSAXHandleReference() as a bare, unresolved reference()
+     * callback and is silently ignored. Force substitution here, the
+     * same fix as xmlSchemaValidateStream()/xmlSchemaValidateFile().
+     */
+    reader->ctxt->replaceEntities = 1;
+
     if (xsd != NULL) {
         xmlSchemaParserCtxtPtr pctxt;
         /* Parse the schema and create validation environment. */
