@@ -709,6 +709,55 @@ static const yc_xfunc_t yc_xfuncs[] = {
     { NULL, NULL, 0 }
 };
 
+/*
+ * A provider function copies node-set arguments out of pin's store,
+ * which yangc's nodes are not in.  Give it each node-set as the string
+ * value of its first node, as XPath does for a string parameter.
+ */
+static xo_eval_ext_fn2_t yc_xf_target;
+
+static xo_eval_ext_value_t
+yc_xf_provider (xo_filter_data_t *dp, int argc, const xo_eval_ext_value_t *argv)
+{
+    xo_eval_ext_value_t *args = calloc(argc ? argc : 1, sizeof(*args));
+    char **owned = calloc(argc ? argc : 1, sizeof(*owned));
+    xo_eval_ext_value_t rv = { .xee_type = XO_EVAL_EXT_ERROR };
+
+    rv.xee_str = "out of memory";
+    if (args == NULL || owned == NULL) {
+        free(args);
+        free(owned);
+        return rv;
+    }
+
+    for (int i = 0; i < argc; i++) {
+        args[i] = argv[i];
+        if (argv[i].xee_type != XO_EVAL_EXT_NODESET)
+            continue;
+
+        xo_eval_node_t node = yc_xo_ns_get(dp, argv[i].xee_ns, 0);
+
+        owned[i] = strdup(node ? yc_xo_string_value(dp, node) : "");
+        if (owned[i] == NULL) {
+            for (int j = 0; j < i; j++)
+                free(owned[j]);
+            free(args);
+            free(owned);
+            return rv;
+        }
+        args[i].xee_type = XO_EVAL_EXT_STRING;
+        args[i].xee_str = owned[i];
+    }
+
+    rv = yc_xf_target(dp, argc, args);
+
+    for (int i = 0; i < argc; i++)
+        free(owned[i]);
+    free(args);
+    free(owned);
+    return rv;
+}
+
 /* Prefixed functions come from the provider libslax gave libpin */
 static xo_eval_ext_fn2_t
 yc_xo_find_function2 (xo_filter_data_t *dp, const char *name, int *nargsp,
@@ -745,8 +794,13 @@ yc_xo_find_function2 (xo_filter_data_t *dp, const char *name, int *nargsp,
     if (uri == NULL)
         return NULL;
 
-    return pdp->pdo_find_function2(colon + 1, uri, nargsp, min_argsp,
-                                   NULL, NULL);
+    xo_eval_ext_fn2_t fn = pdp->pdo_find_function2(colon + 1, uri, nargsp,
+                                                   min_argsp, NULL, NULL);
+
+    if (fn == NULL)
+        return NULL;
+    yc_xf_target = fn;
+    return yc_xf_provider;
 }
 
 static xo_filter_data_ops_t yc_xo_ops = {
