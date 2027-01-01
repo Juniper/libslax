@@ -1,0 +1,34 @@
+== run
+<?xml version="1.0"?>
+<out><n e="1 div -0">-Infinity</n><n e="1 div -(-0)">Infinity</n><n e="1 div -number('0')">-Infinity</n><n e="1 div number('-0')">-Infinity</n><n e="1 div (0 * -1)">-Infinity</n><n e="1 div (-1 * 0)">-Infinity</n><n e="1 div (-0 * -1)">Infinity</n><n e="1 div (0 * 5)">Infinity</n><n e="1 div (0 div -5)">-Infinity</n><n e="1 div (0 div 5)">Infinity</n><n e="1 div (-0 + 0)">Infinity</n><n e="1 div (-0 - 0)">-Infinity</n><n e="1 div (-0 + -0)">-Infinity</n><n e="1 div (-0 mod 5)">-Infinity</n><n e="1 div (-4 mod 2)">-Infinity</n><n e="1 div (4 mod -2)">Infinity</n><n e="1 div round(-0.2)">-Infinity</n><n e="1 div round(-0.5)">-Infinity</n><n e="1 div ceiling(-0.5)">-Infinity</n><n e="1 div floor(-0)">-Infinity</n><n e="-0">0</n><n e="-0 = 0">true</n><n e="-0 &lt; 0">false</n><n e="boolean(-0)">false</n><n e="round(-0.2)">0</n><n e="concat(-0, '')">0</n></out>
+
+== pin
+<out>
+   <n e="1 div -0">-Infinity</n>
+   <n e="1 div -(-0)">Infinity</n>
+   <n e="1 div -number('0')">-Infinity</n>
+   <n e="1 div number('-0')">-Infinity</n>
+   <n e="1 div (0 * -1)">-Infinity</n>
+   <n e="1 div (-1 * 0)">-Infinity</n>
+   <n e="1 div (-0 * -1)">Infinity</n>
+   <n e="1 div (0 * 5)">Infinity</n>
+   <n e="1 div (0 div -5)">-Infinity</n>
+   <n e="1 div (0 div 5)">Infinity</n>
+   <n e="1 div (-0 + 0)">Infinity</n>
+   <n e="1 div (-0 - 0)">-Infinity</n>
+   <n e="1 div (-0 + -0)">-Infinity</n>
+   <n e="1 div (-0 mod 5)">-Infinity</n>
+   <n e="1 div (-4 mod 2)">-Infinity</n>
+   <n e="1 div (4 mod -2)">Infinity</n>
+   <n e="1 div round(-0.2)">-Infinity</n>
+   <n e="1 div round(-0.5)">-Infinity</n>
+   <n e="1 div ceiling(-0.5)">-Infinity</n>
+   <n e="1 div floor(-0)">-Infinity</n>
+   <n e="-0">0</n>
+   <n e="-0 = 0">true</n>
+   <n e="-0 &lt; 0">false</n>
+   <n e="boolean(-0)">false</n>
+   <n e="round(-0.2)">0</n>
+   <n e="concat(-0, '')">0</n>
+</out>
+

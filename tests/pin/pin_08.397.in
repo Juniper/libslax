@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean xml pin_08.397.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    string(), string-length(), normalize-space() and number() with no
+    argument read the context node's string value, as with ".", in an
+    attribute value template, a predicate and a template.
+
+    xsltproc:
+    <out><b l="7" s="  x  y " n="x y" m="NaN"/><b l="2" s="12" n="12"
+    m="12"/><x n="x y" v="NaN"/><x n="wxyz" v="NaN"/><y s="12"/></out>
+    (one line)
+  -->
+
+  <xsl:template match="/">
+    <out>
+      <xsl:for-each select="top/a[not(b)]">
+        <b l="{string-length()}" s="{string()}" n="{normalize-space()}"
+           m="{number()}"/>
+      </xsl:for-each>
+      <xsl:for-each select="top/a[string-length() &gt; 3]">
+        <x n="{normalize-space()}" v="{number()}"/>
+      </xsl:for-each>
+      <xsl:apply-templates select="top/a[number() = 12]"/>
+    </out>
+  </xsl:template>
+
+  <xsl:template match="a">
+    <y s="{string()}"/>
+  </xsl:template>
+</xsl:stylesheet>

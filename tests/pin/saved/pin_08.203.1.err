@@ -1,0 +1,9 @@
+../../../tests/pin/pin_08.203.in:30:39: error: variable '$v' holds a result tree fragment, which can't be an operand of '|'
+30 |       <u1><xsl:value-of select="count($v | $w)"/></u1>
+   |                                       ^
+   note: use ext:node-set($v) or an mvar
+../../../tests/pin/pin_08.203.in:31:43: error: variable '$w' holds a result tree fragment, which can't be an operand of '|'
+31 |       <u2><xsl:value-of select="count(a | ($w))"/></u2>
+   |                                           ^
+   note: use ext:node-set($w) or an mvar
+pin_08.test: pin_compile failed

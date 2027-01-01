@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet clean highwater xml pin_08.398.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+
+  <!--
+    An imported $g reads config, at the end of the input, but this $g
+    hides it and reads nothing, so $g isn't late and the items stream:
+    the high-water mark is 4 nodes, as without the import (18 when the
+    hidden $g counted).  xsltproc:
+    <out><i g="lit">1</i><i g="lit">2</i><i g="lit">3</i><i
+    g="lit">4</i><i g="lit">5</i><i g="lit">6</i></out>
+    (one line)
+  -->
+
+  <xsl:import href="pin_08.398_imp.xsl"/>
+
+  <xsl:variable name="g" select="concat('l', 'it')"/>
+  <xsl:template match="top"><out><xsl:apply-templates/></out></xsl:template>
+  <xsl:template match="config"/>
+  <xsl:template match="item"><i g="{$g}"><xsl:value-of select="."/></i></xsl:template>
+</xsl:stylesheet>

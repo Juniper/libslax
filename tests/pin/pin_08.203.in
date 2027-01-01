@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+# quiet dump clean rtfs xml pin_08.151.xml
+-->
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                xmlns:ext="http://exslt.org/common" version="1.0">
+
+  <!--
+    With "rtfs", a variable holding a result tree fragment can't be an
+    operand of "|", bare or in parentheses, as libxslt does.  A
+    node-set() of one can.  Without "rtfs", pin_08.204 counts $v | $w.
+    Expected: two "can't be an operand of '|'" errors, for
+    count($v | $w) and count(a | ($w)), and no output.
+
+    xsltproc:
+    XPath error : Invalid type
+    runtime error: file pin_08.203.in line 30 element value-of
+    XPath evaluation returned no result.
+    no result for pin_08.151.xml
+  -->
+
+  <xsl:template match="top">
+    <xsl:variable name="v">
+      <a/>
+    </xsl:variable>
+    <xsl:variable name="w">
+      <b/>
+    </xsl:variable>
+    <out>
+      <u1><xsl:value-of select="count($v | $w)"/></u1>
+      <u2><xsl:value-of select="count(a | ($w))"/></u2>
+      <u3><xsl:value-of select="count(ext:node-set($v) | ext:node-set($w))"/></u3>
+    </out>
+  </xsl:template>
+</xsl:stylesheet>

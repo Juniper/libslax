@@ -1,0 +1,4 @@
+../../../tests/pin/pin_08.396.in:26:93: fatal error: variable '$v' holds a result tree fragment, which can't be an operand of '|'
+26 |     <xsl:param name="p"/><xsl:variable name="v" select="$p"/><v><xsl:value-of select="count($v | top)"/></v>
+   |                                                                                             ^
+   note: use ext:node-set($v) or an mvar

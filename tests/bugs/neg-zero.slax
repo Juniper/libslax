@@ -1,0 +1,65 @@
+version 1.3;
+
+/*
+ * XPath numbers are IEEE doubles, so a zero can be -0, which shows
+ * only through "1 div": -Infinity rather than Infinity.  libxo's
+ * evaluator keeps integers as int64, which has no -0, so --pin
+ * returns a float -0 where IEEE gives one.  --run and --pin both
+ * give these values (the output writes "<" as "&lt;"):
+ *
+ *     <n e="1 div -0">-Infinity</n>
+ *     <n e="1 div -(-0)">Infinity</n>
+ *     <n e="1 div -number('0')">-Infinity</n>
+ *     <n e="1 div number('-0')">-Infinity</n>
+ *     <n e="1 div (0 * -1)">-Infinity</n>
+ *     <n e="1 div (-1 * 0)">-Infinity</n>
+ *     <n e="1 div (-0 * -1)">Infinity</n>
+ *     <n e="1 div (0 * 5)">Infinity</n>
+ *     <n e="1 div (0 div -5)">-Infinity</n>
+ *     <n e="1 div (0 div 5)">Infinity</n>
+ *     <n e="1 div (-0 + 0)">Infinity</n>
+ *     <n e="1 div (-0 - 0)">-Infinity</n>
+ *     <n e="1 div (-0 + -0)">-Infinity</n>
+ *     <n e="1 div (-0 mod 5)">-Infinity</n>
+ *     <n e="1 div (-4 mod 2)">-Infinity</n>
+ *     <n e="1 div (4 mod -2)">Infinity</n>
+ *     <n e="1 div round(-0.2)">-Infinity</n>
+ *     <n e="1 div round(-0.5)">-Infinity</n>
+ *     <n e="1 div ceiling(-0.5)">-Infinity</n>
+ *     <n e="1 div floor(-0)">-Infinity</n>
+ *     <n e="-0">0</n>
+ *     <n e="-0 = 0">true</n>
+ *     <n e="-0 < 0">false</n>
+ *     <n e="boolean(-0)">false</n>
+ *     <n e="round(-0.2)">0</n>
+ *     <n e="concat(-0, '')">0</n>
+ */
+
+main <out> {
+    <n e="1 div -0"> 1 div -0;
+    <n e="1 div -(-0)"> 1 div -(-0);
+    <n e="1 div -number('0')"> 1 div -number('0');
+    <n e="1 div number('-0')"> 1 div number('-0');
+    <n e="1 div (0 * -1)"> 1 div (0 * -1);
+    <n e="1 div (-1 * 0)"> 1 div (-1 * 0);
+    <n e="1 div (-0 * -1)"> 1 div (-0 * -1);
+    <n e="1 div (0 * 5)"> 1 div (0 * 5);
+    <n e="1 div (0 div -5)"> 1 div (0 div -5);
+    <n e="1 div (0 div 5)"> 1 div (0 div 5);
+    <n e="1 div (-0 + 0)"> 1 div (-0 + 0);
+    <n e="1 div (-0 - 0)"> 1 div (-0 - 0);
+    <n e="1 div (-0 + -0)"> 1 div (-0 + -0);
+    <n e="1 div (-0 mod 5)"> 1 div (-0 mod 5);
+    <n e="1 div (-4 mod 2)"> 1 div (-4 mod 2);
+    <n e="1 div (4 mod -2)"> 1 div (4 mod -2);
+    <n e="1 div round(-0.2)"> 1 div round(-0.2);
+    <n e="1 div round(-0.5)"> 1 div round(-0.5);
+    <n e="1 div ceiling(-0.5)"> 1 div ceiling(-0.5);
+    <n e="1 div floor(-0)"> 1 div floor(-0);
+    <n e="-0"> -0;
+    <n e="-0 = 0"> -0 = 0;
+    <n e="-0 < 0"> -0 < 0;
+    <n e="boolean(-0)"> boolean(-0);
+    <n e="round(-0.2)"> round(-0.2);
+    <n e="concat(-0, '')"> concat(-0, '');
+}

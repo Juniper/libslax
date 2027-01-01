@@ -23,13 +23,14 @@ NOSUFFIX_TEST_CASES = \
     doc-include.slax \
     url-escape.slax
 
-# Scripts whose run-time errors --run and --pin both report, run
-# from a copy in out/ so the file name in the report is stable
+# Scripts run under both --run and --pin, from a copy in out/ so the
+# file name in an error report is stable
 ERROR_TEST_CASES = \
     pin-err-global.slax \
     pin-err-set.slax \
     err-syntax-tab.slax \
-    err-undef-tab.slax
+    err-undef-tab.slax \
+    neg-zero.slax
 
 # Modules imported or included by NOSUFFIX_TEST_CASES, copied (suffix intact)
 # next to them

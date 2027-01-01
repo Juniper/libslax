@@ -1,0 +1,8 @@
+compiled 2 patterns
+<out>
+   <b l="7" s="  x  y " n="x y" m="NaN"/>
+   <b l="2" s="12" n="12" m="12"/>
+   <x n="x y" v="NaN"/>
+   <x n="wxyz" v="NaN"/>
+   <y s="12"/>
+</out>
