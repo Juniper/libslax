@@ -134,11 +134,11 @@ static const char slaxproc_help[] =
 "\t--check OR -c: check syntax and content for a SLAX script\n"
 "\t--format OR -F: format (pretty print) a SLAX script\n"
 "\t--json-to-xml: Turn JSON data into XML\n"
-"\t--pin OR -P: run a script through the pin streaming engine\n"
 "\t--run OR -r: run a SLAX script (the default mode)\n"
 "\t--show-select: show XPath selection from the input document\n"
 "\t--show-variable: show contents of a global variable\n"
 "\t--slax-to-xslt OR -x: turn SLAX into XSLT\n"
+"\t--stream OR -P: run a script through the pin streaming engine\n"
 "\t--xml-to-json: turn XML into JSON\n"
 "\t--xml-to-yaml: turn XML into YAML\n"
 "\t--xpath <xpath> OR -X <xpath>: select XPath data from input\n"
@@ -153,7 +153,7 @@ static const char slaxproc_help[] =
 "\t--encoding <name>: specifies the input document encoding\n"
 "\t--exslt OR -e: enable the EXSLT library\n"
 "\t--expression <expr>: convert an expression\n"
-"\t--globals-once: with --pin, assume each element above the last\n"
+"\t--globals-once: with --stream, assume each element above the last\n"
 "\t\tstep of a global's path occurs once, so the global is built\n"
 "\t\twhen that step's parent closes\n"
 "\t--help OR -h: display this help message\n"
@@ -161,7 +161,7 @@ static const char slaxproc_help[] =
 "\t--ignore-arguments: Do not process any further arguments\n"
 "\t--include <dir> OR -I <dir>: search directory for includes/imports\n"
 "\t--indent OR -g: indent output ala output-method/indent\n"
-"\t--indent-width <num>: Number of spaces to indent (for --format, JSON, --pin)\n"
+"\t--indent-width <num>: Number of spaces to indent (for --format, JSON, --stream)\n"
 "\t--input <file> OR -i <file>: take input from the given file\n"
 "\t--json: make json output, similar to  'output-method json'\n"
 "\t--json-tagging: tag json-style input with the 'json' attribute\n"
@@ -181,7 +181,7 @@ static const char slaxproc_help[] =
 "\t--profile-fixed: report profile timings as 42 (for testing)\n"
 "\t--profile-mode <mode>: enable profiler mode "
     "('brief', 'wall', 'callgraph', or 'flamegraph')\n"
-"\t--remove-unused: with --pin, drop namespace declarations that\n"
+"\t--remove-unused: with --stream, drop namespace declarations that\n"
 "\t\tno element, attribute, or XPath expression needs\n"
 "\t--rtfs: keep result tree fragments distinct from node-sets, and\n"
 "\t\tcompile ':=' (and the with-param/var hoists) to exsl:node-set();\n"
@@ -204,7 +204,7 @@ static struct option long_opts[] = {
     { "xpath", required_argument, NULL, 'X' },
     { "format", no_argument, NULL, 'F' },
     { "json-to-xml", no_argument, &opts.o_do_json_to_xml, 1 },
-    { "pin", no_argument, NULL, 'P' },
+    { "stream", no_argument, NULL, 'P' },
     { "run", no_argument, NULL, 'r' },
     { "show-select", required_argument, &opts.o_do_show_select, 1 },
     { "show-variable", required_argument, &opts.o_do_show_variable, 1 },
@@ -800,7 +800,7 @@ do_pin (const char *name, const char *output, const char *input, char **argv)
     if (scriptname == NULL)
         errx(1, "missing script filename");
     if (input == NULL || slaxFilenameIsStd(input))
-        errx(1, "--pin requires an input XML file");
+        errx(1, "--stream requires an input XML file");
 
     scriptfile = slaxFindIncludeFile(scriptname, buf, sizeof(buf));
     if (scriptfile == NULL)

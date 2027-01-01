@@ -10,7 +10,7 @@
  *
  * nus_output_json -- the JSON sink: keeps the whole result in a store
  * fragment, then writes it as JSON at finish.  The rules are those of
- * libslax's jsonwriter.c, so "--pin" and "--run" write the same
+ * libslax's jsonwriter.c, so "--stream" and "--run" write the same
  * bytes:
  *
  * - the top element isn't written; its children are members of the

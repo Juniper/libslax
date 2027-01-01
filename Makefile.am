@@ -32,7 +32,7 @@ EXTRA_DIST = \
     slax-config.in \
     warnings.mk \
     lto.mk \
-    README.md \
+    README.rst \
     INSTALL.md \
     packaging/rpm/libslax.spec
 

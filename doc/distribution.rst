@@ -49,6 +49,7 @@ check syntax.
         --show-select: show XPath selection from the input document
         --show-variable: show contents of a global variable
         --slax-to-xslt OR -x: turn SLAX into XSLT
+        --stream OR -P: run a script through the pin streaming engine
         --xml-to-json: turn XML into JSON
         --xml-to-yaml: turn XML into YAML
         --xpath <xpath> OR -X <xpath>: select XPath data from input
@@ -65,7 +66,7 @@ check syntax.
         --ignore-arguments: Do not process any further arguments
         --include <dir> OR -I <dir>: search directory for includes/imports
         --indent OR -g: indent output ala output-method/indent
-        --indent-width <num>: Number of spaces to indent (for --format, JSON, --pin)
+        --indent-width <num>: Number of spaces to indent (for --format, JSON, --stream)
         --input <file> OR -i <file>: take input from the given file
         --json: make json output, similar to  'output-method json'
         --json-tagging: tag json-style input with the 'json' attribute
@@ -330,6 +331,16 @@ Modes Options
 
      % slaxproc --slax-to-xslt my-script.slax your-script.xsl
 
+.. option:: --stream
+.. option:: -P
+
+  Run a script through the pin streaming engine, which writes output
+  as the input is read rather than after reading the whole document.
+  The arguments are those of :option:`--run`, but the input must be a
+  file, not standard input::
+
+     % slaxproc --stream my-script.slax input.xml output.xml
+
 .. _xml-to-json:
 
 .. index:: json; xml-to-json
@@ -467,7 +478,7 @@ Behavioral Options
 
   Change the number of spaces per indent level from the default
   value of 4.  This affects :option:`--format` mode and indented JSON
-  output.  With ``--pin``, it also affects indented XML output,
+  output.  With ``--stream``, it also affects indented XML output,
   which otherwise indents by 3.
 
 .. option:: --input <file>
