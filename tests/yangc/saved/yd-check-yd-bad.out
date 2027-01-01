@@ -1,0 +1,4 @@
+../../../tests/yangc/yd-check-yd-bad.xml:4: error: /yd-check:report/item[name='a']: duplicate list entry or leaf-list value [operation-failed, data-not-unique]
+../../../tests/yangc/yd-check-yd-bad.xml:3: error: /yd-check:report/item[name='a']/peer: required instance does not exist [data-missing, instance-required]
+../../../tests/yangc/yd-check-yd-bad.xml:6: error: /yd-check:report/limit: must condition '/report/item/serial < current()' not satisfied [operation-failed, must-violation]
+../../../tests/yangc/yd-check-yd-bad.xml:5: error: /yd-check:report/item[name='c']: unique constraint violated [operation-failed, data-not-unique]

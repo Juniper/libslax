@@ -1,0 +1,7 @@
+<data>
+  <rec xmlns="urn:test:yd-check">
+    <item><name>a</name><serial>1</serial><peer>b</peer></item>
+    <item><name>b</name><serial>2</serial><level>3</level></item>
+    <limit>9</limit>
+  </rec>
+</data>

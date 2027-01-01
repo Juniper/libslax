@@ -1,0 +1,40 @@
+module yd-check {
+    yang-version 1.1;
+    namespace "urn:test:yd-check";
+    prefix yc;
+
+    import ietf-restconf { prefix rc; }
+    import ietf-yang-structure-ext { prefix sx; }
+
+    rc:yang-data report {
+        container report {
+            list item {
+                key name;
+                unique "serial";
+                leaf name { type string; }
+                leaf serial { type uint8; }
+                leaf level { type uint8; default 5; }
+                leaf peer { type leafref { path "/report/item/name"; } }
+            }
+            leaf limit {
+                type uint8;
+                must "/report/item/serial < current()";
+            }
+        }
+    }
+
+    sx:structure rec {
+        list item {
+            key name;
+            unique "serial";
+            leaf name { type string; }
+            leaf serial { type uint8; }
+            leaf level { type uint8; default 5; }
+            leaf peer { type leafref { path "/rec/item/name"; } }
+        }
+        leaf limit {
+            type uint8;
+            must "/rec/item/serial < current()";
+        }
+    }
+}

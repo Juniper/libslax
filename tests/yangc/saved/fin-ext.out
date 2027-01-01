@@ -1,6 +1,7 @@
 module: fin-ext
   +--rw data
      +--rw x?  string
+list /rec/item: key n
 annotation fin-ext:note: string
 annotation fin-ext:pct: uint8
 yang-data /errs: container

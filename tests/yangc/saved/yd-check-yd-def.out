@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<data>
+  <report xmlns="urn:test:yd-check">
+    <item><name>a</name><serial>1</serial><level>5</level></item>
+  </report>
+</data>

@@ -1,0 +1,8 @@
+<data>
+  <report xmlns="urn:test:yd-check">
+    <item><name>a</name><serial>1</serial><peer>zz</peer></item>
+    <item><name>a</name><serial>2</serial></item>
+    <item><name>c</name><serial>1</serial></item>
+    <limit>1</limit>
+  </report>
+</data>
