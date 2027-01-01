@@ -350,6 +350,22 @@ yc_vw_attr (yc_valid_t *vh, uint32_t vn, yc_dnode_t dn, yc_snode_rec_t *srp,
             && strcmp(name, "origin") == 0)
         return;
 
+    /* ietf-netconf get-filter-element-attributes: type and select */
+    if (ns == NULL && srp && srp->ysn_kind == YC_SN_ANYXML
+            && (strcmp(name, "type") == 0 || strcmp(name, "select") == 0)) {
+        const yc_vmod_t *nmp = yc_vmod_by_ns(vh, YC_NS_NETCONF);
+
+        if (nmp && yc_module_id_atom_of(srp->ysn_module).pfa_atom == nmp->yvm_num
+                && strcmp(yc_db_name(dbp, srp->ysn_name), "filter") == 0) {
+            if (strcmp(name, "type") == 0 && strcmp(value, "subtree") != 0
+                    && strcmp(value, "xpath") != 0)
+                yc_vw_err(vh, YC_ETAG_BAD_ATTRIBUTE, NULL, vn, NULL, NULL, dn,
+                          "bad-attribute", name,
+                          "invalid value for filter type");
+            return;
+        }
+    }
+
     /* md:annotation */
     const yc_vmod_t *vmp = ns ? yc_vmod_by_ns(vh, ns) : NULL;
     yc_info_t *ip = yc_db_info(dbp);
