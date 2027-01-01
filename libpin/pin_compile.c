@@ -265,28 +265,41 @@ pin_eval_set_src (pin_rulebook_t *rb, uint32_t idx, const nus_srcloc_t *locp,
 
 /*
  * Under "rtfs", record the variables a path in program "idx" steps
- * from.  Those whose binding is a fragment were refused above; the
- * rest (a param, or a variable set from one) are checked at run time
- * (pin_exec_eval_setup), since the value comes from elsewhere.
+ * from, then those that are operands of "|".  Those whose binding is
+ * a fragment were refused above; the rest (a param, or a variable set
+ * from one) are checked at run time (pin_exec_eval_setup), since the
+ * value comes from elsewhere.
  */
 static void
 pin_eval_rtf_vars (pin_rulebook_t *rb, uint32_t idx, const pin_xexpr_t *xexp)
 {
-    if (!pin_rulebook_get_rtfs(rb) || xexp->px_path_var_count == 0
+    uint32_t paths = (uint32_t) xexp->px_path_var_count;
+    uint32_t count = paths + (uint32_t) xexp->px_union_var_count;
+
+    if (!pin_rulebook_get_rtfs(rb) || count == 0
 	    || idx >= rb->prb_eval_prog_count)
 	return;
 
-    uint32_t count = (uint32_t) xexp->px_path_var_count;
     nus_name_id_t *vars = xo_realloc(NULL, count * sizeof(*vars));
-    if (vars == NULL)
+    pin_expr_pos_t *pos = xo_realloc(NULL, count * sizeof(*pos));
+    if (vars == NULL || pos == NULL) {
+	xo_free(vars);
+	xo_free(pos);
 	return;
+    }
 
-    for (uint32_t i = 0; i < count; i++)
-	vars[i] = nus_namepool_atom(rb->prb_workspace,
-				    xexp->px_path_vars[i], TRUE);
+    for (uint32_t i = 0; i < count; i++) {
+	const char *name = (i < paths) ? xexp->px_path_vars[i]
+	    : xexp->px_union_vars[i - paths];
+	vars[i] = nus_namepool_atom(rb->prb_workspace, name, TRUE);
+	pos[i] = (i < paths) ? (pin_expr_pos_t) { 0, 0 }
+	    : xexp->px_union_pos[i - paths];
+    }
 
     rb->prb_eval_ns[idx].pen_rtf_vars = vars;
+    rb->prb_eval_ns[idx].pen_rtf_pos = pos;
     rb->prb_eval_ns[idx].pen_rtf_count = count;
+    rb->prb_eval_ns[idx].pen_rtf_paths = paths;
 }
 
 /*
@@ -454,6 +467,24 @@ pin_xexpr_walk_fn (void *opaque, const xo_eval_walk_t *xewp)
                 || steps[0].xes_ntest != XO_NTEST_NAME
                 || steps[0].xes_prefix || steps[0].xes_pred_count)
             xexp->px_flags |= PXF_STEPS | PXF_LSTEPS;
+        break;
+
+    case XO_EVAL_WALK_UNION:;
+        if (xewp->xew_var == NULL)
+            break;
+
+        int n = xexp->px_union_var_count;
+        pin_expr_pos_t *pos = xo_realloc(xexp->px_union_pos,
+                                         (n + 1) * sizeof(*pos));
+        if (pos == NULL)
+            return -1;
+        xexp->px_union_pos = pos;
+        pos[n].pep_line = xewp->xew_line;
+        pos[n].pep_col = xewp->xew_col;
+
+        if (!pin_xexpr_list_add(&xexp->px_union_vars,
+                                &xexp->px_union_var_count, xewp->xew_var))
+            return -1;
         break;
 
     case XO_EVAL_WALK_VAR:
@@ -4609,6 +4640,31 @@ pin_report_eval_fail (pin_op_cursor_t *cur, const char *expr)
 }
 
 /*
+ * Report that variable 'var', an operand of "|" at 'posp' in 'expr',
+ * holds a result tree fragment, with a caret under it.
+ */
+static void
+pin_report_rtf_union (pin_op_cursor_t *cur, const char *expr,
+		      const char *var, const pin_expr_pos_t *posp)
+{
+    if (cur->poc_rb && cur->poc_rb->prb_quiet > 0)
+	return;
+
+    xmlNodePtr nodep = cur->poc_node;
+    const char *fn = (nodep && nodep->doc && nodep->doc->URL)
+        ? (const char *) nodep->doc->URL : NULL;
+    int node_line = nodep ? (int) xmlGetLineNo(nodep) : 0;
+
+    psu_complain_note("use ext:node-set($%s) or an mvar", var);
+    pin_report_expr(fn, node_line, expr, posp->pep_line, posp->pep_col,
+		    PSU_COMPLAIN_ERROR, "variable '$%s' holds a result tree "
+		    "fragment, which can't be an operand of '|'", var);
+
+    if (cur->poc_rb)
+        cur->poc_rb->prb_errors += 1;
+}
+
+/*
  * If cp is an xsl:variable or xsl:param named name, set *rtfp to
  * whether its value is a result tree fragment (a variable with a body
  * and no select; an mvar's is a node set) and return non-zero.
@@ -4696,7 +4752,8 @@ pin_expr_is_null (const char *expr)
  * By default a variable with a body is a node-set (a pin fragment
  * is one at run time), so a path may step into it.  In "rtfs" mode
  * (pin_rulebook_get_rtfs) it is a result tree fragment, and we refuse
- * a step or predicate applied to it, as libxslt does.  node-set() of
+ * a step or predicate applied to it, or a union with it, as libxslt
+ * does.  node-set() of
  * one is fine; pin_filter.c makes it a function that hands back its
  * argument.
  */
@@ -4720,6 +4777,16 @@ pin_op_push_eval (pin_op_cursor_t *cur, nus_op_t *push, const char *expr)
 		      "variable '$%s' holds a result tree fragment, which "
 		      "a path can't step into; use ext:node-set($%s) or an "
 		      "mvar: %s", var, var, expr);
+	    return -1;
+	}
+    }
+
+    for (int i = 0; pin_rulebook_get_rtfs(rb)
+	     && i < xexp->px_union_var_count; i++) {
+	const char *var = xexp->px_union_vars[i];
+
+	if (pin_var_is_rtf(cur->poc_node, var, strlen(var))) {
+	    pin_report_rtf_union(cur, expr, var, &xexp->px_union_pos[i]);
 	    return -1;
 	}
     }
@@ -8476,6 +8543,8 @@ pin_gdecl_claim (pin_rulebook_t *rb, nus_name_id_t nid, int16_t prec,
     gdp->pgd_ops = nus_op_id_null_atom();
     gdp->pgd_calls = 0;
     gdp->pgd_first = 0;
+    gdp->pgd_input = 0;
+    gdp->pgd_unplaced = 0;
     gdp->pgd_reads.prs_var_count = 0;
     gdp->pgd_reads.prs_call_count = 0;
     gdp->pgd_src = pin_src_node(rb, child);
@@ -8628,20 +8697,6 @@ pin_late_build_drop (pin_keep_build_t **kbpp)
     pin_keep_build_clean(*kbpp);
     xo_free(*kbpp);
     *kbpp = NULL;
-}
-
-/*
- * Return the builder that collects what all the globals read of the
- * input (prb_late_build), making it on first use.  Returns NULL if
- * out of memory.
- */
-static pin_keep_build_t *
-pin_late_build_get (pin_rulebook_t *rb)
-{
-    if (rb->prb_late_build == NULL)
-	rb->prb_late_build = pin_late_build_new();
-
-    return rb->prb_late_build;
 }
 
 /*
@@ -8850,17 +8905,16 @@ pin_late_first_note (pin_keep_build_t *kbp, pin_global_decl_t *gdp,
  * at index "idx" - 1, with the globals they read.  pin_compile() links
  * them into prb_global_ops.  A parameter's binding takes any value
  * given at run time instead.  What it reads of the input goes into
- * its own builder (pgd_build) and the union (prb_late_build), so a
- * global that reads the input can be built once that much of it has
- * been read.
+ * its own builder (pgd_build); pin_late_union() adds the builders of
+ * the declarations that are kept, so a global that reads the input
+ * can be built once that much of it has been read.
  */
 static void
 pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 			  uint32_t idx, const char *name, const char *sel)
 {
     nus_op_id_t head = nus_op_id_null_atom();
-    pin_keep_build_t *kbp = pin_late_build_get(rb);
-    pin_keep_build_t *gkbp = kbp ? pin_late_build_new() : NULL;
+    pin_keep_build_t *gkbp = pin_late_build_new();
     pin_op_cursor_t cur = {
 	.poc_nextp = &head,
 	.poc_rb = rb,
@@ -8900,8 +8954,6 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
 
     pin_global_decl_t *gdp = &rb->prb_gdecls[idx - 1];
     pin_reads_drop_locals(rb, &gdp->pgd_reads, child);
-    if (gkbp)
-	pin_late_build_add(kbp, gkbp);
 
     if (nus_op_id_is_null(head)) {
 	pin_late_build_drop(&gkbp);
@@ -8918,7 +8970,6 @@ pin_compile_global_build (xmlNodePtr child, pin_rulebook_t *rb,
     if (gdp->pgd_input && !gdp->pgd_unplaced) {
 	int steps = 0;
 	char *path = pin_late_first_path(rb, child, sel, &steps);
-	pin_late_first_note(kbp, gdp, path ? pin_strdup(path) : NULL, steps);
 	pin_late_first_note(gkbp, gdp, path, steps);
     }
 
@@ -9727,6 +9778,36 @@ pin_late_readers (pin_rulebook_t *rb)
 }
 
 /*
+ * Make the union of what the globals read of the input
+ * (prb_late_build) from each kept declaration's own builder, so a
+ * declaration hidden by a higher precedence adds nothing.  Returns
+ * false if out of memory.
+ */
+static bool
+pin_late_union (pin_rulebook_t *rb)
+{
+    pin_keep_build_t *kbp = pin_late_build_new();
+    if (kbp == NULL)
+	return false;
+
+    for (uint32_t i = 0; i < rb->prb_gdecl_count; i++) {
+	pin_global_decl_t *gdp = &rb->prb_gdecls[i];
+	pin_keep_build_t *gkbp = gdp->pgd_build;
+	if (gkbp == NULL)
+	    continue;
+
+	pin_late_build_add(kbp, gkbp);
+	if (gkbp->pkb_first_path)
+	    pin_late_first_note(kbp, gdp, pin_strdup(gkbp->pkb_first_path),
+				gkbp->pkb_first_steps);
+    }
+
+    pin_late_build_drop(&rb->prb_late_build);
+    rb->prb_late_build = kbp;
+    return true;
+}
+
+/*
  * Mark the late globals: those whose ops read the input, and those
  * that read a late global, directly or through the templates and
  * functions they run (pgd_reads, once followed).  Then decide when
@@ -9762,7 +9843,7 @@ pin_late_mark (pin_rulebook_t *rb)
     }
 
     bool any = false;
-    bool unplaced = false;
+    bool unplaced = !pin_late_union(rb);
     bool first = true;
     for (uint32_t i = 0; i < count; i++) {
         pin_global_decl_t *gdp = &gdecls[i];

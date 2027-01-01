@@ -671,6 +671,7 @@ pin_rulebook_close (pin_rulebook_t *rules)
 	for (uint32_t i = 0; i < rules->prb_eval_prog_count; i++) {
 	    xo_free(rules->prb_eval_ns[i].pen_bindings);
 	    xo_free(rules->prb_eval_ns[i].pen_rtf_vars);
+	    xo_free(rules->prb_eval_ns[i].pen_rtf_pos);
 	}
 	xo_free(rules->prb_eval_ns);
 	rules->prb_eval_ns = NULL;
@@ -1192,6 +1193,8 @@ pin_xexpr_free (pin_xexpr_t *pxp)
         xo_free(pxp->px_steps[i]);
     for (int i = 0; i < pxp->px_path_var_count; i++)
         xo_free(pxp->px_path_vars[i]);
+    for (int i = 0; i < pxp->px_union_var_count; i++)
+        xo_free(pxp->px_union_vars[i]);
     for (int i = 0; i < pxp->px_var_count; i++)
         xo_free(pxp->px_vars[i]);
     for (int i = 0; i < pxp->px_func_count; i++)
@@ -1199,6 +1202,8 @@ pin_xexpr_free (pin_xexpr_t *pxp)
 
     xo_free(pxp->px_steps);
     xo_free(pxp->px_path_vars);
+    xo_free(pxp->px_union_vars);
+    xo_free(pxp->px_union_pos);
     xo_free(pxp->px_vars);
     xo_free(pxp->px_funcs);
     xo_free(pxp->px_name);
@@ -1336,6 +1341,8 @@ pin_rulebook_eval_prog_add (pin_rulebook_t *prbp, xo_eval_prog_t *prog,
     prbp->prb_eval_ns[idx].pen_src_text = nus_name_id_null_atom();
     prbp->prb_eval_ns[idx].pen_rtf_vars = NULL;
     prbp->prb_eval_ns[idx].pen_rtf_count = 0;
+    prbp->prb_eval_ns[idx].pen_rtf_paths = 0;
+    prbp->prb_eval_ns[idx].pen_rtf_pos = NULL;
     return idx;
 }
 

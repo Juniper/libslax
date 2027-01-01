@@ -3225,7 +3225,7 @@ pin_op_call (PIN_OP_FUNC_ARGS)
 
 /*
  * Under "rtfs", a path in program "idx" mustn't step from a variable
- * that holds a result tree fragment.  One that isn't known to at
+ * that holds a result tree fragment, nor may "|" take one.  One that isn't known to at
  * compile time (a param) is checked here.  As in libxslt, that's
  * fatal.
  */
@@ -3250,10 +3250,22 @@ pin_exec_eval_rtf_check (pin_exec_state_t *esp, pin_rulebook_t *rb,
 
 	const char *name = nus_namepool_string(rb->prb_workspace,
 					       penp->pen_rtf_vars[i]);
+	const pin_expr_pos_t *posp = &penp->pen_rtf_pos[i];
+	fflush(stdout);
+
+	/* A union operand has its place, for a caret */
+	if (i >= penp->pen_rtf_paths && posp->pep_col != 0) {
+	    psu_complain_note("use ext:node-set($%s) or an mvar", name);
+	    pin_report_expr(fn, (int) loc.nsl_line, expr, posp->pep_line,
+			    posp->pep_col, PSU_COMPLAIN_FATAL,
+			    "variable '$%s' holds a result tree fragment, "
+			    "which can't be an operand of '|'", name);
+	    exit(1);
+	}
+
 	snprintf(msg, sizeof(msg), "variable '$%.100s' holds a result tree "
 		 "fragment, which a path can't step into; use "
 		 "ext:node-set($%.100s) or an mvar", name, name);
-	fflush(stdout);
 	pin_report_run_fail(fn, (int) loc.nsl_line, expr, msg);
 	exit(1);
     }

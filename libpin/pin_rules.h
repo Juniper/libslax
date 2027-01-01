@@ -435,6 +435,12 @@ typedef uint16_t pin_pxf_flags_t;
 #define PXF_LSTEPS	(1<<13)	/* Has a location path other than a plain
 				   "@name" (not a path from a variable) */
 
+/* Where a part of an expression starts: 1-based, in its text */
+typedef struct pin_expr_pos_s {
+    uint32_t pep_line;
+    uint32_t pep_col;
+} pin_expr_pos_t;
+
 typedef struct pin_xexpr_s {
     char *px_text;		/* The expression, for messages */
     ssize_t px_root;		/* Root in the eval parse data, or -1 */
@@ -446,6 +452,9 @@ typedef struct pin_xexpr_s {
     int px_step_count;		/* Number of px_steps */
     char **px_path_vars;	/* Variables a path or predicate follows */
     int px_path_var_count;	/* Number of px_path_vars */
+    char **px_union_vars;	/* Variables that are operands of "|" */
+    int px_union_var_count;	/* Number of px_union_vars */
+    pin_expr_pos_t *px_union_pos; /* Where each of px_union_vars is */
     char **px_vars;		/* Every variable it reads */
     int px_var_count;		/* Number of px_vars */
     char **px_funcs;		/* Local names of the prefixed functions
@@ -516,9 +525,13 @@ typedef struct pin_eval_ns_s {
     nus_srcloc_t  pen_src;      /* The expression, for run-time errors */
     nus_name_id_t pen_src_text; /* Expression's text, to place a caret */
     nus_name_id_t *pen_rtf_vars; /* Under "rtfs": the variables a path in
-				    it steps from, which mustn't hold a
+				    it steps from, then those that are
+				    operands of "|", which mustn't hold a
 				    fragment at run time (owned) */
     uint32_t      pen_rtf_count;
+    uint32_t      pen_rtf_paths; /* How many of pen_rtf_vars are paths' */
+    pin_expr_pos_t *pen_rtf_pos; /* Where each of pen_rtf_vars is; zero
+				    for a path's (owned) */
 } pin_eval_ns_t;
 
 /*
@@ -686,8 +699,9 @@ typedef struct pin_rulebook_s {
 					     the root element closes
 					     (PIN_GLATE_ALL) */
     struct pin_keep_build_s *prb_late_build; /* Compile-time only: what
-					     the globals read of the
-					     input, from the document */
+					     the kept globals read of
+					     the input, from the document
+					     (pin_late_union) */
     uint8_t               prb_late_kind;  /* PIN_GLATE_* */
     bool                  prb_late_read;  /* A rule has PRF_LATE_READ */
     pin_reads_t           prb_pat_reads;  /* Compile-time only: variables
