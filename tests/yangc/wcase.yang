@@ -1,0 +1,23 @@
+module wcase {
+  yang-version 1.1;
+  namespace "urn:test:wcase";
+  prefix wc;
+
+  container top {
+    leaf sw { type string; }
+    choice c1 {
+      default one;
+      case one { when "sw = 'on'"; leaf o { type string; default "dflt-o"; } }
+      case two { leaf t { type string; } }
+    }
+    choice c2 {
+      when "sw = 'on'";
+      default one;
+      case one { leaf o2 { type string; default "dflt-o2"; } }
+    }
+    choice c3 {
+      default one;
+      case one { leaf o3 { type string; default "dflt-o3"; } }
+    }
+  }
+}

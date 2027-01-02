@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-filt-bad-noselect.xml:3: error: an xpath filter needs a select attribute [missing-attribute]

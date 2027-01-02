@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-filt-bad-text.xml:3: error: text is not allowed in a containment node [bad-element]

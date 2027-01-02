@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-filt-bad-leafkid.xml:3: error: a leaf in a filter cannot have child elements [bad-element]

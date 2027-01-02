@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-filt-bad-subsel.xml:3: error: select is only for an xpath filter [bad-attribute]

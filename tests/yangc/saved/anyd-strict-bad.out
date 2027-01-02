@@ -1,0 +1,2 @@
+../../../tests/yangc/anyd-strict-bad.xml:1: error: /anyd:top/ad/foo: unknown element in anydata [unknown-element]
+../../../tests/yangc/anyd-strict-bad.xml:1: error: /anyd:top/ad/bar: unknown element in anydata [unknown-element]

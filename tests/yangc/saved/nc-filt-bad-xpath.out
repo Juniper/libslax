@@ -1,0 +1,1 @@
+../../../tests/yangc/nc-filt-bad-xpath.xml:3: error: filter expression error: unexpected input: open bracket ('['); expected attribute axis ('@'), parent axis ('..'), 'comment()', 'node()', 'processing-instruction()', 'text()', etc. [bad-attribute]

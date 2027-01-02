@@ -1,0 +1,1 @@
+<config><top xmlns="urn:test:anyd"><ad><foo>1</foo><known xmlns="urn:test:anyd"><bar/></known></ad><ax><x>y</x></ax></top></config>
