@@ -662,6 +662,43 @@ yc_vw_leaf (yc_valid_t *vh, uint32_t vn, yc_dnode_t dn, yc_snode_rec_t *srp,
     free(text);
 }
 
+/*
+ * Check the content of an anydata (RFC 7950 7.10): each element must
+ * be a data node of a loaded module.  Keys and mandatory nodes are not
+ * checked, since the content need not be a complete instance.  The
+ * top level is looked up from the data root; below it, the schema node
+ * found.  An element without a namespace takes its parent's module.
+ */
+static void
+yc_vw_anydata (yc_valid_t *vh, uint32_t vn, yc_dnode_t parent,
+               uint32_t sparent, const yc_vmod_t *pmod)
+{
+    const yc_data_ops_t *ops = vh->yv_ops;
+
+    for (yc_dnode_t dn = ops->ydo_first_child(vh->yv_octx, parent);
+                dn; dn = ops->ydo_next_sibling(vh->yv_octx, dn)) {
+        const char *name = ops->ydo_name(vh->yv_octx, dn);
+        const char *ns = ops->ydo_namespace(vh->yv_octx, dn);
+        const yc_vmod_t *vmp = ns ? yc_vmod_by_ns(vh, ns) : pmod;
+        uint32_t snum = vmp ? yc_vfind_child(vh, sparent, vmp->yvm_num, name)
+                            : 0;
+        yc_snode_rec_t *srp = yc_vh_snode(vh, snum);
+
+        if (ns && vmp == NULL) {
+            yc_vw_err(vh, YC_ETAG_UNKNOWN_NAMESPACE, NULL, vn, name, ns, dn,
+                      "bad-namespace", ns, "unknown namespace");
+        } else if (srp == NULL) {
+            yc_vw_err(vh, YC_ETAG_UNKNOWN_ELEMENT, NULL, vn, name, ns, dn,
+                      "bad-element", name, "unknown element in anydata");
+        } else if (srp->ysn_kind == YC_SN_CONTAINER
+                   || srp->ysn_kind == YC_SN_LIST) {
+            yc_vw_anydata(vh, vn, dn, snum, vmp);
+        }
+        if (yc_verror_stop(vh))
+            break;
+    }
+}
+
 static void
 yc_vw_element (yc_valid_t *vh, uint32_t vparent, yc_dnode_t dn,
                uint32_t sparent, yc_vocc_set_t *osp, const yc_vwalk_t *wp)
@@ -763,7 +800,15 @@ yc_vw_element (yc_valid_t *vh, uint32_t vparent, yc_dnode_t dn,
         yc_vw_leaf(vh, vn, dn, srp, wp);
         break;
 
-    default:		/* anydata, anyxml: not checked */
+    case YC_SN_ANYDATA:		/* Checked only if asked for */
+        if ((vh->yv_flags & YC_VF_CHECK_ANYDATA) && !wp->yvw_quiet) {
+            yc_info_t *ip = yc_db_info(dbp);
+
+            yc_vw_anydata(vh, vn, dn, yc_sn_num(ip->yi_roots[0]), NULL);
+        }
+        break;
+
+    default:		/* anyxml: not checked */
         break;
     }
     (void) dbp;

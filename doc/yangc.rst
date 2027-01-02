@@ -219,6 +219,19 @@ error or warning.  The exit status is 1 if any file has errors.
 ``--strict-order``
     List keys out of schema order are errors, not warnings.
 
+``--check-anydata``
+    Check the content of ``anydata``: each element must be a data node
+    of a loaded module.  Keys and mandatory nodes are not required.
+    Without it, ``anydata`` and ``anyxml`` content is not checked.
+
+``--strict-filter``
+    Elements of a ``get`` or ``get-config`` subtree filter that name
+    no schema node are errors.  Without it they select nothing, as
+    RFC 6241 describes.  Filter structure is always checked: text in
+    a containment node, child elements in a leaf, an xpath filter
+    without ``select`` (or one that does not parse), or ``select`` on
+    a subtree filter.
+
 ``--input xml|nus``
     Where the data is held while it is checked.  ``nus`` reads it
     into a libnus workspace; results are the same.  ``edit`` accepts
@@ -336,11 +349,6 @@ result.
 Limits
 ------
 
-- ``anydata`` and ``anyxml`` content is not checked.
-- Subtree filters in ``get`` and ``get-config`` are not checked; only
-  the ``select`` of an xpath filter is.
-- A ``when`` on a ``choice`` or ``case`` is not evaluated while
-  defaults are added.
 - ``mandatory`` is not checked for edit payloads.
 - In ``edit``, ``delete`` and ``remove`` ignore the children of the
   node, and the ``yang:key`` of ``insert`` accepts only

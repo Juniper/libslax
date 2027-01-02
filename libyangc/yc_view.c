@@ -416,8 +416,15 @@ yc_vi_choice (yc_valid_t *vh, uint32_t vindex, yc_snode_rec_t *chp)
             dcase = num;
     }
 
-    if (dcase)
+    /* A default case whose when is false contributes nothing */
+    if (dcase) {
+        yc_snode_rec_t *drp = yc_vh_snode(vh, dcase);
+
+        if (drp && (drp->ysn_flags & YSNF_HAS_WHEN)
+                && !yc_view_whens(vh, dcase, vindex, vindex))
+            return;
         yc_vi_schema(vh, vindex, dcase);
+    }
 }
 
 /* Add a default leaf; true when kept */
@@ -467,6 +474,10 @@ yc_vi_schema (yc_valid_t *vh, uint32_t vindex, uint32_t sparent)
 
         switch (srp->ysn_kind) {
         case YC_SN_CHOICE:
+            /* The context of a when on a choice is its parent data node */
+            if ((srp->ysn_flags & YSNF_HAS_WHEN)
+                    && !yc_view_whens(vh, snum, vindex, vindex))
+                break;
             yc_vi_choice(vh, vindex, srp);
             break;
 

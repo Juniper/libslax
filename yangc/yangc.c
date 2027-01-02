@@ -83,6 +83,7 @@ static const char *yangc_defop;
 static const char *yangc_testopt;
 static const char *yangc_erropt;
 static int yangc_strict;
+static int yangc_anydata;
 
 /*
  * Apply an edit-config request to a copy of the running datastore and
@@ -105,6 +106,8 @@ yangc_edit_file (yc_valid_t *vh, xmlDocPtr running, const char *name,
     }
 
     yc_edit_opts_init(&eo);
+    if (yangc_anydata)
+        eo.yeo_flags |= YC_VF_CHECK_ANYDATA;
     if (yangc_strict)
         eo.yeo_flags |= YC_VF_STRICT_ORDER;
     if (yangc_defop)
@@ -153,6 +156,8 @@ typedef struct yangc_vopts_s {
     const char *yvo_format;
     int yvo_defaults;
     int yvo_strict;
+    int yvo_anydata;            /* --check-anydata */
+    int yvo_sfilter;            /* --strict-filter */
     int yvo_show_types;         /* --show-types */
     int yvo_nus_input;          /* --input nus */
     yc_nus_t *yvo_nus;          /* Set when the input is read into libnus */
@@ -221,6 +226,10 @@ yangc_validate_file (yc_valid_t *vh, const yangc_vopts_t *vop,
         flags |= YC_VF_SET_DATA_TYPE;
     if (vop->yvo_defaults)
         flags |= YC_VF_ADD_DEFAULTS;
+    if (vop->yvo_sfilter)
+        flags |= YC_VF_STRICT_FILTER;
+    if (vop->yvo_anydata)
+        flags |= YC_VF_CHECK_ANYDATA;
     if (vop->yvo_strict)
         flags |= YC_VF_STRICT_ORDER;
 
@@ -508,6 +517,8 @@ main (int argc, char **argv)
         { "error-option", required_argument, NULL, 1010 },
         { "input", required_argument, NULL, 1011 },
         { "show-types", no_argument, NULL, 1012 },
+        { "check-anydata", no_argument, NULL, 1013 },
+        { "strict-filter", no_argument, NULL, 1014 },
         { NULL, 0, NULL, 0 }
     };
     const char *outfile = NULL;
@@ -666,6 +677,15 @@ main (int argc, char **argv)
         case 1006:
             vopts.yvo_strict = 1;
             yangc_strict = 1;
+            break;
+
+        case 1014:
+            vopts.yvo_sfilter = 1;
+            break;
+
+        case 1013:
+            vopts.yvo_anydata = 1;
+            yangc_anydata = 1;
             break;
 
         case 1007:

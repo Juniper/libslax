@@ -347,6 +347,112 @@ yc_valid_content (yc_valid_t *vh, yc_dnode_t top, yc_vclass_t cls,
     return vh->yv_nerrors ? -1 : 0;
 }
 
+/*
+ * Check the content of a subtree filter (RFC 6241 6).  Names resolve as
+ * in a request, but keys and mandatory nodes are not required, and a
+ * leaf may be empty (a selection node) or hold text (a content match).
+ * An element that names nothing in the schema selects nothing, so it is
+ * an error only with YC_VF_STRICT_FILTER.  Attributes are match
+ * expressions and are not checked.
+ */
+static void
+yc_vn_subtree (yc_valid_t *vh, yc_dnode_t parent, uint32_t sparent,
+               const yc_vmod_t *pmod)
+{
+    const yc_data_ops_t *ops = vh->yv_ops;
+    int strict = (vh->yv_flags & YC_VF_STRICT_FILTER) != 0;
+
+    for (yc_dnode_t dn = ops->ydo_first_child(vh->yv_octx, parent);
+                dn; dn = ops->ydo_next_sibling(vh->yv_octx, dn)) {
+        const char *name = ops->ydo_name(vh->yv_octx, dn);
+        const char *ns = ops->ydo_namespace(vh->yv_octx, dn);
+        const yc_vmod_t *vmp = ns ? yc_vmod_by_ns(vh, ns) : pmod;
+        uint32_t snum = vmp ? yc_vfind_child(vh, sparent, vmp->yvm_num, name)
+                            : 0;
+        yc_snode_rec_t *srp = yc_vh_snode(vh, snum);
+        yc_dnode_t kid = ops->ydo_first_child(vh->yv_octx, dn);
+
+        if (ns && vmp == NULL) {
+            if (strict)
+                yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_UNKNOWN_NAMESPACE, NULL,
+                          dn, "bad-namespace", ns, "unknown namespace");
+            continue;
+        }
+        if (srp == NULL) {
+            if (strict)
+                yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_UNKNOWN_ELEMENT, NULL,
+                          dn, "bad-element", name,
+                          "unknown element in filter");
+            continue;
+        }
+
+        if (srp->ysn_kind == YC_SN_CONTAINER || srp->ysn_kind == YC_SN_LIST) {
+            char *text = ops->ydo_text(vh->yv_octx, dn);
+            const char *t = text;
+
+            while (t && isspace((unsigned char) *t))
+                t++;
+            if (t && *t)
+                yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_BAD_ELEMENT, NULL, dn,
+                          "bad-element", name,
+                          "text is not allowed in a containment node");
+            free(text);
+            yc_vn_subtree(vh, dn, snum, vmp);
+        } else if (kid && (srp->ysn_kind == YC_SN_LEAF
+                           || srp->ysn_kind == YC_SN_LEAF_LIST)) {
+            yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_BAD_ELEMENT, NULL, dn,
+                      "bad-element", name,
+                      "a leaf in a filter cannot have child elements");
+        }
+    }
+}
+
+/* Check the filter element of get and get-config */
+static void
+yc_vn_filter (yc_valid_t *vh, yc_dnode_t flt)
+{
+    const yc_data_ops_t *ops = vh->yv_ops;
+    yc_info_t *ip = yc_db_info(vh->yv_db);
+    const char *ns, *an;
+    char *value, *type = NULL, *select = NULL;
+
+    for (unsigned i = 0; ops->ydo_attr(vh->yv_octx, flt, i,
+                                       &ns, &an, &value) == 0; i++) {
+        if (ns == NULL && strcmp(an, "type") == 0) {
+            free(type);
+            type = value;
+        } else if (ns == NULL && strcmp(an, "select") == 0) {
+            free(select);
+            select = value;
+        } else {
+            free(value);
+        }
+    }
+
+    if (type && strcmp(type, "subtree") != 0 && strcmp(type, "xpath") != 0) {
+        /* Reported as a bad attribute value by the element walk */
+    } else if (type && strcmp(type, "xpath") == 0) {
+        const char *why;
+
+        if (select == NULL)
+            yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_MISSING_ATTRIBUTE, NULL,
+                      flt, "bad-attribute", "select",
+                      "an xpath filter needs a select attribute");
+        else if (yc_xrun_syntax(vh, select, &why) < 0)
+            yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_BAD_ATTRIBUTE, NULL, flt,
+                      "bad-attribute", "select", why);
+    } else {
+        if (select)
+            yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_BAD_ATTRIBUTE, NULL, flt,
+                      "bad-attribute", "select",
+                      "select is only for an xpath filter");
+        yc_vn_subtree(vh, flt, yc_sn_num(ip->yi_roots[0]), NULL);
+    }
+
+    free(type);
+    free(select);
+}
+
 /* The edit-config, copy-config and validate hooks: <config> contents */
 static void
 yc_vn_hooks (yc_valid_t *vh, yc_dnode_t op, const char *name, yc_vflags_t flags)
@@ -369,24 +475,8 @@ yc_vn_hooks (yc_valid_t *vh, yc_dnode_t op, const char *name, yc_vflags_t flags)
         if (strcmp(name, "get") == 0 || strcmp(name, "get-config") == 0) {
             yc_dnode_t flt = yc_vn_child(vh, op, YC_NS_NETCONF, "filter");
 
-            if (flt) {
-                /* The select expression of an xpath filter must parse */
-                const char *ns, *an;
-                char *value;
-
-                for (unsigned i = 0; vh->yv_ops->ydo_attr(vh->yv_octx, flt, i,
-                                        &ns, &an, &value) == 0; i++) {
-                    if (strcmp(an, "select") == 0) {
-                        const char *why;
-
-                        if (yc_xrun_syntax(vh, value, &why) < 0)
-                            yc_vn_err(vh, YC_ET_PROTOCOL,
-                                      YC_ETAG_BAD_ATTRIBUTE, NULL, flt,
-                                      "bad-attribute", "select", why);
-                    }
-                    free(value);
-                }
-            }
+            if (flt)
+                yc_vn_filter(vh, flt);
         }
         return;
     }
