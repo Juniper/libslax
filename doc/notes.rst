@@ -659,7 +659,7 @@ emitted:
  Value       Meaning
 =========== ====================================================
  whole       Do not display decimal values (e.g. 9.7G)
- b           Use ‘B’ (bytes) as suffix
+ b           Use 'B' (bytes) as suffix
  1000        Use a 1000 divisor (ala "%jH")
  suffix=XX   Add the given suffix after the number (e.g. "pps")
 =========== ====================================================

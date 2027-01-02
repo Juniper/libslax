@@ -2343,7 +2343,7 @@ AC_MSG_NOTICE([summary of build options:
   compiler flags:   ${CFLAGS}
   library types:    Shared=${enable_shared}, Static=${enable_static}
   libbxml version:   ${LIBXML_VERSION} (captive)
-  libbxslt cflags:   ${LIBXSLT_CFLAGS}
+  libbxml cflags:    ${LIBXML_CFLAGS}
   libbxml libs:      ${LIBXML_LIBS}
   libbxslt version:  ${LIBXSLT_VERSION} (captive)
   libbxslt cflags:   ${LIBXSLT_CFLAGS}
