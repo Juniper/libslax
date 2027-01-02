@@ -190,7 +190,9 @@ error or warning.  The exit status is 1 if any file has errors.
     absolute paths.
     ``edit`` is ``config`` with the edit-config rules (``nc:operation``
     and ``yang:insert`` attributes).  ``rpc`` is a NETCONF ``<rpc>``
-    request, including ``yang:action``; ``reply`` is an
+    request, including ``yang:action`` (``must`` and ``when`` see the
+    enclosing data; with ``--running`` the list entry must exist);
+    ``reply`` is an
     ``<rpc-reply>``; ``notification`` is a ``<notification>``.
 
 ``--rules full|partial``
@@ -337,9 +339,6 @@ Limits
 - ``anydata`` and ``anyxml`` content is not checked.
 - Subtree filters in ``get`` and ``get-config`` are not checked; only
   the ``select`` of an xpath filter is.
-- An ``action`` is checked like an ``rpc`` input: ``must`` and ``when``
-  cannot see the enclosing list entry, and error paths start at
-  ``/module:action``.
 - A ``when`` on a ``choice`` or ``case`` is not evaluated while
   defaults are added.
 - ``mandatory`` is not checked for edit payloads.

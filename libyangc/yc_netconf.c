@@ -98,12 +98,107 @@ yc_vn_io (yc_valid_t *vh, uint32_t snum, int kind)
     return 0;
 }
 
-/* Mark the root's children added since "first" as reference data */
+/* Mark a view subtree as reference data */
 static void
-yc_vn_mark_ref (yc_valid_t *vh, uint32_t first)
+yc_vn_mark_ref (yc_valid_t *vh, uint32_t vn)
 {
-    for (uint32_t c = first; c; c = vh->yv_nodes[c].yvn_next)
-        vh->yv_nodes[c].yvn_flags |= YVN_REF;
+    vh->yv_nodes[vn].yvn_flags |= YVN_REF;
+    for (uint32_t c = vh->yv_nodes[vn].yvn_child; c;
+                c = vh->yv_nodes[c].yvn_next)
+        yc_vn_mark_ref(vh, c);
+}
+
+/* Do two view nodes name the same instance (same schema, same keys)? */
+static int
+yc_vn_same (yc_valid_t *vh, uint32_t a, uint32_t b)
+{
+    yc_db_t *dbp = vh->yv_db;
+    yc_snode_rec_t *srp = yc_vh_snode(vh, vh->yv_nodes[a].yvn_snode);
+
+    if (vh->yv_nodes[a].yvn_snode != vh->yv_nodes[b].yvn_snode || srp == NULL)
+        return FALSE;
+
+    if (srp->ysn_kind == YC_SN_LEAF_LIST) {
+        const char *x = vh->yv_nodes[a].yvn_value, *y = vh->yv_nodes[b].yvn_value;
+
+        return x && y && strcmp(x, y) == 0;
+    }
+
+    if (srp->ysn_kind == YC_SN_LIST) {
+        unsigned kcount = yc_list_count(dbp, srp->ysn_keys);
+        const uint32_t *kitems = yc_list_items(dbp, srp->ysn_keys);
+
+        for (unsigned k = 0; k < kcount; k++) {
+            uint32_t ka = yc_view_child_by_snode(vh, a, kitems[k]);
+            uint32_t kb = yc_view_child_by_snode(vh, b, kitems[k]);
+            const char *x = ka ? vh->yv_nodes[ka].yvn_value : NULL;
+            const char *y = kb ? vh->yv_nodes[kb].yvn_value : NULL;
+
+            if (x == NULL || y == NULL || strcmp(x, y) != 0)
+                return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+/* Move "c" to be the last child of "dst" */
+static void
+yc_vn_move (yc_valid_t *vh, uint32_t c, uint32_t dst)
+{
+    yc_vnode_t *np = &vh->yv_nodes[c], *pp;
+
+    yc_view_pop(vh, c);
+    pp = &vh->yv_nodes[dst];
+    np->yvn_parent = dst;
+    np->yvn_prev = pp->yvn_last;
+    if (pp->yvn_last)
+        vh->yv_nodes[pp->yvn_last].yvn_next = c;
+    else
+        pp->yvn_child = c;
+    pp->yvn_last = c;
+}
+
+/*
+ * Merge the reference children of "src" into "dst".  Request nodes in
+ * "dst" are kept; where a request list entry has no reference entry,
+ * report data-missing.  Reference nodes with no request counterpart
+ * are moved, the others are merged below.
+ */
+static void
+yc_vn_graft (yc_valid_t *vh, uint32_t dst, uint32_t src)
+{
+    for (uint32_t d = vh->yv_nodes[dst].yvn_child, dn; d; d = dn) {
+        yc_snode_rec_t *srp = yc_vh_snode(vh, vh->yv_nodes[d].yvn_snode);
+        uint32_t m = 0;
+
+        dn = vh->yv_nodes[d].yvn_next;
+        if (srp == NULL || (vh->yv_nodes[d].yvn_flags & YVN_REF))
+            continue;
+
+        for (uint32_t s = vh->yv_nodes[src].yvn_child; s;
+                    s = vh->yv_nodes[s].yvn_next)
+            if (yc_vn_same(vh, d, s)) {
+                m = s;
+                break;
+            }
+
+        if (m) {
+            yc_vn_graft(vh, d, m);
+            yc_view_pop(vh, m);
+        } else if (srp->ysn_kind == YC_SN_LIST
+                   && vh->yv_nodes[d].yvn_dnode) {
+            yc_vn_err(vh, YC_ET_APPLICATION, YC_ETAG_DATA_MISSING, NULL,
+                      vh->yv_nodes[d].yvn_dnode, NULL, NULL,
+                      "list entry does not exist");
+        }
+    }
+
+    for (uint32_t s = vh->yv_nodes[src].yvn_child, sn; s; s = sn) {
+        sn = vh->yv_nodes[s].yvn_next;
+        yc_vn_mark_ref(vh, s);
+        if (src != dst)
+            yc_vn_move(vh, s, dst);
+    }
 }
 
 static void
@@ -112,19 +207,29 @@ yc_vn_load_ref (yc_valid_t *vh)
     yc_info_t *ip = yc_db_info(vh->yv_db);
     yc_vwalk_t quiet = { .yvw_class = YC_VC_CONFIG, .yvw_rules = YC_VR_PARTIAL,
                          .yvw_quiet = TRUE };
-    uint32_t last = vh->yv_nodes[YC_VN_ROOT].yvn_last;
+    yc_vwalk_t saved = vh->yv_walk;
+    uint32_t holder;
 
     if (vh->yv_ref == NULL)
         return;
-    yc_vwalk_content(vh, YC_VN_ROOT, vh->yv_ref, yc_sn_num(ip->yi_roots[0]),
+
+    /* Walk under a holder so nodes already in the view do not clash */
+    holder = yc_view_add(vh, YC_VN_ROOT, 0, NULL, 0);
+    if (holder == 0)
+        return;
+    yc_vwalk_content(vh, holder, vh->yv_ref, yc_sn_num(ip->yi_roots[0]),
                      &quiet);
-    yc_vn_mark_ref(vh, last ? vh->yv_nodes[last].yvn_next
-                            : vh->yv_nodes[YC_VN_ROOT].yvn_child);
+    vh->yv_walk = saved;		/* Errors in the merge are reported */
+    yc_vn_graft(vh, YC_VN_ROOT, holder);
+    yc_view_pop(vh, holder);
 }
 
-/* Find the action named by a yang:action element, or 0 */
+/*
+ * Find the action named by a yang:action element, or 0.  "*vnp" is its
+ * view node.
+ */
 static uint32_t
-yc_vn_find_action (yc_valid_t *vh, uint32_t vn, yc_dnode_t *dnp)
+yc_vn_find_action (yc_valid_t *vh, uint32_t vn, yc_dnode_t *dnp, uint32_t *vnp)
 {
     for (uint32_t c = vh->yv_nodes[vn].yvn_child; c;
                 c = vh->yv_nodes[c].yvn_next) {
@@ -132,14 +237,40 @@ yc_vn_find_action (yc_valid_t *vh, uint32_t vn, yc_dnode_t *dnp)
 
         if (srp && srp->ysn_kind == YC_SN_ACTION) {
             *dnp = vh->yv_nodes[c].yvn_dnode;
+            *vnp = c;
             return vh->yv_nodes[c].yvn_snode;
         }
-        uint32_t r = yc_vn_find_action(vh, c, dnp);
+        uint32_t r = yc_vn_find_action(vh, c, dnp, vnp);
 
         if (r)
             return r;
     }
     return 0;
+}
+
+/*
+ * Walk the data ancestors of the action in the yang:action element
+ * "top" into a fresh view.  The action's own node is removed; its
+ * parent in the view is returned in "*parentp" (the root for a
+ * top-level action), so that input and output hang there.
+ */
+static uint32_t
+yc_vn_action_chain (yc_valid_t *vh, yc_dnode_t top, yc_dnode_t *odnp,
+                    uint32_t *parentp, int quiet)
+{
+    yc_info_t *ip = yc_db_info(vh->yv_db);
+    yc_vwalk_t data = { .yvw_class = YC_VC_DATA, .yvw_rules = YC_VR_PARTIAL,
+                        .yvw_quiet = quiet };
+    uint32_t vn = 0, op;
+
+    yc_vwalk_content(vh, YC_VN_ROOT, top, yc_sn_num(ip->yi_roots[0]), &data);
+    op = yc_vn_find_action(vh, YC_VN_ROOT, odnp, &vn);
+    *parentp = YC_VN_ROOT;
+    if (op) {
+        *parentp = vh->yv_nodes[vn].yvn_parent;
+        yc_view_pop(vh, vn);
+    }
+    return op;
 }
 
 /*
@@ -152,7 +283,6 @@ yc_valid_content (yc_valid_t *vh, yc_dnode_t top, yc_vclass_t cls,
                   yc_vrules_t rules, yc_vflags_t flags UNUSED, uint32_t snode,
                   uint32_t vparent)
 {
-    yc_info_t *ip = yc_db_info(vh->yv_db);
     yc_vwalk_t walk = { .yvw_class = cls, .yvw_rules = rules };
     yc_dnode_t odn = top;
     uint32_t op = snode, io = 0, vn;
@@ -173,18 +303,13 @@ yc_valid_content (yc_valid_t *vh, yc_dnode_t top, yc_vclass_t cls,
     case YC_VC_ACTION_OUTPUT: {
         if (op)
             break;
-        yc_vwalk_t data = { .yvw_class = YC_VC_DATA, .yvw_rules = YC_VR_PARTIAL };
-
-        yc_vwalk_content(vh, YC_VN_ROOT, top, yc_sn_num(ip->yi_roots[0]),
-                         &data);
-        op = yc_vn_find_action(vh, YC_VN_ROOT, &odn);
+        op = yc_vn_action_chain(vh, top, &odn, &vparent, FALSE);
         if (op == 0) {
             if (vh->yv_nerrors == 0)
                 yc_vn_err(vh, YC_ET_PROTOCOL, YC_ETAG_OPERATION_NOT_SUPPORTED,
                           NULL, top, NULL, NULL, "no action found");
             return -1;
         }
-        yc_view_reset(vh);
         break;
     }
 
@@ -359,17 +484,12 @@ yc_validate_reply (yc_valid_t *vh, yc_dnode_t reply, yc_dnode_t request,
     yc_view_reset(vh);
     if (yc_vn_is(vh, op, YC_NS_YANG, "action")) {
         yc_dnode_t adn = NULL;
-        yc_vwalk_t data = { .yvw_class = YC_VC_DATA, .yvw_rules = YC_VR_PARTIAL,
-                            .yvw_quiet = TRUE };
-        yc_info_t *ip = yc_db_info(vh->yv_db);
+        uint32_t parent = YC_VN_ROOT;
+        uint32_t asn = yc_vn_action_chain(vh, op, &adn, &parent, TRUE);
 
-        yc_vwalk_content(vh, YC_VN_ROOT, op, yc_sn_num(ip->yi_roots[0]),
-                         &data);
-        uint32_t asn = yc_vn_find_action(vh, YC_VN_ROOT, &adn);
-
-        yc_view_reset(vh);
         if (asn)
-            yc_valid_content(vh, reply, YC_VC_ACTION_OUTPUT, YC_VR_FULL, flags, asn, YC_VN_ROOT);
+            yc_valid_content(vh, reply, YC_VC_ACTION_OUTPUT, YC_VR_FULL, flags,
+                             asn, parent);
     } else {
         uint32_t rsn = yc_vn_top(vh, 1, op);
 
